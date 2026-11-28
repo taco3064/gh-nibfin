@@ -29,18 +29,20 @@ const (
 // only data travels as their arguments.
 const (
 	// slotSpecScript reads the slot $1 against the current spec: whether its
-	// .env has the line NIBFIN_PROVIDER=$3, the unit file $2 (base64, - when
+	// .env has the line NIBFIN_PROVIDER=$3 or keptProviderLine (which
+	// counts as aligned, Proposal R8.26), the unit file $2 (base64, - when
 	// absent) and whether a Job runs on it.
-	slotSpecScript = workersFn + `if grep -qxF "NIBFIN_PROVIDER=$3" "$1/.env" 2>/dev/null; then echo 'env yes'; else echo 'env no'; fi
+	slotSpecScript = workersFn + `if grep -qxF -e "NIBFIN_PROVIDER=$3" -e '` + keptProviderLine + `' "$1/.env" 2>/dev/null; then echo 'env yes'; else echo 'env no'; fi
 if [ -f "$2" ]; then printf 'unit b64:%s\n' "$(base64 < "$2" | tr -d '\n')"; else echo 'unit -'; fi
 if [ -n "$(workers)" ]; then echo 'job yes'; else echo 'job no'; fi
 `
 	// slotUpgradeScript brings the slot $1 (unit $3 in the unit directory
 	// $2) to the current spec once no Job runs on it: it waits for each
 	// Runner.Worker of the slot, stops the service right after a scan finds
-	// none, sets NIBFIN_PROVIDER=$4 in its .env when $5 = 1 (envScript),
-	// writes the unit from stdin when $6 = 1 (unitScript, which also
-	// reloads, enables and starts it), and otherwise enables and starts it.
+	// none, sets NIBFIN_PROVIDER=$4 in its .env when $5 = 1 (envScript, which
+	// keeps a keptProviderLine), writes the unit from stdin when $6 = 1
+	// (unitScript, which also reloads, enables and starts it), and otherwise
+	// enables and starts it.
 	// The service is stopped before anything is written, so an interrupted
 	// run leaves it inactive, which the next plan shows.
 	slotUpgradeScript = workersFn + `set -e
@@ -446,7 +448,8 @@ type RunnerUpgradeState struct {
 	Slot     string `json:"slot"`
 	Provider string `json:"provider"`
 	Name     string `json:"name,omitempty"`
-	// Env is true when the .env has the line NIBFIN_PROVIDER=<provider>.
+	// Env is true when the .env has the line NIBFIN_PROVIDER=<provider>, or
+	// keptProviderLine, which upgrade keeps as it is.
 	Env bool `json:"env"`
 	// Unit is current, differs or absent; Enabled and Active are the
 	// service's state.
