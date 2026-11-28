@@ -1,6 +1,6 @@
 {
-  // The Sentry relay Worker and the payload contract; the filer in file/ is
-  // its own Node project.
+  // The Sentry relay Worker. The filer in file/ is its own Node project; the
+  // Worker imports the payload contract from it through the @/ alias.
   "compilerOptions": {
     "tsBuildInfoFile": "../../node_modules/.tmp/tsconfig.sentry-relay.tsbuildinfo",
     "target": "es2023",
@@ -14,6 +14,7 @@
     "verbatimModuleSyntax": true,
     "moduleDetection": "force",
     "noEmit": true,
+    "paths": { "@/*": ["../*"] },
 
     "strict": true,
     "noUnusedLocals": true,
