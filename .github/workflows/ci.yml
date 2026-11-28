@@ -7,12 +7,6 @@ permissions:
   contents: read
 jobs:
   verify:
-    # TEMPORARY: the Windows job turns off the Green Tea GC. On GitHub's Windows
-    # runners Go 1.27 corrupts its heap and crashes about 4% of runs (golang/go#81238).
-    # Remove this env when go.mod moves to the Go release with the fix (expected 1.27.5,
-    # backport golang/go#82978). Tracked in gh-nibfin #523.
-    env:
-      GOEXPERIMENT: ${{ matrix.os == 'windows-latest' && 'nogreenteagc' || '' }}
     name: verify (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
@@ -21,7 +15,15 @@ jobs:
       matrix:
         # No hosted macOS job: it is often cancelled for lack of capacity, and Nibfin
         # reads such a cancel as a CI or CD failure. Linux checks the macOS build below.
-        os: [ubuntu-latest, windows-latest]
+        #
+        # TEMPORARY: no hosted Windows job either. On GitHub's Windows Server 2025 runners
+        # with AMX-capable Intel CPUs, Go's Windows exception handling writes past the
+        # space reserved below a goroutine stack and corrupts the heap; about 4% of
+        # Windows jobs crashed (golang/go#81238, no fix released yet).
+        # GOEXPERIMENT=nogreenteagc did not help. Linux checks the Windows build below.
+        # Add windows-latest back here, and to the ruleset's required checks, once go.mod
+        # moves to a Go release that fixes golang/go#81238.
+        os: [ubuntu-latest]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -65,6 +67,14 @@ jobs:
         env:
           GOOS: darwin
           GOARCH: arm64
+        run: |
+          go vet ./...
+          go build -trimpath ./...
+      - name: Check the Windows build
+        if: runner.os == 'Linux'
+        env:
+          GOOS: windows
+          GOARCH: amd64
         run: |
           go vet ./...
           go build -trimpath ./...
