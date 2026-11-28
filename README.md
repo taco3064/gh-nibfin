@@ -85,11 +85,10 @@ again up to 3 times, after 1, 2 and 4 seconds, with one `nibfin: podman pull
 <image> failed (<cause>); retry <n> of 3` line on stderr per retry, where the
 cause is the last line of Podman's error. The container then starts with
 `--pull=never`, so a container that started and failed is never run again.
-When all 4 tries of the login's or the check's pull fail and the image is in
-local storage, one `nibfin: podman pull <image> failed after 4 tries
-(<cause>); using the local image` line is written and the local image is used,
-as `--pull=newer` does. Otherwise the command fails with `podman_failed`,
-naming the image, the number of tries and Podman's own error output.
+Every pull is by digest, so an image already in local storage
+(`podman image exists <image>`) is used without a pull. When all 4 tries
+fail, the command fails with `podman_failed`, naming the image, the number of
+tries and Podman's own error output.
 
 ## Workflow templates
 
@@ -620,10 +619,26 @@ It needs Runners of that provider on the host (`no_runners` otherwise; add
 them with `runner add`).
 It creates the `nibfin-home-<provider>` Podman volume when it is missing and
 runs the CLI's own login (`claude auth login`, or `codex login --device-auth`)
-in `ghcr.io/taco3064/nibfin:main` with the Jobs' user namespace and config
-home. It then reads the state back with the CLI's own check
-(`claude auth status`, `codex login status`). Without a provider it logs in
-every provider with Runners on the host that is not logged in.
+in the image the Jobs run, with the Jobs' user namespace and config home. It
+then reads the state back with the CLI's own check (`claude auth status`,
+`codex login status`). Without a provider it logs in every provider with
+Runners on the host that is not logged in.
+
+The image is `ghcr.io/taco3064/nibfin@sha256:<digest>`, never a tag. The
+digest is the single `IMAGE_REF` of `.github/workflows/nibfin-job.yml` on the
+default branch of the repository the Runners serve (before the first Runner,
+the current directory's repository, as for `runner add`). When that
+repository has no `nibfin-job.yml` yet, it is the digest `init` would pin: the
+latest attested main image. The digest is resolved once per command, and
+`runner add`'s login and its checks use the same one. When it cannot be
+read, the command fails before any pull or container and names the
+repository, the file and the cause: `repo_unreadable` when the file cannot be
+read, `image_unresolved` when it has no `IMAGE_REF`, more than one, or one
+that is not the official image by digest, and `image_unresolved` or
+`image_unverified` when the latest image cannot be resolved or its
+attestation is not accepted. Without a terminal the login reports this as a
+`failed` step. The image is pulled only when it is not in local storage,
+retried as described above.
 
 On a terminal the CLI is attached to it. Otherwise the command prints the URL
 to open and the one-time code, and reads a pasted code from stdin. A
@@ -659,8 +674,10 @@ Every view shows the runner host:
   GitHub's runner list needs admin of that repository; for a collaborator the
   local service state is shown, GitHub as `needs admin`, with one line saying
   so (`"githubNeedsAdmin": true` in `--json`), not as an error;
-- each provider's login, from the CLI's own check run with `--pull=never`
-  (no `nibfin-home-<provider>` volume means not logged in).
+- each provider's login, from the CLI's own check run with `--pull=never` in
+  the same image by digest as `login` (no `nibfin-home-<provider>` volume
+  means not logged in). When that image cannot be resolved, or no Runner names
+  the repository to read it from, the provider shows that error instead.
 
 Without `-R` it shows the person view: the open Issues labelled `scope` or
 `request` and assigned to you on gh's default host, across repositories (GitHub's issue
