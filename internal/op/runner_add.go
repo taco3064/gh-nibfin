@@ -38,6 +38,12 @@ const (
 	memoryPerRunnerGB = 3
 )
 
+// keptProviderLine is the .env line of the test-only provider. gh nibfin never
+// offers it, but keeps it when it aligns or fills a Runner instead of switching
+// the Runner back to its slot directory's provider (Proposal R8.26). It is
+// built into the scripts below, so it never travels as an argument.
+const keptProviderLine = "NIBFIN_PROVIDER=scripted"
+
 // The runner-host scripts. They are constants; only data travels as their
 // arguments.
 const (
@@ -130,15 +136,18 @@ done
 	// envScript sets NIBFIN_PROVIDER=$2 in the .env of the slot $1, which the
 	// listener reads at start: every other line is kept, earlier
 	// NIBFIN_PROVIDER lines are dropped, and the file is replaced atomically.
+	// A .env that already holds keptProviderLine is left untouched, so a
+	// Runner set to the test-only provider stays on it (Proposal R8.26).
 	envScript = `set -e
 f="$1/.env"
+if grep -qxF '` + keptProviderLine + `' "$f" 2>/dev/null; then exit 0; fi
 if [ -f "$f" ]; then grep -v '^NIBFIN_PROVIDER=' "$f" > "$f.tmp" || [ $? -eq 1 ]; else : > "$f.tmp"; fi
 printf 'NIBFIN_PROVIDER=%s\n' "$2" >> "$f.tmp"
 mv -f "$f.tmp" "$f"
 `
 	// envCheckScript prints yes when the .env of the slot $1 has the line
-	// NIBFIN_PROVIDER=$2, otherwise no.
-	envCheckScript = `if grep -qxF "NIBFIN_PROVIDER=$2" "$1/.env" 2>/dev/null; then echo yes; else echo no; fi
+	// NIBFIN_PROVIDER=$2 or keptProviderLine, otherwise no.
+	envCheckScript = `if grep -qxF -e "NIBFIN_PROVIDER=$2" -e '` + keptProviderLine + `' "$1/.env" 2>/dev/null; then echo yes; else echo no; fi
 `
 )
 

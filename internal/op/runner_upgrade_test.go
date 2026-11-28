@@ -24,6 +24,9 @@ import (
 	"github.com/taco3064/gh-nibfin/internal/runners"
 )
 
+// keptProvider is the fake slots' env value for keptProviderLine.
+var keptProvider = strings.TrimPrefix(keptProviderLine, "NIBFIN_PROVIDER=")
+
 // upgradeShell simulates slotSpecScript and slotUpgradeScript on the fake
 // host; it returns their stdout and the stdin they expect.
 func (f *fakeHost) upgradeShell(name, slot string, args []string, exit int) (stdout, stdinSHA string) {
@@ -33,7 +36,7 @@ func (f *fakeHost) upgradeShell(name, slot string, args []string, exit int) (std
 			return "env no\nunit -\njob no\n", ""
 		}
 		out := "env no\n"
-		if s.env == args[2] {
+		if s.env == args[2] || s.env == keptProvider {
 			out = "env yes\n"
 		}
 		if s.unit {
@@ -56,7 +59,7 @@ func (f *fakeHost) upgradeShell(name, slot string, args []string, exit int) (std
 		text, _ = unitText(slot, args[0])
 	}
 	if exit == 0 && s != nil {
-		if args[4] == "1" {
+		if args[4] == "1" && s.env != keptProvider {
 			s.env = args[3]
 		}
 		if args[5] == "1" {
@@ -232,6 +235,59 @@ func TestHostUpgradePlanApplyReadBack(t *testing.T) {
 		t.Errorf("replan %q, %v", ids(Changes(steps)), err)
 	}
 	_ = gh
+}
+
+// TestHostUpgradeKeptProvider: a slot whose .env names the test-only
+// provider has its provider line planned, applied and read back as
+// unchanged, while its unit and labels and another slot's stale provider
+// line are still brought to the spec.
+func TestHostUpgradeKeptProvider(t *testing.T) {
+	f, _ := upgradeHost(t)
+	f.slots["claude-1"].env = keptProvider
+	ctx := context.Background()
+	h := RunnersUpgrade()
+	steps, _, err := h.Plan(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changing := []string{"runner-unit:claude-1", "runner-labels:claude-1", "runner-env:codex-1", "runner-labels:codex-1"}
+	if got := ids(Changes(steps)); !reflect.DeepEqual(got, changing) {
+		t.Errorf("changing %q", got)
+	}
+	for _, s := range steps {
+		if s.ID == "runner-env:claude-1" && (!s.NoChange || s.Current != "set") {
+			t.Errorf("env item %+v", s)
+		}
+	}
+	if err := h.Apply(ctx, Changes(steps)); err != nil {
+		t.Fatal(err)
+	}
+	wantEvents := []string{
+		"upgrade claude-1 env=0 unit=1",
+		"labels " + hostName("claude-1") + " nibfin,nibfin-42",
+		"upgrade codex-1 env=1 unit=0",
+		"labels " + hostName("codex-1") + " nibfin,nibfin-42",
+	}
+	if !reflect.DeepEqual(f.events, wantEvents) {
+		t.Errorf("events %q", f.events)
+	}
+	if f.slots["claude-1"].env != keptProvider || f.slots["codex-1"].env != "codex" {
+		t.Errorf("env claude-1 %q, codex-1 %q", f.slots["claude-1"].env, f.slots["codex-1"].env)
+	}
+	var checks Checks
+	r := Result{}
+	if err := h.ReadBack(ctx, &checks, r); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range checks.List(nil) {
+		if !c.Confirmed {
+			t.Errorf("not confirmed: %+v", c)
+		}
+	}
+	first := resultJSON(t, r)["runners"].(map[string]any)["slots"].([]any)[0].(map[string]any)
+	if first["slot"] != "claude-1" || first["env"] != true {
+		t.Errorf("slot %v", first)
+	}
 }
 
 func TestHostUpgradeMachine(t *testing.T) {
@@ -616,6 +672,23 @@ func TestUpgradeScriptsUnderSh(t *testing.T) {
 	}
 	if env, _ := os.ReadFile(filepath.Join(slot, ".env")); string(env) != "A=1\nNIBFIN_PROVIDER=claude\n" {
 		t.Errorf(".env = %q", env)
+	}
+
+	// The test-only provider line counts as set and is kept when the
+	// upgrade also writes the unit.
+	kept := "A=1\nNIBFIN_PROVIDER=scripted\n"
+	os.WriteFile(filepath.Join(slot, ".env"), []byte(kept), 0o644)
+	if sp, err = u.spec(ctx, inv, r, CodeRunnerInstallFailed); err != nil || !sp.env {
+		t.Errorf("spec with the kept provider %+v, %v", sp, err)
+	}
+	if err := u.upgradeSlot(ctx, inv, "claude-1", "claude", true, true); err != nil {
+		t.Fatal(err)
+	}
+	if l := readLog(); l != want {
+		t.Errorf("systemctl = %q, want %q", l, want)
+	}
+	if env, _ := os.ReadFile(filepath.Join(slot, ".env")); string(env) != kept {
+		t.Errorf("kept .env = %q", env)
 	}
 
 	// A failing stop writes nothing.

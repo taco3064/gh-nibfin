@@ -258,6 +258,29 @@ func TestEnvScriptsUnderSh(t *testing.T) {
 	if b, _ := os.ReadFile(env); string(b) != "NIBFIN_PROVIDER=claude\n" {
 		t.Errorf(".env = %q", b)
 	}
+	// The test-only provider line is kept byte for byte and counts as set,
+	// whichever provider the slot directory names.
+	kept := "LANG=C.UTF-8\nNIBFIN_PROVIDER=scripted\nJAVA_HOME=/j"
+	os.WriteFile(env, []byte(kept), 0o644)
+	if !check() {
+		t.Error("check failed for the kept provider line")
+	}
+	set("claude")
+	if b, _ := os.ReadFile(env); string(b) != kept {
+		t.Errorf("kept .env = %q", b)
+	}
+	if _, err := os.Stat(env + ".tmp"); err == nil {
+		t.Error("tmp .env left")
+	}
+	// A provider line that only starts with it is still replaced.
+	os.WriteFile(env, []byte("NIBFIN_PROVIDER=scripted2\n"), 0o644)
+	if check() {
+		t.Error("check passed for scripted2")
+	}
+	set("claude")
+	if b, _ := os.ReadFile(env); string(b) != "NIBFIN_PROVIDER=claude\n" {
+		t.Errorf(".env = %q", b)
+	}
 }
 
 // TestDeployKeyScriptsUnderSh runs the real deploy key scripts: the pair is

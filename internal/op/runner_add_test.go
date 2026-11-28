@@ -197,12 +197,12 @@ func (f *fakeHost) Shell(ctx context.Context, script string, args ...string) *ex
 		f.events = append(f.events, "unitdir "+args[0])
 	case "env":
 		f.events = append(f.events, "env "+slot+" "+args[1])
-		if s := f.slots[slot]; exit == 0 && s != nil {
+		if s := f.slots[slot]; exit == 0 && s != nil && s.env != keptProvider {
 			s.env = args[1]
 		}
 	case "envcheck":
 		stdout = "no\n"
-		if s := f.slots[slot]; s != nil && s.env == args[1] {
+		if s := f.slots[slot]; s != nil && (s.env == args[1] || s.env == keptProvider) {
 			stdout = "yes\n"
 		}
 	case "unit":
@@ -609,6 +609,16 @@ func TestRunnerAddMachineUnitDir(t *testing.T) {
 	want = []string{"env claude-3 claude", "unitdir " + unitDir, "unit nibfin-runner-claude-3.service"}
 	if err != nil || !reflect.DeepEqual(f.events, want) || fx.gh.tokens != 0 || len(*fx.auth) != downloads {
 		t.Errorf("incomplete only: %v, events %v, tokens %d", err, f.events, fx.gh.tokens)
+	}
+
+	// A half-installed slot set to the test-only provider keeps it, and the
+	// read-back accepts it.
+	f.slots["claude-4"] = &fakeSlot{configured: true, name: "c", url: "https://github.com/cur/repo", env: keptProvider}
+	f.events = nil
+	_, _, err = Run(context.Background(), RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1}), &yes{})
+	want = []string{"env claude-4 claude", "unitdir " + unitDir, "unit nibfin-runner-claude-4.service"}
+	if err != nil || !reflect.DeepEqual(f.events, want) || f.slots["claude-4"].env != keptProvider {
+		t.Errorf("kept provider: %v, events %v, env %q", err, f.events, f.slots["claude-4"].env)
 	}
 }
 
