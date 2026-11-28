@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { issueOfTitle, parseJobTitle } from './build'
 import { createGitHub } from './github'
 import { check, minInterval, missingWorkflowInterval } from './poller'
-import { initialState, repos, type State } from './state'
-import { FakeGitHub, inProgressPath, issueJSON, issuesPath, jobsPath, runJSON, runnersPath, runsPath, searchPathOf, token, quick } from './testing'
+import { createdQuery, deliveredQuery, initialState, repos, type State } from './state'
+import { FakeGitHub, inProgressPath, issueJSON, issuesPath, jobsPath, runJSON, runnersPath, runsPath, searchPathOf, token, trendDateOf, quick } from './testing'
 
 const core = 'taco3064/nibfin-core'
 const cli = 'taco3064/gh-nibfin'
@@ -73,9 +73,9 @@ describe('check', () => {
     expect(two.errors).toEqual([])
     expect(fake.graphqlCalls()).toHaveLength(0)
     const etagged = fake.requests.filter((r) => r.headers['If-None-Match'])
-    // Every conditional read sent its ETag; only the three searches, whose
-    // answers carried none, send none.
-    expect(fake.requests.length - etagged.length).toBe(3)
+    // Every conditional read sent its ETag; only the 9 searches (2 totals
+    // and 7 trend days), whose answers carried none, send none.
+    expect(fake.requests.length - etagged.length).toBe(9)
     expect(two.state.seq).toBe(1)
     expect(two.state.okAt).toBe(t0 + minInterval)
   })
@@ -346,7 +346,7 @@ describe('check', () => {
       await first(fake)
       const qs = fake
         .gets()
-        .filter((p) => p.startsWith('search/issues?per_page=1&'))
+        .filter((p) => p.startsWith('search/issues?per_page=1&') && trendDateOf(p) === null)
         .map((p) => new URLSearchParams(p.slice('search/issues?'.length)).get('q'))
       expect(qs).toEqual([created, delivered])
       expect(qs[1]).not.toContain('created:')
@@ -384,25 +384,19 @@ describe('check', () => {
 })
 
 describe('delivered trend', () => {
-  // closed builds a trend item; n makes its URL unique.
-  const closed = (n: number, at: string) => ({ html_url: `https://github.com/taco3064/gh-nibfin/issues/${n}`, closed_at: at })
   const trend = (state: State) => state.data?.summary.days
-  const trendQ = 'repo:taco3064/nibfin-core repo:taco3064/gh-nibfin repo:taco3064/nibfin-e2e is:issue is:closed label:delivered closed:>=2026-11-19T00:00:00+08:00'
+  const dayQ = (date: string) => `repo:taco3064/nibfin-core repo:taco3064/gh-nibfin repo:taco3064/nibfin-e2e is:issue is:closed label:delivered closed:${date}T00:00:00+08:00..${date}T23:59:59+08:00`
+  const dates = (from: number, to = from + 6) => Array.from({ length: to - from + 1 }, (_, i) => `2026-11-${String(from + i).padStart(2, '0')}`)
+  const etagsOf = (ds: string[]) => Object.fromEntries(ds.map((d) => [d, `W/"${d}"`]))
+  const ifNoneMatch = (fake: FakeGitHub) => fake.requests.filter((r) => trendDateOf(r.path) !== null).map((r) => r.headers['If-None-Match'] ?? null)
 
-  it('reads the Issues closed since Taipei midnight 6 days ago and buckets them by Taipei day', async () => {
+  it('counts each of the 7 Taipei days that end today with one count-only search, oldest first', async () => {
     const fake = new FakeGitHub()
-    fake.trend.items = [
-      closed(1, '2026-11-18T16:00:00Z'), // 19 Nov 00:00 in Taipei
-      closed(2, '2026-11-20T03:00:00Z'),
-      closed(3, '2026-11-20T15:59:59Z'), // still 20 Nov in Taipei
-      closed(4, '2026-11-20T16:00:00Z'), // 21 Nov in Taipei
-      closed(5, '2026-11-24T16:30:00Z'), // 25 Nov in Taipei
-    ]
+    fake.trend.counts = { '2026-11-19': 1, '2026-11-20': 2, '2026-11-21': 1, '2026-11-25': 1, '2026-11-18': 9, '2026-11-26': 9 }
     const { state, errors } = await first(fake)
     expect(errors).toEqual([])
-    expect(fake.trendQueries()).toEqual([trendQ])
-    const path = fake.gets().find((p) => p.startsWith('search/issues?per_page=100&page=1'))
-    expect(path).toContain('sort=created&order=asc')
+    expect(fake.trendQueries()).toEqual(dates(19).map(dayQ))
+    for (const p of fake.gets().filter((x) => trendDateOf(x) !== null)) expect(p).toMatch(/^search\/issues\?per_page=1&q=/)
     expect(trend(state)).toEqual([
       { date: '2026-11-19', delivered: 1 },
       { date: '2026-11-20', delivered: 2 },
@@ -412,70 +406,111 @@ describe('delivered trend', () => {
       { date: '2026-11-24', delivered: 0 },
       { date: '2026-11-25', delivered: 1 },
     ])
-    // The stored result and the built data hold close times and counts only.
-    expect(Object.keys(state.search.trend.result ?? {})).toEqual(['start', 'closedAt'])
+    // The stored result and the built data hold counts only.
+    expect(Object.keys(state.search.trend.result ?? {})).toEqual(['start', 'days'])
     expect(JSON.stringify(state.data?.summary)).not.toContain('issues/')
   })
 
-  it('puts 2026-11-26T16:30:00Z on 27 Nov', async () => {
+  it('ends a check with 302 delivered Issues in 7 days and summary totals above 300 without an error', async () => {
     const fake = new FakeGitHub()
-    fake.trend.items = [closed(1, '2026-11-26T16:30:00Z')]
-    const now = Date.parse('2026-11-27T01:00:00Z')
+    fake.set(searchPathOf(createdQuery), { total_count: 402, incomplete_results: false, items: [] }, null)
+    fake.set(searchPathOf(deliveredQuery), { total_count: 330, incomplete_results: false, items: [] }, null)
+    fake.trend.counts = { '2026-11-19': 40, '2026-11-20': 41, '2026-11-21': 42, '2026-11-22': 43, '2026-11-23': 44, '2026-11-24': 45, '2026-11-25': 47 }
+    const { state, errors } = await first(fake)
+    expect(errors).toEqual([])
+    expect(fake.trendQueries()).toHaveLength(7)
+    expect(trend(state)?.reduce((n, d) => n + d.delivered, 0)).toBe(302)
+    expect(trend(state)?.map((d) => d.delivered)).toEqual([40, 41, 42, 43, 44, 45, 47])
+    expect(state.data?.summary).toEqual({ since: '2026-11-21T00:00:00+08:00', created: 402, delivered: 330, days: trend(state) })
+    // The cost of the trend is 7 requests, whatever the counts are.
+    fake.trend.counts['2026-11-25'] = 5047
+    const two = await run(fake, state, t0 + minInterval)
+    expect(two.errors).toEqual([])
+    expect(fake.trendQueries()).toHaveLength(7)
+    expect(trend(two.state)?.at(-1)).toEqual({ date: '2026-11-25', delivered: 5047 })
+  })
+
+  it('puts the count of 27 Nov last when it is 27 Nov in Taipei', async () => {
+    const fake = new FakeGitHub()
+    fake.trend.counts = { '2026-11-27': 1 }
+    const now = Date.parse('2026-11-26T16:30:00Z') // 00:30 on 27 Nov in Taipei
     const { state } = await run(fake, initialState(), now)
     const days = trend(state) ?? []
-    expect(days.map((d) => d.date)).toEqual(['2026-11-21', '2026-11-22', '2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27'])
+    expect(days.map((d) => d.date)).toEqual(dates(21))
     expect(days.map((d) => d.delivered)).toEqual([0, 0, 0, 0, 0, 0, 1])
   })
 
-  it('reads more than 100 Issues over two pages', async () => {
+  it('sends the stored ETag of each date and keeps the counts of dates that answer 304', async () => {
     const fake = new FakeGitHub()
-    fake.trend.items = Array.from({ length: 130 }, (_, i) => closed(i + 1, i < 100 ? '2026-11-23T02:00:00Z' : '2026-11-24T02:00:00Z'))
-    const { state, errors } = await first(fake)
-    expect(errors).toEqual([])
-    expect(fake.trendQueries()).toHaveLength(2)
-    expect(fake.gets().some((p) => p.includes('per_page=100&page=2'))).toBe(true)
-    expect(trend(state)?.map((d) => d.delivered)).toEqual([0, 0, 0, 0, 100, 30, 0])
-  })
-
-  it('fails without sending a page past the cap when more than 3 pages are needed', async () => {
-    const fake = new FakeGitHub()
-    fake.trend.items = Array.from({ length: 100 }, (_, i) => closed(i + 1, '2026-11-23T02:00:00Z'))
-    fake.trend.total = 301
-    const { state, errors } = await first(fake)
-    expect(fake.trendQueries()).toHaveLength(1)
-    expect(errors.map((e) => e.message)).toEqual(['read the delivered trend: 301 Issues need more than 3 pages'])
-    expect(trend(state)).toBeUndefined()
-    expect(state.data?.summary).toMatchObject({ created: 50, delivered: 42, error: { code: 'github_api_failed', message: 'read the delivered trend: 301 Issues need more than 3 pages' } })
-  })
-
-  it('fails on incomplete results and on a count that differs from total_count', async () => {
-    const fake = new FakeGitHub()
-    fake.trend.items = [closed(1, '2026-11-23T02:00:00Z')]
-    fake.trend.incomplete = true
+    fake.trend = { counts: { '2026-11-23': 1, '2026-11-25': 2 }, etags: etagsOf(dates(19)) }
     const one = await first(fake)
-    expect(one.errors.map((e) => e.message)).toEqual(['read the delivered trend: GitHub reported incomplete results'])
+    expect(ifNoneMatch(fake)).toEqual(Array(7).fill(null))
+    expect(one.state.search.trend.etags).toEqual(dates(19).map((d) => `W/"${d}"`))
+    const two = await run(fake, one.state, t0 + minInterval)
+    expect(ifNoneMatch(fake)).toEqual(dates(19).map((d) => `W/"${d}"`))
+    expect(two.changed).toBe(false)
+    expect(two.errors).toEqual([])
+    expect(two.state.search.trend.result).toEqual(one.state.search.trend.result)
+    expect(trend(two.state)?.map((d) => d.delivered)).toEqual([0, 0, 0, 0, 1, 0, 2])
+
+    // Today changes: only that date answers 200, the others keep their 304.
+    fake.trend.counts['2026-11-25'] = 3
+    fake.trend.etags = { ...fake.trend.etags, '2026-11-25': 'W/"25b"' }
+    const three = await run(fake, two.state, t0 + 2 * minInterval)
+    expect(three.errors).toEqual([])
+    expect(three.changed).toBe(true)
+    expect(trend(three.state)?.map((d) => d.delivered)).toEqual([0, 0, 0, 0, 1, 0, 3])
+    expect(three.state.search.trend.etags.at(-1)).toBe('W/"25b"')
+  })
+
+  it('reads the new 7 days at the first check after Taipei midnight, reusing the ETags of the 6 dates that remain', async () => {
+    const fake = new FakeGitHub()
+    fake.trend = { counts: { '2026-11-23': 1 }, etags: etagsOf(dates(19, 26)) }
+    const late = Date.parse('2026-11-25T15:59:50Z') // 23:59:50 on 25 Nov in Taipei
+    const one = await run(fake, initialState(), late)
+    expect(trend(one.state)?.at(-1)?.date).toBe('2026-11-25')
+    // 10 s before the probe would be due again; the same day reads nothing.
+    await run(fake, one.state, late + 5_000)
+    expect(fake.trendQueries()).toEqual([])
+    const two = await run(fake, one.state, late + 20_000)
+    expect(fake.trendQueries()).toEqual(dates(20).map(dayQ))
+    expect(ifNoneMatch(fake)).toEqual([...dates(20, 25).map((d) => `W/"${d}"`), null])
+    expect(two.errors).toEqual([])
+    expect(trend(two.state)?.map((d) => d.date)).toEqual(dates(20))
+    expect(trend(two.state)?.map((d) => d.delivered)).toEqual([0, 0, 0, 1, 0, 0, 0])
+    expect(two.state.search.trend.etags).toEqual(dates(20).map((d) => `W/"${d}"`))
+  })
+
+  it('fails on incomplete results or a missing total_count, naming the date', async () => {
+    const fake = new FakeGitHub()
+    fake.trend.incomplete = ['2026-11-23']
+    const one = await first(fake)
+    expect(one.errors.map((e) => e.message)).toEqual(['read the delivered trend: GitHub reported incomplete results for 2026-11-23'])
     expect(trend(one.state)).toBeUndefined()
 
-    fake.trend = { items: [closed(1, '2026-11-23T02:00:00Z'), closed(1, '2026-11-23T02:00:00Z')] }
-    const two = await first(fake)
-    expect(two.errors.map((e) => e.message)).toEqual(['read the delivered trend: read 1 Issues, but total_count is 2'])
+    const other = new FakeGitHub()
+    other.set(searchPathOf(dayQ('2026-11-24')), { items: [] }, null)
+    const two = await first(other)
+    expect(two.errors.map((e) => e.message)).toEqual(['read the delivered trend: no total_count for 2026-11-24'])
     expect(trend(two.state)).toBeUndefined()
   })
 
-  it('keeps the stored result on a failed page, leaves days out and reads again next check', async () => {
+  it('keeps the stored result and ETags on a failed date, leaves days out and recovers on the next check', async () => {
     const fake = new FakeGitHub()
-    fake.trend.items = [closed(1, '2026-11-23T02:00:00Z')]
+    fake.trend = { counts: { '2026-11-23': 1 }, etags: etagsOf(dates(19)) }
     const one = await first(fake)
     expect(trend(one.state)?.[4]).toEqual({ date: '2026-11-23', delivered: 1 })
-    fake.trend.items = Array.from({ length: 150 }, (_, i) => closed(i + 1, '2026-11-24T02:00:00Z'))
-    fake.trend.failPage = { page: 2, status: 502 }
+    fake.trend.counts['2026-11-24'] = 150
+    fake.trend.etags = { ...fake.trend.etags, '2026-11-24': 'W/"24b"' }
+    fake.trend.fail = { '2026-11-25': 502 }
     const two = await run(fake, one.state, t0 + minInterval)
     expect(two.errors).toHaveLength(1)
     expect(two.errors[0].message).toContain('HTTP 502')
     expect(two.state.search.trend.result).toEqual(one.state.search.trend.result)
+    expect(two.state.search.trend.etags).toEqual(one.state.search.trend.etags)
     expect(two.state.data?.summary.days).toBeUndefined()
     expect(two.state.data?.summary).toMatchObject({ created: 50, delivered: 42, error: { message: expect.stringContaining('HTTP 502') } })
-    fake.trend.failPage = undefined
+    fake.trend.fail = undefined
     const three = await run(fake, two.state, t0 + 2 * minInterval)
     expect(three.errors).toEqual([])
     expect(trend(three.state)?.[5]).toEqual({ date: '2026-11-24', delivered: 150 })
@@ -484,45 +519,16 @@ describe('delivered trend', () => {
 
   it('names the count error before the trend error', async () => {
     const fake = new FakeGitHub()
-    fake.fail(searchPathOf('repo:taco3064/nibfin-core repo:taco3064/gh-nibfin repo:taco3064/nibfin-e2e is:issue created:>=2026-11-21T00:00:00+08:00'), 403, 'rate limit')
-    fake.trend.incomplete = true
+    fake.fail(searchPathOf(createdQuery), 403, 'rate limit')
+    fake.trend.incomplete = ['2026-11-19']
     const { state } = await first(fake)
     expect(state.data?.summary.error?.message).toContain('HTTP 403: rate limit')
-  })
-
-  it('sends the ETag of a stored single-page answer and keeps it on 304', async () => {
-    const fake = new FakeGitHub()
-    fake.trend = { items: [closed(1, '2026-11-23T02:00:00Z')], etag: 'W/"t1"' }
-    const one = await first(fake)
-    const two = await run(fake, one.state, t0 + minInterval)
-    const req = fake.requests.find((r) => r.path.startsWith('search/issues?per_page=100'))
-    expect(req?.headers['If-None-Match']).toBe('W/"t1"')
-    expect(two.changed).toBe(false)
-    expect(two.errors).toEqual([])
-    expect(trend(two.state)?.[4].delivered).toBe(1)
-  })
-
-  it('reads the new 7 days at the first check after Taipei midnight, before the probe is due', async () => {
-    const fake = new FakeGitHub()
-    fake.trend = { items: [closed(1, '2026-11-23T02:00:00Z')], etag: 'W/"t1"' }
-    const late = Date.parse('2026-11-25T15:59:50Z') // 23:59:50 on 25 Nov in Taipei
-    const one = await run(fake, initialState(), late)
-    expect(trend(one.state)?.at(-1)?.date).toBe('2026-11-25')
-    // 10 s before the probe would be due again; the same day reads nothing.
-    await run(fake, one.state, late + 5_000)
-    expect(fake.trendQueries()).toEqual([])
-    const two = await run(fake, one.state, late + 20_000)
-    const req = fake.requests.find((r) => r.path.startsWith('search/issues?per_page=100'))
-    expect(req?.headers['If-None-Match']).toBeUndefined()
-    expect(fake.trendQueries()).toEqual([trendQ.replace('2026-11-19', '2026-11-20')])
-    expect(trend(two.state)?.map((d) => d.date)).toEqual(['2026-11-20', '2026-11-21', '2026-11-22', '2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26'])
-    expect(trend(two.state)?.map((d) => d.delivered)).toEqual([0, 0, 0, 1, 0, 0, 0])
   })
 
   it('reads the trend last: a spent budget holds back only the trend, read on the next check', async () => {
     const fake = new FakeGitHub()
     fake.set(issuesPath(cli), [issueJSON(1)])
-    fake.trend.items = [closed(1, '2026-11-23T02:00:00Z')]
+    fake.trend.counts = { '2026-11-23': 1 }
     // 3 × (issues, 2 workflows, runners), 2 searches and 1 blocker query.
     const one = await run(fake, initialState(), t0, 15)
     expect(fake.requests).toHaveLength(15)
@@ -533,8 +539,15 @@ describe('delivered trend', () => {
     expect(one.state.data?.summary.days).toBeUndefined()
     expect(issuesOf(one.state, cli).map((i) => i.number)).toEqual([1])
     expect(one.state.blockers.lastError).toBeNull()
+
+    // A budget spent part way through the trend fails the trend as a whole.
+    const mid = await run(fake, initialState(), t0, 18)
+    expect(fake.trendQueries()).toHaveLength(3)
+    expect(mid.errors.map((e) => e.message)).toEqual([expect.stringContaining('request budget of this check reached')])
+    expect(mid.state.search.trend.result).toBeNull()
+
     const two = await run(fake, one.state, t0 + minInterval)
-    expect(fake.trendQueries()).toEqual([trendQ])
+    expect(fake.trendQueries()).toEqual(dates(19).map(dayQ))
     expect(two.errors).toEqual([])
     expect(trend(two.state)?.[4].delivered).toBe(1)
   })

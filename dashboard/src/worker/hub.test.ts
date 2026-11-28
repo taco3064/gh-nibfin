@@ -4,11 +4,13 @@ import { createGitHub } from './github'
 import { createHub, type Socket, type Store } from './hub'
 import type { LiveEvent } from './messages'
 import { minInterval } from './poller'
-import type { State } from './state'
-import { FakeGitHub, issueJSON, issuesPath, token, quick } from './testing'
+import { createdQuery, deliveredQuery, type State } from './state'
+import { FakeGitHub, issueJSON, issuesPath, searchPathOf, token, quick } from './testing'
 
 const t0 = Date.parse('2026-11-25T00:00:00Z')
 const cli = 'taco3064/gh-nibfin'
+// The 7 Taipei days that end on 25 Nov, the Taipei date of t0, without a delivery.
+const noDays = ['19', '20', '21', '22', '23', '24', '25'].map((d) => ({ date: `2026-11-${d}`, delivered: 0 }))
 
 class FakeSocket implements Socket {
   sent: string[] = []
@@ -272,7 +274,46 @@ describe('hub with state stored before the trend', () => {
     expect(kinds(late)).toContain('snapshot')
     fake.reset()
     await hub.alarm()
-    expect(store.state?.search.trend.result).toEqual({ start: '2026-11-19', closedAt: [] })
-    expect(fake.trendQueries()).toHaveLength(1)
+    expect(store.state?.search.trend.result).toEqual({ start: '2026-11-19', days: noDays })
+    expect(fake.trendQueries()).toHaveLength(7)
+  })
+
+  it('reads again a trend stored as close times, without an error', async () => {
+    const { store, hub, fake, tick } = setup()
+    const s = new FakeSocket()
+    store.clients.push(s)
+    await hub.alarm()
+    const old = structuredClone(store.state) as State
+    ;(old.search.trend as unknown as { result: unknown; etags: unknown[] }).result = { start: '2026-11-19', closedAt: ['2026-11-20T03:00:00Z'] }
+    old.search.trend.etags = ['W/"old"']
+    store.state = old
+    fake.trend.counts = { '2026-11-20': 1 }
+    fake.reset()
+    s.sent = []
+    tick()
+    await hub.alarm()
+    expect(fake.trendQueries()).toHaveLength(7)
+    expect(fake.requests.some((r) => r.headers['If-None-Match'] === 'W/"old"')).toBe(false)
+    expect(store.state?.search.trend.result?.days.map((d) => d.delivered)).toEqual([0, 1, 0, 0, 0, 0, 0])
+    expect(kinds(s)).toEqual(['snapshot', 'checked'])
+  })
+})
+
+describe('hub with more than 300 Issues in the counted range', () => {
+  it('pushes checked after the snapshot on every check', async () => {
+    const { fake, store, hub, tick } = setup()
+    fake.set(searchPathOf(createdQuery), { total_count: 402, items: [] }, null)
+    fake.set(searchPathOf(deliveredQuery), { total_count: 330, items: [] }, null)
+    fake.trend.counts = { '2026-11-19': 40, '2026-11-20': 41, '2026-11-21': 42, '2026-11-22': 43, '2026-11-23': 44, '2026-11-24': 45, '2026-11-25': 47 }
+    const a = new FakeSocket()
+    store.clients.push(a)
+    await hub.alarm()
+    tick()
+    await hub.alarm()
+    expect(kinds(a)).toEqual(['snapshot', 'checked', 'checked'])
+    const snap = a.events()[0]
+    expect(snap.event === 'snapshot' && snap.result.summary).toMatchObject({ created: 402, delivered: 330 })
+    expect(snap.event === 'snapshot' && snap.result.summary.days?.reduce((n, d) => n + d.delivered, 0)).toBe(302)
+    expect(snap.event === 'snapshot' && snap.result.summary.error).toBeUndefined()
   })
 })

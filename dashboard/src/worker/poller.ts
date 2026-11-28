@@ -4,13 +4,15 @@
 
 import { buildLiveData, issueKey } from './build'
 import { GitHubError, noToken, searchPath, type GitHub } from './github'
-import type { ApiError, Blocker, Run } from './messages'
+import type { ApiError, Blocker, Run, TrendDay } from './messages'
 import {
   createdQuery,
   currentErrors,
   deliveredQuery,
+  addDays,
   repos,
-  trendQuery,
+  trendDayQuery,
+  trendDays,
   trendStart,
   workflows,
   type BlockersEntry,
@@ -160,63 +162,54 @@ async function readIssues(gh: GitHub, repo: string, p: Probe<IssuesResult>, now:
   return changed ? { kind: 'new', result: { pages }, etags, poll } : { kind: 'same', poll }
 }
 
-// trendPages caps the trend read at 300 delivered Issues in 7 days, well
-// inside the request budget.
-export const trendPages = 3
-
 function trendFail(what: string): GitHubError {
   return new GitHubError(200, null, { code: 'github_api_failed', message: `read the delivered trend: ${what}` })
 }
 
-// readTrend reads every delivered Issue closed since Taipei midnight 6 days
-// before today, page by page in a fixed order, and keeps only their close
-// times. It fails as a whole, keeping the stored result, when a page fails,
-// GitHub reports incomplete results, the Issues read differ from
-// total_count, or more than trendPages pages would be needed. It is read
-// when due, and at once when the Taipei day has moved past the stored one.
-// A stored single-page answer is asked for with its ETag.
+// readTrend reads the delivered count of each of the trendDays Taipei dates
+// that end today, oldest first, as one count-only search per date, so its
+// cost does not grow with the number of Issues. A date the stored result
+// already holds is asked for with its ETag and keeps its count on 304, also
+// after the Taipei day has moved on. It fails as a whole, keeping the
+// stored result and ETags, when a request fails or a search has no
+// total_count or reports incomplete results. It is read when due, and at
+// once when the Taipei day has moved past the stored one.
 async function readTrend(gh: GitHub, p: Probe<TrendResult>, now: number): Promise<Outcome<TrendResult>> {
   const start = trendStart(now)
   const sameDay = p.result !== null && p.result.start === start
   if (now < p.due && (p.result === null || sameDay)) return { kind: 'skip' }
-  const q = trendQuery(start)
-  const seen = new Set<string>()
-  const closedAt: string[] = []
+  const stored = new Map<string, { delivered: number; etag: string | null }>()
+  p.result?.days.forEach((d, i) => stored.set(d.date, { delivered: d.delivered, etag: p.etags[i] ?? null }))
+  const days: TrendDay[] = []
   const etags: (string | null)[] = []
+  let changed = !sameDay
   let poll: number | null = null
   try {
-    for (let page = 1; ; page++) {
-      const path = searchPath(q, { perPage, page, sort: 'created', order: 'asc' })
-      const etag = page === 1 && sameDay && p.etags.length === 1 ? (p.etags[0] ?? null) : null
+    for (let i = 0; i < trendDays; i++) {
+      const date = addDays(start, i)
+      const path = searchPath(trendDayQuery(date))
+      const old = stored.get(date)
+      const etag = old?.etag ?? null
       const res = await gh.get(path, etag)
       poll = Math.max(poll ?? 0, res.pollInterval ?? 0) || null
       if (res.status === 304) {
-        if (etag === null) throw new GitHubError(304, null, { code: 'github_api_failed', message: `GET ${path}: HTTP 304 without a stored answer` })
-        return { kind: 'same', poll }
+        if (!old || etag === null) throw new GitHubError(304, null, { code: 'github_api_failed', message: `GET ${path}: HTTP 304 without a stored answer` })
+        days.push({ date, delivered: old.delivered })
+        etags.push(etag)
+        continue
       }
       const body = obj(res.body)
       const total = body.total_count
-      if (typeof total !== 'number') throw trendFail('no total_count')
-      if (body.incomplete_results === true) throw trendFail('GitHub reported incomplete results')
-      if (total > trendPages * perPage) throw trendFail(`${total} Issues need more than ${trendPages} pages`)
-      const items = list(body.items).map(obj)
-      for (const it of items) {
-        const key = str(it.html_url) || `${str(it.repository_url)}#${String(it.number)}`
-        if (seen.has(key)) continue
-        seen.add(key)
-        closedAt.push(str(it.closed_at))
-      }
+      if (typeof total !== 'number') throw trendFail(`no total_count for ${date}`)
+      if (body.incomplete_results === true) throw trendFail(`GitHub reported incomplete results for ${date}`)
+      days.push({ date, delivered: total })
       etags.push(res.etag)
-      if (closedAt.length >= total || items.length < perPage) {
-        if (closedAt.length !== total) throw trendFail(`read ${closedAt.length} Issues, but total_count is ${total}`)
-        break
-      }
-      if (page >= trendPages) throw trendFail(`more than ${trendPages} pages`)
+      changed = true
     }
   } catch (e) {
     return { kind: 'failed', error: asError(e) }
   }
-  return { kind: 'new', result: { start, closedAt }, etags, poll }
+  return changed ? { kind: 'new', result: { start, days }, etags, poll } : { kind: 'same', poll }
 }
 
 function parseRuns(repo: string) {
