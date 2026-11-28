@@ -125,7 +125,7 @@ describe('Summary against the Summary type of messages.ts', () => {
 
   it('validates a Summary with days', async () => {
     const fake = new FakeGitHub()
-    fake.trend.items = [{ html_url: 'https://github.com/x/y/issues/1', closed_at: '2026-11-24T01:00:00Z' }]
+    fake.trend.counts = { '2026-11-24': 1 }
     const s = await summaryOf(fake)
     expect(s?.days).toHaveLength(7)
     expect(validateSummary(s)).toBe(true)
@@ -135,7 +135,7 @@ describe('Summary against the Summary type of messages.ts', () => {
 
   it('validates a Summary without days after a failed trend read', async () => {
     const fake = new FakeGitHub()
-    fake.trend.failPage = { page: 1, status: 500 }
+    fake.trend.fail = { '2026-11-19': 500 }
     const s = await summaryOf(fake)
     expect(s?.days).toBeUndefined()
     expect(s?.error).toBeDefined()

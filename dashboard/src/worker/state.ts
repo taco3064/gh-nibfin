@@ -2,7 +2,7 @@
 // time and last error, and the LiveData last built from them. It is plain
 // JSON, kept under one Durable Object storage key.
 
-import type { ApiError, Blocker, LiveData, Run } from './messages'
+import type { ApiError, Blocker, LiveData, Run, TrendDay } from './messages'
 
 export const repos = ['taco3064/nibfin-core', 'taco3064/gh-nibfin', 'taco3064/nibfin-e2e'] as const
 export type Repo = (typeof repos)[number]
@@ -21,10 +21,11 @@ export const deliveredQuery = `repo:taco3064/nibfin-core repo:taco3064/gh-nibfin
 // trendDays is the length of the delivered trend, today included.
 export const trendDays = 7
 
-// trendQuery is deliveredQuery closed since Taipei midnight of start
-// (YYYY-MM-DD), the trend's first day.
-export function trendQuery(start: string): string {
-  return `repo:taco3064/nibfin-core repo:taco3064/gh-nibfin repo:taco3064/nibfin-e2e is:issue is:closed label:delivered closed:>=${start}T00:00:00+08:00`
+// trendDayQuery is deliveredQuery closed on one Asia/Taipei date
+// (YYYY-MM-DD), from its midnight to its last second. Today uses the same
+// whole-day range, so the query for a date never changes as days pass.
+export function trendDayQuery(date: string): string {
+  return `repo:taco3064/nibfin-core repo:taco3064/gh-nibfin repo:taco3064/nibfin-e2e is:issue is:closed label:delivered closed:${date}T00:00:00+08:00..${date}T23:59:59+08:00`
 }
 
 const taipeiOffset = 8 * 3600_000 // Asia/Taipei is UTC+8, without daylight saving time
@@ -52,7 +53,8 @@ export interface Source {
   errorAt: number | null
 }
 
-// Probe is a conditional read. etags holds one ETag per page.
+// Probe is a conditional read. etags holds one ETag per page, or for the
+// trend one per day in the order of its days.
 export interface Probe<T> extends Source {
   etags: (string | null)[]
   result: T | null
@@ -91,11 +93,11 @@ export interface JobBase {
   url: string
 }
 
-// TrendResult holds the close time of every delivered Issue closed since
-// Taipei midnight of start, read over every page of the trend search.
+// TrendResult holds the delivered count of each of the trendDays Taipei
+// dates from start, oldest first, each read as one search total.
 export interface TrendResult {
   start: string
-  closedAt: string[]
+  days: TrendDay[]
 }
 
 export interface BlockersEntry {
@@ -154,9 +156,12 @@ export function initialState(): State {
 }
 
 // loadedState fills in what a state stored by an older Worker lacks, so a
-// Worker deployed over old storage reads it: the trend probe, added later.
+// Worker deployed over old storage reads it: the trend probe, added later,
+// and a trend stored as close times rather than day counts, which is
+// simply read again.
 export function loadedState(state: State): State {
-  if (!state.search.trend) state.search.trend = probe()
+  const trend = state.search.trend as Probe<Partial<TrendResult>> | undefined
+  if (!trend || (trend.result !== null && !Array.isArray(trend.result.days))) state.search.trend = probe()
   return state
 }
 
