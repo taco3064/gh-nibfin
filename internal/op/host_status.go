@@ -71,8 +71,8 @@ type ProviderReport struct {
 }
 
 // ReadHost reads the runner host for status. It only reads: a stopped
-// machine is reported, not started; the login check never pulls an image;
-// no volume is created.
+// machine is reported, not started; the login check runs the Jobs' image
+// by digest and never pulls it; no volume is created.
 func ReadHost(ctx context.Context) HostReport {
 	rep := HostReport{Runners: RunnersReport{Runners: []RunnerState{}}, Providers: []ProviderReport{}}
 	h, err := detectHost(ctx)
@@ -111,8 +111,20 @@ func ReadHost(ctx context.Context) HostReport {
 		rep.Memory.TotalKB, rep.Memory.AvailableKB = pr.memKB, pr.memAvailKB
 	}
 	rep.Runners = readRunners(ctx, h)
+	// The check runs the image of the Jobs of the Runners' repository,
+	// resolved once and only when a provider has a login volume to check.
+	resolved := false
+	var ref string
+	var refErr error
+	image := func() (string, error) {
+		if !resolved {
+			resolved = true
+			ref, refErr = hostImage(ctx, h, rep.Runners.Repo)
+		}
+		return ref, refErr
+	}
 	for _, p := range providerTable {
-		rep.Providers = append(rep.Providers, readProvider(ctx, h, p))
+		rep.Providers = append(rep.Providers, readProvider(ctx, h, p, image))
 	}
 	return rep
 }
@@ -158,11 +170,24 @@ func readRunners(ctx context.Context, h runnerHost) RunnersReport {
 	return rep
 }
 
-func readProvider(ctx context.Context, h runnerHost, p provider) ProviderReport {
+// hostImage is the image status's login check runs: the Jobs' image of the
+// repository the Runners serve. Without Runners status names no repository,
+// so the image is unknown and no check runs.
+func hostImage(ctx context.Context, h runnerHost, repo string) (string, error) {
+	if repo == "" {
+		return "", Errorf(CodeImageUnresolved, "the repository of the Runners on %s is unknown, so the Jobs' image the login check runs cannot be read", h.Describe())
+	}
+	return jobImage(ctx, repo)
+}
+
+func readProvider(ctx context.Context, h runnerHost, p provider, image func() (string, error)) ProviderReport {
 	rep := ProviderReport{Provider: p.name}
 	has, err := volumeExists(ctx, h, p.volume())
 	if err == nil && has {
-		rep.LoggedIn, err = runCheck(ctx, h, p, statusCheckArgs(p))
+		var ref string
+		if ref, err = image(); err == nil {
+			rep.LoggedIn, err = runCheck(ctx, h, p, statusCheckArgs(p, ref))
+		}
 	}
 	if err != nil {
 		rep.Error = AsError(err)

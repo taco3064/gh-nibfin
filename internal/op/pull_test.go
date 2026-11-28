@@ -13,7 +13,7 @@ import (
 
 const eofErr = "Trying to pull ghcr.io/taco3064/nibfin:main...\nCopying blob 1234\nError: failed to decode message from stream: unexpected EOF\n"
 
-const eofRetry = "nibfin: podman pull " + LoginImage + " failed (Error: failed to decode message from stream: unexpected EOF); retry 1 of 3\n"
+const eofRetry = "nibfin: podman pull " + testImage + " failed (Error: failed to decode message from stream: unexpected EOF); retry 1 of 3\n"
 
 // stubPullRetry makes pull retries record their waits instead of sleeping
 // and collects their lines.
@@ -40,12 +40,12 @@ func podmanVerbs(calls [][]string) []string {
 func TestCheckPullRetriesOnce(t *testing.T) {
 	log, waits := stubPullRetry(t)
 	claude, _ := lookupProvider("claude")
-	f := &fakeHost{loggedIn: map[string]bool{"claude": true}, pullExits: []int{125}, pullErr: eofErr}
+	f := &fakeHost{loggedIn: map[string]bool{"claude": true}, pullExits: []int{125}, pullErr: eofErr, imageExit: 1}
 	l := &login{host: f}
 	if in, err := l.check(context.Background(), claude); !in || err != nil {
 		t.Fatalf("check = %v, %v", in, err)
 	}
-	if got := podmanVerbs(f.calls); !reflect.DeepEqual(got, []string{"pull " + LoginImage, "pull " + LoginImage, "run --rm"}) {
+	if got := podmanVerbs(f.calls); !reflect.DeepEqual(got, []string{"image exists", "pull " + testImage, "pull " + testImage, "run --rm"}) {
 		t.Errorf("calls = %q", got)
 	}
 	if log.String() != eofRetry {
@@ -54,7 +54,7 @@ func TestCheckPullRetriesOnce(t *testing.T) {
 	if !reflect.DeepEqual(*waits, []time.Duration{time.Second}) {
 		t.Errorf("waits = %v", *waits)
 	}
-	if run := f.calls[2]; !hasArg(run, "--pull=never") || hasArg(run, "--pull=newer") {
+	if run := f.calls[3]; run[len(run)-4] != testImage || !hasArg(run, "--pull=never") || hasArg(run, "--pull=newer") {
 		t.Errorf("run = %q", run)
 	}
 }
@@ -68,17 +68,17 @@ func TestCheckPullKeepsFailing(t *testing.T) {
 	if Code(err) != CodePodmanFailed {
 		t.Fatalf("err = %v", err)
 	}
-	for _, s := range []string{"podman could not pull " + LoginImage + " for the claude login check after 4 tries", "Copying blob 1234", "unexpected EOF"} {
+	for _, s := range []string{"podman could not pull " + testImage + " for the claude login check after 4 tries", "Copying blob 1234", "unexpected EOF"} {
 		if !strings.Contains(err.Error(), s) {
 			t.Errorf("err %q lacks %q", err, s)
 		}
 	}
-	p := "pull " + LoginImage
-	if got := podmanVerbs(f.calls); !reflect.DeepEqual(got, []string{p, p, p, p, "image exists"}) {
+	p := "pull " + testImage
+	if got := podmanVerbs(f.calls); !reflect.DeepEqual(got, []string{"image exists", p, p, p, p}) {
 		t.Errorf("calls = %q", got)
 	}
-	if !reflect.DeepEqual(f.calls[4], []string{"image", "exists", LoginImage}) {
-		t.Errorf("image exists = %q", f.calls[4])
+	if !reflect.DeepEqual(f.calls[0], []string{"image", "exists", testImage}) {
+		t.Errorf("image exists = %q", f.calls[0])
 	}
 	if !reflect.DeepEqual(*waits, []time.Duration{time.Second, 2 * time.Second, 4 * time.Second}) {
 		t.Errorf("waits = %v", *waits)
@@ -88,18 +88,35 @@ func TestCheckPullKeepsFailing(t *testing.T) {
 	}
 }
 
-func TestCheckPullFallsBackToTheLocalImage(t *testing.T) {
+// A digest image in local storage cannot be out of date, so the check uses
+// it without a pull.
+func TestCheckUsesTheLocalDigestImage(t *testing.T) {
 	log, _ := stubPullRetry(t)
 	claude, _ := lookupProvider("claude")
-	f := &fakeHost{loggedIn: map[string]bool{"claude": true}, pullExits: []int{125, 125, 125, 125}, pullErr: eofErr}
-	l := &login{host: f}
-	if in, err := l.check(context.Background(), claude); !in || err != nil {
+	f := &fakeHost{loggedIn: map[string]bool{"claude": true}}
+	if in, err := (&login{host: f}).check(context.Background(), claude); !in || err != nil {
 		t.Fatalf("check = %v, %v", in, err)
 	}
-	if got := podmanVerbs(f.calls); len(got) != 6 || got[4] != "image exists" || got[5] != "run --rm" || !hasArg(f.calls[5], "--pull=never") {
+	if got := podmanVerbs(f.calls); !reflect.DeepEqual(got, []string{"image exists", "run --rm"}) || f.calls[0][2] != testImage || !hasArg(f.calls[1], "--pull=never") {
+		t.Errorf("calls = %q", f.calls)
+	}
+	if log.Len() != 0 {
+		t.Errorf("log = %q", log.String())
+	}
+}
+
+// PullNewer pulls even a present image and uses the local one when every
+// try fails.
+func TestPullNewerFallsBackToTheLocalImage(t *testing.T) {
+	log, _ := stubPullRetry(t)
+	f := &fakeHost{pullExits: []int{125, 125, 125, 125}, pullErr: eofErr}
+	if err := PullImage(context.Background(), f.Podman, testImage, "for x", PullNewer); err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if got := podmanVerbs(f.calls); len(got) != 5 || got[4] != "image exists" {
 		t.Errorf("calls = %q", got)
 	}
-	if want := "nibfin: podman pull " + LoginImage + " failed after 4 tries (Error: failed to decode message from stream: unexpected EOF); using the local image\n"; !strings.HasSuffix(log.String(), want) {
+	if want := "nibfin: podman pull " + testImage + " failed after 4 tries (Error: failed to decode message from stream: unexpected EOF); using the local image\n"; !strings.HasSuffix(log.String(), want) {
 		t.Errorf("log = %q", log.String())
 	}
 }
@@ -110,16 +127,16 @@ func TestRunFailureAfterPullIsNotRetried(t *testing.T) {
 	log, _ := stubPullRetry(t)
 	codex, _ := lookupProvider("codex")
 	for exit, want := range map[int]string{125: CodePodmanFailed, 7: CodeLoginCheckFailed} {
-		f := &fakeHost{checkExit: exit}
-		if _, err := (&login{host: f}).check(context.Background(), codex); Code(err) != want || !reflect.DeepEqual(podmanVerbs(f.calls), []string{"pull " + LoginImage, "run --rm"}) {
+		f := &fakeHost{checkExit: exit, imageExit: 1}
+		if _, err := (&login{host: f}).check(context.Background(), codex); Code(err) != want || !reflect.DeepEqual(podmanVerbs(f.calls), []string{"image exists", "pull " + testImage, "run --rm"}) {
 			t.Errorf("check exit %d: %v, calls %q", exit, err, f.calls)
 		}
 	}
 	for exit, want := range map[int]string{1: CodeLoginFailed, 125: CodePodmanFailed} {
-		f := &fakeHost{loginExit: exit}
+		f := &fakeHost{loginExit: exit, imageExit: 1}
 		useHost(t, f)
 		in := &recInteract{}
-		if err := (&login{host: f, p: LoginParams{Interact: in}}).runLogin(context.Background(), codex); Code(err) != want || !reflect.DeepEqual(podmanVerbs(f.calls), []string{"pull " + LoginImage, "run --rm"}) {
+		if err := (&login{host: f, p: LoginParams{Interact: in}}).runLogin(context.Background(), codex); Code(err) != want || !reflect.DeepEqual(podmanVerbs(f.calls), []string{"image exists", "pull " + testImage, "run --rm"}) {
 			t.Errorf("login exit %d: %v, calls %q", exit, err, f.calls)
 		}
 	}
@@ -153,7 +170,7 @@ func TestRunnerAddLoginCheckRetriesThePull(t *testing.T) {
 	log, _ := stubPullRetry(t)
 	f := &fakeHost{probe: strings.Replace(defaultProbe, "linger 0", "linger 1", 1),
 		volumes: map[string]bool{"nibfin-tools": true, "claude": true}, loggedIn: map[string]bool{"claude": true},
-		pullExits: []int{125}, pullErr: eofErr}
+		pullExits: []int{125}, pullErr: eofErr, imageExit: 1}
 	f.slots = map[string]*fakeSlot{"claude-1": {configured: true, unit: true, enabled: true, name: "a", url: "https://ghe.example/o/r"}}
 	useRunnerHost(t, f)
 	p, err := RunnerAdd(RunnerAddParams{Provider: "claude", Count: 2}).Plan(context.Background())
@@ -165,7 +182,7 @@ func TestRunnerAddLoginCheckRetriesThePull(t *testing.T) {
 		switch {
 		case c[0] == "pull":
 			pulls++
-			if !reflect.DeepEqual(c, []string{"pull", LoginImage}) {
+			if !reflect.DeepEqual(c, []string{"pull", testImage}) {
 				t.Errorf("pull = %q", c)
 			}
 		case c[0] == "run":
@@ -190,11 +207,11 @@ func TestPullCancelledDuringTheWait(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	ghretry.Sleep = func(context.Context, time.Duration) error { cancel(); return ctx.Err() }
 	f := &fakeHost{pullExits: []int{125, 125, 125, 125}, pullErr: eofErr}
-	err := PullImage(ctx, f.Podman, LoginImage, "for the claude login check", PullNewer)
+	err := PullImage(ctx, f.Podman, testImage, "for the claude login check", PullNewer)
 	if Code(err) != CodeCancelled || f.pulls != 1 || len(f.calls) != 1 {
 		t.Errorf("err = %v, calls %q", err, f.calls)
 	}
-	if err := PullImage(ctx, f.Podman, LoginImage, "x", PullMissing); Code(err) != CodeCancelled {
+	if err := PullImage(ctx, f.Podman, testImage, "x", PullMissing); Code(err) != CodeCancelled {
 		t.Errorf("cancelled before: %v", err)
 	}
 }
@@ -217,12 +234,12 @@ func TestPullCause(t *testing.T) {
 func TestPullErrorKeepsTheStderrTail(t *testing.T) {
 	stubPullRetry(t)
 	f := &fakeHost{pullExits: []int{1, 1, 1, 1}, pullErr: strings.Repeat("x", 3*pullStderrTail) + "the end", imageExit: 1}
-	err := PullImage(context.Background(), f.Podman, LoginImage, "for x", PullMissing)
+	err := PullImage(context.Background(), f.Podman, testImage, "for x", PullMissing)
 	if Code(err) != CodePodmanFailed || !strings.HasSuffix(err.Error(), "the end") || len(err.Error()) > pullStderrTail+200 {
 		t.Errorf("err = %.80s… (%d bytes)", err, len(err.Error()))
 	}
 	f = &fakeHost{pullExits: []int{4, 4, 4, 4}, imageExit: 1}
-	if err := PullImage(context.Background(), f.Podman, LoginImage, "for x", PullMissing); !strings.HasSuffix(err.Error(), "after 4 tries: exit status 4") {
+	if err := PullImage(context.Background(), f.Podman, testImage, "for x", PullMissing); !strings.HasSuffix(err.Error(), "after 4 tries: exit status 4") {
 		t.Errorf("silent failure: %v", err)
 	}
 }

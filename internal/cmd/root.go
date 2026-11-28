@@ -20,6 +20,7 @@ import (
 
 	"github.com/taco3064/gh-nibfin/internal/dashboard"
 	"github.com/taco3064/gh-nibfin/internal/initrepo"
+	"github.com/taco3064/gh-nibfin/internal/jobimage"
 	"github.com/taco3064/gh-nibfin/internal/live"
 	"github.com/taco3064/gh-nibfin/internal/op"
 	"github.com/taco3064/gh-nibfin/internal/status"
@@ -38,6 +39,10 @@ var ops = dashboard.Ops{
 	Pause:        op.Pause,
 	Resume:       op.Resume,
 }
+
+// The login, its checks and status run the image of the Jobs by digest; the
+// CLI and the Dashboard share this resolver.
+func init() { op.JobImage = jobimage.Resolve }
 
 var providers = []string{"claude", "codex"}
 

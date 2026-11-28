@@ -59,7 +59,7 @@ func TestReadHost(t *testing.T) {
 		}
 	}
 	claude, _ := lookupProvider("claude")
-	if len(runs) != 1 || !reflect.DeepEqual(runs[0], statusCheckArgs(claude)) {
+	if len(runs) != 1 || !reflect.DeepEqual(runs[0], statusCheckArgs(claude, testImage)) {
 		t.Fatalf("runs = %q", runs)
 	}
 	if !hasArg(runs[0], "--pull=never") || flag(runs[0], "--name") != "nibfin-status-claude" || hasArg(runs[0], "--pull=newer") {

@@ -15,9 +15,37 @@ import (
 	"github.com/taco3064/gh-nibfin/internal/runners"
 )
 
-// LoginImage is the released image the Jobs run; login runs the provider CLI
-// in it so the login lands where the Jobs read it.
-const LoginImage = "ghcr.io/taco3064/nibfin:main"
+// JobImage returns the image the Jobs of repo (HOST/OWNER/REPO) run, as
+// ghcr.io/taco3064/nibfin@sha256:<digest>, never a tag. Login, its check and
+// status's check run the provider CLI in that image, so the login lands where
+// the Jobs read it (Proposal R6.11) and the host pulls only by digest (R8.2).
+// internal/cmd sets it, because the code that reads the workflows and the
+// registry imports op; tests replace it.
+var JobImage func(ctx context.Context, repo string) (string, error)
+
+// jobImage calls JobImage; without one the image is unknown, and nothing
+// falls back to a tag.
+func jobImage(ctx context.Context, repo string) (string, error) {
+	if JobImage == nil {
+		return "", Errorf(CodeImageUnresolved, "no image resolver is configured, so the Jobs' image of %s is unknown", repo)
+	}
+	return JobImage(ctx, repo)
+}
+
+// runnersRepo is the repository the host's Runners serve: the one they are
+// registered to, or the current directory's repository before the first
+// Runner (Proposal R5.29). Runner add registers to it and its login runs the
+// image of its Jobs.
+func runnersRepo(inv *runners.Inventory) (string, error) {
+	repo, err := runners.Repo(inv.Runners)
+	if err != nil {
+		return "", Wrap(CodeRunnerRepoConflict, err)
+	}
+	if repo == "" {
+		return currentRepo()
+	}
+	return repo, nil
+}
 
 // loginHome is the provider's config home inside the container, the mount
 // point of the nibfin-home-<provider> volume.
@@ -173,6 +201,9 @@ type login struct {
 	// ifNeeded is runner add's login: a named provider logs in only when its
 	// check says it is not logged in, and the runner rule does not apply.
 	ifNeeded bool
+	// ref is the image the login and its checks run, resolved once per
+	// operation by imageRef so Plan, Apply and ReadBack use one digest.
+	ref string
 }
 
 // allowed returns the providers that have runners on the host, which are
@@ -483,12 +514,12 @@ func providerOfVolume(v string) (provider, bool) {
 }
 
 // pullNever is the pull policy of every container login and check runs:
-// login and its check pull the image first with PullImage, which retries a
-// failed pull, and status never pulls.
+// login and its check pull the digest image first with PullImage when it is
+// not in local storage, which retries a failed pull, and status never pulls.
 const pullNever = "never"
 
 // runArgs is the one argv builder for every container login and check runs.
-func runArgs(p provider, pull, name string, interactive, tty bool, argv []string) []string {
+func runArgs(p provider, pull, name, image string, interactive, tty bool, argv []string) []string {
 	a := []string{
 		"run", "--rm", "--pull=" + pull,
 		"--userns=keep-id:uid=1000,gid=1000",
@@ -502,15 +533,15 @@ func runArgs(p provider, pull, name string, interactive, tty bool, argv []string
 	if tty {
 		a = append(a, "-t")
 	}
-	a = append(a, LoginImage)
+	a = append(a, image)
 	return append(a, argv...)
 }
 
 // loginName is the container name of a provider's login.
 func loginName(p provider) string { return "nibfin-login-" + p.name }
 
-func loginArgs(p provider, tty bool) []string {
-	return runArgs(p, pullNever, loginName(p), true, tty, p.login)
+func loginArgs(p provider, image string, tty bool) []string {
+	return runArgs(p, pullNever, loginName(p), image, true, tty, p.login)
 }
 
 // removeTimeout bounds the removal of a cancelled login's container, so a
@@ -528,15 +559,15 @@ func removeLogin(parent context.Context, h runnerHost, p provider) {
 	_, _, _ = quiet(ctx, h, "rm", "--force", "--ignore", "--time", "0", loginName(p))
 }
 
-func checkArgs(p provider) []string {
-	return runArgs(p, pullNever, "nibfin-check-"+p.name, false, false, p.check)
+func checkArgs(p provider, image string) []string {
+	return runArgs(p, pullNever, "nibfin-check-"+p.name, image, false, false, p.check)
 }
 
 // statusCheckArgs is status's login check: it never pulls the image and has
 // its own container name, so it never replaces a check login or runner add
 // is running.
-func statusCheckArgs(p provider) []string {
-	return runArgs(p, pullNever, "nibfin-status-"+p.name, false, false, p.check)
+func statusCheckArgs(p provider, image string) []string {
+	return runArgs(p, pullNever, "nibfin-status-"+p.name, image, false, false, p.check)
 }
 
 // exitCode returns the child's exit status, or -1 when it did not exit.
@@ -601,13 +632,49 @@ func createVolume(ctx context.Context, h runnerHost, volume string) error {
 	return nil
 }
 
+// imageRef is the image of the Jobs of the Runners' repository, resolved on
+// the first check or login of the operation and reused after it.
+func (l *login) imageRef(ctx context.Context) (string, error) {
+	if l.ref != "" {
+		return l.ref, nil
+	}
+	inv, err := listRunners(ctx, l.host)
+	if err != nil {
+		return "", err
+	}
+	repo, err := runnersRepo(inv)
+	if err != nil {
+		return "", err
+	}
+	ref, err := jobImage(ctx, repo)
+	if err != nil {
+		return "", err
+	}
+	l.ref = ref
+	return ref, nil
+}
+
+// pullImage pulls the login image when it is not in local storage; a
+// digest reference cannot change, so a present image is used as it is.
+func (l *login) pullImage(ctx context.Context, purpose string) (string, error) {
+	ref, err := l.imageRef(ctx)
+	if err != nil {
+		return "", err
+	}
+	if err := PullImage(ctx, l.host.Podman, ref, purpose, PullMissing); err != nil {
+		return "", err
+	}
+	return ref, nil
+}
+
 // check runs the provider CLI's own login check. Only its exit status is
 // used; its output can carry account fields and is discarded.
 func (l *login) check(ctx context.Context, p provider) (bool, error) {
-	if err := PullImage(ctx, l.host.Podman, LoginImage, "for the "+p.name+" login check", PullNewer); err != nil {
+	ref, err := l.pullImage(ctx, "for the "+p.name+" login check")
+	if err != nil {
 		return false, err
 	}
-	return runCheck(ctx, l.host, p, checkArgs(p))
+	return runCheck(ctx, l.host, p, checkArgs(p, ref))
 }
 
 // runCheck runs the login check argv on h; only its exit status is used.
@@ -631,9 +698,11 @@ func (l *login) runLogin(ctx context.Context, p provider) error {
 	if l.p.Terminal == nil && l.p.Interact == nil {
 		return Errorf(CodeInvalidArgument, "login needs a terminal or an interactor")
 	}
-	// The image is pulled, with retries, before the login container starts
-	// with --pull=never, so a failed login is never run a second time.
-	if err := PullImage(ctx, l.host.Podman, LoginImage, "for the "+p.name+" login", PullNewer); err != nil {
+	// The image is resolved and pulled, with retries, before the login
+	// container starts with --pull=never, so a failed login is never run a
+	// second time.
+	ref, err := l.pullImage(ctx, "for the "+p.name+" login")
+	if err != nil {
 		if l.p.Terminal == nil {
 			l.p.Interact.Step(LoginStep{Provider: p.name, Kind: StepFailed, Message: err.Error()})
 		}
@@ -642,11 +711,11 @@ func (l *login) runLogin(ctx context.Context, p provider) error {
 	switch {
 	case l.p.Terminal != nil:
 		t := l.p.Terminal
-		c := l.host.Podman(ctx, loginArgs(p, true)...)
+		c := l.host.Podman(ctx, loginArgs(p, ref, true)...)
 		c.Stdin, c.Stdout, c.Stderr = t.In, t.Out, t.Err
 		return loginExit(ctx, p, c.Run())
 	case l.p.Interact != nil:
-		return l.structured(ctx, p)
+		return l.structured(ctx, p, ref)
 	}
 	return Errorf(CodeInvalidArgument, "login needs a terminal or an interactor")
 }
@@ -670,10 +739,10 @@ func loginExit(ctx context.Context, p provider, err error) error {
 
 // structured runs the login without a TTY and turns the CLI's output into
 // steps. The output itself is never returned or logged.
-func (l *login) structured(parent context.Context, p provider) error {
+func (l *login) structured(parent context.Context, p provider, ref string) error {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
-	c := l.host.Podman(ctx, loginArgs(p, false)...)
+	c := l.host.Podman(ctx, loginArgs(p, ref, false)...)
 	stdin, err := c.StdinPipe()
 	if err != nil {
 		return Errorf(CodePodmanFailed, "podman could not run the %s login: %v", p.name, err)

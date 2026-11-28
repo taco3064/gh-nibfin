@@ -169,6 +169,8 @@ type runnerAdd struct {
 	// hookWant are the job-started hook files Plan or Apply expected on
 	// the host (request route).
 	hookWant map[string][]byte
+	// lg is the provider's login, see login.
+	lg *login
 }
 
 // addEnv is what runner add learns from the host and GitHub.
@@ -212,12 +214,19 @@ func (a *runnerAdd) detect(ctx context.Context) error {
 	return nil
 }
 
+// login is runner add's login of its provider. It is kept for the whole
+// operation, so Plan, Apply and ReadBack run one resolved image.
 func (a *runnerAdd) login() *login {
-	return &login{
-		p:        LoginParams{Provider: a.prov.name, Terminal: a.p.Terminal, Interact: a.p.Interact},
-		host:     a.host,
-		ifNeeded: true,
+	if a.lg == nil {
+		a.lg = &login{
+			p:        LoginParams{Provider: a.prov.name, Terminal: a.p.Terminal, Interact: a.p.Interact},
+			ifNeeded: true,
+		}
 	}
+	if a.host != nil {
+		a.lg.host = a.host
+	}
+	return a.lg
 }
 
 func (a *runnerAdd) Plan(ctx context.Context) (Plan, error) {
@@ -422,14 +431,9 @@ func (a *runnerAdd) load(ctx context.Context) (*addEnv, error) {
 	if err != nil {
 		return nil, err
 	}
-	repo, err := runners.Repo(inv.Runners)
+	repo, err := runnersRepo(inv)
 	if err != nil {
-		return nil, Wrap(CodeRunnerRepoConflict, err)
-	}
-	if repo == "" {
-		if repo, err = currentRepo(); err != nil {
-			return nil, err
-		}
+		return nil, err
 	}
 	pr, err := a.probe(ctx)
 	if err != nil {

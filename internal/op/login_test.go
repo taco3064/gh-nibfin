@@ -273,17 +273,14 @@ func TestRunArgs(t *testing.T) {
 	for _, tc := range []struct {
 		got, want []string
 	}{
-		{loginArgs(claude, true), append(base("claude", "nibfin-login-claude", "CLAUDE_CONFIG_DIR"), "-i", "-t", LoginImage, "claude", "auth", "login")},
-		{loginArgs(codex, false), append(base("codex", "nibfin-login-codex", "CODEX_HOME"), "-i", LoginImage, "codex", "login", "--device-auth")},
-		{checkArgs(claude), append(base("claude", "nibfin-check-claude", "CLAUDE_CONFIG_DIR"), LoginImage, "claude", "auth", "status")},
-		{checkArgs(codex), append(base("codex", "nibfin-check-codex", "CODEX_HOME"), LoginImage, "codex", "login", "status")},
+		{loginArgs(claude, testImage, true), append(base("claude", "nibfin-login-claude", "CLAUDE_CONFIG_DIR"), "-i", "-t", testImage, "claude", "auth", "login")},
+		{loginArgs(codex, testImage, false), append(base("codex", "nibfin-login-codex", "CODEX_HOME"), "-i", testImage, "codex", "login", "--device-auth")},
+		{checkArgs(claude, testImage), append(base("claude", "nibfin-check-claude", "CLAUDE_CONFIG_DIR"), testImage, "claude", "auth", "status")},
+		{checkArgs(codex, testImage), append(base("codex", "nibfin-check-codex", "CODEX_HOME"), testImage, "codex", "login", "status")},
 	} {
 		if !reflect.DeepEqual(tc.got, tc.want) {
 			t.Errorf("argv = %q\nwant %q", tc.got, tc.want)
 		}
-	}
-	if LoginImage != "ghcr.io/taco3064/nibfin:main" {
-		t.Errorf("image = %q", LoginImage)
 	}
 }
 
@@ -635,4 +632,22 @@ func TestLoginIfNeeded(t *testing.T) {
 	if p, err = l.Plan(context.Background()); err != nil || !reflect.DeepEqual(steps(p), []string{"log in claude"}) {
 		t.Errorf("logged out: %v, %v", steps(p), err)
 	}
+}
+
+// testImage is the Jobs' image the fake resolver returns.
+const testImage = "ghcr.io/taco3064/nibfin@sha256:8d092c13e278893e2e580ae639cc9ad774ce9b56f37b3306ee754c0a5723149e"
+
+// Every test resolves the Jobs' image with this fake unless it sets its own
+// with useJobImage, and the current repository is a fixed one.
+func init() {
+	JobImage = func(context.Context, string) (string, error) { return testImage, nil }
+	currentRepo = func() (string, error) { return "github.com/cur/repo", nil }
+}
+
+// useJobImage replaces the resolver for one test.
+func useJobImage(t *testing.T, fn func(context.Context, string) (string, error)) {
+	t.Helper()
+	old := JobImage
+	JobImage = fn
+	t.Cleanup(func() { JobImage = old })
 }
