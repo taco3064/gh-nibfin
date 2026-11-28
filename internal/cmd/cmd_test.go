@@ -61,6 +61,11 @@ func TestBadInvocationsFail(t *testing.T) {
 		{"runner", "remove", "claude", "--count", "-1"},
 		{"login", "gemini"},
 		{"login", "claude", "codex"},
+		// The test-only provider is set only in a Runner's .env, never offered
+		// as an argument (Proposal R8.26).
+		{"runner", "add", "scripted"},
+		{"runner", "remove", "scripted"},
+		{"login", "scripted"},
 		{"init", "extra"},
 		{"pause"},
 		{"resume"},
@@ -69,6 +74,11 @@ func TestBadInvocationsFail(t *testing.T) {
 		code, _, stderr := execute(t, args...)
 		if code == 0 || strings.HasPrefix(stderr, "not_implemented") || !strings.Contains(stderr, ": ") {
 			t.Errorf("%v: exit %d, stderr %q", args, code, stderr)
+		}
+	}
+	for _, args := range [][]string{{"runner", "add", "scripted"}, {"runner", "remove", "scripted"}, {"login", "scripted"}} {
+		if _, _, stderr := execute(t, args...); !strings.HasPrefix(stderr, "invalid_argument: ") {
+			t.Errorf("%v: stderr %q", args, stderr)
 		}
 	}
 	for _, args := range [][]string{
