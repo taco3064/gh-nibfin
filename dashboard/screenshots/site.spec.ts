@@ -36,6 +36,7 @@ class Worker {
   send(message: string) {
     for (const ws of this.sockets) ws.send(message)
   }
+
   close() {
     const open = this.sockets
     this.sockets = []
@@ -538,7 +539,6 @@ test('live page updates without a reload, shows errors and reconnects', async ({
   expect(errors).toEqual([])
 })
 
-
 // A snapshot without Issues that stand in the graph used to blank the whole
 // page (#454): the graph redraws, and the rest of the page stays.
 for (const width of [375, 1280]) {
@@ -773,7 +773,7 @@ test('the rounded-border scan catches a one-sided card border', async ({ page })
     expect(await unevenRoundedBorders(page), `${path} after the stripe is removed`).toEqual([])
 
     await page.locator('.sl-markdown-content article.card').first().evaluate((el) => el.setAttribute('data-border-fixture', ''))
-    await page.addStyleTag({ content: `.sl-markdown-content article.card[data-border-fixture] { border-inline-start-color: var(--nf-accent); }` })
+    await page.addStyleTag({ content: '.sl-markdown-content article.card[data-border-fixture] { border-inline-start-color: var(--nf-accent); }' })
     const coloured = cards(await unevenRoundedBorders(page))
     expect(coloured, `${path}: the coloured side is reported`).toHaveLength(1)
     expect(new Set(coloured[0].widths).size, `${path}: same widths`).toBe(1)

@@ -22,7 +22,7 @@ vi.mock('@/components/operation', () => ({
 vi.mock('@/components/ui/dialog', () => {
   const part =
     (slot: string) =>
-    ({ children }: { children?: ReactNode }) => <div data-part={slot}>{children}</div>
+      ({ children }: { children?: ReactNode }) => <div data-part={slot}>{children}</div>
   return {
     Dialog: part('dialog'),
     DialogContent: part('content'),

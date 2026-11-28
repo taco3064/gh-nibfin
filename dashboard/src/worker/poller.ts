@@ -293,7 +293,7 @@ export async function readBlockers(gh: GitHub, listed: { repo: string; issues: n
   let cur: Part[] = []
   let n = 0
   for (const g of listed) {
-    for (let rest = g.issues; rest.length > 0; ) {
+    for (let rest = g.issues; rest.length > 0;) {
       if (n === issuesPerQuery) {
         queries.push(cur)
         cur = []

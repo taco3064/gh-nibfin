@@ -854,4 +854,3 @@ test('a stale repository answer is dropped', async ({ page }) => {
   await expect(page.locator('[data-slot=repo-link]')).toHaveAttribute('href', 'https://github.com/acme/app')
   await expectClean(w)
 })
-

@@ -297,10 +297,10 @@ function Actions({ repo, image, onFinished }: { repo: string; image: RepoImage; 
   const reason = !commands
     ? undefined
     : !commands.ok
-      ? `Commands could not be loaded: ${commands.error.code}: ${commands.error.message}`
-      : missing.length > 0
-        ? `The server offers no ${missing.join(' or ')} command.`
-        : undefined
+        ? `Commands could not be loaded: ${commands.error.code}: ${commands.error.message}`
+        : missing.length > 0
+          ? `The server offers no ${missing.join(' or ')} command.`
+          : undefined
   const command = open && commands?.ok ? commandByApi(commands.value, open) : undefined
   return (
     <div className="flex min-w-0 flex-col gap-2 sm:items-end" data-slot="repo-actions">

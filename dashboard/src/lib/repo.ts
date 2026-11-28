@@ -45,9 +45,11 @@ export class Sequence {
   next(): number {
     return ++this.last
   }
+
   current(n: number): boolean {
     return n === this.last
   }
+
   // drop makes every sent request stale, for example on unmount.
   drop(): void {
     this.last++

@@ -73,8 +73,7 @@ function Harness() {
                     if (on) next.add(f.issue.url)
                     else next.delete(f.issue.url)
                     return next
-                  })
-                }
+                  })}
                 onChanged={onChanged}
               />
             </li>
