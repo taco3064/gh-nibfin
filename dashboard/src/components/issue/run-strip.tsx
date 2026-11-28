@@ -63,14 +63,14 @@ export function RunStrip({ issue }: { issue: StatusIssue }) {
       )}
       <IssueRunsDialog
         issue={issue}
-        trigger={
+        trigger={(
           <button
             type="button"
             aria-label={`Run history of #${issue.number} (${count} ${count === 1 ? 'run' : 'runs'}${incomplete ? ', incomplete' : ''})`}
             data-action="runs"
             className="absolute inset-0 cursor-pointer rounded-md outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
           />
-        }
+        )}
       />
     </div>
   )

@@ -18,9 +18,11 @@ class FakeSocket implements Socket {
     if (this.broken) throw new Error('socket gone')
     this.sent.push(message)
   }
+
   close(): void {
     this.closed = true
   }
+
   events(): LiveEvent[] {
     return this.sent.map((m) => JSON.parse(m) as LiveEvent)
   }
@@ -35,16 +37,20 @@ class FakeStore implements Store {
   async load() {
     return this.state === undefined ? undefined : structuredClone(this.state)
   }
+
   async save(state: State) {
     this.state = structuredClone(state)
     this.saved.push(JSON.stringify(state))
   }
+
   sockets() {
     return this.clients
   }
+
   async getAlarm() {
     return this.alarm
   }
+
   async setAlarm(ms: number) {
     this.alarm = ms
   }
