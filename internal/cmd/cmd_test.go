@@ -392,3 +392,11 @@ func TestResumeReplyEmpty(t *testing.T) {
 		}
 	}
 }
+
+// The CLI and the Dashboard share one resolver of the Jobs' image, which
+// the login and status containers run.
+func TestJobImageResolverIsWired(t *testing.T) {
+	if op.JobImage == nil {
+		t.Fatal("op.JobImage is not set")
+	}
+}

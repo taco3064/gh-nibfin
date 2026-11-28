@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -46,15 +45,10 @@ const (
 	// maxResults is the most a search or a run list returns.
 	maxResults = 1000
 
-	jobFile   = templates.Dir + "/nibfin-job.yml"
+	jobFile   = templates.JobFile
 	issueFile = templates.Dir + "/nibfin-issue.yml"
 
 	runPrefix = "Nibfin · "
-)
-
-var (
-	imageRefLine = regexp.MustCompile(`(?m)^\s*IMAGE_REF:\s*(\S+)\s*$`)
-	imagePattern = regexp.MustCompile(`^ghcr\.io/taco3064/nibfin@sha256:[0-9a-f]{64}$`)
 )
 
 // New is the entry point of status. An empty Repo is the person view: the
@@ -607,7 +601,7 @@ func (r *reader) image(ctx context.Context, repo string, latest LatestImage) Rep
 		return RepoImage{Set: "none"}
 	}
 	img := RepoImage{Set: "execution"}
-	if m := imageRefLine.FindSubmatch(job); m != nil && imagePattern.Match(m[1]) {
+	if m := templates.ImageRefLine.FindSubmatch(job); m != nil && templates.ImagePattern.Match(m[1]) {
 		ref := string(m[1])
 		img.Ref = &ref
 		if latest.Ref != "" {
