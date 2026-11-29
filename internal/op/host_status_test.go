@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/taco3064/gh-nibfin/internal/host"
+	"github.com/taco3064/gh-nibfin/internal/runners"
 )
 
 func TestReadHost(t *testing.T) {
@@ -215,5 +216,31 @@ func TestReadHostNeedsAdmin(t *testing.T) {
 	rep = ReadHost(context.Background())
 	if rep.Runners.GitHubNeedsAdmin || rep.Runners.GitHubError != nil || !rep.Runners.Runners[0].Listed {
 		t.Errorf("admin: %+v", rep.Runners)
+	}
+}
+
+// status joins a slot with GitHub's runner list by its .runner name, with
+// or without the GitHub User ID runner add now puts in names.
+func TestJoinRunnersNameFormats(t *testing.T) {
+	rs := []runners.Runner{
+		{Slot: "claude-1", Provider: "claude", Name: newName("claude-1")},
+		{Slot: "claude-2", Provider: "claude", Name: hostName("claude-2")},
+		{Slot: "claude-3", Provider: "claude", Name: newName("claude-3")},
+	}
+	list := []ghRunner{
+		{Name: strings.ToUpper(newName("claude-1")), Status: "online", Busy: true},
+		{Name: hostName("claude-2"), Status: "offline"},
+		// Another account's runner of the same slot on this host.
+		{Name: "my-host-01-" + shaHex("gh-nibfin runner\n0123abcd")[:8] + "-u7-claude-3", Status: "online"},
+	}
+	got := joinRunners(rs, list)
+	if !got[0].Listed || got[0].Status != "online" || !got[0].Busy {
+		t.Errorf("new name = %+v", got[0])
+	}
+	if !got[1].Listed || got[1].Status != "offline" || got[1].Busy {
+		t.Errorf("old name = %+v", got[1])
+	}
+	if got[2].Listed {
+		t.Errorf("another account's runner joined: %+v", got[2])
 	}
 }

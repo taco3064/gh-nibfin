@@ -281,3 +281,36 @@ func setupActivity(t *testing.T, routes map[string]any) *fixture {
 	fx.gh.flight = nil
 	return fx
 }
+
+// A Job's runner_name is matched to the slot's .runner name whether it has
+// the GitHub User ID runner add now puts in names or not.
+func TestReadActivityNameFormats(t *testing.T) {
+	newName, oldName := "ip-10-0-128-241-ca1872b2-u333159609-claude-1", "ip-10-0-128-241-ca1872b2-claude-2"
+	routes := map[string]any{
+		sharedRunsPath("created", createdQ): map[string]any{"workflow_runs": []any{
+			runItem(11, "Nibfin · acme/app#7 · deliver", "in_progress", 1, "2026-11-26T11:00:00Z"),
+		}},
+		sharedRunsPath("status", "in_progress"): map[string]any{"workflow_runs": []any{
+			runItem(11, "Nibfin · acme/app#7 · deliver", "in_progress", 1, "2026-11-26T11:00:00Z"),
+		}},
+		jobsPath(11): map[string]any{"jobs": []any{
+			job(newName, "in_progress", "", "2026-11-26T11:02:00Z", ""),
+			job(oldName, "in_progress", "", "2026-11-26T11:03:00Z", ""),
+		}},
+	}
+	setupActivity(t, routes)
+	useSlots(t, op.HostSlots{Repo: "github.com/o/r", Slots: []op.SlotDir{
+		{Slot: "claude-1", Provider: "claude", Name: newName, Dir: "/home/u/nibfin/claude-1"},
+		{Slot: "claude-2", Provider: "claude", Name: oldName, Dir: "/home/u/nibfin/claude-2"},
+	}})
+	act, err := NewActivityReader().ReadActivity(context.Background(), actNow)
+	if err != nil || act.JobsError != nil || len(act.Runners) != 2 {
+		t.Fatalf("act = %+v, %v", act, err)
+	}
+	for i, start := range []string{"2026-11-26T11:02:00Z", "2026-11-26T11:03:00Z"} {
+		c := act.Runners[i].Current
+		if c == nil || c.StartedAt != start || c.Issue != 7 {
+			t.Errorf("%s current = %+v", act.Runners[i].Slot, c)
+		}
+	}
+}

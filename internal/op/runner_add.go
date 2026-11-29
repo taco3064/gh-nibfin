@@ -941,7 +941,7 @@ func (a *runnerAdd) install(ctx context.Context, env *addEnv, slots []Step, src 
 			r, exists := env.inv.Find(s)
 			dir := env.inv.SlotDir(s)
 			if !r.Configured {
-				name, err := env.probe.runnerName(s)
+				name, err := env.probe.runnerName(s, env.user.ID)
 				if err != nil {
 					return err
 				}

@@ -736,3 +736,30 @@ func TestSetCustomLabelsREST(t *testing.T) {
 		t.Errorf("requests = %q", seen)
 	}
 }
+
+// Upgrade aligns the labels of a runner by its .runner name, with or
+// without the GitHub User ID runner add now puts in names.
+func TestHostUpgradeNameFormats(t *testing.T) {
+	f := &fakeHost{slots: map[string]*fakeSlot{
+		"claude-1": done(newName("claude-1"), "https://github.com/o/r"),
+		"claude-2": done(hostName("claude-2"), "https://github.com/o/r"),
+	}}
+	fx := useRunnerHost(t, f)
+	fx.gh.regs = []*fakeReg{
+		reg(1, newName("claude-1"), "github.com/o/r", false),
+		reg(2, hostName("claude-2"), "github.com/o/r", false),
+	}
+	steps, _, err := RunnersUpgrade().Plan(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]Step{}
+	for _, s := range steps {
+		byID[s.ID] = s
+	}
+	for _, slot := range []string{"claude-1", "claude-2"} {
+		if s := byID["runner-labels:"+slot]; s.Current != "nibfin, nibfin-42-claude" || s.Next != "nibfin, nibfin-42" || s.Action != actSetLabels {
+			t.Errorf("labels item of %s %+v", slot, s)
+		}
+	}
+}
