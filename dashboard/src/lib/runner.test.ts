@@ -268,3 +268,19 @@ describe('rollCycle', () => {
     expect(cyclesView(null, 1)).toEqual({ timeline: { state: 'loading' } })
   })
 })
+
+describe('Runner names with and without the GitHub User ID', () => {
+  // runner add now puts the account's User ID in the registration name;
+  // runners registered before keep the name without it. Both show alike.
+  const named = [
+    slot({ slot: 'claude-1', name: 'ip-10-0-128-241-ca1872b2-u333159609-claude-1', busy: true }),
+    slot({ slot: 'claude-2', name: 'ip-10-0-128-241-ca1872b2-claude-2', status: 'offline' }),
+  ]
+  it('keeps each status', () => {
+    expect(named.map((s) => tileState(s, true))).toEqual([
+      { state: 'busy', github: true },
+      { state: 'offline', github: true },
+    ])
+    expect(named.map((s) => githubLabel(s).text)).toEqual(['Online · Busy', 'Offline'])
+  })
+})
