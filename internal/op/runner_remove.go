@@ -401,8 +401,10 @@ func (env *removeEnv) match(s runners.Runner, pr hostProbe, repos []string) slot
 			}
 		}
 	} else {
-		// The name it would be registered under, for a slot found nowhere.
-		st.name, _ = pr.legacyRunnerName(s.Slot)
+		// st.name stays the name it would be registered under, for a slot
+		// found nowhere. Without the login's User ID, as for a repository
+		// whose list needs admin, that name is not known and stays empty:
+		// the name without the User ID may be another account's runner.
 		for _, repo := range repos {
 			h := repoHost(repo)
 			user, ok := env.users[h]
@@ -581,10 +583,13 @@ func (s slotState) condition() string {
 }
 
 func (s slotState) detail() string {
-	if s.local {
-		return strings.TrimSpace(s.name+", local only") + ": waits for a running Job to end; the GitHub registration stays"
-	}
 	name := s.name
+	if name == "" {
+		name = s.Slot
+	}
+	if s.local {
+		return name + ", local only: waits for a running Job to end; the GitHub registration stays"
+	}
 	if s.gh == nil {
 		name += " (not registered)"
 	}
