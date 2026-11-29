@@ -781,7 +781,7 @@ func (a *runnerAdd) Apply(ctx context.Context, plan Plan) error {
 			if err != nil {
 				return runnerDownload{}, err
 			}
-			return releaseDownload(ctx, arch)
+			return releaseDownload(ctx, env.gh, arch)
 		}
 	}
 	arc := &runnerArchive{download: download}

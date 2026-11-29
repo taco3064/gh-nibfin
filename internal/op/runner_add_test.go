@@ -285,6 +285,8 @@ type fakeRunnerAPI struct {
 	perms    *repoPerms
 	permsErr error
 	req      *fakeRequest
+	// release answers LatestRunnerRelease.
+	release func() (runnerRelease, error)
 }
 
 func (g *fakeRunnerAPI) User(context.Context) (ghUser, error) {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,6 +12,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/cli/go-gh/v2/pkg/api"
 
 	"github.com/taco3064/gh-nibfin/internal/ghretry"
 )
@@ -219,40 +222,68 @@ func (g restGitHub) CloseIssue(ctx context.Context, repo string, number int, rea
 
 // runnerRelease is the latest actions/runner release.
 type runnerRelease struct {
-	TagName string `json:"tag_name"`
-	Assets  []struct {
-		Name               string `json:"name"`
-		BrowserDownloadURL string `json:"browser_download_url"`
-		Digest             string `json:"digest"`
-	} `json:"assets"`
+	TagName string        `json:"tag_name"`
+	Assets  []runnerAsset `json:"assets"`
 }
 
-// runnerReleaseURL is the public latest release of the runner; tests replace it.
-var runnerReleaseURL = "https://api.github.com/repos/actions/runner/releases/latest"
+// runnerAsset is one file of a runner release.
+type runnerAsset struct {
+	Name               string `json:"name"`
+	BrowserDownloadURL string `json:"browser_download_url"`
+	Digest             string `json:"digest"`
+}
+
+// LatestRunnerRelease reads GET repos/actions/runner/releases/latest with the
+// gh login. Its errors carry runner_download_failed with GitHub's message.
+func (g restGitHub) LatestRunnerRelease(ctx context.Context) (runnerRelease, error) {
+	var rel runnerRelease
+	err := g.c.DoWithContext(ctx, http.MethodGet, "repos/actions/runner/releases/latest", nil, &rel)
+	return rel, releaseError(ctx, err)
+}
+
+// rateLimitHeaders are the response headers that say whether and until when
+// GitHub limits the caller, in the order an error names them.
+var rateLimitHeaders = []string{"x-ratelimit-remaining", "x-ratelimit-reset", "retry-after"}
+
+// releaseError turns a failed release read into runner_download_failed. An
+// HTTP answer keeps its status, GitHub's message and whichever rate-limit
+// headers it carried; any other error keeps its own text. A cancelled
+// context gives cancelled.
+func releaseError(ctx context.Context, err error) error {
+	if err == nil {
+		return nil
+	}
+	if ctx.Err() != nil {
+		return Errorf(CodeCancelled, "cancelled")
+	}
+	var h *api.HTTPError
+	if !errors.As(err, &h) {
+		return Errorf(CodeRunnerDownloadFailed, "read the latest runner release: %v", err)
+	}
+	msg := h.Message
+	if msg == "" {
+		msg = http.StatusText(h.StatusCode)
+	}
+	var limits []string
+	for _, k := range rateLimitHeaders {
+		if v := h.Headers.Get(k); v != "" {
+			limits = append(limits, k+": "+v)
+		}
+	}
+	extra := ""
+	if len(limits) > 0 {
+		extra = "; " + strings.Join(limits, ", ")
+	}
+	return Errorf(CodeRunnerDownloadFailed, "read the latest runner release: HTTP %d: %s%s", h.StatusCode, msg, extra)
+}
 
 // releaseDownload picks the linux-<arch> archive of the latest runner
-// release, read through the credential-free httpClient. Its digest must be
-// a sha256, which downloadArchive then checks.
-func releaseDownload(ctx context.Context, arch string) (runnerDownload, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, runnerReleaseURL, nil)
+// release, which gh reads with its login. Its digest must be a sha256,
+// which downloadArchive then checks.
+func releaseDownload(ctx context.Context, gh github, arch string) (runnerDownload, error) {
+	rel, err := gh.LatestRunnerRelease(ctx)
 	if err != nil {
-		return runnerDownload{}, Errorf(CodeRunnerDownloadFailed, "read the latest runner release: %v", err)
-	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		if ctx.Err() != nil {
-			return runnerDownload{}, Errorf(CodeCancelled, "cancelled")
-		}
-		return runnerDownload{}, Errorf(CodeRunnerDownloadFailed, "read the latest runner release: %v", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return runnerDownload{}, Errorf(CodeRunnerDownloadFailed, "read the latest runner release: HTTP %d", resp.StatusCode)
-	}
-	var rel runnerRelease
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&rel); err != nil {
-		return runnerDownload{}, Errorf(CodeRunnerDownloadFailed, "read the latest runner release: %v", err)
+		return runnerDownload{}, err
 	}
 	version := strings.TrimPrefix(rel.TagName, "v")
 	name := "actions-runner-linux-" + arch + "-" + version + ".tar.gz"

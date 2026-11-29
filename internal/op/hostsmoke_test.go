@@ -512,3 +512,9 @@ func TestHostSmoke(t *testing.T) {
 func (g *smokeGitHub) SSHHostKeys(context.Context) ([]string, error) {
 	return nil, fmt.Errorf("smoke: unexpected SSHHostKeys")
 }
+
+// LatestRunnerRelease is part of the github interface; the smoke test runs
+// the admin route, which reads the runner downloads instead.
+func (g *smokeGitHub) LatestRunnerRelease(context.Context) (runnerRelease, error) {
+	return runnerRelease{}, fmt.Errorf("smoke: unexpected LatestRunnerRelease")
+}
