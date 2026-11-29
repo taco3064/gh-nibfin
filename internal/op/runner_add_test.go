@@ -277,6 +277,8 @@ type fakeRunnerAPI struct {
 	labelErr map[int64]error
 	// setErr fails SetCustomLabels (see runner_upgrade_test.go).
 	setErr error
+	// listSlots lists the configured slots of the host besides regs.
+	listSlots bool
 
 	// The request route (see runner_request_test.go).
 	login    string
@@ -312,7 +314,10 @@ func (g *fakeRunnerAPI) ListRunners(_ context.Context, repo string) ([]ghRunner,
 	}
 	var out []ghRunner
 	if g.regs != nil {
-		return g.listRegs(repo), nil
+		out = g.listRegs(repo)
+		if !g.listSlots {
+			return out, nil
+		}
 	}
 	if g.unlisted {
 		return out, nil
@@ -420,7 +425,7 @@ func TestRunnerAddFirstRunners(t *testing.T) {
 			t.Errorf("extract mode = %q", s.args)
 		}
 	}
-	name := "my-host-01-" + shaHex("gh-nibfin runner\n0123abcd")[:8] + "-claude-1"
+	name := "my-host-01-" + shaHex("gh-nibfin runner\n0123abcd")[:8] + "-u42-claude-1"
 	wantConf := []string{slotDir + "/claude-1", "--unattended", "--url", "https://github.com/cur/repo", "--name", name, "--labels", "nibfin,nibfin-42", "--replace"}
 	if !reflect.DeepEqual(configure, wantConf) {
 		t.Errorf("configure = %q\nwant %q", configure, wantConf)
@@ -841,14 +846,63 @@ func TestRunnerAddArch(t *testing.T) {
 }
 
 func TestRunnerName(t *testing.T) {
+	id := shaHex("gh-nibfin runner\nabc")[:8]
 	pr := hostProbe{node: "..weird.Host_name.." + strings.Repeat("x", 40), machine: "abc"}
-	n, err := pr.runnerName("codex-3")
-	want := "weird-Host-name-xxxxxxxxxxxxxxxx-" + shaHex("gh-nibfin runner\nabc")[:8] + "-codex-3"
+	n, err := pr.runnerName("codex-3", 333159609)
+	want := "weird-Host-name-xxxxxxxxxxxxxxxx-" + id + "-u333159609-codex-3"
 	if err != nil || n != want {
 		t.Errorf("name = %q, want %q (%v)", n, want, err)
 	}
-	if _, err := (hostProbe{node: "x"}).runnerName("claude-1"); Code(err) != CodeRunnerInstallFailed {
-		t.Errorf("no machine-id: %v", err)
+	n, err = pr.legacyRunnerName("codex-3")
+	if want := "weird-Host-name-xxxxxxxxxxxxxxxx-" + id + "-codex-3"; err != nil || n != want {
+		t.Errorf("legacy name = %q, want %q (%v)", n, want, err)
+	}
+	// A long ID and slot: only the host name is cut, within 64 characters.
+	n, err = pr.runnerName("claude-123", 1234567890123)
+	if want := "weird-Host-name-xxxxxxxxxxxxx-" + id + "-u1234567890123-claude-123"; err != nil || n != want || len(n) > 64 {
+		t.Errorf("cut name = %q (%d), want %q (%v)", n, len(n), want, err)
+	}
+	// A 19-digit ID and a 13-character slot leave room for the host name.
+	n, err = pr.runnerName("claude-123456", 9223372036854775807)
+	if want := "weird-Host-name-xxxx-" + id + "-u9223372036854775807-claude-123456"; err != nil || n != want || len(n) != 64 {
+		t.Errorf("long-ID name = %q, want %q (%v)", n, want, err)
+	}
+	// One character of room keeps one; none left drops the host name, and
+	// the ID and slot stay whole.
+	n, err = pr.runnerName(strings.Repeat("c", 30)+"-1", 9223372036854775807)
+	if want := "w-" + id + "-u9223372036854775807-" + strings.Repeat("c", 30) + "-1"; err != nil || n != want {
+		t.Errorf("one-char node name = %q, want %q (%v)", n, want, err)
+	}
+	n, err = pr.runnerName(strings.Repeat("c", 31)+"-1", 9223372036854775807)
+	if want := id + "-u9223372036854775807-" + strings.Repeat("c", 31) + "-1"; err != nil || n != want {
+		t.Errorf("no-node name = %q, want %q (%v)", n, want, err)
+	}
+	if n, err := (hostProbe{machine: "abc"}).runnerName("claude-1", 7); err != nil || n != id+"-u7-claude-1" {
+		t.Errorf("empty node = %q (%v)", n, err)
+	}
+	if n, err := (hostProbe{machine: "abc"}).legacyRunnerName("claude-1"); err != nil || n != "host-"+id+"-claude-1" {
+		t.Errorf("legacy empty node = %q (%v)", n, err)
+	}
+	// Two accounts on one host never share a name.
+	a, _ := pr.runnerName("claude-1", 127829492)
+	b, _ := pr.runnerName("claude-1", 333159609)
+	l, _ := pr.legacyRunnerName("claude-1")
+	if a == b || a == l || b == l {
+		t.Errorf("names collide: %q %q %q", a, b, l)
+	}
+	for _, p := range []hostProbe{{node: "x"}} {
+		if _, err := p.runnerName("claude-1", 42); Code(err) != CodeRunnerInstallFailed {
+			t.Errorf("no machine-id: %v", err)
+		}
+		if _, err := p.legacyRunnerName("claude-1"); Code(err) != CodeRunnerInstallFailed {
+			t.Errorf("legacy no machine-id: %v", err)
+		}
+	}
+	for _, uid := range []int64{0, -1} {
+		_, err := pr.runnerName("claude-1", uid)
+		if Code(err) != CodeRunnerInstallFailed || !strings.Contains(err.Error(), "GitHub User ID") {
+			t.Errorf("user %d: %v", uid, err)
+		}
 	}
 }
 
@@ -921,5 +975,76 @@ func TestDownloadArchive(t *testing.T) {
 func TestRepoPath(t *testing.T) {
 	if repoPath("ghe.example/o/r") != "repos/o/r" || repoHost("ghe.example/o/r") != "ghe.example" {
 		t.Error("repo path")
+	}
+}
+
+// configureName runs runner add for one claude runner as the gh login of
+// userID on a fresh fake host with the default probe, whose GitHub already
+// lists regs, and returns the --name passed to configure.
+func configureName(t *testing.T, userID int64, regs ...*fakeReg) string {
+	t.Helper()
+	f := &fakeHost{slots: map[string]*fakeSlot{}, loggedIn: map[string]bool{"claude": true}, volumes: map[string]bool{"claude": true}}
+	fx := useRunnerHost(t, f)
+	fx.gh.user, fx.gh.regs, fx.gh.listSlots = userID, regs, true
+	if _, _, err := Run(context.Background(), RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1}), &yes{}); err != nil {
+		t.Fatalf("Run as %d: %v", userID, err)
+	}
+	var names []string
+	for _, s := range f.shells {
+		if s.script == "configure" {
+			names = append(names, flag(s.args, "--name"))
+			if !hasArg(s.args, "--replace") {
+				t.Errorf("configure args %q", s.args)
+			}
+		}
+	}
+	if len(names) != 1 {
+		t.Fatalf("configure names = %q", names)
+	}
+	return names[0]
+}
+
+// An Owner and a collaborator on one host (same node and machine-id) get
+// different names for the same slot, each carrying its own User ID, and
+// neither configures (and so --replace-s) the other's registration, whether
+// that one has the name before User IDs or the current one.
+func TestRunnerAddAccountsShareHost(t *testing.T) {
+	owner := ownReg(115, hostName("claude-1"), "github.com/cur/repo")
+	owner.Labels = labelled("nibfin", "nibfin-127829492")
+	ownerNew := ownReg(116, "my-host-01-"+shaHex("gh-nibfin runner\n0123abcd")[:8]+"-u127829492-claude-1", "github.com/cur/repo")
+	collab := configureName(t, 333159609, owner, ownerNew)
+	if want := "my-host-01-" + shaHex("gh-nibfin runner\n0123abcd")[:8] + "-u333159609-claude-1"; collab != want {
+		t.Errorf("collaborator name = %q, want %q", collab, want)
+	}
+	again := configureName(t, 127829492)
+	if again != ownerNew.Name {
+		t.Errorf("owner name = %q, want %q", again, ownerNew.Name)
+	}
+	for _, other := range []string{owner.Name, ownerNew.Name} {
+		if strings.EqualFold(collab, other) {
+			t.Errorf("collaborator configures the owner's %q", other)
+		}
+	}
+}
+
+// A configure that fails because a runner of that name exists fails the
+// item with config.sh's own output; the item is not done and the command
+// returns the error.
+func TestRunnerAddConfigureNameTaken(t *testing.T) {
+	f := &fakeHost{slots: map[string]*fakeSlot{}, loggedIn: map[string]bool{"claude": true}, volumes: map[string]bool{"claude": true}}
+	useRunnerHost(t, f)
+	f.shellExit = map[string]int{"configure": 1}
+	f.shellOut = map[string]string{"configure": "A runner exists with the same name my-host.\n"}
+	var events []string
+	ctx := WithProgress(context.Background(), func(e Event) { events = append(events, e.Phase+" "+e.ID) })
+	_, _, err := Run(ctx, RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1}), &yes{})
+	if Code(err) != CodeRunnerInstallFailed || !strings.Contains(err.Error(), "stdout: A runner exists with the same name my-host.") {
+		t.Fatalf("err = %v", err)
+	}
+	if !contains(events, "failed runner:claude-1") || contains(events, "done runner:claude-1") {
+		t.Errorf("events = %v", events)
+	}
+	if s := f.slots["claude-1"]; s == nil || s.configured {
+		t.Errorf("slot = %+v", s)
 	}
 }

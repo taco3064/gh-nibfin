@@ -292,7 +292,7 @@ func TestRunnerAddRequestRoute(t *testing.T) {
 			"gh nibfin runner add asks for a runner registration token for this repository, encrypted to this SSH key of the author's GitHub account.\n" {
 		t.Errorf("request = %q %q", fx.req.titles, fx.req.bodies)
 	}
-	n1 := "my-host-01-" + shaHex("gh-nibfin runner\n0123abcd")[:8] + "-claude-1"
+	n1 := "my-host-01-" + shaHex("gh-nibfin runner\n0123abcd")[:8] + "-u42-claude-1"
 	n2 := strings.TrimSuffix(n1, "1") + "2"
 	if !reflect.DeepEqual(fx.req.comments, []string{"Registered runners: " + n1 + ", " + n2}) || !reflect.DeepEqual(fx.req.closes, []string{"completed"}) {
 		t.Errorf("comments %q closes %q", fx.req.comments, fx.req.closes)

@@ -96,9 +96,21 @@ func (g *fakeRunnerAPI) DeleteRunner(_ context.Context, repo string, id int64) e
 	return nil
 }
 
-// hostName is the name runner add gives a slot on the default probe's host.
+// hostName is the name runner add gave a slot on the default probe's host
+// before names carried the User ID.
 func hostName(slot string) string {
 	return "my-host-01-" + shaHex("gh-nibfin runner\n0123abcd")[:8] + "-" + slot
+}
+
+// newName is the name runner add gives a slot on the default probe's host
+// for the gh login of User ID 42.
+func newName(slot string) string {
+	return "my-host-01-" + shaHex("gh-nibfin runner\n0123abcd")[:8] + "-u42-" + slot
+}
+
+// ownReg is an idle registration carrying the label of User ID 42.
+func ownReg(id int64, name, repo string) *fakeReg {
+	return &fakeReg{ghRunner{ID: id, Name: name, Status: "online", Labels: labelled("nibfin", "nibfin-42")}, repo}
 }
 
 func labelled(custom ...string) []ghLabel {
@@ -247,14 +259,14 @@ func TestRunnerRemoveCount(t *testing.T) {
 	// A slot a crashed add left without .runner, registered under the name
 	// runner add gives it, goes first.
 	f.slots["claude-4"] = &fakeSlot{}
-	gh.regs = append(gh.regs, reg(6, hostName("claude-4"), "github.com/o/r", false))
+	gh.regs = append(gh.regs, ownReg(6, newName("claude-4"), "github.com/o/r"))
 	o := RunnerRemove(RunnerRemoveParams{Provider: "claude", Count: 2, DeleteLogin: true})
 	p, err := o.Plan(context.Background())
 	want := []string{"start fake", "remove runner claude-4", "remove runner claude-2", "keep volume nibfin-home-claude"}
 	if err != nil || !reflect.DeepEqual(allSteps(p), want) {
 		t.Fatalf("plan = %v, %v", allSteps(p), err)
 	}
-	if d := p.Changes()[0].Detail; d != hostName("claude-4")+", stale" {
+	if d := p.Changes()[0].Detail; d != newName("claude-4")+", stale" {
 		t.Errorf("stale detail = %q", d)
 	}
 	if d := p.Steps[3].Detail; d != "2 claude runners remain" {
@@ -1135,5 +1147,63 @@ func TestRunnerRemoveCollaboratorPermissionError(t *testing.T) {
 	_, _, err := Run(context.Background(), RunnerRemove(RunnerRemoveParams{Provider: "claude"}), &yes{})
 	if Code(err) != CodeGitHubAPIFailed || len(f.events) != 0 {
 		t.Errorf("err = %v, events %v", err, f.events)
+	}
+}
+
+// runner remove finds registrations under the names with and without the
+// User ID: by the .runner name of a configured slot, and for a slot without
+// one by both names runner add gives it, the latter only when it carries the
+// gh login's own nibfin-<User ID> label. Another account's same-named
+// registration on a shared host is left alone.
+func TestRunnerRemoveNameFormats(t *testing.T) {
+	f, gh := removeHost(t)
+	other := ownReg(15, hostName("claude-5"), "github.com/o/r")
+	other.Labels = labelled("nibfin-7")
+	otherNew := ownReg(16, "my-host-01-"+shaHex("gh-nibfin runner\n0123abcd")[:8]+"-u7-claude-5", "github.com/o/r")
+	otherNew.Labels = labelled("nibfin-7")
+	f.slots = map[string]*fakeSlot{
+		"claude-1": done(newName("claude-1"), "https://github.com/o/r"),
+		"claude-2": done(hostName("claude-2"), "https://github.com/o/r"),
+		"claude-3": {},
+		"claude-4": {},
+		"claude-5": {},
+	}
+	gh.regs = []*fakeReg{
+		ownReg(11, newName("claude-1"), "github.com/o/r"),
+		reg(12, hostName("claude-2"), "github.com/o/r", false),
+		ownReg(13, newName("claude-3"), "github.com/o/r"),
+		ownReg(14, hostName("claude-4"), "github.com/o/r"),
+		other, otherNew,
+	}
+	p, _, err := Run(context.Background(), RunnerRemove(RunnerRemoveParams{Provider: "claude"}), &yes{})
+	if err != nil {
+		t.Fatalf("Run: %v (events %v)", err, f.events)
+	}
+	details := map[string]string{}
+	for _, s := range p.Changes() {
+		details[s.Target] = s.Detail
+	}
+	want := map[string]string{
+		"claude-1": newName("claude-1") + ", idle",
+		"claude-2": hostName("claude-2") + ", idle",
+		"claude-3": newName("claude-3") + ", stale",
+		"claude-4": hostName("claude-4") + ", stale",
+		"claude-5": newName("claude-5") + " (not registered), stale",
+	}
+	if !reflect.DeepEqual(details, want) {
+		t.Errorf("details = %q\nwant %q", details, want)
+	}
+	for _, n := range []string{newName("claude-1"), hostName("claude-2"), newName("claude-3"), hostName("claude-4")} {
+		if !contains(f.events, "delete "+n) {
+			t.Errorf("%s not deleted: %q", n, f.events)
+		}
+	}
+	for _, e := range f.events {
+		if strings.HasSuffix(e, other.Name) || strings.HasSuffix(e, otherNew.Name) {
+			t.Errorf("touched another account's registration: %q", e)
+		}
+	}
+	if len(gh.regs) != 2 || gh.regs[0] != other || gh.regs[1] != otherNew {
+		t.Errorf("registrations left: %+v", gh.regs)
 	}
 }

@@ -171,6 +171,9 @@ type removeEnv struct {
 	local map[string]bool
 	// clients are the GitHub clients by host.
 	clients map[string]github
+	// users are the GitHub User IDs of the gh login by host, read for the
+	// hosts of repositories whose runner list is read.
+	users map[string]int64
 	// hook is true when the job-started hook directory exists.
 	hook bool
 }
@@ -319,7 +322,7 @@ func (r *runnerRemove) loadHost(ctx context.Context, extra []string) (*removeEnv
 		}
 	}
 	sort.Strings(repos)
-	env := &removeEnv{inv: inv, lists: map[string][]ghRunner{}, local: map[string]bool{}, clients: map[string]github{}}
+	env := &removeEnv{inv: inv, lists: map[string][]ghRunner{}, local: map[string]bool{}, clients: map[string]github{}, users: map[string]int64{}}
 	return env, pr, repos, nil
 }
 
@@ -346,6 +349,15 @@ func (env *removeEnv) loadRepo(ctx context.Context, repo string) error {
 		env.local[repo] = true
 		return nil
 	}
+	// A slot without a .runner name is looked up by the names runner add
+	// gives it, which need the gh login's User ID (match).
+	if _, ok := env.users[h]; !ok {
+		user, err := gh.User(ctx)
+		if err != nil {
+			return err
+		}
+		env.users[h] = user.ID
+	}
 	Checking(ctx, "GitHub Runners of "+repo)
 	list, err := gh.ListRunners(ctx, repo)
 	if err != nil {
@@ -366,14 +378,16 @@ func (env *removeEnv) join(pr hostProbe, repos []string, prov string) {
 	}
 }
 
-// match finds the slot's registration by name: the name in .runner, or for
-// a slot without one the name runner add gives it on this host. A slot that
-// names its repository is looked up only there.
+// match finds the slot's registration by name. A slot with a .runner name
+// matches that name. A slot without one matches the name runner add gives
+// it on this host for the gh login (runnerName) or, failing that, the name
+// it gave before names carried the User ID (legacyRunnerName); such a match
+// counts only when the registration carries the login's own nibfin-<User ID>
+// label, so a same-named registration of another account on a shared host
+// is never taken for this slot's. A slot that names its repository is looked
+// up only there.
 func (env *removeEnv) match(s runners.Runner, pr hostProbe, repos []string) slotState {
 	st := slotState{Runner: s, name: s.Name}
-	if st.name == "" {
-		st.name, _ = pr.runnerName(s.Slot)
-	}
 	if s.Repo != "" {
 		repos = []string{s.Repo}
 	}
@@ -383,6 +397,33 @@ func (env *removeEnv) match(s runners.Runner, pr hostProbe, repos []string) slot
 				if strings.EqualFold(g.Name, st.name) {
 					st.gh = &remoteRunner{ghRunner: g, repo: repo, client: env.clients[repoHost(repo)]}
 					return st
+				}
+			}
+		}
+	} else {
+		// The name it would be registered under, for a slot found nowhere.
+		st.name, _ = pr.legacyRunnerName(s.Slot)
+		for _, repo := range repos {
+			h := repoHost(repo)
+			user, ok := env.users[h]
+			if !ok {
+				continue
+			}
+			names := []string{}
+			if n, err := pr.runnerName(s.Slot, user); err == nil {
+				names = append(names, n)
+				st.name = n
+			}
+			if n, err := pr.legacyRunnerName(s.Slot); err == nil {
+				names = append(names, n)
+			}
+			for _, n := range names {
+				for _, g := range env.lists[repo] {
+					if strings.EqualFold(g.Name, n) && runnerHasLabel(g, runnerLabels(false, user)[0]) {
+						st.name = g.Name
+						st.gh = &remoteRunner{ghRunner: g, repo: repo, client: env.clients[h]}
+						return st
+					}
 				}
 			}
 		}
@@ -396,6 +437,26 @@ func (env *removeEnv) match(s runners.Runner, pr hostProbe, repos []string) slot
 		}
 	}
 	return st
+}
+
+// listed returns the runner GitHub lists in repo with the id and name.
+func (env *removeEnv) listed(repo string, id int64, name string) (ghRunner, bool) {
+	for _, g := range env.lists[repo] {
+		if g.ID == id && strings.EqualFold(g.Name, name) {
+			return g, true
+		}
+	}
+	return ghRunner{}, false
+}
+
+// runnerHasLabel reports whether the runner carries the label name.
+func runnerHasLabel(g ghRunner, name string) bool {
+	for _, l := range g.Labels {
+		if strings.EqualFold(l.Name, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // pick returns n slots: stale first, then local, idle and busy, in slot order
@@ -673,6 +734,16 @@ func (r *runnerRemove) Apply(ctx context.Context, plan Plan) error {
 			s, ok := find(env.mine, c.Slot)
 			if !ok {
 				s = c
+			}
+			if s.gh == nil && c.gh != nil {
+				// A slot without a .runner name matched its registration
+				// by its own nibfin-<User ID> label, which removing the
+				// custom labels took away: it is still that registration
+				// while GitHub lists the same id under the same name.
+				if g, ok := env.listed(c.gh.repo, c.gh.ID, c.gh.Name); ok {
+					s.name = g.Name
+					s.gh = &remoteRunner{ghRunner: g, repo: c.gh.repo, client: c.gh.client}
+				}
 			}
 			if s.busy() == busy {
 				now = append(now, s)

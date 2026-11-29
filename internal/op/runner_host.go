@@ -241,19 +241,72 @@ func probeHost(ctx context.Context, h runnerHost, code string) (hostProbe, error
 
 var notNameChar = regexp.MustCompile(`[^A-Za-z0-9-]+`)
 
-// runnerName is <hostname>-<hostid>-<provider>-<n>: unique to this host, so
-// --replace only ever replaces this slot's own earlier registration.
-func (pr hostProbe) runnerName(slot string) (string, error) {
-	if pr.machine == "" {
-		return "", Errorf(CodeRunnerInstallFailed, "the runner host has no /etc/machine-id to name its runners by")
+// maxRunnerName bounds the registration name runner add gives a runner. The
+// official config.sh only requires a name; the bound keeps names short while
+// the host name is the only part cut to meet it.
+const maxRunnerName = 64
+
+// runnerName is <hostname>-<hostid>-u<userID>-<provider>-<n>, the name
+// runner add registers a slot under. userID is the GitHub User ID of the gh
+// login, so the runners of different accounts on one host never share a
+// name, and config.sh's --replace can only replace this account's own
+// earlier registration of this slot on this host. The "u" is not a hex
+// digit, so no such name equals a legacyRunnerName. Only the host name is
+// shortened to keep the name within maxRunnerName; it is dropped when no
+// room is left for it.
+func (pr hostProbe) runnerName(slot string, userID int64) (string, error) {
+	if userID <= 0 {
+		return "", Errorf(CodeRunnerInstallFailed, "cannot name the runner without the GitHub User ID of the gh login")
 	}
+	id, err := pr.hostID()
+	if err != nil {
+		return "", err
+	}
+	rest := id + "-u" + strconv.FormatInt(userID, 10) + "-" + slot
+	node := pr.nodePart()
+	if room := maxRunnerName - len(rest) - 1; len(node) > room {
+		if room < 0 {
+			room = 0
+		}
+		node = strings.Trim(node[:room], "-")
+	}
+	if node == "" {
+		return rest, nil
+	}
+	return node + "-" + rest, nil
+}
+
+// legacyRunnerName is <hostname>-<hostid>-<provider>-<n>, the name runner
+// add registered slots under before names carried the GitHub User ID.
+// Nothing registers under it any more; runner remove still looks a slot
+// without a .runner up by it.
+func (pr hostProbe) legacyRunnerName(slot string) (string, error) {
+	id, err := pr.hostID()
+	if err != nil {
+		return "", err
+	}
+	node := pr.nodePart()
+	if node == "" {
+		node = "host"
+	}
+	return node + "-" + id + "-" + slot, nil
+}
+
+// nodePart is the host name as a name part: runs of other characters become
+// "-", cut to 32 characters, without leading or trailing "-".
+func (pr hostProbe) nodePart() string {
 	node := strings.Trim(notNameChar.ReplaceAllString(pr.node, "-"), "-")
 	if len(node) > 32 {
 		node = strings.Trim(node[:32], "-")
 	}
-	if node == "" {
-		node = "host"
+	return node
+}
+
+// hostID is the first 8 hex digits of a hash of the host's machine-id.
+func (pr hostProbe) hostID() (string, error) {
+	if pr.machine == "" {
+		return "", Errorf(CodeRunnerInstallFailed, "the runner host has no /etc/machine-id to name its runners by")
 	}
 	sum := sha256.Sum256([]byte("gh-nibfin runner\n" + pr.machine))
-	return node + "-" + hex.EncodeToString(sum[:])[:8] + "-" + slot, nil
+	return hex.EncodeToString(sum[:])[:8], nil
 }
