@@ -48,6 +48,10 @@ type github interface {
 	// SSHHostKeys returns GitHub's SSH host keys from GET /meta, each an
 	// authorized-key line such as "ssh-ed25519 AAAA...".
 	SSHHostKeys(ctx context.Context) ([]string, error)
+	// LatestRunnerRelease reads the latest release of the public
+	// actions/runner repository with the gh login, so the read counts
+	// against that account's rate limit rather than the host IP's.
+	LatestRunnerRelease(ctx context.Context) (runnerRelease, error)
 }
 
 type runnerDownload struct {
@@ -238,9 +242,10 @@ func notFound(err error) bool {
 	return errors.As(err, &h) && h.StatusCode == http.StatusNotFound
 }
 
-// httpClient reads the runner release and downloads its archive. It sends no
-// credentials, follows only https redirects and retries as every GitHub API
-// call does; tests replace it.
+// httpClient downloads the runner archive. It sends no credentials, so the
+// gh token never reaches the asset URL or the hosts it redirects to, follows
+// only https redirects and retries as every GitHub API call does; tests
+// replace it.
 var httpClient = &http.Client{
 	Transport: ghretry.Transport(nil),
 	CheckRedirect: func(req *http.Request, via []*http.Request) error {

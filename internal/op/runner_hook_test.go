@@ -515,3 +515,11 @@ func TestRunnerRemoveHook(t *testing.T) {
 	})
 	_ = runners.HookDir
 }
+
+// LatestRunnerRelease answers with g.release; without one the read fails.
+func (g *fakeRunnerAPI) LatestRunnerRelease(context.Context) (runnerRelease, error) {
+	if g.release == nil {
+		return runnerRelease{}, Errorf(CodeRunnerDownloadFailed, "read the latest runner release: no release in the fake")
+	}
+	return g.release()
+}

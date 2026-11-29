@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -27,6 +28,7 @@ import (
 	"github.com/cli/go-gh/v2/pkg/api"
 	"golang.org/x/crypto/ssh"
 
+	"github.com/taco3064/gh-nibfin/internal/ghretry"
 	"github.com/taco3064/gh-nibfin/internal/runnerreq"
 )
 
@@ -217,20 +219,20 @@ func useRequest(t *testing.T, f *fakeHost) requestFixture {
 	fx.gh.downloads = nil
 
 	asset := "actions-runner-linux-x64-2.338.2.tar.gz"
-	rel := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]any{"tag_name": "v2.338.2", "assets": []map[string]any{
-			{"name": "actions-runner-linux-arm64-2.338.2.tar.gz", "browser_download_url": "https://x.invalid/arm", "digest": "sha256:" + shaHex("arm")},
-			{"name": asset, "browser_download_url": releaseArchiveURL, "digest": "sha256:" + shaHex(archive)},
-		}})
-	}))
-	t.Cleanup(rel.Close)
-	oldHome, oldPoll, oldWait, oldRel, oldPass := userHome, requestPoll, requestWait, runnerReleaseURL, readPassword
+	// The release is built at each read: archiveURL may set the archive's
+	// URL after the fixture is made.
+	fx.gh.release = func() (runnerRelease, error) {
+		return runnerRelease{TagName: "v2.338.2", Assets: []runnerAsset{
+			{Name: "actions-runner-linux-arm64-2.338.2.tar.gz", BrowserDownloadURL: "https://x.invalid/arm", Digest: "sha256:" + shaHex("arm")},
+			{Name: asset, BrowserDownloadURL: releaseArchiveURL, Digest: "sha256:" + shaHex(archive)},
+		}}, nil
+	}
+	oldHome, oldPoll, oldWait, oldPass := userHome, requestPoll, requestWait, readPassword
 	t.Cleanup(func() {
-		userHome, requestPoll, requestWait, runnerReleaseURL, readPassword = oldHome, oldPoll, oldWait, oldRel, oldPass
+		userHome, requestPoll, requestWait, readPassword = oldHome, oldPoll, oldWait, oldPass
 	})
 	userHome = func() (string, error) { return home, nil }
 	requestPoll, requestWait = time.Millisecond, 300*time.Millisecond
-	runnerReleaseURL = rel.URL + "/repos/actions/runner/releases/latest"
 	readPassword = func(*Terminal) ([]byte, error) { t.Error("asked for a passphrase"); return nil, errors.New("no") }
 	return requestFixture{fx, req, k, home, asset}
 }
@@ -617,34 +619,124 @@ func TestRunnerAddRequestReadBackEnv(t *testing.T) {
 	}
 }
 
+// releaseClient is the gh REST client for github.com with the token
+// releaseToken, sending to h through the retrying transport without waits.
+// The returned counter counts the requests h received.
+func releaseClient(t *testing.T, h http.HandlerFunc) (restGitHub, *int) {
+	t.Helper()
+	var mu sync.Mutex
+	n := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		n++
+		mu.Unlock()
+		h(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	u, _ := url.Parse(srv.URL)
+	c, err := api.NewRESTClient(api.ClientOptions{Host: "github.com", AuthToken: releaseToken, Transport: ghretry.Transport(rewrite{u})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldSleep, oldLog := ghretry.Sleep, ghretry.Log
+	ghretry.Sleep = func(context.Context, time.Duration) error { return nil }
+	ghretry.Log = io.Discard
+	t.Cleanup(func() { ghretry.Sleep, ghretry.Log = oldSleep, oldLog })
+	return restGitHub{c}, &n
+}
+
+const releaseToken = "gho_releaseTestToken123"
+
+// TestReleaseDownload reads the latest runner release from api.github.com
+// with the gh login's credential and picks the linux archive of an arch.
 func TestReleaseDownload(t *testing.T) {
 	digest := "sha256:" + shaHex(archive)
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "" {
-			t.Error("credentials sent")
+	armDigest := ""
+	gh, _ := releaseClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/repos/actions/runner/releases/latest" {
+			t.Errorf("path = %s", r.URL.Path)
 		}
+		if got := r.Header.Get("Authorization"); got != "token "+releaseToken {
+			t.Errorf("Authorization = %q, want the gh credential", got)
+		}
+		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{"tag_name": "v2.338.2", "assets": []map[string]any{
 			{"name": "actions-runner-linux-x64-2.338.2.tar.gz", "browser_download_url": "https://h/x64", "digest": digest},
-			{"name": "actions-runner-linux-arm64-2.338.2.tar.gz", "browser_download_url": "https://h/arm64", "digest": r.URL.Query().Get("arm")},
+			{"name": "actions-runner-linux-arm64-2.338.2.tar.gz", "browser_download_url": "https://h/arm64", "digest": armDigest},
 		}})
-	}))
-	defer srv.Close()
-	oldC, oldU := httpClient, runnerReleaseURL
-	t.Cleanup(func() { httpClient, runnerReleaseURL = oldC, oldU })
-	httpClient = srv.Client()
-	runnerReleaseURL = srv.URL
-	d, err := releaseDownload(context.Background(), "x64")
+	})
+	d, err := releaseDownload(context.Background(), gh, "x64")
 	if err != nil || d.DownloadURL != "https://h/x64" || d.SHA256 != shaHex(archive) || d.Filename != "actions-runner-linux-x64-2.338.2.tar.gz" {
 		t.Errorf("x64 = %+v, %v", d, err)
 	}
 	for _, bad := range []string{"", "sha256:abc", "sha1:" + shaHex("x")[:40], "sha256:" + strings.ToUpper(shaHex("x"))} {
-		runnerReleaseURL = srv.URL + "?arm=" + bad
-		if _, err := releaseDownload(context.Background(), "arm64"); Code(err) != CodeRunnerDownloadFailed {
+		armDigest = bad
+		if _, err := releaseDownload(context.Background(), gh, "arm64"); Code(err) != CodeRunnerDownloadFailed {
 			t.Errorf("digest %q: %v", bad, err)
 		}
 	}
-	if _, err := releaseDownload(context.Background(), "riscv"); Code(err) != CodeRunnerDownloadFailed {
+	if _, err := releaseDownload(context.Background(), gh, "riscv"); Code(err) != CodeRunnerDownloadFailed {
 		t.Errorf("no asset: %v", err)
+	}
+}
+
+// TestReleaseDownloadErrors keeps GitHub's message and rate-limit headers in
+// runner_download_failed after the retries, and never the credential.
+func TestReleaseDownloadErrors(t *testing.T) {
+	for _, tc := range []struct {
+		status  int
+		headers map[string]string
+		body    string
+		want    string
+		// sends is 1 + ghretry.Retries, but the retrying transport takes
+		// a GET answered 404 as final.
+		sends int
+	}{
+		{http.StatusForbidden, map[string]string{"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1795990000", "Retry-After": "60"},
+			`{"message":"API rate limit exceeded for 203.0.113.7."}`,
+			"read the latest runner release: HTTP 403: API rate limit exceeded for 203.0.113.7.; x-ratelimit-remaining: 0, x-ratelimit-reset: 1795990000, retry-after: 60", 1 + ghretry.Retries},
+		{http.StatusTooManyRequests, map[string]string{"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1795990001", "Retry-After": "30"},
+			`{"message":"You have exceeded a secondary rate limit."}`,
+			"read the latest runner release: HTTP 429: You have exceeded a secondary rate limit.; x-ratelimit-remaining: 0, x-ratelimit-reset: 1795990001, retry-after: 30", 1 + ghretry.Retries},
+		{http.StatusForbidden, map[string]string{"Retry-After": "5"}, `{"message":"Forbidden by policy"}`,
+			"read the latest runner release: HTTP 403: Forbidden by policy; retry-after: 5", 1 + ghretry.Retries},
+		{http.StatusNotFound, nil, `{}`, "read the latest runner release: HTTP 404: Not Found", 1},
+	} {
+		gh, sends := releaseClient(t, func(w http.ResponseWriter, r *http.Request) {
+			for k, v := range tc.headers {
+				w.Header().Set(k, v)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(tc.status)
+			io.WriteString(w, tc.body)
+		})
+		_, err := releaseDownload(context.Background(), gh, "x64")
+		if Code(err) != CodeRunnerDownloadFailed || !strings.HasSuffix(err.Error(), tc.want) {
+			t.Errorf("HTTP %d: err = %v, want %q", tc.status, err, tc.want)
+		}
+		if err != nil && strings.Contains(err.Error(), releaseToken) {
+			t.Errorf("HTTP %d: the error shows the credential: %v", tc.status, err)
+		}
+		if *sends != tc.sends {
+			t.Errorf("HTTP %d: sent %d times, want %d", tc.status, *sends, tc.sends)
+		}
+	}
+}
+
+// TestReleaseDownloadNoAnswer keeps the transport error, and a cancelled
+// read gives cancelled.
+func TestReleaseDownloadNoAnswer(t *testing.T) {
+	gh, _ := releaseClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"tag_name":`)
+	})
+	if _, err := releaseDownload(context.Background(), gh, "x64"); Code(err) != CodeRunnerDownloadFailed || !strings.Contains(err.Error(), "read the latest runner release: ") {
+		t.Errorf("bad body: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := releaseDownload(ctx, gh, "x64"); Code(err) != CodeCancelled {
+		t.Errorf("cancelled: %v", err)
 	}
 }
 
