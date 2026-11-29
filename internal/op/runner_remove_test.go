@@ -1125,7 +1125,7 @@ func TestRunnerRemoveCollaboratorCount(t *testing.T) {
 	if c := p.Changes()[0].Current; c != "stale, GitHub not read (needs admin of github.com/o/r)" {
 		t.Errorf("stale = %q", c)
 	}
-	if len(p.Notes) != 1 || !strings.HasPrefix(p.Notes[0], "The GitHub registration of "+hostName("claude-4")+", "+hostName("claude-1")+" "+collaboratorNote) {
+	if len(p.Notes) != 1 || !strings.HasPrefix(p.Notes[0], "The GitHub registration of claude-4, "+hostName("claude-1")+" "+collaboratorNote) {
 		t.Errorf("notes = %q", p.Notes)
 	}
 	if err := o.Apply(context.Background(), p); err != nil {
@@ -1205,5 +1205,39 @@ func TestRunnerRemoveNameFormats(t *testing.T) {
 	}
 	if len(gh.regs) != 2 || gh.regs[0] != other || gh.regs[1] != otherNew {
 		t.Errorf("registrations left: %+v", gh.regs)
+	}
+}
+
+// A collaborator's slot without a .runner name is named by its slot: the
+// collaborator's User ID is not read where the runner list needs admin, and
+// the name without it may be the Owner's runner on a shared host, which
+// the note must not send the Owner to delete.
+func TestRunnerRemoveCollaboratorUnconfigured(t *testing.T) {
+	f, _ := collaboratorHost(t, repoPerms{Push: true})
+	f.slots = map[string]*fakeSlot{
+		"claude-1": done(hostName("claude-1"), "https://github.com/o/r"),
+		"claude-2": {},
+	}
+	p, err := RunnerRemove(RunnerRemoveParams{Provider: "claude"}).Plan(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var detail string
+	for _, st := range p.Changes() {
+		if st.Target == "claude-2" {
+			detail = st.Detail
+		}
+	}
+	if detail != "claude-2, local only: waits for a running Job to end; the GitHub registration stays" {
+		t.Errorf("detail = %q", detail)
+	}
+	wantNotes := []string{"The GitHub registration of claude-2, " + hostName("claude-1") + " " + collaboratorNote}
+	if !reflect.DeepEqual(p.Notes, wantNotes) {
+		t.Errorf("notes = %q", p.Notes)
+	}
+	for _, n := range p.Notes {
+		if strings.Contains(n, hostName("claude-2")) {
+			t.Errorf("note names the name without the User ID: %q", n)
+		}
 	}
 }
