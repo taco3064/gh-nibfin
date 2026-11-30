@@ -1,5 +1,5 @@
-// Session client: the page's side of the #333 session contract. The proof in
-// the URL fragment is exchanged once for the session, which stays in this
+// Session client: the page's side of the server's session contract (#333).
+// The proof in the URL fragment is exchanged once for the session, which stays in this
 // module's memory only and goes with every API call.
 
 export interface ApiError {
@@ -58,25 +58,6 @@ export async function apiGet<T>(path: string, fetcher: Fetch = fetch): Promise<O
 export type PlanOutcome<T> =
   | { ok: true; value: T }
   | { ok: false; error: ApiError; status?: number; plan?: unknown; result?: unknown }
-
-// planRequest posts body as JSON to a plan route with the session.
-export async function planRequest<T>(path: string, body: unknown, fetcher: Fetch = fetch): Promise<PlanOutcome<T>> {
-  if (session === null) return failure('session_required', 'no session is open')
-  const r = await send<T>(fetcher, path, {
-    method: 'POST',
-    headers: { 'X-Nibfin-Session': session, 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-  if (r.outcome.ok) return r.outcome
-  const out: PlanOutcome<T> = { ...r.outcome }
-  if (r.status !== undefined) out.status = r.status
-  const extra = r.parsed as { plan?: unknown; result?: unknown } | null | undefined
-  if (extra && typeof extra === 'object') {
-    if (extra.plan !== undefined) out.plan = extra.plan
-    if (extra.result !== undefined) out.result = extra.result
-  }
-  return out
-}
 
 // ApplyOutcome is the end of an apply. unknown is set when the request failed
 // before the final line arrived: the write may or may not have happened.
@@ -311,7 +292,7 @@ export async function deletePlan(id: string, fetcher: Fetch = fetch): Promise<vo
   }
 }
 
-// resetSession forgets the session; for tests only.
+/** @internal Resets module session state between unit tests. */
 export function resetSession(): void {
   session = null
   exchange = null

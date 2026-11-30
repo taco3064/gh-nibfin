@@ -209,12 +209,6 @@ export function answerable(issue: StatusIssue): boolean {
   return s === 'choose' || s === 'act'
 }
 
-// pendingLabel is the text of a pending Issue's flag: its repair state when
-// it was read, or Pending.
-export function pendingLabel(issue: StatusIssue): string {
-  return issue.repair ? repairLook(issue.repair).label : 'Pending'
-}
-
 // recommendedOption is the number of the recommended option of a choose
 // record, or else its first option's; undefined without options.
 export function recommendedOption(repair: Repair): number | undefined {

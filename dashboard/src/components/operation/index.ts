@@ -1,1 +1,1 @@
-export { OperationDialog, type OperationDialogProps } from './operation-dialog'
+export { OperationDialog } from './operation-dialog'

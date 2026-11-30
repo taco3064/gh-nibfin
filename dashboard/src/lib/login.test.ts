@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { loginReducer, loginTimeoutMs, providerTitle, running, safeUrl, timedOut, waiting, type LoginState, type LoginStep } from './login'
+import { loginReducer, loginTimeoutMs, providerTitle, running, safeUrl, waiting, type LoginState, type LoginStep } from './login'
 import type { OpResult } from './operation'
 import type { StreamOutcome } from './session'
 
@@ -104,14 +104,7 @@ describe('loginReducer', () => {
   })
 })
 
-describe('timedOut', () => {
-  const s = run([{ type: 'step', step: step('claude', 'code_requested'), at: 10_000 }])[0]
-  it('is false just under 15 minutes', () => expect(timedOut(s, 10_000 + loginTimeoutMs - 1)).toBe(false))
-  it('is true at 15 minutes', () => expect(timedOut(s, 10_000 + loginTimeoutMs)).toBe(true))
-  it('is false once the CLI exited', () => {
-    const done = loginReducer([s], { type: 'step', step: step('claude', 'succeeded'), at: 11_000 })[0]
-    expect(timedOut(done, 10_000 + loginTimeoutMs)).toBe(false)
-  })
+describe('loginTimeoutMs', () => {
   it('is 15 minutes', () => expect(loginTimeoutMs).toBe(900_000))
 })
 

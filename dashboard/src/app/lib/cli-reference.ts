@@ -78,11 +78,6 @@ export function usagePartsOf(c: Command): string[] {
   return [`${rootCommand} ${c.path}`, ...(c.args ?? []).map(argText), ...(c.flags ?? []).map(flagText)]
 }
 
-/** usageOf is a command's usage line. */
-export function usageOf(c: Command): string {
-  return usagePartsOf(c).join(' ')
-}
-
 export function flagRow(f: Flag): FlagRow {
   const value = placeholder(f)
   return {

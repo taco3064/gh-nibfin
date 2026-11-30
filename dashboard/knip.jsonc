@@ -1,0 +1,39 @@
+// knip finds unused files, exports and dependencies. `npm run lint` runs it
+// with --production, which reads only the patterns marked "!" below and the
+// production entries of knip's plugins, and skips tests, config files and
+// devDependencies. A function that only tests use is therefore reported.
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    // The Dashboard, built by Vite from index.html.
+    "index.html!",
+    // Website pages: Astro's srcDir is src/app (astro.config.mjs).
+    "src/app/content/docs/**/*.{md,mdx}!",
+    // Starlight's routeMiddleware, named as a string in astro.config.mjs.
+    "src/app/route-data.ts!",
+    // Imported only by astro.config.mjs, which production mode skips.
+    "src/app/lib/sentry-integration.ts!",
+    // Loaded by sentry-integration.ts's injectScript as a string, not an import.
+    "src/app/lib/sentry.ts!",
+    // Live Worker: "main" of src/worker/wrangler.jsonc.
+    "src/worker/index.ts!",
+    // Sentry relay Worker: "main" of src/sentry-relay/wrangler.jsonc.
+    "src/sentry-relay/worker.ts!",
+    // The filer, run by node from .github/workflows/sentry-issue.yml.
+    "src/sentry-relay/file/main.ts!"
+  ],
+  "project": [
+    "src/**/*.{ts,tsx,astro,mdx}!",
+    // The screenshot harness is never shipped.
+    "!src/screenshots/**!",
+    // Test helpers, imported only by unit tests.
+    "!src/**/{testing,fake}.ts!",
+    "screenshots/**/*.ts",
+    "*.{js,mjs,ts}"
+  ],
+  // Used only in astro.config.mjs, which production mode skips.
+  "ignoreDependencies": ["@astrojs/react"],
+  // An export also used in its own file is live code; only its export keyword
+  // is extra, so knip does not report it.
+  "ignoreExportsUsedInFile": true
+}

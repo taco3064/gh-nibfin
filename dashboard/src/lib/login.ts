@@ -114,11 +114,6 @@ export function endsAt(s: LoginState): number {
   return s.startedAt + loginTimeoutMs
 }
 
-// timedOut reports whether a running login has reached its timeout at now.
-export function timedOut(s: LoginState, now: number): boolean {
-  return running(s) && now >= endsAt(s)
-}
-
 // safeUrl returns u when it is an https URL, which is the only kind the
 // dialog links; any other text is shown without a link.
 export function safeUrl(u: string | undefined): string | undefined {

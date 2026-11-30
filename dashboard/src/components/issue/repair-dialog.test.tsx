@@ -2,7 +2,7 @@ import { isValidElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { OperationDialogProps } from '@/components/operation'
+import type { OperationDialogProps } from '@/components/operation/operation-dialog'
 import type { FieldInputs, FieldProps } from '@/components/operation/operation-fields'
 import type { Command, Field } from '@/lib/operation'
 import type { Repair, RepairOption, StatusIssue } from '@/lib/status'
