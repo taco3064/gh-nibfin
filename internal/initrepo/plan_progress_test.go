@@ -31,7 +31,7 @@ func TestInitReportsItsItems(t *testing.T) {
 					checked = append(checked, e.Steps...)
 				}
 			})
-			p, err := New(op.RepoParams{Repo: "github.com/o/" + tc.repo}).Plan(ctx)
+			p, err := New(Params{Repo: "github.com/o/" + tc.repo}).Plan(ctx)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -1,9 +1,18 @@
-// Package initrepo is the init operation of the shared operation layer. It
-// prepares one repository for Nibfin (labels, settings, fork PR approval,
-// variables and the NIBFIN_GITHUB_TOKEN Secret) and opens one PR that
-// imports Nibfin's workflows: the execution set when this host's Runners
-// serve the repository, the peer set otherwise. It lives outside internal/op
-// because templates and image import op for their error codes.
+// Package initrepo is the init operation of the shared operation layer.
+//
+// For an account that has run setup (its Nibfin App exists under the
+// default slug) it registers the repository with the account's own Nibfin
+// Worker and applies the repository settings Nibfin relies on, writing no
+// file, Secret or variable; old Nibfin workflow files on the default branch
+// get one PR that deletes them (Proposal R5.35–R5.37, R5.87).
+//
+// Every other account keeps the earlier init: it prepares the repository
+// (labels, settings, fork PR approval, variables and the NIBFIN_GITHUB_TOKEN
+// Secret) and opens one PR that imports Nibfin's workflows: the execution set
+// when this host's Runners serve the repository, the peer set otherwise.
+//
+// It lives outside internal/op because templates and image import op for
+// their error codes.
 package initrepo
 
 import (
@@ -100,10 +109,20 @@ const (
 	actDerive = "choose set and write workflows"
 )
 
+// Params are the inputs of init. Terminal and Interact are used only for
+// the Cloudflare sign-in of the Worker path; the caller sets one of them and
+// neither is serialised.
+type Params struct {
+	Repo     string        `json:"repo"`
+	Terminal *op.Terminal  `json:"-"`
+	Interact op.Interactor `json:"-"`
+}
+
 // New is the entry point of init.
-func New(p op.RepoParams) op.Operation { return &initRepo{p: p} }
+func New(p Params) op.Operation { return &initRepo{p: p} }
 
 type repoInfo struct {
+	ID            int64   `json:"id"`
 	FullName      string  `json:"full_name"`
 	DefaultBranch string  `json:"default_branch"`
 	Private       bool    `json:"private"`
@@ -141,7 +160,10 @@ type variable struct {
 
 // initRepo keeps what Plan read for Apply and ReadBack on the same value.
 type initRepo struct {
-	p op.RepoParams
+	p Params
+
+	// wk is the Worker path's state; nil on the earlier path.
+	wk *workerPath
 
 	planned    bool
 	repo       workflowpr.Repo
@@ -220,6 +242,11 @@ func (i *initRepo) Plan(ctx context.Context) (op.Plan, error) {
 	op.Checking(ctx, "repository "+i.p.Repo)
 	if err := i.readRepo(ctx); err != nil {
 		return plan, err
+	}
+	if a, ok, err := i.route(ctx); err != nil {
+		return plan, err
+	} else if ok {
+		return i.planWorker(ctx, plan, a)
 	}
 	if !i.info.Permissions.Admin {
 		return plan, op.Errorf(op.CodeRepoWriteFailed, "init needs admin access to %s", i.p.Repo)
@@ -746,6 +773,9 @@ func (i *initRepo) Apply(ctx context.Context, plan op.Plan) error {
 	if !i.planned {
 		return op.Errorf(op.CodeInvalidArgument, "init: Apply needs a Plan on the same operation")
 	}
+	if i.wk != nil {
+		return i.applyWorker(ctx)
+	}
 	// The host comes first, so no_runners stops before any repository write.
 	if i.stopped {
 		start, _ := findStep(plan.Steps, "host")
@@ -775,28 +805,7 @@ func (i *initRepo) Apply(ctx context.Context, plan op.Plan) error {
 		}
 	}
 
-	for _, l := range i.labels {
-		if l.ok {
-			continue
-		}
-		if err := op.Track(ctx, labelStep(l), func() error { return i.applyLabel(ctx, l) }); err != nil {
-			return err
-		}
-	}
-	if len(i.settings) > 0 {
-		if err := op.TrackAll(ctx, op.Changes(i.settingSteps()), func() error {
-			if err := i.send(ctx, http.MethodPatch, i.repo.Base, i.settings, nil); err != nil {
-				return apiErr("update the settings of "+i.p.Repo, err)
-			}
-			return nil
-		}); err != nil {
-			return err
-		}
-	}
-	if err := i.applyUpToDate(ctx); err != nil {
-		return err
-	}
-	if err := i.applyRuleset(ctx); err != nil {
+	if err := i.applyRepoSettings(ctx); err != nil {
 		return err
 	}
 	if i.forkWrite {
@@ -828,6 +837,34 @@ func (i *initRepo) Apply(ctx context.Context, plan op.Plan) error {
 		return nil
 	}
 	return i.pr.Apply(ctx)
+}
+
+// applyRepoSettings writes the labels, the repository settings, the
+// up-to-date requirement and the default branch ruleset, each only where
+// the plan found it differing.
+func (i *initRepo) applyRepoSettings(ctx context.Context) error {
+	for _, l := range i.labels {
+		if l.ok {
+			continue
+		}
+		if err := op.Track(ctx, labelStep(l), func() error { return i.applyLabel(ctx, l) }); err != nil {
+			return err
+		}
+	}
+	if len(i.settings) > 0 {
+		if err := op.TrackAll(ctx, op.Changes(i.settingSteps()), func() error {
+			if err := i.send(ctx, http.MethodPatch, i.repo.Base, i.settings, nil); err != nil {
+				return apiErr("update the settings of "+i.p.Repo, err)
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+	}
+	if err := i.applyUpToDate(ctx); err != nil {
+		return err
+	}
+	return i.applyRuleset(ctx)
 }
 
 func findStep(steps []op.Step, id string) (op.Step, bool) {
@@ -936,6 +973,9 @@ func (i *initRepo) ReadBack(ctx context.Context, _ op.Plan) (op.Result, error) {
 	if !i.planned || i.stopped {
 		return nil, op.Errorf(op.CodeInvalidArgument, "init: ReadBack needs a Plan and an Apply on the same operation")
 	}
+	if i.wk != nil {
+		return i.readBackWorker(ctx)
+	}
 	var checks op.Checks
 	host := hostStep("", "")
 	if i.started {
@@ -957,74 +997,13 @@ func (i *initRepo) ReadBack(ctx context.Context, _ op.Plan) (op.Result, error) {
 		// Apply's start returned with the machine running.
 		checks.Set(host, true, "running", "")
 	}
-	if err := i.readRepo(ctx); err != nil {
+	if err := i.readBackRepo(ctx, r); err != nil {
 		return fail(err)
 	}
-	visibility := i.info.Visibility
-	if visibility == "" {
-		visibility = "public"
-		if i.info.Private {
-			visibility = "private"
-		}
-	}
-	r["visibility"] = visibility
 	r["set"] = setName(i.set)
 	r["executionRepo"] = i.execRepo
-	r["manual"] = map[string]string{"url": i.settingsURL(), "instruction": issuesManual}
-	if !i.scopesRead {
-		r["scopes"] = "unread"
-	}
 	var notApplied []string
-
-	got := []string{}
-	for _, l := range i.labels {
-		s := labelStep(l)
-		found, err := i.readLabel(ctx, l.name)
-		if err != nil {
-			return fail(err)
-		}
-		if found != l.name {
-			notApplied = append(notApplied, "label "+l.name)
-			state := "absent"
-			if found != "" {
-				state = "named " + found
-			}
-			checks.Set(s, false, state, "label "+l.name+" is "+state)
-			continue
-		}
-		checks.Set(s, true, "present", "")
-		got = append(got, found)
-	}
-	r["labels"] = got
-
-	settings := i.settingSteps()
-	if i.info.PRPolicy == nil {
-		r["pullRequestCreation"] = "not reported by GitHub"
-		checks.Set(settings[0], false, "not reported by GitHub", "GitHub does not report pull_request_creation_policy")
-	} else {
-		r["pullRequestCreation"] = *i.info.PRPolicy
-		ok := *i.info.PRPolicy == policyCollab
-		if !ok {
-			notApplied = append(notApplied, "pull_request_creation_policy is "+*i.info.PRPolicy)
-		}
-		checks.Set(settings[0], ok, *i.info.PRPolicy, "pull_request_creation_policy is "+*i.info.PRPolicy)
-	}
-	r["deleteBranchOnMerge"] = i.info.DeleteOnMerge
-	if i.info.DeleteOnMerge {
-		notApplied = append(notApplied, "delete_branch_on_merge is true")
-	}
-	checks.Set(settings[1], !i.info.DeleteOnMerge, fmt.Sprint(i.info.DeleteOnMerge), "delete_branch_on_merge is true")
-	r["mergeMethods"] = allowedMerges(i.info)
-	merges := mergeMethods(i.info)
-	if !rebaseOnly(i.info) {
-		notApplied = append(notApplied, "merge methods are "+merges)
-	}
-	checks.Set(settings[2], rebaseOnly(i.info), merges, "merge methods are "+merges+", want rebase only")
-
-	if err := i.readBackUpToDate(ctx, &checks, r, &notApplied); err != nil {
-		return fail(err)
-	}
-	if err := i.readBackRuleset(ctx, &checks, r, &notApplied); err != nil {
+	if err := i.readBackRepoSettings(ctx, &checks, r, &notApplied); err != nil {
 		return fail(err)
 	}
 
@@ -1105,4 +1084,80 @@ func (i *initRepo) ReadBack(ctx context.Context, _ op.Plan) (op.Result, error) {
 		return fail(wfErr)
 	}
 	return checks.Fill(r, notes, nil), nil
+}
+
+// readBackRepo reads the repository again and records its visibility, the
+// manual Issues setting and unread scopes in r.
+func (i *initRepo) readBackRepo(ctx context.Context, r op.Result) error {
+	if err := i.readRepo(ctx); err != nil {
+		return err
+	}
+	visibility := i.info.Visibility
+	if visibility == "" {
+		visibility = "public"
+		if i.info.Private {
+			visibility = "private"
+		}
+	}
+	r["visibility"] = visibility
+	r["manual"] = map[string]string{"url": i.settingsURL(), "instruction": issuesManual}
+	if !i.scopesRead {
+		r["scopes"] = "unread"
+	}
+	return nil
+}
+
+// readBackRepoSettings reads back the labels, the repository settings, the
+// up-to-date requirement and the ruleset after readBackRepo. Differences go
+// to notApplied.
+func (i *initRepo) readBackRepoSettings(ctx context.Context, checks *op.Checks, r op.Result, notApplied *[]string) error {
+	got := []string{}
+	for _, l := range i.labels {
+		s := labelStep(l)
+		found, err := i.readLabel(ctx, l.name)
+		if err != nil {
+			return err
+		}
+		if found != l.name {
+			*notApplied = append(*notApplied, "label "+l.name)
+			state := "absent"
+			if found != "" {
+				state = "named " + found
+			}
+			checks.Set(s, false, state, "label "+l.name+" is "+state)
+			continue
+		}
+		checks.Set(s, true, "present", "")
+		got = append(got, found)
+	}
+	r["labels"] = got
+
+	settings := i.settingSteps()
+	if i.info.PRPolicy == nil {
+		r["pullRequestCreation"] = "not reported by GitHub"
+		checks.Set(settings[0], false, "not reported by GitHub", "GitHub does not report pull_request_creation_policy")
+	} else {
+		r["pullRequestCreation"] = *i.info.PRPolicy
+		ok := *i.info.PRPolicy == policyCollab
+		if !ok {
+			*notApplied = append(*notApplied, "pull_request_creation_policy is "+*i.info.PRPolicy)
+		}
+		checks.Set(settings[0], ok, *i.info.PRPolicy, "pull_request_creation_policy is "+*i.info.PRPolicy)
+	}
+	r["deleteBranchOnMerge"] = i.info.DeleteOnMerge
+	if i.info.DeleteOnMerge {
+		*notApplied = append(*notApplied, "delete_branch_on_merge is true")
+	}
+	checks.Set(settings[1], !i.info.DeleteOnMerge, fmt.Sprint(i.info.DeleteOnMerge), "delete_branch_on_merge is true")
+	r["mergeMethods"] = allowedMerges(i.info)
+	merges := mergeMethods(i.info)
+	if !rebaseOnly(i.info) {
+		*notApplied = append(*notApplied, "merge methods are "+merges)
+	}
+	checks.Set(settings[2], rebaseOnly(i.info), merges, "merge methods are "+merges+", want rebase only")
+
+	if err := i.readBackUpToDate(ctx, checks, r, notApplied); err != nil {
+		return err
+	}
+	return i.readBackRuleset(ctx, checks, r, notApplied)
 }

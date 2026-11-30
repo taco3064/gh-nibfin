@@ -170,7 +170,13 @@ func TestHandlersPassArguments(t *testing.T) {
 		}
 		return rec(op.LoginParams{Provider: p.Provider})
 	}
-	ops.Init = func(p op.RepoParams) op.Operation { return rec("init:" + p.Repo) }
+	ops.Init = func(p initrepo.Params) op.Operation {
+		// init hands the Cloudflare sign-in of the Worker path an interactor.
+		if p.Terminal != nil || p.Interact == nil {
+			t.Errorf("init params = %+v", p)
+		}
+		return rec("init:" + p.Repo)
+	}
 	ops.Upgrade = func(p op.RepoParams) op.Operation { return rec("upgrade:" + p.Repo) }
 	ops.Status = func(p op.RepoParams) op.Operation { return rec("status:" + p.Repo) }
 	ops.Pause = func(p op.IssuesParams) op.Operation { return rec(p) }

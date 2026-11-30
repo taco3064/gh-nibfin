@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"sync"
 
+	"github.com/taco3064/gh-nibfin/internal/initrepo"
 	"github.com/taco3064/gh-nibfin/internal/op"
 	"github.com/taco3064/gh-nibfin/internal/setup"
 	"github.com/taco3064/gh-nibfin/internal/status"
@@ -63,13 +64,25 @@ func (s *server) build(command string, r *http.Request, ia *interactor) (op.Oper
 		}
 		p.Interact = ia
 		return ops.Setup(p), 0, nil
-	case "init", "upgrade", "status":
+	case "init":
+		var p initrepo.Params
+		if err := decode(r, &p); err != nil {
+			return nil, http.StatusBadRequest, err
+		}
+		repo, err := resolve(p.Repo)
+		if err != nil {
+			return nil, http.StatusUnprocessableEntity, err
+		}
+		p.Repo = repo
+		p.Interact = ia
+		return ops.Init(p), 0, nil
+	case "upgrade", "status":
 		var p op.RepoParams
 		if err := decode(r, &p); err != nil {
 			return nil, http.StatusBadRequest, err
 		}
-		// Without a repository status gives the person view; init and
-		// upgrade use the directory the server started in.
+		// Without a repository status gives the person view; upgrade uses
+		// the directory the server started in.
 		if command != "status" || p.Repo != "" {
 			repo, err := resolve(p.Repo)
 			if err != nil {
@@ -77,10 +90,7 @@ func (s *server) build(command string, r *http.Request, ia *interactor) (op.Oper
 			}
 			p.Repo = repo
 		}
-		switch command {
-		case "init":
-			return ops.Init(p), 0, nil
-		case "upgrade":
+		if command == "upgrade" {
 			return ops.Upgrade(p), 0, nil
 		}
 		return ops.Status(p), 0, nil

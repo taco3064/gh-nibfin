@@ -32,7 +32,7 @@ func TestInitItemsAndProgress(t *testing.T) {
 	stub(t, f, execRunners())
 	var events []string
 	ctx := op.WithProgress(context.Background(), func(e op.Event) { events = append(events, e.Phase+" "+e.ID) })
-	p, r, err := op.Run(ctx, New(op.RepoParams{Repo: "github.com/o/app"}), yes{})
+	p, r, err := op.Run(ctx, New(Params{Repo: "github.com/o/app"}), yes{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestInitAlreadyInPlaceItems(t *testing.T) {
 func TestInitReadBackPartlyFails(t *testing.T) {
 	f := newFake("app")
 	stub(t, f, execRunners())
-	o := New(op.RepoParams{Repo: "github.com/o/app"})
+	o := New(Params{Repo: "github.com/o/app"})
 	ctx := context.Background()
 	p, err := o.Plan(ctx)
 	if err != nil {
@@ -153,7 +153,7 @@ func TestInitFailedItem(t *testing.T) {
 			done = append(done, e.ID)
 		}
 	})
-	_, _, err := op.Run(ctx, New(op.RepoParams{Repo: "github.com/o/app"}), yes{})
+	_, _, err := op.Run(ctx, New(Params{Repo: "github.com/o/app"}), yes{})
 	if op.Code(err) != op.CodeRepoWriteFailed || !slices.Equal(failed, []string{"pr " + op.CodeRepoWriteFailed}) {
 		t.Errorf("err %v, failed %q", err, failed)
 	}
