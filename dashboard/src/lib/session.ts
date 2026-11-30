@@ -89,7 +89,7 @@ export interface StreamLine {
 
 // planStream plans command through the planning stream route. Each
 // checking and checked line goes to onEvent as it arrives; the final line
-// is the outcome, shaped as planRequest's: planned and result lines are the
+// is the outcome, a PlanOutcome: planned and result lines are the
 // plan route's body, and an error line keeps the plan and the result it
 // carries. A non-2xx answer before the stream is a failure with its status.
 // An aborted signal ends the request, which cancels the plan on the server.
