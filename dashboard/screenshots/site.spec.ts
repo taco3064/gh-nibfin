@@ -22,6 +22,7 @@ const pages = [
   { name: 'quick-start', path: 'quick-start/' },
   { name: 'how-it-works', path: 'how-it-works/' },
   { name: 'setup', path: 'setup/' },
+  { name: 'organization', path: 'organization/' },
   { name: 'cli', path: 'cli/' },
   { name: 'live', path: 'live/' },
 ]
@@ -238,7 +239,7 @@ test('keyboard reaches the skip link first', async ({ page }) => {
   expect(errors).toEqual([])
 })
 
-const navLabels = ['Home', 'Quick start', 'How it works', 'Setup and management', 'CLI commands', 'Live']
+const navLabels = ['Home', 'Quick start', 'How it works', 'Setup and management', 'Organization', 'CLI commands', 'Live']
 
 test('mobile menu', async ({ page }) => {
   for (const theme of themes) {

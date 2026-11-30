@@ -67,6 +67,7 @@ export default defineConfig({
         { label: 'Quick start', slug: 'quick-start' },
         { label: 'How it works', slug: 'how-it-works' },
         { label: 'Setup and management', slug: 'setup' },
+        { label: 'Organization', slug: 'organization' },
         { label: 'CLI commands', slug: 'cli' },
         { label: 'Live', slug: 'live' },
       ],

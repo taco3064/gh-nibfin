@@ -1,0 +1,73 @@
+---
+title: Organization
+description: Give an organization its own Nibfin App and Worker with gh nibfin setup --org, and who may run it.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+An organization can own its Nibfin App and Nibfin Worker, instead of a person's
+account. The App is then the organization's on GitHub, and the Worker runs in
+the Cloudflare account of the admin who sets it up.
+
+## Who can run it
+
+Only an **active admin** of the organization runs
+[`gh nibfin setup --org ORG`](../cli/#setup), with their own gh login. Before it
+changes anything, `setup` reads the gh login's membership of the organization:
+
+- A member who is not an admin, an admin whose invitation is still pending, or
+  someone outside the organization is refused with `not_org_admin`.
+- A gh login that cannot read the membership is refused with `scope_missing`.
+  Add the scope and run it again:
+
+  ```sh
+  gh auth refresh -s read:org
+  ```
+
+`setup` never switches the gh account; log in as the admin first.
+
+## Set it up
+
+<Steps>
+
+1. Run, once per organization:
+
+   ```sh
+   gh nibfin setup --org ORG
+   ```
+
+   It shows its plan and asks before it changes anything.
+
+2. Approve the Cloudflare sign-in at the URL `setup` shows. The Worker goes to
+   that Cloudflare account. The sign-in lasts only for this run, so every run
+   asks once and nothing is stored. When the sign-in sees several accounts, set
+   `CLOUDFLARE_ACCOUNT_ID` to the one to use.
+
+3. On GitHub's page for the organization's new App, click
+   **Create GitHub App** once.
+
+4. On the App's install page, choose **All repositories** of the organization
+   and click **Install**.
+
+</Steps>
+
+The App's private key and webhook secret go only into the Worker's secrets.
+They are never written to the admin's machine or printed. The Worker is named
+`nibfin-<organization id>`, so it never collides with the admin's own Worker in
+the same Cloudflare account.
+
+Running `setup --org ORG` again checks everything and fixes only what is
+missing. When the Worker no longer holds the App's private key, the key cannot
+be restored: `setup` gives the App's settings link; delete the App there and run
+`setup --org ORG` again.
+
+You can also run it from the [Dashboard](../setup/#dashboard): the Runner view's
+**Nibfin App and Worker** card opens `setup`, with an `org` field.
+
+## Members
+
+<Aside type="note">
+Members registering their hosts to the organization's Worker with
+`gh nibfin runner add --org ORG` is not available yet. Until it is, members add
+Runners as described in [Setup and management](../setup/#runners).
+</Aside>

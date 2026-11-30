@@ -1,6 +1,6 @@
 ---
 title: Quick start
-description: Install gh nibfin, add Runners, log in, prepare a repository and run the first Issue.
+description: Install gh nibfin, set up your Nibfin App and Worker, add Runners, log in, prepare a repository and run the first Issue.
 ---
 
 This guide takes one repository from nothing to its first Issue running on your
@@ -14,6 +14,8 @@ own Runners.
 - [Podman](https://podman.io/docs/installation). On Windows and macOS, also a
   `podman machine` (`podman machine init`); the Runners live in that machine.
 - A Claude or Codex account for the agents' provider CLI.
+- A [Cloudflare](https://dash.cloudflare.com/sign-up) account for `setup`, which
+  deploys your Nibfin Worker there.
 - To build gh nibfin from source: [Go](https://go.dev/dl/) and
   [Node.js](https://nodejs.org/) 24.
 
@@ -35,7 +37,31 @@ gh extension install .
 `npm run build` builds the Dashboard UI that `go build` embeds. `gh nibfin`
 then runs the binary in this folder.
 
-## 2. Add Runners
+## 2. Set up your Nibfin App and Worker
+
+Once per GitHub account:
+
+```sh
+gh nibfin setup
+```
+
+`setup` creates your account's **Nibfin App** on GitHub and deploys its **Nibfin
+Worker** into your Cloudflare account, from the same attested image the Jobs
+use. It shows its plan and asks before it changes anything. Then:
+
+1. Approve the Cloudflare sign-in: open the URL `setup` shows. The sign-in lasts
+   only for this run, so every run asks once and nothing is stored.
+2. On GitHub's page, click **Create GitHub App** once.
+3. On the App's install page, choose **All repositories** and click
+   **Install**.
+
+The App's private key and webhook secret go only into the Worker's secrets;
+they are never written to your machine or printed. Running `setup` again
+checks everything and fixes only what is missing. When the Cloudflare sign-in
+sees several accounts, set `CLOUDFLARE_ACCOUNT_ID` to the one to use. For an
+organization, see [Organization](../organization/).
+
+## 3. Add Runners
 
 In a clone of the repository whose Runners run the agents:
 
@@ -50,7 +76,7 @@ run on it. It shows its plan and asks before it changes anything. A collaborator
 with write access gets their registration through a request Issue; see the
 [reference](https://github.com/taco3064/gh-nibfin/blob/main/docs/reference.md#runners).
 
-## 3. Log in
+## 4. Log in
 
 ```sh
 gh nibfin login
@@ -59,7 +85,7 @@ gh nibfin login
 This runs the provider CLI's own login where the Runners run, for every provider
 with Runners that is not logged in yet. gh nibfin stores no token.
 
-## 4. Prepare the repository
+## 5. Prepare the repository
 
 ```sh
 gh nibfin init -R OWNER/REPO
@@ -74,7 +100,7 @@ with the Nibfin workflows. Then:
 2. Open the Settings link `init` prints and set Issues "Creation allowed by" to
    Collaborators only. GitHub offers this only in the web UI.
 
-## 5. Run the first Issue
+## 6. Run the first Issue
 
 1. Create an Issue that states the outcome you want.
 2. Add the `scope` label.
