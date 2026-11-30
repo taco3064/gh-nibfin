@@ -8,6 +8,7 @@ previous implementation remains in the Git history at commit `5aad9ea`.
 ## Commands
 
 ```
+gh nibfin setup [--org ORG] [--yes]
 gh nibfin runner add <claude|codex> [--count N] [--yes]
 gh nibfin runner remove <claude|codex> [--count N] [--delete-login] [--yes]
 gh nibfin login [claude|codex]
@@ -48,16 +49,17 @@ the labels. Just before writing it reads the repair state again and writes
 nothing when the record changed. Without `--option` or `--reply`, `resume`
 removing `pending` makes Core run the Issue once more (R4.52).
 
-`login`, `init`, `upgrade`, `runner add`, `runner remove`, `status` and
-`dashboard` are also implemented (see [Dashboard](#dashboard)). The behaviour
+`setup` (see [Setup](#setup)), `login`, `init`, `upgrade`, `runner add`,
+`runner remove`, `status` and `dashboard` are also implemented (see [Dashboard](#dashboard)). The behaviour
 of each command is tracked as a scope Issue in this repository.
 
 `-R, --repo` defaults to the current directory's repository; for `status` it
 selects the repository view instead (see [Status](#status)). A changing
 command shows its plan and asks to confirm; `--yes` skips the question.
 The plan lists every item the command considers, marking `[no change]` for
-those already in place and `[after start]` for those only known after the
-machine starts, then its notes. While it applies, each item prints
+those already in place and `[after start]` for those only known while it
+applies (after the machine starts, or after `setup`'s Cloudflare sign-in),
+then its notes. While it applies, each item prints
 `started:`, then `done:` or `failed:` on stderr. The result then lists each
 item as `[confirmed]` or `[not confirmed]` with the reason, also when the
 read-back fails; the error still follows on stderr as `<code>: <message>`
@@ -223,6 +225,116 @@ the same kind instead of adding one, and stops when the Issue is closed. Only
 `opened` starts the workflow, so editing a request does nothing. The token
 expires after an hour. `internal/runnerreq` holds the same
 contract for `gh nibfin runner add`.
+
+## Setup
+
+`gh nibfin setup [--org ORG] [--yes]` gives the current gh account, or with
+`--org` an organization the gh login is an active admin of, its own Nibfin
+App and Nibfin Worker (Proposal R5.80–R5.86). It is run once per account or
+organization; running it again fills in only what is missing. It never
+switches the gh account. `--org` checks `GET /user/memberships/orgs/ORG`
+before anything else: a member, a pending admin or a non-member is refused
+with `not_org_admin`, and a gh login that cannot read the membership gets
+`scope_missing` with `gh auth refresh -s read:org`.
+
+The plan lists the owner, the image and, known only while it applies
+(`[after start]`), the Cloudflare sign-in, the `workers.dev` subdomain, the
+Worker, the App, the Worker secrets, the App's webhook and its installation.
+After confirmation (`--yes` skips it) it:
+
+1. Pulls the latest attested Nibfin image (by digest, as `init` pins it)
+   when it is not in local storage and starts one idle container,
+   `nibfin-setup-<owner id>`, on this host's Podman. Every wrangler step runs
+   in it with `podman exec`, and it is removed at the end, on failure and on
+   cancel; a container a crash left is replaced by the next run. A stopped
+   podman machine stops setup before any write (`machine_stopped`).
+2. Signs in to Cloudflare with `wrangler login --device` in that container:
+   open the URL it shows and approve. The sign-in lives only in the
+   container, so every run, a run again included, asks for one approval and
+   nothing is stored; its read-back item says "signed in for this run;
+   nothing stored". setup then reads the login's token with
+   `wrangler auth token --json`, keeps it in memory and uses it only for
+   Cloudflare's API. When the login sees several accounts,
+   `CLOUDFLARE_ACCOUNT_ID` must name one of them; otherwise setup stops with
+   `cloudflare_account_ambiguous` and lists them.
+3. Creates the account's `workers.dev` subdomain when it has none, trying the
+   owner's login, then `<login>-nibfin`, then `<login>-<4 hex digits>` when a
+   name is taken.
+4. Reads the Worker `nibfin-<owner id>` (its plain-text vars and the names of
+   its secrets) and decides:
+   - A Worker that records an App (`NIBFIN_APP_CLIENT_ID`) gets a new
+     `NIBFIN_WEBHOOK_SECRET` when it has none, and is deployed again, keeping
+     its secrets, when its owner vars differ from the current owner. Then
+     setup asks the Worker's owner-only `GET /app/status` (R5.88) with the gh
+     login's token.
+   - A Worker that is absent or records no App leads to a new App, unless an
+     App of this owner exists under the default slug: no Worker holds its key,
+     so setup stops with `app_key_lost`.
+5. Creates the App when one is needed: a page on `http://localhost:<port>`
+   posts the App manifest to GitHub's create page
+   (`https://github.com/settings/apps/new`, or the organization's), you click
+   Create GitHub App once, and GitHub redirects to the local callback, which
+   accepts only its random `state`, once. The code is converted at once with
+   `POST /app-manifests/{code}/conversions`. The App is called
+   `Nibfin <login>` (`Nibfin <id>` when that is longer than 34 characters),
+   is public, sends its webhook to `<Worker URL>/webhook` and asks for
+   Contents, Issues, Pull requests and Workflows read and write; Actions,
+   Checks, Commit statuses, Metadata and Administration read; and the events
+   `issues`, `issue_comment`, `pull_request`, `pull_request_review`, `push`,
+   `workflow_run`, `check_suite`, `status` and `issue_dependencies`.
+6. Deploys the Worker from the image's bundle (`/opt/nibfin/worker`) with
+   `wrangler deploy --no-bundle --name nibfin-<owner id>`, the vars
+   `NIBFIN_OWNER`, `NIBFIN_OWNER_ID`, `NIBFIN_OWNER_TYPE`,
+   `NIBFIN_APP_CLIENT_ID` and `NIBFIN_APP_SLUG`, and, for a new App, both
+   secrets in the same deployment. The private key and the webhook secret
+   pass from memory through `podman exec`'s stdin into a file on the
+   container's tmpfs that wrangler's `--secrets-file` reads and that is
+   removed right after. They are never in an argument, printed, logged or
+   written to this host (R1.17).
+7. Opens the App's install page: choose All repositories and click Install.
+   setup does not wait for it; the read-back reports the installation.
+
+A run again leaves what is in place as it is, and the read-back reports each
+such item as "No change needed":
+
+- When the Worker's key is usable, a webhook URL or secret that differs from
+  the Worker's, or a secret the App lacks, is set by the Worker's
+  `POST /app/sync` (item "updated"). When GitHub hides the App's secret
+  (`hidden`), no difference can be seen, so setup syncs anyway; that writes
+  the values the App already has, and the item stays "No change needed".
+- An App that is not installed gets its install page again.
+- A Worker without a usable key (`missing`, `invalid` or `rejected`) cannot
+  get it back. When the recorded App still exists, setup stops with
+  `app_key_lost`, the App's settings link and the advice to delete the App
+  (Advanced → Delete GitHub App) and run setup again.
+
+`NIBFIN_APP_SLUG` is the only state setup adds: the gh login cannot list the
+owner's Apps and `/app/status` does not report the slug. setup uses it only
+after `GET /apps/<slug>` returns the recorded client id. When it does not (a
+404, a 403 or another client id), the App may have been renamed or deleted,
+so setup never opens an install link from that slug and never takes it as
+proof that the App is gone: with a usable key, the install item is not
+confirmed and points to the App settings list
+(`https://github.com/settings/apps`, or the organization's); with an
+unusable key, setup names the recorded App (client id and last known slug)
+before it opens the create page. If that App still exists under another
+name, close the create page without clicking Create, delete that App, and
+run setup again. An App renamed on the create page whose Worker was lost
+later cannot be recognized either; the same advice applies.
+
+The result has `app` (the client id, and the slug and settings URL once
+verified), `workerUrl`, `items` and `notes`; never a key, a secret or a
+token. Errors keep their cause: `cloudflare_login_failed` (wrangler's login
+or token read), `cloudflare_api_failed` (with Cloudflare's own code),
+`app_manifest_failed` (the callback or the conversion), `worker_deploy_failed`
+(with wrangler's error output), `worker_error` (with the Worker's code, such
+as `NOT_OWNER` or `NOT_ADMIN`) and `app_key_lost`. A deploy that fails right
+after a new App was created says to delete that App, whose key then exists
+nowhere.
+
+In the Dashboard, the Runner view's "Nibfin App and Worker" card opens setup
+in the operation dialog. Its Cloudflare sign-in and its GitHub pages (the
+create page and the install page) show as steps with their URL and code.
 
 ## Init
 
@@ -875,8 +987,10 @@ also for `localhost`), and an `Origin` header, when present, must be exactly
   names the item in the plan, its progress and its read-back; `current` is
   the state read at plan time (absent when unknown) and `next` the resulting
   state; `noChange` marks an item already in place, which nothing applies;
-  `afterStart` marks an item whose target or state is only known after the
-  machine starts (such as the slots `runner add` chooses). A Secret's states
+  `afterStart` marks an item whose target or state is only known while the
+  plan applies: after the machine starts (such as the slots `runner add`
+  chooses) or after `setup`'s Cloudflare sign-in. The dialog marks it "Known
+  during apply". A Secret's states
   are only `set` or `absent`. `notes` are advice and steps only you can take,
   such as the web-UI setting of `init`, absent when there are none; they are
   not items.
