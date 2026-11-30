@@ -237,20 +237,21 @@ export function personView(over: Record<string, unknown> = {}) {
 }
 
 // runnerActivity is a fictional GET /api/runner-activity body for
-// hosts.mixed, relative to now: claude-1 runs a deliver Job, claude-2 had
+// hosts.mixed, relative to now: claude-1 runs a deliver Job on acme/app#101,
+// which the person view lists, claude-2 had
 // Jobs and one failed, codex-1 runs a Job only its container shows, and a
 // route container matches no Runner. It is a full read's answer
 // (history); it follows status.Activity.
 export function runnerActivity(now = Date.now(), over: Record<string, unknown> = {}) {
   const at = (minutesAgo: number) => new Date(now - minutesAgo * 60_000).toISOString().replace(/\.\d+Z$/, 'Z')
   const job = (id: number) => `${gh}/acme/app/actions/runs/${id}/job/${id + 1}`
-  const period = (start: number, end: number | null, failed: boolean, n: number, stage: string, id: number) => ({
+  const period = (start: number, end: number | null, failed: boolean, n: number, stage: string, id: number, repo = 'acme/web') => ({
     start: at(start),
     ...(end === null ? {} : { end: at(end) }),
     failed,
-    repo: 'acme/web',
+    repo,
     issue: n,
-    issueUrl: issueURL('acme/web', n),
+    issueUrl: issueURL(repo, n),
     stage,
     url: job(id),
   })
@@ -263,8 +264,8 @@ export function runnerActivity(now = Date.now(), over: Record<string, unknown> =
         slot: 'claude-1',
         provider: 'claude',
         name: 'nibfin-claude-1',
-        current: { repo: 'acme/web', issue: 42, issueUrl: issueURL('acme/web', 42), stage: 'deliver', url: job(900), startedAt: at(65), source: 'github' },
-        periods: [period(20 * 60, 19 * 60 + 10, false, 38, 'shape', 100), period(9 * 60, 8 * 60, false, 40, 'deliver', 200), period(65, null, false, 42, 'deliver', 900)],
+        current: { repo: 'acme/app', issue: 101, issueUrl: issueURL('acme/app', 101), stage: 'deliver', url: job(900), startedAt: at(65), source: 'github' },
+        periods: [period(20 * 60, 19 * 60 + 10, false, 38, 'shape', 100), period(9 * 60, 8 * 60, false, 40, 'deliver', 200), period(65, null, false, 101, 'deliver', 900, 'acme/app')],
       },
       {
         slot: 'claude-2',
