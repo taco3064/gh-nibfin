@@ -258,9 +258,35 @@ It then sets, only where they differ:
 - "Require branches to be up to date before merging" off in every repository
   ruleset and in the branch protection that apply to the default branch, with
   every other rule, required check, condition and bypass actor kept as it is.
-  Init creates no ruleset or branch protection; when none applies, nothing is
-  written. A ruleset inherited from the organization or enterprise that
-  requires it is not changed: init lists it as a note with its settings link;
+  When none applies, nothing is written for this item. A ruleset inherited
+  from the organization or enterprise that requires it is not changed: init
+  lists it as a note with its settings link;
+- a repository ruleset that protects the default branch the way Nibfin relies
+  on, so Nibfin waits for CI before it reviews and merges: a pull request
+  before merging (0 approvals, stale approvals dismissed on push, every
+  conversation resolved), the repository's CI jobs as required status checks
+  (without "up to date"), force pushes blocked and deletion restricted. A rule
+  or setting counts as present when any active rule on the default branch
+  provides it, inherited ones included. When a repository ruleset applies,
+  init adds only what is missing to the one with the lowest id and keeps
+  everything else in it; otherwise it creates the ruleset "Nibfin protected
+  default branch" on `~DEFAULT_BRANCH` with no bypass actors. It never
+  restricts the allowed merge methods: the repository setting above decides
+  them.
+  - The required checks are the job names, as GitHub reports them (matrix
+    values expanded), of the latest pull request run of each active workflow
+    that runs on every pull request into the default branch. A workflow with
+    a `paths`, `paths-ignore` or `branches-ignore` filter, a `branches` filter
+    without the default branch, or `types` without `synchronize` is not
+    required, since GitHub can skip it and leave its check pending; init names
+    it in a note. A workflow with no pull request run yet is named in a note
+    too.
+  - When no CI job is found, init requires no status checks, creates the other
+    rules and says so in a note; run init again after CI has run on a pull
+    request, or add the checks in the ruleset's settings.
+  - On a private repository whose plan has no rulesets (GitHub answers 403),
+    init creates no ruleset and no branch protection, says so in a note, and
+    completes every other item;
 - the variable `NIBFIN_EXECUTION_REPO` (the Runners' repository). Init
   neither writes nor reads `NIBFIN_PROVIDER`; each Runner names its provider
   (see [Workflow templates](#workflow-templates)), and an existing variable is

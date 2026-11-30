@@ -253,8 +253,15 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 		"request workflows\" on a private one); \"Automatically delete head branches\" off; only\n" +
 		"rebase merge allowed; \"Require branches to be up to date before merging\" off in\n" +
 		"the repository rulesets and the branch protection on the default branch, with\n" +
-		"every other rule kept (it creates none, and lists inherited organization or\n" +
-		"enterprise rulesets as a note with their link); the\n" +
+		"every other rule kept (it lists inherited organization or enterprise rulesets as a\n" +
+		"note with their link); a repository ruleset on the default branch that requires a\n" +
+		"pull request (0 approvals, stale approvals dismissed on push, conversations\n" +
+		"resolved), the CI jobs that ran on the latest pull request as required status\n" +
+		"checks (without up to date), and blocks force pushes and deletion: it creates one\n" +
+		"when none applies and otherwise adds only what is missing to the repository\n" +
+		"ruleset, keeping everything else (with no CI job found it requires no checks and\n" +
+		"says so; on a private repository whose plan has no rulesets it writes nothing and\n" +
+		"says so); the\n" +
 		"variable NIBFIN_EXECUTION_REPO; and the Secret NIBFIN_GITHUB_TOKEN from the current\n" +
 		"gh login, which needs the workflow scope (gh auth refresh -s workflow). It neither\n" +
 		"writes nor reads NIBFIN_PROVIDER: each Runner names its provider in its .env.\n\n" +
