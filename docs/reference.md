@@ -1058,6 +1058,20 @@ go build
 In `dashboard/`, `npm run typecheck`, `npm run lint` and `npm test` (unit tests,
 no browser) check the project; CI runs them with the build before the Go steps.
 
+`npm run lint` runs ESLint and then `knip --production`, configured in
+`dashboard/knip.jsonc`. knip fails on a file, export or production dependency
+that nothing reachable from the Dashboard, the site, the Live Worker, the
+Sentry relay or the filer uses; code that only tests use counts as unused.
+Delete what it reports. A test seam that must stay is marked
+`/** @internal <reason> */`, which knip skips in production mode.
+
+`scripts/deadcode.sh` does the same for Go: it runs the `deadcode` tool pinned
+in `go.mod` (`go tool deadcode`) for linux/amd64, darwin/arm64 and
+windows/amd64, without test files, and fails when it reports any function no
+production code reaches. To fix a finding, delete the function, or move a
+helper that only tests use into a `_test.go` file. CI does not run the script
+yet; a separate maintenance change adds it to `.github/workflows/ci.yml`.
+
 The same project holds the public site, an Astro and Starlight site in
 `dashboard/src/app/` that shares `src/components`, `src/lib`, `src/styles`,
 `src/assets` and `public/` with the Dashboard (whose entry is
