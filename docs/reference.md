@@ -2,7 +2,8 @@
 
 How each command behaves, the workflow files it writes, the Dashboard API and
 the Live Worker, and how to build and test them. For setup and everyday use, see
-the [website](https://taco3064.github.io/gh-nibfin/).
+the [website](https://taco3064.github.io/gh-nibfin/). There is no release yet; the
+previous implementation remains in the Git history at commit `5aad9ea`.
 
 ## Commands
 

@@ -26,52 +26,15 @@ end to end against the Proposal. All state lives in Git and GitHub.
 | [gh-nibfin](https://github.com/taco3064/gh-nibfin) | `gh nibfin`, the GitHub CLI extension: runners, repository setup, status and the Dashboard |
 | [nibfin-e2e](https://github.com/taco3064/nibfin-e2e) | End-to-end acceptance of Core and gh nibfin against the Proposal |
 
-## Status
+## This repository
 
-No release yet. The previous implementation remains in the Git history at commit
-`5aad9ea`.
-
-## Get started
-
-```sh
-gh nibfin runner add claude   # Runners on this host
-gh nibfin login               # the agents' provider login
-gh nibfin init                # prepare the current repository
-```
-
-Then create an Issue, add the `scope` label and assign yourself. The
-[Quick start](https://taco3064.github.io/gh-nibfin/quick-start/) covers the requirements
-and installing from source (there is no release yet).
-
-## Commands
-
-```
-gh nibfin runner add <claude|codex> [--count N] [--yes]
-gh nibfin runner remove <claude|codex> [--count N] [--delete-login] [--yes]
-gh nibfin login [claude|codex]
-gh nibfin init [-R OWNER/REPO] [--yes]
-gh nibfin upgrade [-R OWNER/REPO] [--yes]
-gh nibfin status [-R OWNER/REPO] [--json]
-gh nibfin pause <issue>... [-R OWNER/REPO]
-gh nibfin resume <issue>... [-R OWNER/REPO] [--option N | --reply TEXT]
-gh nibfin dashboard [--port N] [--no-browser]
-```
-
-See the [CLI reference](https://taco3064.github.io/gh-nibfin/cli/) for every flag.
+`gh nibfin` is how people use Nibfin. It is a GitHub CLI extension that adds the
+Runners that run the agents, prepares a repository for Nibfin, pauses and resumes
+Issues, and opens the Dashboard to watch delivery. It also builds the website and
+its Live page.
 
 ## Documentation
 
-- [Website](https://taco3064.github.io/gh-nibfin/): quick start, how it works, setup and
-  the CLI.
-- [docs/reference.md](docs/reference.md): how each command behaves, the workflow
-  templates, the Dashboard API and Live Worker, building and testing.
-
-## Development
-
-Use Go and Node.js 24.
-
-```sh
-(cd dashboard && npm ci && npm run build)   # the Dashboard UI that go build embeds
-go build
-go test ./...
-```
+Usage, setup and how Nibfin works are on the [website](https://taco3064.github.io/gh-nibfin/).
+Details for contributors, such as each command's exact behaviour and the Dashboard API,
+are in [docs/reference.md](docs/reference.md).
