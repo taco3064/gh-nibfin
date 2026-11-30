@@ -8,9 +8,10 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { commandByApi } from '@/lib/commands'
+import type { Change } from '@/lib/issue'
 import { providerTitle } from '@/lib/login'
 import type { Command, Values } from '@/lib/operation'
-import { elapsed, jobLabel, providerPreset, slotsByProvider, type Label } from '@/lib/runner'
+import { busyIssue, elapsed, jobLabel, providerPreset, slotsByProvider, type Label } from '@/lib/runner'
 import { hasNoRunner } from '@/lib/shell'
 import type { Activity, ApiError, HostReport, PersonView, ProviderReport, RunnerState } from '@/lib/status'
 import { cn } from '@/lib/utils'
@@ -30,8 +31,18 @@ type Opener = (api: string, provider: string) => void
 // doing, and each Runner's busy periods of the last 24 hours. It opens
 // runner add, runner remove and login in the operation dialog. onFinished
 // reads the status again after a dialog that applied something; each newer
-// status read reads the activity again.
-export function RunnerView({ data, onFinished }: { data: PersonView; onFinished?: () => void }) {
+// status read reads the activity again. A busy Runner's Issue that data
+// lists is drawn with the shared Issue element; onChanged applies its
+// confirmed pause and resume changes, as in the person view.
+export function RunnerView({
+  data,
+  onChanged,
+  onFinished,
+}: {
+  data: PersonView
+  onChanged: (changes: Change[]) => void
+  onFinished?: () => void
+}) {
   const commands = useCommands()
   const activity = useActivity(data)
   const [open, setOpen] = useState<{ command: Command; initial: Values } | null>(null)
@@ -52,7 +63,7 @@ export function RunnerView({ data, onFinished }: { data: PersonView; onFinished?
     <>
       <CommandsNote commands={commands} />
       {none && <NoRunnerGuide host={data.host} open={has('runner-add') ? opener : undefined} />}
-      <RunnerSections host={data.host} open={opener} has={has} runnersError={!none} activity={activity} />
+      <RunnerSections data={data} onChanged={onChanged} open={opener} has={has} runnersError={!none} activity={activity} />
       {open && (
         <OperationDialog
           key={open.command.path}
@@ -96,18 +107,21 @@ function Tag({ label, icon: I, slot }: { label: Label; icon?: LucideIcon; slot: 
 // RunnerSections is the host card and one section per provider. runnersError
 // is false when the guide already shows the runners error.
 function RunnerSections({
-  host,
+  data,
+  onChanged,
   open,
   has,
   runnersError,
   activity,
 }: {
-  host: HostReport
+  data: PersonView
+  onChanged: (changes: Change[]) => void
   open?: Opener
   has: (api: string) => boolean
   runnersError: boolean
   activity: ActivityView
 }) {
+  const host = data.host
   const now = useNow()
   const groups = slotsByProvider(host)
   const providers: ProviderReport[] = [...(host.providers ?? [])]
@@ -140,6 +154,8 @@ function RunnerSections({
           githubError={githubError}
           needsAdmin={!!githubNeedsAdmin}
           activity={act}
+          data={data}
+          onChanged={onChanged}
           now={now}
           open={open}
           has={has}
@@ -283,6 +299,8 @@ function ProviderSection({
   githubError,
   needsAdmin,
   activity,
+  data,
+  onChanged,
   now,
   open,
   has,
@@ -292,6 +310,8 @@ function ProviderSection({
   githubError?: ApiError
   needsAdmin: boolean
   activity?: Activity
+  data: PersonView
+  onChanged: (changes: Change[]) => void
   now: number
   open?: Opener
   has: (api: string) => boolean
@@ -336,17 +356,22 @@ function ProviderSection({
           <p className="text-sm text-muted-foreground">No Runners of {p} on this host.</p>
         ) : (
           <ul aria-label={`${providerTitle(p)} Runners`} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {slots.map((s) => (
-              <RunnerTile
-                key={s.slot}
-                slot={s}
-                current={activity?.runners.find((r) => r.slot === s.slot)?.current}
-                githubError={githubError}
-                needsAdmin={needsAdmin}
-                activityRead={!!activity && !activity.jobsError}
-                now={now}
-              />
-            ))}
+            {slots.map((s) => {
+              const current = activity?.runners.find((r) => r.slot === s.slot)?.current
+              return (
+                <RunnerTile
+                  key={s.slot}
+                  slot={s}
+                  current={current}
+                  issue={busyIssue(data, activity?.repo, current)}
+                  onChanged={onChanged}
+                  githubError={githubError}
+                  needsAdmin={needsAdmin}
+                  activityRead={!!activity && !activity.jobsError}
+                  now={now}
+                />
+              )
+            })}
           </ul>
         )}
       </CardContent>

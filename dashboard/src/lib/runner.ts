@@ -5,7 +5,7 @@
 
 import { fieldsOf, type Command, type Values } from '@/lib/operation'
 import type { Outcome } from '@/lib/session'
-import type { Activity, ApiError, CurrentJob, HostReport, Period, RunnerState } from '@/lib/status'
+import { repoHost, type Activity, type ApiError, type CurrentJob, type HostReport, type PersonView, type Period, type RepoIssues, type RunnerState, type StatusIssue } from '@/lib/status'
 
 export type LabelTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
 
@@ -147,6 +147,31 @@ export function clock(ms: number): string {
 export function freeFraction(m: { totalKB: number; availableKB: number }): number | null {
   if (!(m.totalKB > 0)) return null
   return Math.min(1, Math.max(0, m.availableKB / m.totalKB))
+}
+
+// BusyIssue is the person-view Issue a busy Runner's Job works on, with the
+// repository group it is listed in.
+export interface BusyIssue {
+  issue: StatusIssue
+  group: RepoIssues
+}
+
+// busyIssue finds the Issue of a Runner's current Job among the Issues the
+// person view already lists, so the Runner tile can draw it with the shared
+// Issue element without another read. The Job names OWNER/REPO without a
+// host, so it matches only when the execution repository (HOST/OWNER/REPO),
+// when known, is on the person view's GitHub host.
+export function busyIssue(data: PersonView, activityRepo: string | undefined, current: CurrentJob | undefined): BusyIssue | undefined {
+  if (!current?.repo || !current.issue) return undefined
+  const host = activityRepo ? repoHost(activityRepo) : ''
+  if (host && host.toLowerCase() !== data.githubHost.toLowerCase()) return undefined
+  const repo = current.repo.toLowerCase()
+  for (const group of data.repos ?? []) {
+    if (group.repo.toLowerCase() !== repo) continue
+    const issue = (group.issues ?? []).find((i) => i.number === current.issue)
+    if (issue) return { issue, group }
+  }
+  return undefined
 }
 
 // jobLabel names a Job: its Issue, or "an unknown Issue".
