@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/taco3064/gh-nibfin/internal/dashboard"
+	"github.com/taco3064/gh-nibfin/internal/initrepo"
 	"github.com/taco3064/gh-nibfin/internal/op"
 	"github.com/taco3064/gh-nibfin/internal/setup"
 )
@@ -225,7 +226,7 @@ func TestSchemaNamesMatchThePlanRoute(t *testing.T) {
 		},
 		RunnerRemove: func(p op.RunnerRemoveParams) op.Operation { return rec("RunnerRemove", p) },
 		Login:        func(p op.LoginParams) op.Operation { return rec("Login", op.LoginParams{Provider: p.Provider}) },
-		Init:         func(p op.RepoParams) op.Operation { return rec("Init", p) },
+		Init:         func(p initrepo.Params) op.Operation { return rec("Init", p) },
 		Upgrade:      func(p op.RepoParams) op.Operation { return rec("Upgrade", p) },
 		Status:       func(p op.RepoParams) op.Operation { return rec("Status", p) },
 		Pause:        func(p op.IssuesParams) op.Operation { return rec("Pause", p) },

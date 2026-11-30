@@ -338,7 +338,81 @@ create page and the install page) show as steps with their URL and code.
 
 ## Init
 
-`gh nibfin init [-R OWNER/REPO]` prepares one repository for Nibfin and opens
+`gh nibfin init [-R OWNER/REPO] [--yes]` prepares one repository for Nibfin.
+It takes one of two paths.
+
+### After setup: the Nibfin Worker
+
+On github.com, init first reads the current gh user (`GET /user`) and
+`GET /apps/<default slug>`, the slug of the App name `setup` proposes
+(`Nibfin <login>`, lowercase with hyphens). When that App exists and the user
+owns it, the account has run `setup` and init takes this path (Proposal
+R5.35–R5.37, R5.87, R5.89). A 404 or 403, or an App of another owner, leads to
+the earlier path below, unchanged; any other GitHub error stops init before any
+write. An App renamed on the create page or later is not recognised, so that
+account gets the earlier path too.
+
+The plan lists the image, the Cloudflare sign-in, the Worker and the
+registration (the last two known only after the sign-in, `[after start]`) and,
+for an admin of the repository, the settings items of the earlier path (labels,
+pull request creation, "Automatically delete head branches" off, rebase merge
+only, "up to date" off and the default branch ruleset, each as described
+below) and the old workflow files. After confirmation (`--yes` skips it) it:
+
+1. Pulls the latest attested Nibfin image when it is not in local storage and
+   starts one idle container, `nibfin-init-<user id>-<repository id>`, on this
+   host's Podman (a stopped podman machine stops init before any write,
+   `machine_stopped`). It signs in to Cloudflare there with
+   `wrangler login --device`, every run, as `setup` does; the container, and
+   with it the sign-in, is removed before init goes on, also on failure and on
+   cancel. Nothing about the Worker or the App is stored on this host.
+2. Finds the Worker `nibfin-<user id>` on the Cloudflare account's
+   `workers.dev` subdomain (`CLOUDFLARE_ACCOUNT_ID` picks the account when the
+   login sees several). It never creates a subdomain or deploys anything: no
+   subdomain, no Worker, or a Worker that records no App stops init with
+   `worker_missing` and the advice to run `gh nibfin setup` first. Nothing in
+   the repository is written before the Worker is found.
+3. Asks the Worker's owner-only `GET /app/status` for the App's slug (R5.88),
+   reads `GET /repos` and, when the repository is not listed, registers it with
+   `PUT /repos/{owner}/{repo}`. The gh login's token goes only to the Worker's
+   URL, never following a redirect.
+4. As an admin, applies the settings items where they differ, exactly as the
+   earlier path does. It writes no file, Secret or variable and no fork PR
+   approval: the old `NIBFIN_GITHUB_TOKEN` Secret, `NIBFIN_EXECUTION_REPO`
+   variable and fork PR approval setting are left as they are.
+5. As an admin, when any of the old Nibfin workflow files
+   (`nibfin-issue.yml`, `nibfin-shared-runner.yml`, `nibfin-job.yml`,
+   `nibfin-runner-request.yml` under `.github/workflows/`) are on the default
+   branch, opens one PR "Remove old Nibfin workflows" from
+   `nibfin-maint/remove-workflows` whose single commit, on the default branch's
+   head, deletes exactly those files. Deleting them needs the `workflow` scope;
+   without it init stops before any write. A rerun keeps that branch and PR.
+   When an open PR from the earlier `nibfin/init` branch exists, a note asks to
+   close it, since it would add the workflows again.
+
+A collaborator without admin rights on the repository gets only the image, the
+sign-in, the Worker and the registration with their own Worker: init reads and
+changes no repository setting and opens no PR. The result carries
+`install.url`, `https://github.com/apps/<slug>/installations/new`, the
+collaborator's App install page, with a note asking an admin of the repository
+to install it there (R5.57). An admin of another account's repository gets the
+same link as a note, since the App reaches only repositories where it is
+installed. When the Worker reports no slug (its key is not usable, or it is an
+older Worker that does not report its App), init says why and to run
+`gh nibfin setup` instead of guessing a link.
+
+The read-back confirms the sign-in for this run, the Worker with its URL, the
+registration from `GET /repos` ("No change needed" when it was already listed)
+and, for an admin, the settings items and the cleanup PR or "none on <default
+branch>". A rerun reads every item as "No change needed" except the sign-in.
+The result has `repo`, `workerUrl`, `registered`, `admin`, `install` when
+present, `cleanupPr` when the PR is open, the settings keys of the earlier path
+for an admin, `items` and `notes`; never a token.
+
+### Without setup
+
+For an account that has not run `setup`, or a host other than github.com,
+init behaves as before: it prepares the repository and opens
 one PR that imports its workflows. It needs admin access to the repository and
 a gh login with the `workflow` scope; without that scope it stops before any
 write and asks for `gh auth refresh -s workflow`.

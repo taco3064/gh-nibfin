@@ -285,7 +285,7 @@ func TestInitUpToDateRuleset(t *testing.T) {
 	f.rulesets[8] = repoRuleset(true)
 	f.rulesets[8]["enforcement"] = "disabled" // not applied to the branch
 	stub(t, f, execRunners())
-	o := New(op.RepoParams{Repo: "github.com/o/app"})
+	o := New(Params{Repo: "github.com/o/app"})
 	ctx := context.Background()
 	p, err := o.Plan(ctx)
 	if err != nil {
@@ -351,7 +351,7 @@ func TestInitUpToDateRulesetIncomplete(t *testing.T) {
 				failed = append(failed, e.ID+" "+e.Code)
 			}
 		})
-		_, _, err := op.Run(ctx, New(op.RepoParams{Repo: "github.com/o/app"}), yes{})
+		_, _, err := op.Run(ctx, New(Params{Repo: "github.com/o/app"}), yes{})
 		if op.Code(err) != op.CodeRepoUnreadable || !strings.Contains(err.Error(), "https://github.com/o/app/settings/rules/7") {
 			t.Errorf("%s: %v", drop, err)
 		}
@@ -454,7 +454,7 @@ func TestInitUpToDateReadBack(t *testing.T) {
 		f.rulesets[7] = repoRuleset(true)
 		f.protection = &fakeChecks{strict: true, contexts: []string{"CI"}, checks: []map[string]any{{"context": "CI", "app_id": 15368}}}
 		stub(t, f, execRunners())
-		o := New(op.RepoParams{Repo: "github.com/o/app"})
+		o := New(Params{Repo: "github.com/o/app"})
 		ctx := context.Background()
 		p, err := o.Plan(ctx)
 		if err != nil {
@@ -484,7 +484,7 @@ func TestInitUpToDateReadBack(t *testing.T) {
 	// The none item fails read-back when a protection appears meanwhile.
 	f := newFake("app")
 	stub(t, f, execRunners())
-	o := New(op.RepoParams{Repo: "github.com/o/app"})
+	o := New(Params{Repo: "github.com/o/app"})
 	ctx := context.Background()
 	p, err := o.Plan(ctx)
 	if err != nil {

@@ -18,6 +18,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/taco3064/gh-nibfin/internal/initrepo"
 	"github.com/taco3064/gh-nibfin/internal/op"
 	"github.com/taco3064/gh-nibfin/internal/setup"
 	"github.com/taco3064/gh-nibfin/internal/status"
@@ -128,7 +129,12 @@ func startFull(t *testing.T, commands []Command, watch func(context.Context, fun
 			entry(op.LoginParams{Provider: p.Provider})
 			return &loginOp{fakeOp: h.next(), ia: p.Interact, gap: h.gap}
 		},
-		Init:    func(p op.RepoParams) op.Operation { return entry("init:" + p.Repo) },
+		Init: func(p initrepo.Params) op.Operation {
+			if p.Interact == nil || p.Terminal != nil {
+				t.Errorf("init params = %+v", p)
+			}
+			return entry("init:" + p.Repo)
+		},
 		Upgrade: func(p op.RepoParams) op.Operation { return entry("upgrade:" + p.Repo) },
 		Status:  func(p op.RepoParams) op.Operation { return entry("status:" + p.Repo) },
 		Pause:   func(p op.IssuesParams) op.Operation { return entry(p) },

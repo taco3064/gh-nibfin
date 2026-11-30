@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"sync"
 
+	"github.com/taco3064/gh-nibfin/internal/initrepo"
 	"github.com/taco3064/gh-nibfin/internal/op"
 	"github.com/taco3064/gh-nibfin/internal/setup"
 )
@@ -25,7 +26,7 @@ type Ops struct {
 	RunnerAdd    func(op.RunnerAddParams) op.Operation
 	RunnerRemove func(op.RunnerRemoveParams) op.Operation
 	Login        func(op.LoginParams) op.Operation
-	Init         func(op.RepoParams) op.Operation
+	Init         func(initrepo.Params) op.Operation
 	Upgrade      func(op.RepoParams) op.Operation
 	Status       func(op.RepoParams) op.Operation
 	Pause        func(op.IssuesParams) op.Operation

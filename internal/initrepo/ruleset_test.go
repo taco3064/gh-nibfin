@@ -104,7 +104,7 @@ func TestInitRulesetCreate(t *testing.T) {
 	stub(t, f, execRunners())
 	var events []string
 	ctx := op.WithProgress(context.Background(), func(e op.Event) { events = append(events, e.Phase+" "+e.ID) })
-	p, r, err := op.Run(ctx, New(op.RepoParams{Repo: "github.com/o/app"}), yes{})
+	p, r, err := op.Run(ctx, New(Params{Repo: "github.com/o/app"}), yes{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +188,7 @@ func TestInitRulesetComplete(t *testing.T) {
 		"bypass_actors": []any{}, "rules": []any{map[string]any{"type": "creation"}}})
 	f.ciChecks.Checks = append(f.ciChecks.Checks, templates.RequiredCheck{Context: "verify (ubuntu-latest)", IntegrationID: 15368}, templates.RequiredCheck{Context: "lint"})
 	stub(t, f, execRunners())
-	o := New(op.RepoParams{Repo: "github.com/o/app"})
+	o := New(Params{Repo: "github.com/o/app"})
 	ctx := context.Background()
 	p, err := o.Plan(ctx)
 	if err != nil {
@@ -444,7 +444,7 @@ func TestInitRulesetCreateConflict(t *testing.T) {
 	// Created meanwhile: nothing is written.
 	f = newFake("app")
 	stub(t, f, execRunners())
-	o := New(op.RepoParams{Repo: "github.com/o/app"})
+	o := New(Params{Repo: "github.com/o/app"})
 	ctx := context.Background()
 	p, err := o.Plan(ctx)
 	if err != nil {
@@ -462,7 +462,7 @@ func TestInitRulesetCreateConflict(t *testing.T) {
 func TestInitRulesetReadBack(t *testing.T) {
 	f := newFake("app")
 	stub(t, f, execRunners())
-	o := New(op.RepoParams{Repo: "github.com/o/app"})
+	o := New(Params{Repo: "github.com/o/app"})
 	ctx := context.Background()
 	p, err := o.Plan(ctx)
 	if err != nil {

@@ -265,7 +265,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	declareParam(setupCmd, "org", "org")
 	addYesFlag(setupCmd, &setupYes)
 
-	repoCmd := func(use, short string, entry func(op.RepoParams) op.Operation) *cobra.Command {
+	repoCmd := func(use, short string, entry func(repo string) op.Operation) *cobra.Command {
 		var repo string
 		var yes bool
 		c := &cobra.Command{
@@ -276,7 +276,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 				if err != nil {
 					return err
 				}
-				return run(c, entry(op.RepoParams{Repo: r}), yes)
+				return run(c, entry(r), yes)
 			},
 		}
 		declareArgs(c)
@@ -285,8 +285,29 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 		addYesFlag(c, &yes)
 		return c
 	}
-	initCmd := repoCmd("init", "Set up Nibfin in a repository", func(p op.RepoParams) op.Operation { return ops.Init(p) })
-	initCmd.Long = "Set up Nibfin in a repository and open one PR that imports its workflows.\n\n" +
+	initCmd := repoCmd("init", "Set up Nibfin in a repository", func(repo string) op.Operation {
+		p := initrepo.Params{Repo: repo}
+		p.Terminal, p.Interact = loginIO(stdin, stdout, stderr)
+		return ops.Init(p)
+	})
+	initCmd.Long = "Set up Nibfin in a repository.\n\n" +
+		"After gh nibfin setup (your Nibfin App exists under its default name \"Nibfin <login>\"),\n" +
+		"init registers the repository with your own Nibfin Worker and writes no file, Secret or\n" +
+		"variable. Every run starts the latest attested Nibfin image on this host's Podman and signs\n" +
+		"in to Cloudflare there with wrangler's device approval: open the URL it shows and approve.\n" +
+		"The sign-in ends with the run and nothing is stored. It finds the Worker nibfin-<user id>\n" +
+		"on the account's workers.dev subdomain; without one it stops with worker_missing before\n" +
+		"any repository write: run gh nibfin setup first, or set CLOUDFLARE_ACCOUNT_ID when the\n" +
+		"login sees several Cloudflare accounts. As an admin it then applies the labels, pull\n" +
+		"request creation, head-branch auto-delete, merge methods, up-to-date and ruleset settings\n" +
+		"described below, and, when old Nibfin workflow files are on the default branch, opens one\n" +
+		"PR from nibfin-maint/remove-workflows that only deletes them (deleting them needs the\n" +
+		"workflow scope). Without admin rights init changes no repository setting: it only registers\n" +
+		"the repository with your Worker and prints your App's install link for an admin. For an\n" +
+		"admin of another account's repository it prints the link too. An App that was renamed is\n" +
+		"not recognised, and init then behaves as below.\n\n" +
+		"Without setup init keeps its earlier behaviour: it sets up the repository and opens one PR\n" +
+		"that imports Nibfin's workflows.\n\n" +
 		"It sets the labels request, scope, shaped, delivered, pause and pending; pull request\n" +
 		"creation limited to collaborators; approval required for fork PR workflows (all\n" +
 		"external contributors on a public repository, \"Require approval for fork pull\n" +
@@ -315,7 +336,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 		"nibfin-core's Action at the commit the image was built from.\n\n" +
 		"GitHub offers Issues \"Creation allowed by: Collaborators only\" only in the web UI;\n" +
 		"init prints the Settings link to set it there."
-	upgradeCmd := repoCmd("upgrade", "Upgrade Nibfin in a repository", func(p op.RepoParams) op.Operation { return ops.Upgrade(p) })
+	upgradeCmd := repoCmd("upgrade", "Upgrade Nibfin in a repository", func(repo string) op.Operation { return ops.Upgrade(op.RepoParams{Repo: repo}) })
 	upgradeCmd.Long = "Upgrade Nibfin in a repository and bring this host's Runners to the current spec.\n\n" +
 		"The repository part renders the workflows with nibfin render-workflows in the latest\n" +
 		"attested image, run with this host's Podman (a stopped podman machine stops upgrade\n" +

@@ -32,6 +32,9 @@ const (
 	requestP    = ".github/workflows/nibfin-runner-request.yml"
 	// oldProvider is the variable init no longer writes or reads.
 	oldProvider = "NIBFIN_PROVIDER"
+	// userID is the current gh user's id; repoID the target's id.
+	userID = int64(7)
+	repoID = int64(99)
 )
 
 type fakePR struct {
@@ -77,6 +80,20 @@ type fakeGitHub struct {
 	persist       bool // keeps each fail failing, past the retries of a create
 	calls         []string
 	n             int
+	// appOwner is the owner id of the App under the user's default slug, 0
+	// when there is none (an account without setup); appStatus answers
+	// that read with an error status instead.
+	appOwner  int64
+	appStatus int
+	// user is the current gh user's login, o when empty.
+	user string
+}
+
+func (f *fakeGitHub) login() string {
+	if f.user == "" {
+		return "o"
+	}
+	return f.user
 }
 
 func strp(s string) *string { return &s }
@@ -167,9 +184,20 @@ func (f *fakeGitHub) serve(method string, u *url.URL, in map[string]any) (any, e
 	base := f.base()
 	p := u.Path
 	switch {
+	case method == http.MethodGet && p == "user":
+		return map[string]any{"login": f.login(), "id": userID}, nil
+	case method == http.MethodGet && strings.HasPrefix(p, "apps/"):
+		if f.appStatus != 0 {
+			return nil, httpErr(f.appStatus, "fake")
+		}
+		slug := "nibfin-" + strings.ToLower(f.login())
+		if f.appOwner == 0 || p != "apps/"+slug {
+			return nil, httpErr(404, "Not Found")
+		}
+		return map[string]any{"id": 9, "slug": slug, "client_id": "Iv1", "owner": map[string]any{"login": f.login(), "id": f.appOwner}}, nil
 	case method == http.MethodGet && p == base:
 		r := map[string]any{
-			"full_name": "o/" + f.name, "default_branch": f.defaultBranch, "private": f.private,
+			"id": repoID, "full_name": "o/" + f.name, "default_branch": f.defaultBranch, "private": f.private,
 			"delete_branch_on_merge": f.deleteOnMerge, "permissions": map[string]bool{"admin": f.admin},
 		}
 		if f.visibility != "" {
@@ -305,6 +333,13 @@ func (f *fakeGitHub) serve(method string, u *url.URL, in map[string]any) (any, e
 		}
 		for _, e := range in["tree"].([]any) {
 			e := e.(map[string]any)
+			if sha, ok := e["sha"]; ok && sha == nil {
+				if _, ok := files[e["path"].(string)]; !ok {
+					return nil, httpErr(422, "delete of a missing file")
+				}
+				delete(files, e["path"].(string))
+				continue
+			}
 			files[e["path"].(string)] = e["content"].(string)
 		}
 		f.n++
@@ -312,7 +347,7 @@ func (f *fakeGitHub) serve(method string, u *url.URL, in map[string]any) (any, e
 		f.commits["pending-"+sha] = files
 		return map[string]string{"sha": sha}, nil
 	case method == http.MethodPost && p == base+"/git/commits":
-		if !strings.HasPrefix(in["message"].(string), "Set up Nibfin workflows (") {
+		if m := in["message"].(string); !strings.HasPrefix(m, "Set up Nibfin workflows (") && m != cleanupTitle {
 			return nil, fmt.Errorf("message %v", in["message"])
 		}
 		f.n++
@@ -331,12 +366,13 @@ func (f *fakeGitHub) serve(method string, u *url.URL, in map[string]any) (any, e
 		f.refs[strings.TrimPrefix(p, base+"/git/refs/heads/")] = in["sha"].(string)
 		return map[string]any{}, nil
 	case method == http.MethodGet && p == base+"/pulls":
-		if u.Query().Get("head") != "o:"+Branch {
+		head, ok := strings.CutPrefix(u.Query().Get("head"), "o:")
+		if !ok {
 			return nil, fmt.Errorf("query %v", u.Query())
 		}
 		out := []any{}
 		for _, pr := range f.prs {
-			if pr.state == "open" {
+			if pr.state == "open" && pr.head == head {
 				out = append(out, f.prJSON(pr))
 			}
 		}
@@ -349,10 +385,12 @@ func (f *fakeGitHub) serve(method string, u *url.URL, in map[string]any) (any, e
 		}
 		return nil, httpErr(404, "Not Found")
 	case method == http.MethodPost && p == base+"/pulls":
-		if in["title"] != "Set up Nibfin" || in["head"] != Branch || !strings.Contains(in["body"].(string), "Collaborators only") {
+		initPR := in["title"] == "Set up Nibfin" && in["head"] == Branch && strings.Contains(in["body"].(string), "Collaborators only")
+		cleanupPR := in["title"] == cleanupTitle && in["head"] == CleanupBranch
+		if !initPR && !cleanupPR {
 			return nil, fmt.Errorf("PR %v", in)
 		}
-		pr := &fakePR{number: 10 + len(f.prs), head: Branch, state: "open"}
+		pr := &fakePR{number: 10 + len(f.prs), head: in["head"].(string), state: "open"}
 		f.prs = append(f.prs, pr)
 		return f.prJSON(pr), nil
 	}
@@ -480,11 +518,11 @@ func (yes) Confirm(op.Plan) (bool, error) { return true, nil }
 
 func run(t *testing.T) (op.Plan, op.Result, error) {
 	t.Helper()
-	return op.Run(context.Background(), New(op.RepoParams{Repo: "github.com/o/app"}), yes{})
+	return op.Run(context.Background(), New(Params{Repo: "github.com/o/app"}), yes{})
 }
 
 func runOn(name string) (op.Plan, op.Result, error) {
-	return op.Run(context.Background(), New(op.RepoParams{Repo: "github.com/o/" + name}), yes{})
+	return op.Run(context.Background(), New(Params{Repo: "github.com/o/" + name}), yes{})
 }
 
 // actions lists the changing items; allActions every item.
@@ -692,7 +730,7 @@ func TestInitStoppedMachine(t *testing.T) {
 func TestInitRunnersChangedSincePlan(t *testing.T) {
 	f := newFake("app")
 	fx := stub(t, f, execRunners())
-	o := New(op.RepoParams{Repo: "github.com/o/app"})
+	o := New(Params{Repo: "github.com/o/app"})
 	p, err := o.Plan(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -708,7 +746,7 @@ func TestInitLabels(t *testing.T) {
 	f.labels = []string{"Scope", "pause", "shaped", "REQUEST"}
 	f.fail = map[string]error{}
 	stub(t, f, execRunners())
-	o := New(op.RepoParams{Repo: "github.com/o/app"})
+	o := New(Params{Repo: "github.com/o/app"})
 	p, err := o.Plan(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -912,7 +950,7 @@ func TestInitVariables(t *testing.T) {
 	// A variable created between Plan and Apply is updated.
 	f := newFake("app")
 	stub(t, f, execRunners())
-	o := New(op.RepoParams{Repo: "github.com/o/app"})
+	o := New(Params{Repo: "github.com/o/app"})
 	plan, err := o.Plan(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -939,7 +977,8 @@ func TestInitScopeAndAdmin(t *testing.T) {
 	f = newFake("app")
 	f.admin = false
 	stub(t, f, execRunners())
-	if _, _, err := run(t); op.Code(err) != op.CodeRepoWriteFailed || !strings.Contains(err.Error(), "admin") || len(f.calls) != 1 {
+	if _, _, err := run(t); op.Code(err) != op.CodeRepoWriteFailed || !strings.Contains(err.Error(), "admin") || len(f.calls) != 3 {
+		// The repository, then the route's reads of the user and the App.
 		t.Errorf("admin: %v, %q", err, f.calls)
 	}
 }
@@ -1100,7 +1139,7 @@ func TestInitRenderFailuresWriteNothing(t *testing.T) {
 func TestInitPRNamesTheActionCommit(t *testing.T) {
 	f := newFake("app")
 	stub(t, f, execRunners())
-	o := New(op.RepoParams{Repo: "github.com/o/app"})
+	o := New(Params{Repo: "github.com/o/app"})
 	if _, err := o.Plan(context.Background()); err != nil {
 		t.Fatal(err)
 	}
