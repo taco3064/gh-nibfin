@@ -24,7 +24,13 @@ deadcode=$(go tool -n deadcode)
 targets=(linux/amd64 darwin/arm64 windows/amd64)
 found=0
 for target in "${targets[@]}"; do
-	out=$(GOOS="${target%/*}" GOARCH="${target#*/}" "$deadcode" ./...)
+	export GOOS="${target%/*}" GOARCH="${target#*/}"
+	# npm packages can ship .go files (for example under
+	# dashboard/lint-ts/node_modules, which go.mod's ignore line does not
+	# cover), so analyse only this module's own packages.
+	pkgs=$(go list ./... | grep -v '/node_modules/')
+	# shellcheck disable=SC2086 # one import path per word
+	out=$("$deadcode" $pkgs)
 	if [[ -n "$out" ]]; then
 		printf '== unreachable Go code (%s) ==\n%s\n' "$target" "$out"
 		found=1
