@@ -36,22 +36,107 @@ func rulesetWrites(f *fakeGitHub) []string {
 	return out
 }
 
+// rulesetSteps are the plan's ruleset items, in order.
+func rulesetSteps(p op.Plan) []op.Step {
+	var out []op.Step
+	for _, s := range p.Steps {
+		if strings.HasPrefix(s.ID, "ruleset:") {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+var ruleItems = []string{rulesetPRItem, rulesetStaleItem, rulesetThreadItem, rulesetChecksItem, rulesetNoForceItem, rulesetDeleteItem}
+
+// wantRuleItems checks the ruleset items of p: their ids and actions in
+// order, all with target, and which of them change.
+func wantRuleItems(t *testing.T, p op.Plan, target string, actions []string, changing ...string) {
+	t.Helper()
+	steps := rulesetSteps(p)
+	if len(steps) != len(ruleItems) {
+		t.Fatalf("ruleset items = %+v", steps)
+	}
+	for k, s := range steps {
+		change := slices.Contains(changing, s.ID)
+		if s.ID != ruleItems[k] || s.Action != actions[k] || s.Target != target || s.NoChange == change || s.Next != "present" && s.ID != rulesetChecksItem {
+			t.Errorf("item %d = %+v", k, s)
+		}
+		if change && s.Current != "absent" || !change && s.Current != "present" && s.ID != rulesetChecksItem {
+			t.Errorf("item %s current = %q", s.ID, s.Current)
+		}
+	}
+}
+
+// ruleChecks are the read-back items of the ruleset rules.
+func ruleChecks(t *testing.T, r op.Result) map[string]op.Check {
+	t.Helper()
+	out := map[string]op.Check{}
+	for id, c := range itemChecks(t, r) {
+		if strings.HasPrefix(id, "ruleset:") {
+			out[id] = c
+		}
+	}
+	return out
+}
+
+func wantAllConfirmed(t *testing.T, r op.Result) {
+	t.Helper()
+	checks := ruleChecks(t, r)
+	if len(checks) != len(ruleItems) {
+		t.Errorf("ruleset checks = %+v", checks)
+	}
+	for _, id := range ruleItems {
+		if c := checks[id]; !c.Confirmed || c.State != "present" {
+			t.Errorf("%s check = %+v", id, c)
+		}
+	}
+}
+
+func baseActions(checks string) []string {
+	return []string{"require pull request (0 approvals)", "dismiss stale approvals on push", "require all conversations resolved",
+		"require status check " + checks, "block force push", "block deletion"}
+}
+
 func TestInitRulesetCreate(t *testing.T) {
 	f := newFake("app")
 	f.ciChecks.Checks = append(f.ciChecks.Checks, templates.RequiredCheck{Context: "verify (ubuntu-latest)", IntegrationID: 15368})
 	stub(t, f, execRunners())
-	p, r, err := run(t)
+	var events []string
+	ctx := op.WithProgress(context.Background(), func(e op.Event) { events = append(events, e.Phase+" "+e.ID) })
+	p, r, err := op.Run(ctx, New(op.RepoParams{Repo: "github.com/o/app"}), yes{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, _ := stepByID(p, rulesetItemID)
-	if s.NoChange || s.Action != "create ruleset" || s.Target != rulesetName || s.Current != "absent" ||
-		s.Detail != "require a pull request (0 approvals, dismiss stale approvals on push, require conversation resolution); require status checks CI, verify (ubuntu-latest); block force pushes; restrict deletions" {
-		t.Errorf("item = %+v", s)
+	// One item per rule, each saying the ruleset is new; the status check
+	// item names the CI jobs.
+	wantRuleItems(t, p, "ruleset "+rulesetName, baseActions("CI, verify (ubuntu-latest)"), ruleItems...)
+	for _, s := range rulesetSteps(p) {
+		if s.Detail != "created as a new ruleset" {
+			t.Errorf("%s detail = %q", s.ID, s.Detail)
+		}
 	}
 	// Right after the up-to-date items.
-	if i := slices.IndexFunc(p.Steps, func(s op.Step) bool { return s.ID == rulesetItemID }); i < 1 || p.Steps[i-1].ID != upToDateItem {
+	if i := slices.IndexFunc(p.Steps, func(s op.Step) bool { return s.ID == rulesetPRItem }); i < 1 || p.Steps[i-1].ID != upToDateItem {
 		t.Errorf("order = %q", allActions(p))
+	}
+	// One write: every rule item starts before any is done.
+	lastStart, firstDone := -1, len(events)
+	for k, e := range events {
+		if strings.HasPrefix(e, "started ruleset:") {
+			lastStart = k
+		}
+		if strings.HasPrefix(e, "done ruleset:") && k < firstDone {
+			firstDone = k
+		}
+	}
+	for _, id := range ruleItems {
+		if !slices.Contains(events, "started "+id) || !slices.Contains(events, "done "+id) {
+			t.Errorf("%s has no progress: %q", id, events)
+		}
+	}
+	if lastStart > firstDone {
+		t.Errorf("events = %q", events)
 	}
 	if f.rulesetPOSTs != 1 || len(f.rulesets) != 1 {
 		t.Fatalf("POSTs %d, rulesets %v", f.rulesetPOSTs, f.rulesets)
@@ -75,9 +160,7 @@ func TestInitRulesetCreate(t *testing.T) {
 	if got := rulesOf(rs); !reflect.DeepEqual(got, want) {
 		t.Errorf("rules = %v\nwant %v", got, want)
 	}
-	if c := itemChecks(t, r)[rulesetItemID]; !c.Confirmed || c.State != "present" {
-		t.Errorf("check = %+v", c)
-	}
+	wantAllConfirmed(t, r)
 	res := r["ruleset"].(map[string]any)
 	if res["name"] != rulesetName || res["url"] != "https://github.com/o/app/settings/rules/900" ||
 		!slices.Equal(res["requiredChecks"].([]string), []string{"CI", "verify (ubuntu-latest)"}) || len(res["rules"].([]string)) != 4 {
@@ -88,10 +171,12 @@ func TestInitRulesetCreate(t *testing.T) {
 	}
 
 	// Run again: everything is present.
-	p, _, err = run(t)
-	if s, _ := stepByID(p, rulesetItemID); err != nil || !s.NoChange || s.Detail != "already present" || s.Target != rulesetName || f.rulesetPOSTs != 1 || f.rulesetPUTs != 0 {
-		t.Errorf("rerun: %v, %+v, POSTs %d, PUTs %d", err, s, f.rulesetPOSTs, f.rulesetPUTs)
+	p, r, err = run(t)
+	if err != nil || f.rulesetPOSTs != 1 || f.rulesetPUTs != 0 {
+		t.Errorf("rerun: %v, POSTs %d, PUTs %d", err, f.rulesetPOSTs, f.rulesetPUTs)
 	}
+	wantRuleItems(t, p, "ruleset "+rulesetName, baseActions("CI, verify (ubuntu-latest)"))
+	wantAllConfirmed(t, r)
 }
 
 func TestInitRulesetComplete(t *testing.T) {
@@ -109,10 +194,21 @@ func TestInitRulesetComplete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, _ := stepByID(p, rulesetItemID)
-	if s.NoChange || s.Action != "complete ruleset" || s.Target != "main rules" || s.Current != "incomplete" ||
-		s.Detail != "add dismiss stale approvals on push; require conversation resolution before merging; require status checks verify (ubuntu-latest), lint; block force pushes" {
-		t.Errorf("item = %+v", s)
+	// The pull request rule and deletion are there; its two settings, two
+	// of the three checks and force push are added to ruleset 7.
+	actions := baseActions("CI, verify (ubuntu-latest), lint")
+	wantRuleItems(t, p, "ruleset main rules", actions, rulesetStaleItem, rulesetThreadItem, rulesetChecksItem, rulesetNoForceItem)
+	for _, s := range rulesetSteps(p) {
+		want := ""
+		switch s.ID {
+		case rulesetChecksItem:
+			want = "add verify (ubuntu-latest), lint; added to the existing ruleset"
+		case rulesetStaleItem, rulesetThreadItem, rulesetNoForceItem:
+			want = "added to the existing ruleset"
+		}
+		if s.Detail != want {
+			t.Errorf("%s detail = %q, want %q", s.ID, s.Detail, want)
+		}
 	}
 	before := clone(f.rulesets[7])
 	later := clone(f.rulesets[9])
@@ -138,20 +234,18 @@ func TestInitRulesetComplete(t *testing.T) {
 	if !reflect.DeepEqual(f.rulesets[9], later) || f.rulesetPUTs != 2 || f.rulesetPOSTs != 0 {
 		t.Errorf("PUTs %d, POSTs %d, ruleset 9 %v", f.rulesetPUTs, f.rulesetPOSTs, f.rulesets[9])
 	}
-	checks := itemChecks(t, r)
-	if c := checks[rulesetItemID]; !c.Confirmed {
-		t.Errorf("check = %+v", c)
-	}
-	// The up-to-date read-back accepts what the ruleset item added.
-	if c := checks[rulesetItem(7)]; !c.Confirmed || c.State != "off" {
+	wantAllConfirmed(t, r)
+	// The up-to-date read-back accepts what the ruleset items added.
+	if c := itemChecks(t, r)[rulesetItem(7)]; !c.Confirmed || c.State != "off" {
 		t.Errorf("up-to-date check = %+v", c)
 	}
 
 	// Everything present: no change, no write.
 	p, _, err = run(t)
-	if s, _ := stepByID(p, rulesetItemID); err != nil || !s.NoChange || s.Target != "main rules" || f.rulesetPUTs != 2 {
-		t.Errorf("rerun: %v, %+v, PUTs %d", err, s, f.rulesetPUTs)
+	if err != nil || f.rulesetPUTs != 2 {
+		t.Errorf("rerun: %v, PUTs %d", err, f.rulesetPUTs)
 	}
+	wantRuleItems(t, p, "ruleset main rules", actions)
 }
 
 func TestInitRulesetCompleteMissingRule(t *testing.T) {
@@ -161,12 +255,16 @@ func TestInitRulesetCompleteMissingRule(t *testing.T) {
 	f.rulesets[4] = clone(map[string]any{"name": "basic", "target": "branch", "enforcement": "active", "source_type": sourceRepo, "source": "o/app",
 		"bypass_actors": []any{}, "rules": []any{map[string]any{"type": ruleNoForce}, map[string]any{"type": ruleDelete}}})
 	stub(t, f, execRunners())
-	if _, _, err := run(t); err != nil {
+	p, r, err := run(t)
+	if err != nil {
 		t.Fatal(err)
 	}
+	// The one pull request rule gives three items.
+	wantRuleItems(t, p, "ruleset basic", baseActions("CI"), rulesetPRItem, rulesetStaleItem, rulesetThreadItem, rulesetChecksItem)
+	wantAllConfirmed(t, r)
 	got := rulesOf(f.rulesets[4])
 	if len(got) != 4 || got[rulePR][paramThread] != true || got[rulePR]["required_approving_review_count"] != 0.0 ||
-		got[ruleStatus][strictParam] != false || len(got[ruleStatus][paramChecks].([]any)) != 1 || f.rulesetPOSTs != 0 {
+		got[ruleStatus][strictParam] != false || len(got[ruleStatus][paramChecks].([]any)) != 1 || f.rulesetPOSTs != 0 || f.rulesetPUTs != 1 {
 		t.Errorf("rules = %v", got)
 	}
 }
@@ -181,15 +279,11 @@ func TestInitRulesetInherited(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s, _ := stepByID(p, rulesetItemID); !s.NoChange || s.Target != "default branch" {
-		t.Errorf("item = %+v", s)
-	}
+	wantRuleItems(t, p, "ruleset default branch", baseActions("CI"))
 	if w := rulesetWrites(f); len(w) != 0 {
 		t.Errorf("writes = %q", w)
 	}
-	if c := itemChecks(t, r)[rulesetItemID]; !c.Confirmed {
-		t.Errorf("check = %+v", c)
-	}
+	wantAllConfirmed(t, r)
 }
 
 func TestInitRulesetNoChecks(t *testing.T) {
@@ -203,9 +297,21 @@ func TestInitRulesetNoChecks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, _ := stepByID(p, rulesetItemID)
-	if s.NoChange || !strings.HasSuffix(s.Detail, "restrict deletions; no required status checks: no CI job found") {
-		t.Errorf("item = %+v", s)
+	// The status check item says none is added and to set it; the other
+	// rules are created.
+	steps := rulesetSteps(p)
+	if len(steps) != len(ruleItems) {
+		t.Fatalf("items = %+v", steps)
+	}
+	s := steps[3]
+	if s.ID != rulesetChecksItem || !s.NoChange || s.Action != noCIAction || s.Current != noCIState ||
+		s.Detail != "no CI job was found, so none is added; set the required status check yourself at https://github.com/o/app/settings/rules" {
+		t.Errorf("status check item = %+v", s)
+	}
+	for _, x := range slices.Delete(slices.Clone(steps), 3, 4) {
+		if x.NoChange || x.Detail != "created as a new ruleset" {
+			t.Errorf("item = %+v", x)
+		}
 	}
 	var rs map[string]any
 	for _, x := range f.rulesets {
@@ -224,19 +330,30 @@ func TestInitRulesetNoChecks(t *testing.T) {
 			t.Errorf("note missing: %q in %q", n, p.Notes)
 		}
 	}
-	if c := itemChecks(t, r)[rulesetItemID]; !c.Confirmed {
-		t.Errorf("check = %+v", c)
+	// The read-back says it too.
+	checks := ruleChecks(t, r)
+	if c := checks[rulesetChecksItem]; !c.Confirmed || c.Action != noCIAction ||
+		c.State != "not set: no CI job found, set the required status check yourself at https://github.com/o/app/settings/rules/900" {
+		t.Errorf("status check = %+v", c)
+	}
+	for _, id := range ruleItems {
+		if c := checks[id]; id != rulesetChecksItem && (!c.Confirmed || c.State != "present") {
+			t.Errorf("%s = %+v", id, c)
+		}
 	}
 
-	// A status check the user set themselves: no note that none was found.
+	// A status check the user set themselves: no note that none was found,
+	// and the item names it.
 	f = newFake("app")
 	f.ciChecks = templates.CheckNames{}
 	f.rulesets[7] = protected(repoRuleset(false))
 	stub(t, f, execRunners())
-	p, _, err = run(t)
-	if s, _ := stepByID(p, rulesetItemID); err != nil || !s.NoChange || len(p.Notes) != 1 {
-		t.Errorf("own checks: %v, %+v, %q", err, s, p.Notes)
+	p, r, err = run(t)
+	if err != nil || len(p.Notes) != 1 {
+		t.Errorf("own checks: %v, %q", err, p.Notes)
 	}
+	wantRuleItems(t, p, "ruleset main rules", baseActions("CI"))
+	wantAllConfirmed(t, r)
 }
 
 func TestInitRulesetNoPlan(t *testing.T) {
@@ -249,9 +366,12 @@ func TestInitRulesetNoPlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, _ := stepByID(p, rulesetItemID)
-	if !s.NoChange || s.Current != noPlanState || !strings.Contains(s.Detail, "no rulesets") {
-		t.Errorf("item = %+v", s)
+	// One item instead of the rules, saying why there is no ruleset.
+	steps := rulesetSteps(p)
+	if len(steps) != 1 || steps[0].ID != rulesetNoPlanItem || !steps[0].NoChange || steps[0].Action != "no ruleset created" ||
+		steps[0].Target != "default branch" || steps[0].Current != noPlanState ||
+		!strings.Contains(steps[0].Detail, "does not support rulesets") || !strings.Contains(steps[0].Detail, "no classic branch protection") {
+		t.Errorf("items = %+v", steps)
 	}
 	if w := rulesetWrites(f); len(w) != 0 {
 		t.Errorf("writes = %q", w)
@@ -259,6 +379,11 @@ func TestInitRulesetNoPlan(t *testing.T) {
 	note := "the plan of the private repository github.com/o/app has no rulesets (GitHub answers 403), so init creates no ruleset and no branch protection, and Nibfin reviews and merges without waiting for CI; upgrade the plan or make the repository public, then run gh nibfin init again"
 	if !slices.Contains(p.Notes, note) || !slices.Contains(r[op.ResultNotes].([]string), note) {
 		t.Errorf("notes = %q", p.Notes)
+	}
+	checks := ruleChecks(t, r)
+	if c := checks[rulesetNoPlanItem]; len(checks) != 1 || !c.Confirmed || c.Action != "no ruleset created" ||
+		!strings.Contains(c.State, "does not support rulesets") || !strings.Contains(c.State, "no classic branch protection") {
+		t.Errorf("checks = %+v", checks)
 	}
 	// Every other item completes.
 	for id, c := range itemChecks(t, r) {
@@ -304,7 +429,7 @@ func TestInitRulesetCreateConflict(t *testing.T) {
 	f := newFake("app")
 	stub(t, f, execRunners())
 	newClient = func(string) (Client, error) { return createdThen422{f}, nil }
-	if _, r, err := run(t); err != nil || !itemChecks(t, r)[rulesetItemID].Confirmed {
+	if _, r, err := run(t); err != nil || !ruleChecks(t, r)[rulesetPRItem].Confirmed {
 		t.Errorf("422 then satisfied: %v", err)
 	}
 
@@ -346,15 +471,48 @@ func TestInitRulesetReadBack(t *testing.T) {
 	if err := o.Apply(ctx, p); err != nil {
 		t.Fatal(err)
 	}
+	// Someone removes the force push rule: only that item is not confirmed.
+	for id, rs := range f.rulesets {
+		var kept []any
+		for _, x := range rs["rules"].([]any) {
+			if x.(map[string]any)["type"] != ruleNoForce {
+				kept = append(kept, x)
+			}
+		}
+		rs["rules"] = kept
+		f.rulesets[id] = rs
+	}
+	r, err := o.ReadBack(ctx, p)
+	if op.Code(err) != op.CodeNotApplied || !strings.Contains(err.Error(), "the default branch lacks: block force pushes") {
+		t.Errorf("err = %v", err)
+	}
+	for id, c := range ruleChecks(t, r) {
+		if id == rulesetNoForceItem {
+			if c.Confirmed || c.State != "absent" || c.Reason != "the default branch lacks: block force push" {
+				t.Errorf("force push check = %+v", c)
+			}
+		} else if !c.Confirmed || c.State != "present" {
+			t.Errorf("%s = %+v", id, c)
+		}
+	}
+
+	// Without the pull request rule, its three items are not confirmed; a
+	// missing status check names the check.
 	for id, rs := range f.rulesets {
 		rs["rules"] = []any{map[string]any{"type": ruleDelete}}
 		f.rulesets[id] = rs
 	}
-	r, err := o.ReadBack(ctx, p)
-	if op.Code(err) != op.CodeNotApplied || !strings.Contains(err.Error(), "the default branch lacks: require a pull request") {
-		t.Errorf("err = %v", err)
+	r, _ = o.ReadBack(ctx, p)
+	checks := ruleChecks(t, r)
+	for _, id := range []string{rulesetPRItem, rulesetStaleItem, rulesetThreadItem, rulesetChecksItem, rulesetNoForceItem} {
+		if checks[id].Confirmed {
+			t.Errorf("%s = %+v", id, checks[id])
+		}
 	}
-	if c := itemChecks(t, r)[rulesetItemID]; c.Confirmed || c.State != "incomplete" || !strings.Contains(c.Reason, "block force pushes") {
-		t.Errorf("check = %+v", c)
+	if c := checks[rulesetChecksItem]; c.Reason != "the default branch lacks: require status check CI" {
+		t.Errorf("status check = %+v", c)
+	}
+	if c := checks[rulesetDeleteItem]; !c.Confirmed {
+		t.Errorf("deletion = %+v", c)
 	}
 }
