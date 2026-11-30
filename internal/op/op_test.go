@@ -81,8 +81,8 @@ func TestRun(t *testing.T) {
 }
 
 func TestRunStopsOnPlanAndApplyErrors(t *testing.T) {
-	o := &fakeOp{planErr: NotImplemented("x")}
-	if _, _, err := Run(context.Background(), o, &fakeConfirmer{}); Code(err) != CodeNotImplemented {
+	o := &fakeOp{planErr: Errorf(CodeNotFound, "x is missing")}
+	if _, _, err := Run(context.Background(), o, &fakeConfirmer{}); Code(err) != CodeNotFound {
 		t.Fatalf("plan error code = %q", Code(err))
 	}
 	if !reflect.DeepEqual(o.calls, []string{"plan"}) {
@@ -109,10 +109,10 @@ func TestReadBack(t *testing.T) {
 }
 
 func TestErrorKeepsInnermostCode(t *testing.T) {
-	inner := NotImplemented("status")
+	inner := Errorf(CodeNotFound, "status is missing")
 	err := Wrap(CodeRepoUnresolved, fmt.Errorf("context: %w", Wrap(CodeInvalidRepo, inner)))
-	if got := Code(err); got != CodeNotImplemented {
-		t.Fatalf("Code = %q, want %q", got, CodeNotImplemented)
+	if got := Code(err); got != CodeNotFound {
+		t.Fatalf("Code = %q, want %q", got, CodeNotFound)
 	}
 	if !errors.Is(err, inner) {
 		t.Error("the original cause is not in the chain")
@@ -125,17 +125,11 @@ func TestErrorKeepsInnermostCode(t *testing.T) {
 	if jerr := json.Unmarshal(b, &got); jerr != nil {
 		t.Fatal(jerr)
 	}
-	if got["code"] != CodeNotImplemented || !strings.Contains(got["message"], "status is not implemented") {
+	if got["code"] != CodeNotFound || !strings.Contains(got["message"], "status is missing") {
 		t.Errorf("JSON = %s", b)
 	}
 	if Code(errors.New("plain")) != "" || Code(nil) != "" {
 		t.Error("an uncoded error has a code")
-	}
-}
-
-func TestNotImplemented(t *testing.T) {
-	if err := NotImplemented("dashboard"); Code(err) != CodeNotImplemented || err.Error() != "dashboard is not implemented" {
-		t.Errorf("NotImplemented = %v", err)
 	}
 }
 

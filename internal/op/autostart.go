@@ -44,12 +44,3 @@ func entryTriggers(kind string) string {
 	}
 	return "runs podman machine start at login"
 }
-
-func hasStep(steps []Step, action string) bool {
-	for _, s := range steps {
-		if s.Action == action {
-			return true
-		}
-	}
-	return false
-}

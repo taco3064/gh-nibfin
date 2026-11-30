@@ -9,7 +9,6 @@ import (
 // Error codes. A code names the original cause; callers that add context keep
 // the innermost code.
 const (
-	CodeNotImplemented       = "not_implemented"
 	CodeInvalidRepo          = "invalid_repo"
 	CodeRepoUnresolved       = "repo_unresolved"
 	CodeConfirmationRequired = "confirmation_required"
@@ -119,11 +118,6 @@ func Wrap(code string, err error) error {
 // Errorf builds a coded error from a format string; %w keeps the wrapped cause.
 func Errorf(code, format string, args ...any) error {
 	return &Error{Code: code, Err: fmt.Errorf(format, args...)}
-}
-
-// NotImplemented reports that the named command has no behaviour yet.
-func NotImplemented(name string) error {
-	return Errorf(CodeNotImplemented, "%s is not implemented", name)
 }
 
 // Code returns the innermost cause code in err's chain, or "" when none.

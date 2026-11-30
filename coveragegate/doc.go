@@ -1,7 +1,9 @@
 // Package coveragegate holds the Go unit-test coverage gate that Proposal
-// R8.25 requires of gh-nibfin's pull request CI (Issue #518). It has no code of
-// its own; TestCoverage runs as part of the ordinary go test ./..., so CI and
-// local runs enforce it without a separate step.
+// R8.25 requires of gh-nibfin's pull request CI (Issue #518). This file is its
+// only non-test file: the thresholds, the profile parser and the check live in
+// gate_test.go, and TestCoverage runs as part of the ordinary go test ./..., so
+// CI and local runs enforce it without a separate step and no production code
+// is left that only the gate reaches.
 //
 // TestCoverage runs
 //
