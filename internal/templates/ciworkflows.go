@@ -35,12 +35,15 @@ var ciEvents = map[string]bool{
 const perPage = 100
 
 type workflowList struct {
-	TotalCount int `json:"total_count"`
-	Workflows  []struct {
-		Name  string `json:"name"`
-		Path  string `json:"path"`
-		State string `json:"state"`
-	} `json:"workflows"`
+	TotalCount int        `json:"total_count"`
+	Workflows  []workflow `json:"workflows"`
+}
+
+type workflow struct {
+	ID    int64  `json:"id"`
+	Name  string `json:"name"`
+	Path  string `json:"path"`
+	State string `json:"state"`
 }
 
 type fileContent struct {
@@ -60,8 +63,27 @@ func CIWorkflows(ctx context.Context, client RESTClient, repo string) ([]string,
 	if err != nil {
 		return nil, err
 	}
-
+	workflows, err := listWorkflows(ctx, client, base, repo)
+	if err != nil {
+		return nil, err
+	}
 	var names []string
+	for _, w := range workflows {
+		ok, err := triggersCI(ctx, client, base, w.Path)
+		if err != nil {
+			return nil, op.Wrap(op.CodeWorkflowsUnreadable, fmt.Errorf("read %s of %s: %w", w.Path, repo, err))
+		}
+		if ok {
+			names = append(names, w.Name)
+		}
+	}
+	return names, nil
+}
+
+// listWorkflows lists repo's active workflows under .github/workflows/ other
+// than Nibfin's own nibfin-* files, in GitHub's order.
+func listWorkflows(ctx context.Context, client RESTClient, base, repo string) ([]workflow, error) {
+	var out []workflow
 	seen := 0
 	for page := 1; ; page++ {
 		var list workflowList
@@ -70,20 +92,13 @@ func CIWorkflows(ctx context.Context, client RESTClient, repo string) ([]string,
 			return nil, op.Wrap(op.CodeWorkflowsUnreadable, fmt.Errorf("list the workflows of %s: %w", repo, err))
 		}
 		for _, w := range list.Workflows {
-			if w.State != "active" || !candidate(w.Path) {
-				continue
-			}
-			ok, err := triggersCI(ctx, client, base, w.Path)
-			if err != nil {
-				return nil, op.Wrap(op.CodeWorkflowsUnreadable, fmt.Errorf("read %s of %s: %w", w.Path, repo, err))
-			}
-			if ok {
-				names = append(names, w.Name)
+			if w.State == "active" && candidate(w.Path) {
+				out = append(out, w)
 			}
 		}
 		seen += len(list.Workflows)
 		if len(list.Workflows) < perPage || seen >= list.TotalCount {
-			return names, nil
+			return out, nil
 		}
 	}
 }
