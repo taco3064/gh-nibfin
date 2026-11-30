@@ -384,7 +384,7 @@ for (const width of [...widths, 390]) {
       const noChangeIcon = item(dialog, 'image').locator('[data-badge=no-change] svg')
       await expect(noChangeIcon).toHaveClass(/lucide-circle-check/)
       await expect(noChangeIcon).not.toHaveClass(/animate-spin/)
-      await expect(item(dialog, 'slots').locator('[data-badge=after-start]')).toHaveText('Known after the machine starts')
+      await expect(item(dialog, 'slots').locator('[data-badge=after-start]')).toHaveText('Known during apply')
       await expect(item(dialog, 'machine').locator('[data-slot=transition]')).toContainText('stopped')
       await expect(item(dialog, 'login').locator('[data-slot=transition]')).toContainText('unknown')
       await expect(dialog.locator('[data-slot=plan-count]')).toContainText('3 items change, 1 already in place')

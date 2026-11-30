@@ -90,6 +90,10 @@ export function loginReducer(states: readonly LoginState[], a: LoginAction): Log
         if (item?.confirmed) return { ...s, stage: 'done', message: undefined }
         if (item) return { ...s, stage: 'failed', message: item.reason || `${s.provider} is not logged in` }
         if (!o.ok) return { ...s, stage: 'failed', message: `${o.error.code}: ${o.error.message}` }
+        // A step with no login:<provider> item of its own, such as setup's
+        // GitHub pages, ends with its own succeeded step once the read-back
+        // came; the read-back items report what it led to.
+        if (s.exited && (result?.items ?? []).length > 0) return { ...s, stage: 'done', message: finishedMessage }
         return { ...s, stage: 'failed', message: 'the login was not read back' }
       })
     }
@@ -97,6 +101,10 @@ export function loginReducer(states: readonly LoginState[], a: LoginAction): Log
       return states.map((s) => (settled(s) ? s : { ...s, stage: 'ended', message: a.reason }))
   }
 }
+
+// finishedMessage is the done message of a step with no read-back item of its
+// own: it is not a login, so it does not claim one.
+const finishedMessage = 'Finished: the read-back items show the result.'
 
 // waiting reports whether a login waits for the person to authorize.
 export function waiting(states: readonly LoginState[]): boolean {
@@ -127,5 +135,12 @@ export function safeUrl(u: string | undefined): string | undefined {
 
 // providerTitle is a provider's name as a title: claude is Claude.
 export function providerTitle(p: string): string {
+  if (p === 'github') return 'GitHub'
   return p.charAt(0).toUpperCase() + p.slice(1)
+}
+
+// loginTitle is a login panel's title. setup's github steps are the GitHub
+// pages that create and install the App, not a sign-in.
+export function loginTitle(p: string): string {
+  return p === 'github' ? 'GitHub pages' : `Sign in to ${providerTitle(p)}`
 }

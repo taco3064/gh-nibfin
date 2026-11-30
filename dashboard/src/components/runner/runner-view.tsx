@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { KeyRound, LogIn, MemoryStick, Minus, Plus, Server, type LucideIcon } from 'lucide-react'
+import { CloudCog, KeyRound, LogIn, MemoryStick, Minus, Plus, Server, type LucideIcon } from 'lucide-react'
 
 import { tones } from '@/components/issue/tones'
 import { OperationDialog } from '@/components/operation'
@@ -29,7 +29,7 @@ type Opener = (api: string, provider: string) => void
 // RunnerView shows this host's runner state: the machine and its memory
 // gauge, each provider's login and Runner tiles with what each Runner is
 // doing, and each Runner's busy periods of the last 24 hours. It opens
-// runner add, runner remove and login in the operation dialog. onFinished
+// runner add, runner remove, login and setup in the operation dialog. onFinished
 // reads the status again after a dialog that applied something; each newer
 // status read reads the activity again. A busy Runner's Issue that data
 // lists is drawn with the shared Issue element; onChanged applies its
@@ -64,6 +64,7 @@ export function RunnerView({
       <CommandsNote commands={commands} />
       {none && <NoRunnerGuide host={data.host} open={has('runner-add') ? opener : undefined} />}
       <RunnerSections data={data} onChanged={onChanged} open={opener} has={has} runnersError={!none} activity={activity} />
+      <SetupCard open={has('setup') ? opener : undefined} />
       {open && (
         <OperationDialog
           key={open.command.path}
@@ -375,6 +376,43 @@ function ProviderSection({
           </ul>
         )}
       </CardContent>
+    </Card>
+  )
+}
+
+// SetupCard opens setup, which creates the account's Nibfin App and deploys
+// its Nibfin Worker; a run again repairs only what is missing. open is
+// undefined until the command schema lists setup.
+function SetupCard({ open }: { open?: Opener }) {
+  return (
+    <Card className="gap-4 border-border-subtle py-4" data-card="setup">
+      <CardHeader className="flex flex-col gap-3 px-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-6">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <CardTitle>
+            <h2 className="flex items-center gap-2 text-base">
+              <CloudCog aria-hidden="true" className="size-5 shrink-0" />
+              Nibfin App and Worker
+            </h2>
+          </CardTitle>
+          <CardDescription className="break-words">
+            Create your Nibfin App on GitHub and deploy its Worker to your Cloudflare account. Running it again fixes only what is
+            missing; each run asks for one Cloudflare approval.
+          </CardDescription>
+        </div>
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!open}
+            onClick={() => open?.('setup', '')}
+            data-open="setup"
+            className="flex-1 sm:flex-none"
+          >
+            <CloudCog aria-hidden="true" />
+            Set up…
+          </Button>
+        </div>
+      </CardHeader>
     </Card>
   )
 }

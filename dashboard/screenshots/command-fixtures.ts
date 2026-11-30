@@ -94,3 +94,25 @@ export const resumeCommand = {
   ],
   args: [{ name: 'issue', required: true, repeatable: true, param: 'issues' }],
 }
+
+// setup with its --org flag, as the CLI defines it
+// (src/app/data/commands.json). The setup spec adds it to the schema.
+export const setupCommand = {
+  path: 'setup',
+  api: 'setup',
+  short: 'Create your Nibfin App and deploy your Nibfin Worker',
+  long: 'Create the Nibfin App of the current gh account, or with --org of an organization you are an active admin of, and deploy its Nibfin Worker into your Cloudflare account.',
+  flags: [
+    {
+      name: 'org',
+      shorthand: '',
+      type: 'string',
+      default: '',
+      usage: 'set up for this organization, which you are an active admin of (default: your account)',
+      required: false,
+      param: 'org',
+    },
+    yes,
+  ],
+  args: [],
+}
