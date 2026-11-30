@@ -4,6 +4,7 @@ import type { Command } from './operation'
 import type { Outcome } from './session'
 import {
   activityView,
+  busyIssue,
   clock,
   cyclesView,
   elapsed,
@@ -21,7 +22,7 @@ import {
   tileActivity,
   tileState,
 } from './runner'
-import type { Activity, HostReport, RunnerState } from './status'
+import type { Activity, CurrentJob, HostReport, PersonView, RepoIssues, RunnerState, StatusIssue } from './status'
 
 function slot(over: Partial<RunnerState> = {}): RunnerState {
   return { slot: 'claude-1', provider: 'claude', configured: true, unit: true, enabled: true, active: true, listed: true, status: 'online', busy: false, ...over }
@@ -282,5 +283,43 @@ describe('Runner names with and without the GitHub User ID', () => {
       { state: 'offline', github: true },
     ])
     expect(named.map((s) => githubLabel(s).text)).toEqual(['Online · Busy', 'Offline'])
+  })
+})
+
+describe('busyIssue', () => {
+  const issue = (n: number): StatusIssue => ({
+    number: n,
+    title: `Issue ${n}`,
+    url: `https://github.com/acme/web/issues/${n}`,
+    labels: ['scope', 'shaped'],
+    pause: false,
+    pending: false,
+    createdAt: '2026-11-01T00:00:00Z',
+    runs: [],
+  })
+  const group: RepoIssues = { repo: 'acme/web', image: { ref: null, latest: null }, permission: 'WRITE', issues: [issue(41), issue(42)] }
+  const data = { host: {} as HostReport, latestImage: {}, githubHost: 'github.com', repos: [{ ...group, repo: 'acme/app', issues: [] }, group], truncated: false, nibfinRepos: [] } satisfies PersonView
+  const job = (over: Partial<CurrentJob> = {}): CurrentJob => ({ repo: 'acme/web', issue: 42, source: 'github', ...over })
+
+  it('finds the listed Issue with its repository group', () => {
+    expect(busyIssue(data, 'github.com/acme/app', job())).toEqual({ issue: group.issues![1], group })
+  })
+  it('matches the repository and host case-insensitively', () => {
+    expect(busyIssue(data, 'GitHub.com/acme/app', job({ repo: 'Acme/Web' }))?.issue.number).toBe(42)
+  })
+  it('matches when the execution repository is not known', () => {
+    expect(busyIssue(data, undefined, job())?.issue.number).toBe(42)
+  })
+  it('does not match another number or repository', () => {
+    expect(busyIssue(data, 'github.com/acme/app', job({ issue: 43 }))).toBeUndefined()
+    expect(busyIssue(data, 'github.com/acme/app', job({ repo: 'acme/docs' }))).toBeUndefined()
+  })
+  it('does not match on another host', () => {
+    expect(busyIssue(data, 'ghe.example.com/acme/app', job())).toBeUndefined()
+  })
+  it('does not match without a current Job or its Issue', () => {
+    expect(busyIssue(data, 'github.com/acme/app', undefined)).toBeUndefined()
+    expect(busyIssue(data, 'github.com/acme/app', job({ repo: undefined, issue: undefined }))).toBeUndefined()
+    expect(busyIssue({ ...data, repos: null }, 'github.com/acme/app', job())).toBeUndefined()
   })
 })

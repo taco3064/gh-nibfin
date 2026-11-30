@@ -161,7 +161,7 @@ function ViewContent({
     case 'runner':
       // The Runners view is the host's; it waits for the host read.
       if (loading.has('host')) return <NoData reading label="Reading the host…" />
-      return <RunnerView data={data} onFinished={refresh} />
+      return <RunnerView data={data} onChanged={onChanged} onFinished={refresh} />
   }
 }
 
