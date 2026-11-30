@@ -7,7 +7,7 @@ package op
 // ssh), slot layout, scripts and systemd units. Only what needs GitHub is
 // replaced: the registration token, the runner download (a stand-in archive
 // from testdata/hostsmoke) and the GitHub runner list. Every check reads the
-// VM itself. See "Host smoke test" in the README for how to run it.
+// VM itself. See "Host smoke test" in docs/reference.md for how to run it.
 
 import (
 	"bufio"

@@ -48,7 +48,7 @@ on the Linux host, or in the default `podman machine` on Windows and macOS. Each
 is labelled `nibfin-<user id>` for your GitHub user, so the Issues assigned to you
 run on it. It shows its plan and asks before it changes anything. A collaborator
 with write access gets their registration through a request Issue; see the
-[README](https://github.com/taco3064/gh-nibfin#runners).
+[reference](https://github.com/taco3064/gh-nibfin/blob/main/docs/reference.md#runners).
 
 ## 3. Log in
 
