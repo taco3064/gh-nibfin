@@ -514,7 +514,9 @@ func TestInitExecutionSet(t *testing.T) {
 	want := []string{
 		"create label request", "create label scope", "create label shaped", "create label delivered", "create label pause", "create label pending",
 		"set pull requests collaborators_only", "set delete head branches false", "allow merge methods rebase only",
-		"create ruleset " + rulesetName,
+		"require pull request (0 approvals) ruleset " + rulesetName, "dismiss stale approvals on push ruleset " + rulesetName,
+		"require all conversations resolved ruleset " + rulesetName, "require status check CI ruleset " + rulesetName,
+		"block force push ruleset " + rulesetName, "block deletion ruleset " + rulesetName,
 		"set fork PR approval all external contributors",
 		"create variable NIBFIN_EXECUTION_REPO",
 		"set secret NIBFIN_GITHUB_TOKEN",

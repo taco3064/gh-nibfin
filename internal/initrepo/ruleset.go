@@ -27,13 +27,14 @@ import (
 // repository ruleset with the lowest id that applies to the branch, or into a
 // new ruleset when there is none; nothing else in a ruleset changes and the
 // allowed merge methods stay unrestricted, since the repository's own
-// setting decides them. Init does not guess CI job names: when it finds none
-// it requires no status checks and says so in a note. On a private
-// repository whose plan has no rulesets it writes nothing, not even branch
-// protection, and says so in a note.
+// setting decides them. Each rule is its own item in the preview, the
+// progress and the read-back. Init does not guess CI job names: when it finds
+// none it requires no status checks, and its status check item and a note
+// tell the user to set one. On a private repository whose plan has no
+// rulesets it writes nothing, not even branch protection, and says so in one
+// item and a note.
 
 const (
-	rulesetItemID = "ruleset"
 	// rulesetName is the name of the ruleset init creates.
 	rulesetName = "Nibfin protected default branch"
 	rulePR      = "pull_request"
@@ -42,7 +43,6 @@ const (
 	paramStale  = "dismiss_stale_reviews_on_push"
 	paramThread = "required_review_thread_resolution"
 	paramChecks = "required_status_checks"
-	noPlanState = "unavailable"
 )
 
 // missingRules are the parts of the wanted protection no active rule on the
@@ -59,7 +59,8 @@ func (m missingRules) none() bool {
 	return !m.pullRequest && !m.stale && !m.thread && len(m.checks) == 0 && !m.noForce && !m.deletion
 }
 
-// list names each missing part for the plan and the read-back.
+// list names each missing part for the read-back summary of what the default
+// branch lacks.
 func (m missingRules) list() []string {
 	var out []string
 	if m.pullRequest {
@@ -265,25 +266,95 @@ type rulesetPlan struct {
 	notes     []string
 }
 
-func (p rulesetPlan) step() op.Step {
-	s := op.Step{ID: rulesetItemID}
-	switch {
-	case p.noPlan:
-		s.Action, s.Target, s.Current, s.Next, s.NoChange = "create ruleset", "default branch", noPlanState, noPlanState, true
-		s.Detail = "the plan of this private repository has no rulesets; init creates none and no branch protection"
-	case p.missing.none():
-		s.Action, s.Target, s.Detail, s.Current, s.Next, s.NoChange = "complete ruleset", p.name, "already present", "present", "present", true
-	case p.target == 0:
-		s.Action, s.Target, s.Current, s.Next = "create ruleset", p.name, "absent", "present"
-		s.Detail = strings.Join(p.missing.list(), "; ")
-	default:
-		s.Action, s.Target, s.Current, s.Next = "complete ruleset", p.name, "incomplete", "present"
-		s.Detail = "add " + strings.Join(p.missing.list(), "; ")
+// The ids of the ruleset items: one per wanted rule, or the single item that
+// says no ruleset is created on a plan without rulesets.
+const (
+	rulesetPRItem      = "ruleset:pull-request"
+	rulesetStaleItem   = "ruleset:stale-approvals"
+	rulesetThreadItem  = "ruleset:conversations"
+	rulesetChecksItem  = "ruleset:status-checks"
+	rulesetNoForceItem = "ruleset:force-push"
+	rulesetDeleteItem  = "ruleset:deletion"
+	rulesetNoPlanItem  = "ruleset:unavailable"
+)
+
+const (
+	noCIAction    = "no required status check"
+	noCIState     = "not set"
+	noPlanAction  = "no ruleset created"
+	noPlanState   = "not supported"
+	noPlanDetail  = "the plan of this repository does not support rulesets (GitHub answers 403); no classic branch protection is used instead"
+	noPlanConfirm = "not created: the plan does not support rulesets, no classic branch protection used"
+)
+
+// rulesetRule is one wanted rule as a plan item; lacks says whether m is
+// missing it.
+type rulesetRule struct {
+	id, action string
+	lacks      func(m missingRules) bool
+}
+
+func (p rulesetPlan) rules() []rulesetRule {
+	return []rulesetRule{
+		{rulesetPRItem, "require pull request (0 approvals)", func(m missingRules) bool { return m.pullRequest }},
+		{rulesetStaleItem, "dismiss stale approvals on push", func(m missingRules) bool { return m.pullRequest || m.stale }},
+		{rulesetThreadItem, "require all conversations resolved", func(m missingRules) bool { return m.pullRequest || m.thread }},
+		{rulesetChecksItem, "require status check " + strings.Join(p.contexts(), ", "), func(m missingRules) bool { return len(m.checks) > 0 }},
+		{rulesetNoForceItem, "block force push", func(m missingRules) bool { return m.noForce }},
+		{rulesetDeleteItem, "block deletion", func(m missingRules) bool { return m.deletion }},
 	}
-	if !p.noPlan && len(p.found.Checks) == 0 && len(p.have.contexts) == 0 && !s.NoChange {
-		s.Detail += "; no required status checks: no CI job found"
+}
+
+// contexts are the status checks the ruleset requires once complete: those
+// already required on the default branch, then the CI jobs init adds.
+func (p rulesetPlan) contexts() []string {
+	out := slices.Clone(p.have.contexts)
+	for _, c := range p.found.Checks {
+		if !slices.Contains(out, c.Context) {
+			out = append(out, c.Context)
+		}
 	}
-	return s
+	return out
+}
+
+// noCI is whether init found no CI job and none is required already, so the
+// ruleset gets no required status check.
+func (p rulesetPlan) noCI() bool { return len(p.found.Checks) == 0 && len(p.have.contexts) == 0 }
+
+func (p rulesetPlan) noCIDetail() string {
+	return "no CI job was found, so none is added; set the required status check yourself at " + p.url
+}
+
+// steps are the ruleset items, one per wanted rule in a fixed order: a rule
+// already provided is no change, a missing one is written by the same single
+// write as the others. On a plan without rulesets there is one item saying
+// none is created.
+func (p rulesetPlan) steps() []op.Step {
+	if p.noPlan {
+		return []op.Step{{ID: rulesetNoPlanItem, Action: noPlanAction, Target: "default branch", Detail: noPlanDetail, Current: noPlanState, Next: noPlanState, NoChange: true}}
+	}
+	target := "ruleset " + p.name
+	where := "added to the existing ruleset"
+	if p.target == 0 {
+		where = "created as a new ruleset"
+	}
+	var out []op.Step
+	for _, r := range p.rules() {
+		s := op.Step{ID: r.id, Action: r.action, Target: target}
+		switch {
+		case r.id == rulesetChecksItem && p.noCI():
+			s.Action, s.Detail, s.Current, s.Next, s.NoChange = noCIAction, p.noCIDetail(), noCIState, noCIState, true
+		case !r.lacks(p.missing):
+			s.Current, s.Next, s.NoChange = "present", "present", true
+		default:
+			s.Current, s.Next, s.Detail = "absent", "present", where
+			if r.id == rulesetChecksItem && len(p.missing.checks) < len(p.contexts()) {
+				s.Detail = "add " + strings.Join(contextsOf(p.missing.checks), ", ") + "; " + where
+			}
+		}
+		out = append(out, s)
+	}
+	return out
 }
 
 func (i *initRepo) rulesetsURL() string { return i.settingsURL() + "/rules" }
@@ -342,13 +413,14 @@ func (i *initRepo) planRuleset(ctx context.Context) (rulesetPlan, error) {
 	return p, nil
 }
 
-// applyRuleset writes what the plan found missing.
+// applyRuleset writes what the plan found missing: one write for every
+// changing rule item.
 func (i *initRepo) applyRuleset(ctx context.Context) error {
-	s := i.ruleset.step()
-	if s.NoChange {
+	changes := op.Changes(i.ruleset.steps())
+	if len(changes) == 0 {
 		return nil
 	}
-	return op.Track(ctx, s, func() error { return i.writeRulesetItem(ctx) })
+	return op.TrackAll(ctx, changes, func() error { return i.writeRulesetItem(ctx) })
 }
 
 // writeRulesetItem reads the rules again and writes only what is still
@@ -422,14 +494,14 @@ func (i *initRepo) createRuleset(ctx context.Context, m missingRules) error {
 	return nil
 }
 
-// readBackRuleset confirms that the rules on the default branch now provide
-// everything the item wants.
+// readBackRuleset confirms, rule item by rule item, that the rules on the
+// default branch now provide everything init wants.
 func (i *initRepo) readBackRuleset(ctx context.Context, checks *op.Checks, r op.Result, notApplied *[]string) error {
 	p := i.ruleset
-	step := p.step()
+	steps := p.steps()
 	if p.noPlan {
 		r["ruleset"] = map[string]any{"available": false}
-		checks.Set(step, true, noPlanState, "")
+		checks.Set(steps[0], true, noPlanConfirm, "")
 		return nil
 	}
 	rules, noPlan, err := i.allBranchRules(ctx)
@@ -447,12 +519,23 @@ func (i *initRepo) readBackRuleset(ctx context.Context, checks *op.Checks, r op.
 	}
 	r["ruleset"] = map[string]any{"available": !noPlan, "name": p.name, "url": p.url, "rules": types, "requiredChecks": contexts}
 	m := have.missing(p.found.Checks)
-	if m.none() {
-		checks.Set(step, true, "present", "")
-		return nil
+	for k, rule := range p.rules() {
+		s := steps[k]
+		switch {
+		case rule.id == rulesetChecksItem && p.noCI():
+			checks.Set(s, true, noCIState+": no CI job found, set the required status check yourself at "+p.url, "")
+		case rule.lacks(m):
+			lack := rule.action
+			if rule.id == rulesetChecksItem {
+				lack = "require status check " + strings.Join(contextsOf(m.checks), ", ")
+			}
+			checks.Set(s, false, "absent", "the default branch lacks: "+lack)
+		default:
+			checks.Set(s, true, "present", "")
+		}
 	}
-	lack := strings.Join(m.list(), "; ")
-	*notApplied = append(*notApplied, "the default branch lacks: "+lack)
-	checks.Set(step, false, "incomplete", "the default branch lacks: "+lack)
+	if !m.none() {
+		*notApplied = append(*notApplied, "the default branch lacks: "+strings.Join(m.list(), "; "))
+	}
 	return nil
 }

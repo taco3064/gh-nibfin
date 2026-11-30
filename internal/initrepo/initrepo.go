@@ -257,7 +257,7 @@ func (i *initRepo) Plan(ctx context.Context) (op.Plan, error) {
 	if i.ruleset, err = i.planRuleset(ctx); err != nil {
 		return plan, err
 	}
-	add(i.ruleset.step())
+	add(i.ruleset.steps()...)
 	op.Checking(ctx, "fork PR approval")
 	if err := i.planFork(ctx); err != nil {
 		return plan, err
@@ -945,7 +945,7 @@ func (i *initRepo) ReadBack(ctx context.Context, _ op.Plan) (op.Result, error) {
 	checks.Expect(i.labelSteps()...)
 	checks.Expect(i.settingSteps()...)
 	checks.Expect(i.upToDate.steps()...)
-	checks.Expect(i.ruleset.step())
+	checks.Expect(i.ruleset.steps()...)
 	checks.Expect(i.forkStep())
 	checks.Expect(i.varSteps()...)
 	checks.Expect(i.secretStep())
