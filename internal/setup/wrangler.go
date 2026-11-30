@@ -27,26 +27,41 @@ func (s *setup) env() []string {
 	return []string{accountEnv + "=" + s.cf.account}
 }
 
-// cfLogin runs wrangler's device login in the setup container: attached to
-// the TTY, or with its URL and code turned into steps. wrangler's own
+// signIn runs the Cloudflare device login in the container b, reads its
+// token and picks the account. The client is returned also when only the
+// account pick fails.
+func signIn(ctx context.Context, b box, t *op.Terminal, ia op.Interactor) (*cloudflare, error) {
+	if err := cfLogin(ctx, b, t, ia); err != nil {
+		return nil, err
+	}
+	token, err := cfToken(ctx, b)
+	if err != nil {
+		return nil, err
+	}
+	cf := &cloudflare{token: token}
+	return cf, cf.pickAccount(ctx)
+}
+
+// cfLogin runs wrangler's device login in the container b: attached to the
+// TTY t, or with its URL and code turned into steps for ia. wrangler's own
 // polling of the device grant is the only wait.
-func (s *setup) cfLogin(ctx context.Context) error {
+func cfLogin(ctx context.Context, b box, t *op.Terminal, ia op.Interactor) error {
 	argv := []string{"wrangler", "login", "--device", "--browser=false"}
 	empty := &bytes.Buffer{}
-	if t := s.p.Terminal; t != nil {
-		if err := s.box.run(ctx, command{argv: argv, term: t}); err != nil {
+	if t != nil {
+		if err := b.run(ctx, command{argv: argv, term: t}); err != nil {
 			return childError(ctx, err, empty, op.CodeCloudflareLoginFailed, "wrangler login")
 		}
 		return nil
 	}
-	sc := &deviceScanner{emit: s.p.Interact.Step}
-	err := s.box.run(ctx, command{argv: argv, stdout: sc, stderr: sc})
+	sc := &deviceScanner{emit: ia.Step}
+	err := b.run(ctx, command{argv: argv, stdout: sc, stderr: sc})
 	if err != nil {
 		err = childError(ctx, err, empty, op.CodeCloudflareLoginFailed, "wrangler login")
-		s.p.Interact.Step(op.LoginStep{Provider: providerCloudflare, Kind: op.StepFailed, Message: err.Error()})
+		ia.Step(op.LoginStep{Provider: providerCloudflare, Kind: op.StepFailed, Message: err.Error()})
 		return err
 	}
-	s.p.Interact.Step(op.LoginStep{Provider: providerCloudflare, Kind: op.StepSucceeded, Message: "Cloudflare sign-in finished"})
+	ia.Step(op.LoginStep{Provider: providerCloudflare, Kind: op.StepSucceeded, Message: "Cloudflare sign-in finished"})
 	return nil
 }
 
@@ -101,11 +116,11 @@ func (d *deviceScanner) line(raw string) {
 	}
 }
 
-// cfToken reads the login's token. It stays in memory and is used only for
-// Cloudflare's API.
-func (s *setup) cfToken(ctx context.Context) (string, error) {
+// cfToken reads the token of the login in b. It stays in memory and is used
+// only for Cloudflare's API.
+func cfToken(ctx context.Context, b box) (string, error) {
 	var out, stderr bytes.Buffer
-	err := s.box.run(ctx, command{argv: []string{"wrangler", "auth", "token", "--json"}, stdout: &out, stderr: &stderr})
+	err := b.run(ctx, command{argv: []string{"wrangler", "auth", "token", "--json"}, stdout: &out, stderr: &stderr})
 	if err != nil {
 		return "", childError(ctx, err, &stderr, op.CodeCloudflareLoginFailed, "wrangler auth token")
 	}

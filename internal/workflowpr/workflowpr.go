@@ -1,8 +1,9 @@
 // Package workflowpr writes a rendered Nibfin workflow set to one fixed
-// branch and keeps one PR open from it into the default branch. A rerun finds
-// the branch and the PR it wrote before: a current branch (one commit holding
-// the set on the default branch's head) is not rewritten and an open PR is
-// kept, not duplicated. upgrade and init share it.
+// branch, or deletes old Nibfin workflow files there, and keeps one PR open
+// from it into the default branch. A rerun finds the branch and the PR it
+// wrote before: a current branch (one commit holding the change on the
+// default branch's head) is not rewritten and an open PR is kept, not
+// duplicated. upgrade and init share it.
 package workflowpr
 
 import (
@@ -160,6 +161,9 @@ type PR struct {
 	// in a fixed order. A path without a file is written empty.
 	Files map[string][]byte
 	Paths []string
+	// Delete makes the commit delete every path of Paths instead; Files is
+	// not used. The branch is current when none of Paths exist on it.
+	Delete bool
 	// Message is the commit message; Title and Body are the PR's.
 	Message, Title, Body string
 
@@ -196,7 +200,8 @@ func (w *PR) Read(ctx context.Context) error {
 		}
 		equal := true
 		for _, p := range w.Paths {
-			if !bytes.Equal(onBranch[p], w.Files[p]) {
+			data, present := onBranch[p]
+			if w.Delete && present || !w.Delete && !bytes.Equal(data, w.Files[p]) {
 				equal = false
 			}
 		}
@@ -242,6 +247,14 @@ func fileAction(onDefault []byte) string {
 func (w *PR) Steps() []op.Step {
 	var steps []op.Step
 	for _, p := range w.Paths {
+		if w.Delete {
+			s := op.Step{ID: FileItem(p), Action: "delete", Target: p, Detail: w.FileDetail, Current: "present", Next: "absent"}
+			if w.BranchCurrent {
+				s.NoChange, s.Detail = true, "already deleted on "+w.Branch
+			}
+			steps = append(steps, s)
+			continue
+		}
 		def, ok := w.OnDefault[p]
 		s := op.Step{ID: FileItem(p), Action: fileAction(def), Target: p, Detail: w.FileDetail, Current: "absent", Next: "current"}
 		if ok {
@@ -428,15 +441,18 @@ func (w *PR) writeBranch(ctx context.Context) error {
 		return err
 	}
 
-	type entry struct {
-		Path    string `json:"path"`
-		Mode    string `json:"mode"`
-		Type    string `json:"type"`
-		Content string `json:"content"`
-	}
-	entries := []entry{}
+	// A deleted path is an entry with a null sha and no content, as GitHub's
+	// create-a-tree API defines it; a written one has content and no sha,
+	// since GitHub refuses both together.
+	entries := []map[string]any{}
 	for _, p := range w.Paths {
-		entries = append(entries, entry{Path: p, Mode: "100644", Type: "blob", Content: string(w.Files[p])})
+		e := map[string]any{"path": p, "mode": "100644", "type": "blob"}
+		if w.Delete {
+			e["sha"] = nil
+		} else {
+			e["content"] = string(w.Files[p])
+		}
+		entries = append(entries, e)
 	}
 	var tree struct {
 		SHA string `json:"sha"`

@@ -106,6 +106,10 @@ const (
 	// more: it cannot be restored, so the App must be deleted and set up
 	// again.
 	CodeAppKeyLost = "app_key_lost"
+	// CodeWorkerMissing is a command that needs the current account's Nibfin
+	// Worker when the Cloudflare account has none: no workers.dev subdomain,
+	// no Worker nibfin-<user id>, or a Worker that records no App.
+	CodeWorkerMissing = "worker_missing"
 )
 
 // Error is an error with a machine-readable cause code.

@@ -212,6 +212,12 @@ type fakeWorker struct {
 	auth     []string
 	key      string // overrides the key state when set
 	failCode string
+	// reportApp makes /app/status report the App, as a current Worker does.
+	reportApp bool
+	// repos are the registered repositories; regAnswer overrides the
+	// registration's answer.
+	repos     []string
+	regAnswer map[string]string
 }
 
 func (f *fakeWorker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -247,16 +253,34 @@ func (f *fakeWorker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			ans["hook"] = map[string]any{"url": e.app.hookURL, "url_matches": e.app.hookURL == hookURL, "secret": secret}
 			ans["installed"] = e.app.installed
+			if f.reportApp {
+				ans["app"] = map[string]any{"slug": e.app.slug, "id": 9}
+			}
 			if e.app.installed {
 				ans["repository_selection"] = e.app.selection
 			}
 		}
 		_ = json.NewEncoder(w).Encode(ans)
+	case "/repos":
+		list := []map[string]string{}
+		for _, r := range f.repos {
+			list = append(list, map[string]string{"repo": r, "by": "Octo", "at": "2026-11-30T00:00:00Z"})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"repos": list})
 	case "/app/sync":
 		f.syncs++
 		e.app.hookURL, e.app.hookSecret = hookURL, e.cf.secrets[secretWebhook]
 		_ = json.NewEncoder(w).Encode(map[string]string{"state": "synced", "url": hookURL, "secret": "match"})
 	default:
+		if repo, ok := strings.CutPrefix(r.URL.Path, "/repos/"); ok && r.Method == http.MethodPut {
+			ans := f.regAnswer
+			if ans == nil {
+				f.repos = append(f.repos, repo)
+				ans = map[string]string{"state": "registered", "repo": repo}
+			}
+			_ = json.NewEncoder(w).Encode(ans)
+			return
+		}
 		w.WriteHeader(404)
 	}
 }

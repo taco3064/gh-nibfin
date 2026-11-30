@@ -102,23 +102,11 @@ func (s *setup) Plan(ctx context.Context) (op.Plan, error) {
 	plan.Steps = append(plan.Steps, ownerStep)
 	op.Checked(ctx, ownerStep)
 
-	op.Checking(ctx, "Nibfin image")
-	ref, err := latestImage(ctx)
+	h, ref, imageStep, err := prepareImage(ctx, "setup runs wrangler", "setup")
 	if err != nil {
 		return plan, err
 	}
-	s.ref = ref
-	op.Checking(ctx, "host")
-	h, err := detectHost(ctx)
-	if err != nil {
-		return plan, err
-	}
-	if h.NeedsStart() {
-		return plan, op.Errorf(op.CodeMachineStopped, "%s is stopped, and setup runs wrangler in the Nibfin image there; start it (podman machine start) and run gh nibfin setup again", h.Describe())
-	}
-	s.host = h
-	present := imagePresent(ctx, h, ref)
-	imageStep := op.Step{ID: idImage, Action: "pull image", Target: ref, Detail: h.Describe(), Current: presence(present), Next: "present", NoChange: present}
+	s.host, s.ref = h, ref
 	plan.Steps = append(plan.Steps, imageStep)
 	op.Checked(ctx, imageStep)
 
@@ -203,15 +191,11 @@ func (s *setup) Apply(ctx context.Context, _ op.Plan) error {
 // signIn runs the Cloudflare device login, reads its token and picks the
 // account.
 func (s *setup) signIn(ctx context.Context) error {
-	if err := s.cfLogin(ctx); err != nil {
-		return err
+	cf, err := signIn(ctx, s.box, s.p.Terminal, s.p.Interact)
+	if cf != nil {
+		s.cf = cf
 	}
-	t, err := s.cfToken(ctx)
-	if err != nil {
-		return err
-	}
-	s.cf = &cloudflare{token: t}
-	return s.cf.pickAccount(ctx)
+	return err
 }
 
 // ensureSubdomain finds the account's workers.dev subdomain and creates it
