@@ -69,10 +69,19 @@ type appStatus struct {
 	} `json:"hook"`
 	Installed           *bool  `json:"installed"`
 	RepositorySelection string `json:"repository_selection"`
+	// App is the App's slug and id, which a Worker reports only with a
+	// usable key; an older Worker never reports it.
+	App *struct {
+		Slug string `json:"slug"`
+		ID   int64  `json:"id"`
+	} `json:"app"`
 }
 
 // valid checks the answer's shape before it is used.
 func (s appStatus) valid() error {
+	if a := s.App; a != nil && (!slugPattern.MatchString(a.Slug) || a.ID <= 0) {
+		return fmt.Errorf("the App is reported as %q (id %d)", a.Slug, a.ID)
+	}
 	switch s.Key {
 	case keyMissing, keyInvalid, keyRejected:
 		return nil
