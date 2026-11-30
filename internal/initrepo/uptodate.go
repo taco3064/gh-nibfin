@@ -103,26 +103,37 @@ func (u upToDatePlan) steps() []op.Step {
 	return out
 }
 
-// branchRule is one active rule GitHub applies to a branch.
+// branchRule is one active rule GitHub applies to a branch, with its
+// parameters as GitHub returns them.
 type branchRule struct {
-	Type       string `json:"type"`
-	Parameters struct {
-		Strict bool `json:"strict_required_status_checks_policy"`
-	} `json:"parameters"`
-	RulesetID  int64  `json:"ruleset_id"`
-	SourceType string `json:"ruleset_source_type"`
-	Source     string `json:"ruleset_source"`
+	Type       string          `json:"type"`
+	Parameters json.RawMessage `json:"parameters"`
+	RulesetID  int64           `json:"ruleset_id"`
+	SourceType string          `json:"ruleset_source_type"`
+	Source     string          `json:"ruleset_source"`
 }
 
 // unavailable is a GitHub answer that means the feature does not apply: a
-// 404 (no such rules or protection), or the 403 GitHub gives on a plan
-// without the feature ("Upgrade to GitHub Pro or make this repository public
-// to enable this feature."). Every other 403, for example a rate limit or a
-// missing permission, is a failure.
+// 404 (no such rules or protection), or the plan 403 of noRulesetPlan. Every
+// other 403, for example a rate limit or a missing permission, is a failure.
 func unavailable(err error) bool {
-	if workflowpr.IsStatus(err, http.StatusNotFound) {
-		return true
+	return workflowpr.IsStatus(err, http.StatusNotFound) || noRulesetPlan(err)
+}
+
+// strict reports whether r is a required_status_checks rule that requires up
+// to date.
+func (r branchRule) strict() bool {
+	var p struct {
+		Strict bool `json:"strict_required_status_checks_policy"`
 	}
+	_ = json.Unmarshal(r.Parameters, &p)
+	return r.Type == ruleStatus && p.Strict
+}
+
+// noRulesetPlan is the 403 GitHub gives on a private repository whose plan
+// has no rulesets or branch protection ("Upgrade to GitHub Pro or make this
+// repository public to enable this feature.").
+func noRulesetPlan(err error) bool {
 	var h *api.HTTPError
 	if !errors.As(err, &h) || h.StatusCode != http.StatusForbidden {
 		return false
@@ -135,27 +146,37 @@ func (i *initRepo) branchPath() string {
 	return i.repo.Base + "/branches/" + workflowpr.EscapeRef(i.info.DefaultBranch)
 }
 
-// branchRules reads the required_status_checks rules on the default branch.
+// branchRules reads the required_status_checks rules on the default branch;
+// none when the repository or its plan has no rules.
 func (i *initRepo) branchRules(ctx context.Context) ([]branchRule, error) {
-	const perPage = 100
+	all, _, err := i.allBranchRules(ctx)
 	var out []branchRule
+	for _, r := range all {
+		if r.Type == ruleStatus {
+			out = append(out, r)
+		}
+	}
+	return out, err
+}
+
+// allBranchRules reads every active rule on the default branch, from every
+// ruleset. noPlan is true on the plan 403 of noRulesetPlan; a 404 is no
+// rules.
+func (i *initRepo) allBranchRules(ctx context.Context) (rules []branchRule, noPlan bool, err error) {
+	const perPage = 100
 	for page := 1; ; page++ {
 		var got []branchRule
 		p := fmt.Sprintf("%s/rules/branches/%s?per_page=%d&page=%d", i.repo.Base, workflowpr.EscapeRef(i.info.DefaultBranch), perPage, page)
 		err := i.get(ctx, p, &got)
 		if unavailable(err) {
-			return nil, nil
+			return nil, noRulesetPlan(err), nil
 		}
 		if err != nil {
-			return nil, apiErr("read the rules of the branch "+i.info.DefaultBranch+" of "+i.p.Repo, err)
+			return nil, false, apiErr("read the rules of the branch "+i.info.DefaultBranch+" of "+i.p.Repo, err)
 		}
-		for _, r := range got {
-			if r.Type == ruleStatus {
-				out = append(out, r)
-			}
-		}
+		rules = append(rules, got...)
 		if len(got) < perPage {
-			return out, nil
+			return rules, false, nil
 		}
 	}
 }
@@ -226,47 +247,79 @@ func present(raw json.RawMessage) bool {
 	return len(raw) > 0 && string(raw) != "null"
 }
 
-// rulesetBody is the PUT body that writes rs back with up to date off: every
-// writable field as read, read-only fields left out. A ruleset GitHub did not
-// return in full is not written, since the PUT could reset what is missing.
-func rulesetBody(rs ruleset) (map[string]json.RawMessage, error) {
+// rule is one rule of a ruleset as GitHub returns it.
+type rule map[string]json.RawMessage
+
+func (r rule) typ() string {
+	var t string
+	_ = json.Unmarshal(r["type"], &t)
+	return t
+}
+
+// params are the rule's parameters; none gives an empty map.
+func (r rule) params() map[string]json.RawMessage {
+	p := map[string]json.RawMessage{}
+	_ = json.Unmarshal(r["parameters"], &p)
+	return p
+}
+
+func (r rule) setParams(p map[string]json.RawMessage) {
+	b, _ := json.Marshal(p)
+	r["parameters"] = b
+}
+
+// writable is a ruleset's PUT body as read: every writable field, read-only
+// fields left out, and its rules split out to change. A ruleset GitHub did
+// not return in full is refused, since the PUT could reset what is missing.
+func writable(rs ruleset) (map[string]json.RawMessage, []rule, error) {
 	body := map[string]json.RawMessage{}
 	for _, k := range []string{"name", "target", "enforcement", "bypass_actors", "rules"} {
 		if !present(rs[k]) {
-			return nil, fmt.Errorf("GitHub did not return its %s", k)
+			return nil, nil, fmt.Errorf("GitHub did not return its %s", k)
 		}
 		body[k] = rs[k]
 	}
 	if present(rs["conditions"]) {
 		body["conditions"] = rs["conditions"]
 	}
-	var rules []map[string]json.RawMessage
+	var rules []rule
 	if err := json.Unmarshal(rs["rules"], &rules); err != nil {
-		return nil, fmt.Errorf("its rules: %w", err)
+		return nil, nil, fmt.Errorf("its rules: %w", err)
 	}
 	for _, r := range rules {
-		var typ string
-		_ = json.Unmarshal(r["type"], &typ)
-		if typ != ruleStatus {
-			continue
+		if r.typ() == ruleStatus && !present(r.params()["required_status_checks"]) {
+			return nil, nil, fmt.Errorf("GitHub did not return the checks of its %s rule", ruleStatus)
 		}
-		var params map[string]json.RawMessage
-		if err := json.Unmarshal(r["parameters"], &params); err != nil || !present(params["required_status_checks"]) {
-			return nil, fmt.Errorf("GitHub did not return the checks of its %s rule", ruleStatus)
-		}
-		params[strictParam] = json.RawMessage("false")
-		b, err := json.Marshal(params)
-		if err != nil {
-			return nil, err
-		}
-		r["parameters"] = b
 	}
+	return body, rules, nil
+}
+
+// withRules is body with rules as its rules.
+func withRules(body map[string]json.RawMessage, rules []rule) (map[string]json.RawMessage, error) {
 	b, err := json.Marshal(rules)
 	if err != nil {
 		return nil, err
 	}
 	body["rules"] = b
 	return body, nil
+}
+
+// rulesetBody is the PUT body that writes rs back with up to date off and
+// everything else as read (see writable).
+func rulesetBody(rs ruleset) (map[string]json.RawMessage, error) {
+	body, rules, err := writable(rs)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rules {
+		if r.typ() != ruleStatus {
+			continue
+		}
+		params := r.params()
+		params[strictParam] = json.RawMessage("false")
+		r.setParams(params)
+	}
+	return withRules(body, rules)
 }
 
 // planUpToDate reads the rulesets and the branch protection on the default
@@ -280,6 +333,7 @@ func (i *initRepo) planUpToDate(ctx context.Context) (upToDatePlan, error) {
 	}
 	var ids []int64
 	byID := map[int64]branchRule{}
+	strictByID := map[int64]bool{}
 	for _, r := range rules {
 		if r.RulesetID == 0 {
 			return u, op.Errorf(op.CodeRepoUnreadable, "read the rules of the branch %s of %s: GitHub did not name the ruleset of a %s rule", i.info.DefaultBranch, i.p.Repo, ruleStatus)
@@ -289,7 +343,7 @@ func (i *initRepo) planUpToDate(ctx context.Context) (upToDatePlan, error) {
 			ids = append(ids, r.RulesetID)
 			g = r
 		}
-		g.Parameters.Strict = g.Parameters.Strict || r.Parameters.Strict
+		strictByID[r.RulesetID] = strictByID[r.RulesetID] || r.strict()
 		byID[r.RulesetID] = g
 	}
 	slices.Sort(ids)
@@ -303,7 +357,7 @@ func (i *initRepo) planUpToDate(ctx context.Context) (upToDatePlan, error) {
 			u.sources = append(u.sources, upToDateSource{id: id, name: rs.str("name"), strict: rs.strict(), url: rs.htmlURL(i.rulesURL(id)), ruleset: rs})
 			continue
 		}
-		if !g.Parameters.Strict {
+		if !strictByID[id] {
 			continue
 		}
 		// An inherited ruleset is changed where it is defined; its name and
@@ -533,4 +587,14 @@ func (i *initRepo) readBackUpToDate(ctx context.Context, checks *op.Checks, r op
 		out = append(out, map[string]any{"source": strings.ToLower(in.sourceType) + " ruleset", "name": in.name, "strict": true})
 	}
 	return nil
+}
+
+// wrote makes rs the reference copy of the repository ruleset id, after
+// another init item wrote it, so the up-to-date read-back compares against it.
+func (u *upToDatePlan) wrote(id int64, rs ruleset) {
+	for k := range u.sources {
+		if s := &u.sources[k]; s.protection == nil && s.id == id {
+			s.ruleset = rs
+		}
+	}
 }

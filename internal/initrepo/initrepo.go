@@ -51,7 +51,9 @@ var (
 	renderPodman = op.RenderPodman
 	renderFiles  = templates.Render
 	ciWorkflows  = templates.CIWorkflows
-	tokenForHost = auth.TokenForHost
+	// requiredChecks finds the CI jobs the default branch ruleset requires.
+	requiredChecks = templates.RequiredChecks
+	tokenForHost   = auth.TokenForHost
 	// runGH runs the user's gh with args and stdin; it returns gh's stderr.
 	runGH = func(ctx context.Context, args []string, stdin io.Reader) (string, error) {
 		exe, err := gh.Path()
@@ -156,6 +158,8 @@ type initRepo struct {
 
 	// The up-to-date requirement on the default branch.
 	upToDate upToDatePlan
+	// The ruleset on the default branch Nibfin relies on.
+	ruleset rulesetPlan
 
 	forkPolicy  string       // public route: the current approval_policy
 	forkPrivate privateForks // private route: the current settings
@@ -249,6 +253,11 @@ func (i *initRepo) Plan(ctx context.Context) (op.Plan, error) {
 		return plan, err
 	}
 	add(i.upToDate.steps()...)
+	op.Checking(ctx, "ruleset of "+i.info.DefaultBranch)
+	if i.ruleset, err = i.planRuleset(ctx); err != nil {
+		return plan, err
+	}
+	add(i.ruleset.step())
 	op.Checking(ctx, "fork PR approval")
 	if err := i.planFork(ctx); err != nil {
 		return plan, err
@@ -295,10 +304,13 @@ func (i *initRepo) manualNote() string {
 	return "set in the web UI " + i.settingsURL() + ": " + issuesManual
 }
 
-// notes are the plan's and the result's notes: the manual Issues setting and
-// every inherited ruleset that requires branches to be up to date.
+// notes are the plan's and the result's notes: the manual Issues setting,
+// every inherited ruleset that requires branches to be up to date, and what
+// the default branch ruleset could not cover (no CI job found, workflows not
+// required, a plan without rulesets).
 func (i *initRepo) notes() []string {
-	return append([]string{i.manualNote()}, i.upToDate.notes...)
+	out := append([]string{i.manualNote()}, i.upToDate.notes...)
+	return append(out, i.ruleset.notes...)
 }
 
 // labelSteps are the label items, one per label, each no change when present.
@@ -784,6 +796,9 @@ func (i *initRepo) Apply(ctx context.Context, plan op.Plan) error {
 	if err := i.applyUpToDate(ctx); err != nil {
 		return err
 	}
+	if err := i.applyRuleset(ctx); err != nil {
+		return err
+	}
 	if i.forkWrite {
 		if err := op.Track(ctx, i.forkStep(), func() error {
 			var body any = map[string]any{"approval_policy": allExternal}
@@ -930,6 +945,7 @@ func (i *initRepo) ReadBack(ctx context.Context, _ op.Plan) (op.Result, error) {
 	checks.Expect(i.labelSteps()...)
 	checks.Expect(i.settingSteps()...)
 	checks.Expect(i.upToDate.steps()...)
+	checks.Expect(i.ruleset.step())
 	checks.Expect(i.forkStep())
 	checks.Expect(i.varSteps()...)
 	checks.Expect(i.secretStep())
@@ -1006,6 +1022,9 @@ func (i *initRepo) ReadBack(ctx context.Context, _ op.Plan) (op.Result, error) {
 	checks.Set(settings[2], rebaseOnly(i.info), merges, "merge methods are "+merges+", want rebase only")
 
 	if err := i.readBackUpToDate(ctx, &checks, r, &notApplied); err != nil {
+		return fail(err)
+	}
+	if err := i.readBackRuleset(ctx, &checks, r, &notApplied); err != nil {
 		return fail(err)
 	}
 
