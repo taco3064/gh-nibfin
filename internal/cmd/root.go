@@ -23,6 +23,7 @@ import (
 	"github.com/taco3064/gh-nibfin/internal/jobimage"
 	"github.com/taco3064/gh-nibfin/internal/live"
 	"github.com/taco3064/gh-nibfin/internal/op"
+	"github.com/taco3064/gh-nibfin/internal/setup"
 	"github.com/taco3064/gh-nibfin/internal/status"
 	"github.com/taco3064/gh-nibfin/internal/upgrade"
 )
@@ -38,6 +39,7 @@ var ops = dashboard.Ops{
 	Status:       status.New,
 	Pause:        op.Pause,
 	Resume:       op.Resume,
+	Setup:        setup.New,
 }
 
 // The login, its checks and status run the image of the Jobs by digest; the
@@ -224,6 +226,44 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	}
 	declareArgs(login, providerArg(false))
 	declareAPI(login, "login")
+
+	var setupOrg string
+	var setupYes bool
+	setupCmd := &cobra.Command{
+		Use:   "setup",
+		Short: "Create your Nibfin App and deploy your Nibfin Worker",
+		Long: "Create the Nibfin App of the current gh account, or with --org of an organization you\n" +
+			"are an active admin of, and deploy its Nibfin Worker into your Cloudflare account. Run it\n" +
+			"once per account or organization; running it again fills in only what is missing.\n\n" +
+			"Every run starts the latest attested Nibfin image on this host's Podman and signs in to\n" +
+			"Cloudflare there with wrangler's device approval: open the URL it shows and approve. The\n" +
+			"sign-in lives only in that container and ends with the run, so each run asks for one\n" +
+			"approval and nothing is stored. When the login sees several Cloudflare accounts, set\n" +
+			"CLOUDFLARE_ACCOUNT_ID to the one the Worker goes to.\n\n" +
+			"On the first run setup creates the account's workers.dev subdomain when it has none,\n" +
+			"opens GitHub's page that creates the Nibfin App from a manifest (click Create GitHub App\n" +
+			"once), deploys the Worker nibfin-<owner id> with the App's private key and webhook secret\n" +
+			"as Worker secrets, and opens the App's install page: choose All repositories and click\n" +
+			"Install. The key and the secret are never written to this host, printed or logged.\n\n" +
+			"A run again leaves what is in place as it is and reads it back as \"No change needed\".\n" +
+			"A missing subdomain or Worker is created again; a webhook URL or secret that differs\n" +
+			"from the Worker's is set again by the Worker; an App that is not installed gets its\n" +
+			"install page again. A Worker that no longer holds a usable private key cannot get it\n" +
+			"back: setup stops with app_key_lost and the App's settings link; delete the App there\n" +
+			"and run setup again. When the App recorded in the Worker cannot be found by its slug\n" +
+			"(renamed or deleted), setup names it before it opens the create page: if it still exists,\n" +
+			"close the create page without clicking Create, delete that App and run setup again.",
+		RunE: func(c *cobra.Command, _ []string) error {
+			p := setup.Params{Org: setupOrg}
+			p.Terminal, p.Interact = loginIO(stdin, stdout, stderr)
+			return run(c, ops.Setup(p), setupYes)
+		},
+	}
+	declareArgs(setupCmd)
+	declareAPI(setupCmd, "setup")
+	setupCmd.Flags().StringVar(&setupOrg, "org", "", "set up for this organization, which you are an active admin of (default: your account)")
+	declareParam(setupCmd, "org", "org")
+	addYesFlag(setupCmd, &setupYes)
 
 	repoCmd := func(use, short string, entry func(op.RepoParams) op.Operation) *cobra.Command {
 		var repo string
@@ -437,7 +477,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	dashboard.Flags().IntVar(&port, "port", 0, "port to listen on (default: any free port)")
 	dashboard.Flags().BoolVar(&noBrowser, "no-browser", false, "do not open a browser")
 
-	root.AddCommand(runner, login, initCmd, upgradeCmd, statusCmd, pause, resume, dashboard)
+	root.AddCommand(setupCmd, runner, login, initCmd, upgradeCmd, statusCmd, pause, resume, dashboard)
 	root.SetContext(context.Background())
 	return root
 }

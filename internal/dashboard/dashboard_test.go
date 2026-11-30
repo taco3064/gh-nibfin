@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/taco3064/gh-nibfin/internal/op"
+	"github.com/taco3064/gh-nibfin/internal/setup"
 	"github.com/taco3064/gh-nibfin/internal/status"
 )
 
@@ -132,6 +133,12 @@ func startFull(t *testing.T, commands []Command, watch func(context.Context, fun
 		Status:  func(p op.RepoParams) op.Operation { return entry("status:" + p.Repo) },
 		Pause:   func(p op.IssuesParams) op.Operation { return entry(p) },
 		Resume:  func(p op.ResumeParams) op.Operation { return entry(p) },
+		Setup: func(p setup.Params) op.Operation {
+			if p.Interact == nil || p.Terminal != nil {
+				t.Errorf("setup params = %+v", p)
+			}
+			return entry(setup.Params{Org: p.Org})
+		},
 	}
 	ready := make(chan string, 1)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -517,6 +524,8 @@ func TestEveryCommandReachesItsEntry(t *testing.T) {
 		{"resume", `{"repo":"x/y","issues":["https://github.com/a/b/issues/8"]}`},
 		{"resume", `{"issues":["9"],"option":2}`},
 		{"resume", `{"issues":["10"],"reply":"Keep it."}`},
+		{"setup", `{"org":"acme"}`},
+		{"setup", ``},
 	} {
 		if status, b, _ := h.do("POST", "/api/commands/"+c.command+"/plan", c.body, nil); status != 200 {
 			t.Errorf("%s %s: %d %s", c.command, c.body, status, b)
@@ -539,6 +548,8 @@ func TestEveryCommandReachesItsEntry(t *testing.T) {
 		op.ResumeParams{IssuesParams: op.IssuesParams{Repo: "github.com/x/y", Issues: []string{"https://github.com/a/b/issues/8"}}},
 		op.ResumeParams{IssuesParams: op.IssuesParams{Repo: "github.com/cur/repo", Issues: []string{"9"}}, Option: 2},
 		op.ResumeParams{IssuesParams: op.IssuesParams{Repo: "github.com/cur/repo", Issues: []string{"10"}}, Reply: "Keep it."},
+		setup.Params{Org: "acme"},
+		setup.Params{},
 	}
 	if !reflect.DeepEqual(h.params, want) {
 		t.Errorf("params = %#v\nwant %#v", h.params, want)

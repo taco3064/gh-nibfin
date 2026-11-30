@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/taco3064/gh-nibfin/internal/op"
+	"github.com/taco3064/gh-nibfin/internal/setup"
 	"github.com/taco3064/gh-nibfin/internal/status"
 )
 
@@ -55,6 +56,13 @@ func (s *server) build(command string, r *http.Request, ia *interactor) (op.Oper
 		}
 		p.Interact = ia
 		return ops.Login(p), 0, nil
+	case "setup":
+		var p setup.Params
+		if err := decode(r, &p); err != nil {
+			return nil, http.StatusBadRequest, err
+		}
+		p.Interact = ia
+		return ops.Setup(p), 0, nil
 	case "init", "upgrade", "status":
 		var p op.RepoParams
 		if err := decode(r, &p); err != nil {
