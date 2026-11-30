@@ -102,6 +102,8 @@ describe('loginReducer', () => {
     ])
     expect(s[0].message).toBeUndefined()
     expect(s[1].message).toBe('Finished: the read-back items show the result.')
+    const notice = run([{ type: 'step', step: step('github', 'open_url', { url: 'http://localhost:1/start', message: 'close the create page first' }), at: 1 }])
+    expect(notice[0].note).toBe('close the create page first')
     // A GitHub page still open when setup ends is not reported as done.
     const open = run([{ type: 'step', step: step('github', 'open_url', { url: 'http://localhost:1/start' }), at: 1 }, { type: 'outcome', outcome: ok([install]) }])
     expect(open[0]).toMatchObject({ stage: 'failed', message: 'the login was not read back' })

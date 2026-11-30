@@ -90,6 +90,11 @@ type interactor struct {
 func (i *interactor) Step(s op.LoginStep) {
 	switch s.Kind {
 	case op.StepOpenURL:
+		// setup's GitHub pages carry what to do there, such as the warning
+		// before the create page; a provider login's URL needs no words.
+		if s.Provider == "github" && s.Message != "" {
+			fmt.Fprintln(i.out, s.Message)
+		}
 		fmt.Fprintf(i.out, "open %s\n", s.URL)
 	case op.StepDeviceCode:
 		fmt.Fprintf(i.out, "enter code %s\n", s.Code)

@@ -20,6 +20,10 @@ export type LoginStage = 'authorizing' | 'verifying' | 'done' | 'failed' | 'ende
 export interface LoginState {
   provider: string
   url?: string
+  // note is the message of the latest open_url step. Only setup's GitHub
+  // pages show it: it says what to do there, such as the warning before the
+  // create page.
+  note?: string
   // deviceCode is the one-time code the person enters at the URL (Codex).
   deviceCode?: string
   // codeRequested is set when the CLI asks for the pasted code (Claude).
@@ -64,7 +68,7 @@ export function loginReducer(states: readonly LoginState[], a: LoginAction): Log
         if (settled(s)) return s
         switch (st.kind) {
           case 'open_url':
-            return { ...s, url: st.url ?? s.url, stage: s.codeSent ? s.stage : 'authorizing' }
+            return { ...s, url: st.url ?? s.url, note: st.message ?? s.note, stage: s.codeSent ? s.stage : 'authorizing' }
           case 'device_code':
             return { ...s, deviceCode: st.code ?? s.deviceCode, stage: s.codeSent ? s.stage : 'authorizing' }
           case 'code_requested':

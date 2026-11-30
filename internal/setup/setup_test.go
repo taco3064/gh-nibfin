@@ -309,17 +309,16 @@ func TestLostKeyWithUnverifiedSlugShowsTheNoticeBeforeCreating(t *testing.T) {
 			if err != nil {
 				t.Fatalf("run: %v", err)
 			}
-			var notice, create int
-			for i, s := range e.ia.steps {
-				if s.Provider == providerGitHub && strings.Contains(s.Message, "close GitHub's create page without clicking Create") && s.URL == "https://github.com/settings/apps" && strings.Contains(s.Message, "Iv23old") {
-					notice = i + 1
-				}
-				if s.Provider == providerGitHub && strings.HasSuffix(s.URL, "/start") {
-					create = i + 1
+			// The notice comes with the create page itself, before any Create click.
+			noticed := false
+			for _, s := range e.ia.steps {
+				if s.Provider == providerGitHub && strings.HasSuffix(s.URL, "/start") && strings.Contains(s.Message, "close GitHub's create page without clicking Create") &&
+					strings.Contains(s.Message, "Iv23old") && strings.Contains(s.Message, "https://github.com/settings/apps") {
+					noticed = true
 				}
 			}
-			if notice == 0 || create == 0 || notice > create {
-				t.Errorf("notice at %d, create at %d: %+v", notice, create, e.ia.steps)
+			if !noticed {
+				t.Errorf("no notice with the create page: %+v", e.ia.steps)
 			}
 			notes, _ := r[op.ResultNotes].([]string)
 			if len(notes) != 1 || !strings.Contains(notes[0], "Iv23old") {

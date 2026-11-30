@@ -128,21 +128,12 @@ func (s *setup) show(provider, url, message string) {
 	}
 }
 
-// say writes a notice for the person: on the terminal, or as a step of
-// provider whose URL is url.
-func (s *setup) say(provider, url, message string) {
-	if t := s.p.Terminal; t != nil {
-		fmt.Fprintf(t.Err, "%s\n  %s\n", message, url)
-		return
-	}
-	s.p.Interact.Step(op.LoginStep{Provider: provider, Kind: op.StepOpenURL, URL: url, Message: message})
-}
-
 // createApp runs the manifest flow: a loopback page posts the manifest to
 // GitHub, the person clicks Create, GitHub redirects to the callback with a
 // code, and the code is converted at once. The wait ends on the callback
-// or when ctx ends; there is no timer.
-func (s *setup) createApp(ctx context.Context, hookURL string) (conversion, error) {
+// or when ctx ends; there is no timer. notice, when set, leads the message
+// that comes with the create page.
+func (s *setup) createApp(ctx context.Context, hookURL, notice string) (conversion, error) {
 	ls, port, err := listenLoopback()
 	if err != nil {
 		return conversion{}, op.Errorf(op.CodeAppManifestFailed, "listen on localhost for GitHub's callback: %v", err)
@@ -185,7 +176,11 @@ func (s *setup) createApp(ctx context.Context, hookURL string) (conversion, erro
 	}
 	defer srv.Close()
 
-	s.show(providerGitHub, base+"/start", "Create the Nibfin App on GitHub: the page opens GitHub's create page; click Create GitHub App")
+	message := "Create the Nibfin App on GitHub: the page opens GitHub's create page; click Create GitHub App"
+	if notice != "" {
+		message = notice + "\n" + message
+	}
+	s.show(providerGitHub, base+"/start", message)
 	var code string
 	select {
 	case code = <-codes:
