@@ -333,12 +333,6 @@ func slotOfStep(s Step) (slot, kind string) {
 	return "", ""
 }
 
-// IsHostStep reports whether s is an item of the host part of upgrade.
-func IsHostStep(s Step) bool {
-	_, kind := slotOfStep(s)
-	return kind != ""
-}
-
 // Apply applies the changing items one runner at a time: the runners where
 // Plan saw no Job first, then the others, in slot order within each group.
 // The .env and service items of a runner are one write that waits for its

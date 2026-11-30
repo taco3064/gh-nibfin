@@ -428,3 +428,13 @@ func TestRunnerRemoveReadBackGitHubFails(t *testing.T) {
 		}
 	}
 }
+
+// hasStep reports whether any step of the plan has the given action.
+func hasStep(steps []Step, action string) bool {
+	for _, s := range steps {
+		if s.Action == action {
+			return true
+		}
+	}
+	return false
+}
