@@ -62,6 +62,23 @@ func (f *fakeGitHub) serveRules(method string, u *url.URL, in map[string]any) (a
 			}
 		}
 		return out, nil
+	case method == http.MethodPost && p == base+"/rulesets":
+		for _, k := range []string{"name", "target", "enforcement", "bypass_actors", "conditions", "rules"} {
+			if _, ok := in[k]; !ok {
+				return nil, fmt.Errorf("ruleset POST without %s", k)
+			}
+		}
+		for _, rs := range f.rulesets {
+			if rs["name"] == in["name"] && rs["source_type"] == sourceRepo {
+				return nil, httpErr(422, "Validation Failed: Name must be unique")
+			}
+		}
+		id := int64(900 + len(f.rulesets))
+		next := clone(in)
+		next["source_type"], next["source"] = sourceRepo, "o/"+f.name
+		f.rulesets[id] = next
+		f.rulesetPOSTs++
+		return map[string]any{"id": id, "name": in["name"], "_links": map[string]any{"html": map[string]string{"href": fmt.Sprintf("https://github.com/o/%s/settings/rules/%d", f.name, id)}}}, nil
 	case strings.HasPrefix(p, base+"/rulesets/"):
 		id, err := strconv.ParseInt(strings.TrimPrefix(p, base+"/rulesets/"), 10, 64)
 		rs := f.rulesets[id]
@@ -204,6 +221,8 @@ func TestInitUpToDateNone(t *testing.T) {
 		f := newFake("app")
 		if code != 0 {
 			f.fail = map[string]error{"GET repos/o/app/rules/branches/main": httpErr(code, "Upgrade to GitHub Pro")}
+			// The plan 403 is GitHub's lasting answer.
+			f.persist = code == 403
 		}
 		stub(t, f, execRunners())
 		p, r, err := run(t)
@@ -222,8 +241,9 @@ func TestInitUpToDateNone(t *testing.T) {
 		if c := itemChecks(t, r)[upToDateItem]; !c.Confirmed {
 			t.Errorf("%d: check = %+v", code, c)
 		}
+		// Only the ruleset item creates a ruleset; the plan 403 writes none.
 		for _, w := range f.writes() {
-			if strings.Contains(w, "rulesets") || strings.Contains(w, "protection") {
+			if (strings.Contains(w, "rulesets") && (code == 403 || w != "POST repos/o/app/rulesets")) || strings.Contains(w, "protection") {
 				t.Errorf("%d: write %s", code, w)
 			}
 		}
@@ -260,7 +280,8 @@ func TestInitUpToDateNone(t *testing.T) {
 
 func TestInitUpToDateRuleset(t *testing.T) {
 	f := newFake("app")
-	f.rulesets[7] = repoRuleset(true)
+	// Otherwise complete, so only up to date is written.
+	f.rulesets[7] = protected(repoRuleset(true))
 	f.rulesets[8] = repoRuleset(true)
 	f.rulesets[8]["enforcement"] = "disabled" // not applied to the branch
 	stub(t, f, execRunners())
@@ -477,4 +498,19 @@ func TestInitUpToDateReadBack(t *testing.T) {
 	if c := itemChecks(t, r)[upToDateItem]; op.Code(err) != op.CodeNotApplied || c.Confirmed {
 		t.Errorf("none: %v, %+v", err, c)
 	}
+}
+
+// protected is rs with everything else the ruleset item wants: the
+// pull_request settings and the non_fast_forward rule.
+func protected(rs map[string]any) map[string]any {
+	rules := rs["rules"].([]any)
+	for _, r := range rules {
+		m := r.(map[string]any)
+		if m["type"] == rulePR {
+			params := m["parameters"].(map[string]any)
+			params[paramStale], params[paramThread] = true, true
+		}
+	}
+	rs["rules"] = append(rules, map[string]any{"type": ruleNoForce})
+	return rs
 }

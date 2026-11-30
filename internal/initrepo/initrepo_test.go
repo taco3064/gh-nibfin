@@ -53,9 +53,12 @@ type fakeGitHub struct {
 	dropMerges    bool            // GitHub does not report them
 	// rulesets by id, each with its source_type; protection is the
 	// required status checks of the default branch, nil when unprotected.
-	rulesets      map[int64]map[string]any
-	protection    *fakeChecks
-	rulesetPUTs   int
+	rulesets     map[int64]map[string]any
+	protection   *fakeChecks
+	rulesetPUTs  int
+	rulesetPOSTs int
+	// ciChecks is what the CI job search finds.
+	ciChecks      templates.CheckNames
 	labels        []string // names as GitHub has them
 	approval      string
 	forks         privateForks
@@ -86,6 +89,7 @@ func newFake(name string) *fakeGitHub {
 		deleteOnMerge: true,
 		merges:        map[string]bool{"allow_merge_commit": true, "allow_squash_merge": true, "allow_rebase_merge": true},
 		rulesets:      map[int64]map[string]any{},
+		ciChecks:      templates.CheckNames{Checks: []templates.RequiredCheck{{Context: "CI", IntegrationID: 15368}}},
 		approval:      "first_time_contributors",
 		vars:          map[string]string{},
 		scopes:        strp("repo, workflow, read:org"),
@@ -197,7 +201,7 @@ func (f *fakeGitHub) serve(method string, u *url.URL, in map[string]any) (any, e
 			}
 		}
 		return map[string]any{}, nil
-	case strings.HasPrefix(p, base+"/rules/branches/") || strings.HasPrefix(p, base+"/rulesets/") || strings.HasPrefix(p, base+"/branches/"):
+	case strings.HasPrefix(p, base+"/rules/branches/") || strings.HasPrefix(p, base+"/rulesets/") || p == base+"/rulesets" || strings.HasPrefix(p, base+"/branches/"):
 		return f.serveRules(method, u, in)
 	case method == http.MethodGet && strings.HasPrefix(p, base+"/labels/"):
 		if i := f.label(strings.TrimPrefix(p, base+"/labels/")); i >= 0 {
@@ -385,10 +389,11 @@ type fixture struct {
 
 func stub(t *testing.T, f *fakeGitHub, r *fakeRunners) fixture {
 	t.Helper()
-	oldClient, oldRunners, oldLatest, oldCI, oldToken, oldGH := newClient, hostRunners, latestImage, ciWorkflows, tokenForHost, runGH
+	oldClient, oldRunners, oldLatest, oldCI, oldToken, oldGH, oldChecks := newClient, hostRunners, latestImage, ciWorkflows, tokenForHost, runGH, requiredChecks
 	oldPodman, oldRender := renderPodman, renderFiles
 	t.Cleanup(func() {
 		newClient, hostRunners, latestImage, ciWorkflows, tokenForHost, runGH = oldClient, oldRunners, oldLatest, oldCI, oldToken, oldGH
+		requiredChecks = oldChecks
 		renderPodman, renderFiles = oldPodman, oldRender
 	})
 	newClient = func(host string) (Client, error) {
@@ -426,6 +431,12 @@ func stub(t *testing.T, f *fakeGitHub, r *fakeRunners) fixture {
 	}
 	renderFiles = fakeRender
 	ciWorkflows = func(context.Context, templates.RESTClient, string) ([]string, error) { return []string{"CI"}, nil }
+	requiredChecks = func(_ context.Context, _ templates.RESTClient, repo, branch string) (templates.CheckNames, error) {
+		if repo != "github.com/o/"+f.name || branch != f.defaultBranch {
+			return templates.CheckNames{}, fmt.Errorf("checks of %s %s", repo, branch)
+		}
+		return f.ciChecks, nil
+	}
 	tokenForHost = func(host string) (string, string) {
 		if host != "github.com" {
 			return "", "default"
@@ -503,6 +514,7 @@ func TestInitExecutionSet(t *testing.T) {
 	want := []string{
 		"create label request", "create label scope", "create label shaped", "create label delivered", "create label pause", "create label pending",
 		"set pull requests collaborators_only", "set delete head branches false", "allow merge methods rebase only",
+		"create ruleset " + rulesetName,
 		"set fork PR approval all external contributors",
 		"create variable NIBFIN_EXECUTION_REPO",
 		"set secret NIBFIN_GITHUB_TOKEN",
