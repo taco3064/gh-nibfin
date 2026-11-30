@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { loginReducer, loginTimeoutMs, providerTitle, running, safeUrl, waiting, type LoginState, type LoginStep } from './login'
+import { loginReducer, loginTimeoutMs, loginTitle, providerTitle, running, safeUrl, waiting, type LoginState, type LoginStep } from './login'
 import type { OpResult } from './operation'
 import type { StreamOutcome } from './session'
 
@@ -85,6 +85,28 @@ describe('loginReducer', () => {
     expect(run([...base, { type: 'outcome', outcome: ok([]) }])[0]).toMatchObject({ stage: 'failed', message: 'the login was not read back' })
   })
 
+  it("ends setup's GitHub steps, which have no read-back item, with their own success", () => {
+    const install = { id: 'install', action: 'check or open', target: 'App installation', confirmed: false, state: 'install page opened' }
+    const s = run([
+      { type: 'step', step: step('cloudflare', 'open_url', { url: 'https://dash.cloudflare.com/device' }), at: 1 },
+      { type: 'step', step: step('cloudflare', 'succeeded'), at: 2 },
+      { type: 'step', step: step('github', 'open_url', { url: 'http://localhost:1234/start' }), at: 3 },
+      { type: 'step', step: step('github', 'succeeded'), at: 4 },
+      { type: 'step', step: step('github', 'open_url', { url: 'https://github.com/apps/nibfin-octo/installations/new' }), at: 5 },
+      { type: 'step', step: step('github', 'succeeded'), at: 6 },
+      { type: 'outcome', outcome: ok([item('cloudflare', true), install]) },
+    ])
+    expect(s.map((x) => [x.provider, x.stage, x.url])).toEqual([
+      ['cloudflare', 'done', 'https://dash.cloudflare.com/device'],
+      ['github', 'done', 'https://github.com/apps/nibfin-octo/installations/new'],
+    ])
+    expect(s[0].message).toBeUndefined()
+    expect(s[1].message).toBe('Finished: the read-back items show the result.')
+    // A GitHub page still open when setup ends is not reported as done.
+    const open = run([{ type: 'step', step: step('github', 'open_url', { url: 'http://localhost:1/start' }), at: 1 }, { type: 'outcome', outcome: ok([install]) }])
+    expect(open[0]).toMatchObject({ stage: 'failed', message: 'the login was not read back' })
+  })
+
   it('ends the running logins and keeps the settled ones', () => {
     const s = run([
       { type: 'step', step: step('claude', 'failed', { message: 'x' }), at: 1 },
@@ -115,4 +137,10 @@ describe('safeUrl', () => {
 
 describe('providerTitle', () => {
   it('capitalizes', () => expect(providerTitle('codex')).toBe('Codex'))
+  it('spells GitHub', () => expect(providerTitle('github')).toBe('GitHub'))
+})
+
+describe('loginTitle', () => {
+  it('names a sign-in', () => expect(loginTitle('cloudflare')).toBe('Sign in to Cloudflare'))
+  it("names setup's GitHub pages", () => expect(loginTitle('github')).toBe('GitHub pages'))
 })

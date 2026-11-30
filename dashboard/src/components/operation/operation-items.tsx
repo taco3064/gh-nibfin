@@ -94,7 +94,7 @@ function ItemRow({ row, phase }: { row: Row; phase: Phase }) {
           )}
           {s?.afterStart && (
             <Tag tone="info" icon={Clock} slot="after-start">
-              Known after the machine starts
+              Known during apply
             </Tag>
           )}
           {(row.progress !== 'waiting' || (phase === 'applying' && !s?.noChange && !s?.afterStart)) && <ProgressTag row={row} />}
@@ -104,7 +104,7 @@ function ItemRow({ row, phase }: { row: Row; phase: Phase }) {
       {s?.detail && <p data-slot="item-detail" className="text-sm break-words whitespace-pre-wrap text-muted-foreground">{s.detail}</p>}
       {s?.afterStart && !row.check && (phase === 'applying' || phase === 'finished') && (
         <p data-slot="placeholder" className="text-sm break-words text-muted-foreground">
-          Placeholder: the items known after the machine starts are listed on their own as they report.
+          Placeholder: the items known during apply are listed on their own as they report.
         </p>
       )}
       {phase !== 'finished' && <Transition row={row} />}

@@ -5,7 +5,7 @@ import { tones } from '@/components/issue/tones'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { endsAt, providerTitle, running, safeUrl, type LoginStage, type LoginState } from '@/lib/login'
+import { endsAt, loginTitle, running, safeUrl, type LoginStage, type LoginState } from '@/lib/login'
 import { sendCode, type ApiError } from '@/lib/session'
 import { cn, formatClock } from '@/lib/utils'
 
@@ -208,7 +208,7 @@ export function LoginPanel({
     >
       <div className="flex flex-col gap-2">
         <h3 id={titleId} className="text-sm font-semibold">
-          Sign in to {providerTitle(state.provider)}
+          {loginTitle(state.provider)}
         </h3>
         <LoginSteps stage={state.stage} />
       </div>
@@ -225,7 +225,7 @@ export function LoginPanel({
       {state.stage === 'done' && (
         <p data-slot="login-message" className={cn('flex items-start gap-2 rounded-md px-3 py-2 text-sm', tones.success)}>
           <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          Logged in: confirmed by the read-back.
+          {state.message ?? 'Logged in: confirmed by the read-back.'}
         </p>
       )}
       {(state.stage === 'failed' || state.stage === 'ended') && (

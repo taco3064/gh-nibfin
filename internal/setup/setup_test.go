@@ -113,7 +113,7 @@ func TestFirstRunCreatesEverything(t *testing.T) {
 	for _, s := range e.ia.steps {
 		kinds = append(kinds, s.Provider+":"+s.Kind)
 	}
-	wantKinds := []string{"cloudflare:open_url", "cloudflare:device_code", "cloudflare:succeeded", "github:open_url", "github:succeeded", "github:open_url"}
+	wantKinds := []string{"cloudflare:open_url", "cloudflare:device_code", "cloudflare:succeeded", "github:open_url", "github:succeeded", "github:open_url", "github:succeeded"}
 	if !slices.Equal(kinds, wantKinds) {
 		t.Errorf("steps = %v", kinds)
 	}

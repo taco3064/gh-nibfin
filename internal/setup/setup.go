@@ -417,6 +417,11 @@ func (s *setup) ensureInstalled(ctx context.Context, st appStatus) error {
 
 func (s *setup) openInstall(slug string) {
 	s.show(providerGitHub, installURL(slug), "Install the Nibfin App: choose All repositories, then click Install")
+	// setup does not wait for the install: the step ends here and the
+	// read-back reports the installation.
+	if s.p.Terminal == nil {
+		s.p.Interact.Step(op.LoginStep{Provider: providerGitHub, Kind: op.StepSucceeded, Message: "the install page opened; choose All repositories, then click Install"})
+	}
 	s.outcome[idInstall] = stateInstallOpened
 }
 
