@@ -1,9 +1,35 @@
-# gh nibfin
+<p align="center">
+  <img src="assets/nibfin-logo.png" alt="Nibfin" width="360">
+</p>
 
-GitHub CLI extension for Nibfin.
+<h1 align="center">gh nibfin</h1>
 
-The extension is being rebuilt for the redesigned Nibfin. The previous
-implementation remains in the Git history at commit `5aad9ea`.
+<p align="center">The GitHub CLI extension of Nibfin: install runners, set up repositories and watch delivery.</p>
+
+<p align="center">
+  <a href="https://github.com/taco3064/nibfin-core">Core</a> ·
+  <a href="https://github.com/taco3064/gh-nibfin"><b>gh nibfin</b></a> ·
+  <a href="https://github.com/taco3064/nibfin-e2e">e2e</a> ·
+  <a href="https://taco3064.github.io/gh-nibfin/">Website</a> ·
+  <a href="https://taco3064.github.io/gh-nibfin/live/">Live</a>
+</p>
+
+## Nibfin
+
+Nibfin delivers software from a Proposal without anyone watching: it opens Issues for
+the rules, designs and builds each change, reviews and merges it, and checks the result
+end to end against the Proposal. All state lives in Git and GitHub.
+
+| Repository | Role |
+| --- | --- |
+| [nibfin-core](https://github.com/taco3064/nibfin-core) | Delivery engine: the Scope, Shape, Deliver and Accept roles, the stages, the workflows and the Job image |
+| [gh-nibfin](https://github.com/taco3064/gh-nibfin) | `gh nibfin`, the GitHub CLI extension: runners, repository setup, status and the Dashboard |
+| [nibfin-e2e](https://github.com/taco3064/nibfin-e2e) | End-to-end acceptance of Core and gh nibfin against the Proposal |
+
+## Status
+
+No release yet. The previous implementation remains in the Git history at commit
+`5aad9ea`.
 
 ## Commands
 
