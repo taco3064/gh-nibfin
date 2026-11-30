@@ -111,7 +111,7 @@ export function RunnerTile({ slot: s, current, githubError, needsAdmin, activity
           {current && issue ? (
             <>
               <JobStage current={current} now={now} />
-              <IssueItem issue={issue.issue} repo={issue.group.repo} access={accessOf(issue.group, loading)} onChanged={onChanged} stacked />
+              <IssueItem issue={issue.issue} repo={issue.group.repo} access={accessOf(issue.group, loading)} onChanged={onChanged} />
             </>
           ) : current ? (
             <>
