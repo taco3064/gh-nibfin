@@ -3,12 +3,15 @@ import { describe, expect, it } from 'vitest'
 import type { Command } from '@/lib/operation'
 
 import commands from '@/app/data/commands.json'
-import { flagRow, referenceOf, slugOf, tocItemsOf, usageOf } from './cli-reference'
+import { flagRow, referenceOf, slugOf, tocItemsOf, usagePartsOf } from './cli-reference'
 
 const command = (c: Partial<Command>): Command => ({ path: 'x', short: '', long: '', flags: [], args: [], ...c })
 const flag = { shorthand: '', default: '', usage: '', required: false }
 
-describe('usageOf', () => {
+// The usage line as the reference page shows it, its parts joined by spaces.
+const usageOf = (c: Command) => usagePartsOf(c).join(' ')
+
+describe('usagePartsOf', () => {
   it('writes required, optional, repeatable and allowed-value arguments', () => {
     expect(usageOf(command({ path: 'a', args: [{ name: 'provider', required: true, repeatable: false, allowed: ['claude', 'codex'] }] }))).toBe(
       'gh nibfin a <claude|codex>',

@@ -5,7 +5,6 @@
 import type { ApiError, Blocker, LiveData, Run, TrendDay } from './messages'
 
 export const repos = ['taco3064/nibfin-core', 'taco3064/gh-nibfin', 'taco3064/nibfin-e2e'] as const
-export type Repo = (typeof repos)[number]
 
 export const workflows = ['nibfin-issue.yml', 'nibfin-shared-runner.yml'] as const
 export type Workflow = (typeof workflows)[number]

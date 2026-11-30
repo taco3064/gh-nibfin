@@ -8,7 +8,6 @@ import {
   changeAccess,
   changeIssues,
   latestRun,
-  pendingLabel,
   pendingView,
   recommendedOption,
   repairLook,
@@ -201,10 +200,6 @@ describe('repair state', () => {
     expect(answerable(issue({ pending: true, repair: repair('later') }))).toBe(false)
     expect(answerable(issue({ pending: true }))).toBe(false)
     expect(answerable(issue({ pending: false, repair: repair('choose') }))).toBe(false)
-  })
-  it('names the flag by the repair state, or Pending without one', () => {
-    expect(pendingLabel(issue({ pending: true, repair: repair('act') }))).toBe('Needs your action')
-    expect(pendingLabel(issue({ pending: true }))).toBe('Pending')
   })
   it('preselects the recommended option, else the first', () => {
     const o = (number: number, recommended = false) => ({ number, title: 't', consequence: 'c', issueChange: 'i', recommended })

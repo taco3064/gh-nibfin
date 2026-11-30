@@ -28,8 +28,3 @@ export function cachedCommands(fetcher: Fetch = fetch): Promise<Outcome<Command[
   })
   return cached
 }
-
-// resetCommands forgets the cached schema; for tests only.
-export function resetCommands(): void {
-  cached = null
-}

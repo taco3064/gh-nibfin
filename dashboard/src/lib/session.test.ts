@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { api, apiGet, applyPlan, applyStream, openSession, planRequest, planStream, readProof, readStatus, resetSession, sendCode } from './session'
+import { api, apiGet, applyPlan, applyStream, openSession, planStream, readProof, readStatus, resetSession, sendCode } from './session'
 
 vi.stubGlobal('location', { pathname: '/', search: '' })
 
@@ -199,26 +199,11 @@ describe('applyPlan keeps its outcomes', () => {
   })
 })
 
-describe('planRequest', () => {
-  it('keeps plan and result on a 422', async () => {
+describe('api', () => {
+  it('returns only the error of a 422 that carries a plan and result', async () => {
     await openSession('P', reply(200, { session: 'S1' }))
     const f = reply(422, { error: { code: 'read_failed', message: 'm' }, plan: { operation: 'upgrade' }, result: { items: [] } })
-    expect(await planRequest('/api/commands/upgrade/plan', { repo: 'a/b' }, f)).toEqual({
-      ok: false,
-      status: 422,
-      error: { code: 'read_failed', message: 'm' },
-      plan: { operation: 'upgrade' },
-      result: { items: [] },
-    })
-    const init = f.mock.calls[0] as unknown as [string, RequestInit]
-    expect(init[1].body).toBe('{"repo":"a/b"}')
-    // The api helper keeps dropping them.
     expect(await api('/api/commands/upgrade/plan', {}, f)).toEqual({ ok: false, error: { code: 'read_failed', message: 'm' } })
-  })
-
-  it('returns a plan', async () => {
-    await openSession('P', reply(200, { session: 'S1' }))
-    expect(await planRequest('/x', {}, reply(200, { id: 'P1', plan: {} }))).toEqual({ ok: true, value: { id: 'P1', plan: {} } })
   })
 })
 
