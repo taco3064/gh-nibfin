@@ -81,6 +81,31 @@ const (
 	CodeSessionRequired = "session_required"
 	// CodeOperationRunning is a Dashboard apply refused while another runs.
 	CodeOperationRunning = "operation_running"
+	// CodeNotOrgAdmin is setup --org by a caller who is not an active admin
+	// of the organization.
+	CodeNotOrgAdmin = "not_org_admin"
+	// CodeCloudflareLoginFailed is a wrangler device login, or the read of
+	// its token, that did not succeed.
+	CodeCloudflareLoginFailed = "cloudflare_login_failed"
+	// CodeCloudflareAccountAmbiguous is a Cloudflare login that sees several
+	// accounts when CLOUDFLARE_ACCOUNT_ID does not pick one of them.
+	CodeCloudflareAccountAmbiguous = "cloudflare_account_ambiguous"
+	// CodeCloudflareAPIFailed is a refused Cloudflare API call; the message
+	// carries Cloudflare's own error code.
+	CodeCloudflareAPIFailed = "cloudflare_api_failed"
+	// CodeAppManifestFailed is a GitHub App manifest flow whose callback or
+	// code conversion failed.
+	CodeAppManifestFailed = "app_manifest_failed"
+	// CodeWorkerDeployFailed is a wrangler deploy or secret write that
+	// failed; the message keeps wrangler's error output.
+	CodeWorkerDeployFailed = "worker_deploy_failed"
+	// CodeWorkerError is a Nibfin Worker endpoint that refused or failed;
+	// the message carries the Worker's own code.
+	CodeWorkerError = "worker_error"
+	// CodeAppKeyLost is a Nibfin App whose private key no Worker holds any
+	// more: it cannot be restored, so the App must be deleted and set up
+	// again.
+	CodeAppKeyLost = "app_key_lost"
 )
 
 // Error is an error with a machine-readable cause code.

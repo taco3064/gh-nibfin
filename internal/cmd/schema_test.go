@@ -14,6 +14,7 @@ import (
 
 	"github.com/taco3064/gh-nibfin/internal/dashboard"
 	"github.com/taco3064/gh-nibfin/internal/op"
+	"github.com/taco3064/gh-nibfin/internal/setup"
 )
 
 func testRoot() *cobra.Command {
@@ -176,7 +177,7 @@ func TestCommandSchemaOfTheCLI(t *testing.T) {
 		}
 	}
 	// In the order cobra lists the tree, as --help does.
-	want := []string{"dashboard", "init", "login", "pause", "resume", "runner", "runner add", "runner remove", "status", "upgrade"}
+	want := []string{"dashboard", "init", "login", "pause", "resume", "runner", "runner add", "runner remove", "setup", "status", "upgrade"}
 	if !reflect.DeepEqual(paths, want) {
 		t.Errorf("paths = %v, want %v", paths, want)
 	}
@@ -229,6 +230,7 @@ func TestSchemaNamesMatchThePlanRoute(t *testing.T) {
 		Status:       func(p op.RepoParams) op.Operation { return rec("Status", p) },
 		Pause:        func(p op.IssuesParams) op.Operation { return rec("Pause", p) },
 		Resume:       func(p op.ResumeParams) op.Operation { return rec("Resume", p) },
+		Setup:        func(p setup.Params) op.Operation { return rec("Setup", setup.Params{Org: p.Org}) },
 	}
 	schema := commandSchema(testRoot())
 

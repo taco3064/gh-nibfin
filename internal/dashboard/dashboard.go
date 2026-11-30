@@ -16,6 +16,7 @@ import (
 	"sync"
 
 	"github.com/taco3064/gh-nibfin/internal/op"
+	"github.com/taco3064/gh-nibfin/internal/setup"
 )
 
 // Ops holds the operation entry points. The CLI and the server share one
@@ -29,6 +30,7 @@ type Ops struct {
 	Status       func(op.RepoParams) op.Operation
 	Pause        func(op.IssuesParams) op.Operation
 	Resume       func(op.ResumeParams) op.Operation
+	Setup        func(setup.Params) op.Operation
 }
 
 // Options configure Serve.
