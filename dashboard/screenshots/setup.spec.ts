@@ -161,6 +161,7 @@ for (const width of widths) {
       await expect(dialog.locator('section[data-login="github"] [aria-current=step]')).toContainText('Done')
       await expect(dialog.locator('li[data-item="install"]')).toContainText('install page opened')
       await expect(dialog.locator('section[data-login="github"] h3')).toHaveText('GitHub pages')
+      await expect(dialog.locator('section[data-login="github"] [data-slot=login-note]')).toHaveText('Install the Nibfin App: choose All repositories, then click Install')
       await expect(dialog.locator('section[data-login="github"] [data-slot=login-message]')).toHaveText('Finished: the read-back items show the result.')
       await expect(dialog.locator('section[data-login="cloudflare"] h3')).toHaveText('Sign in to Cloudflare')
       await expectGutter(page)

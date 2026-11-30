@@ -268,7 +268,8 @@ func TestInteractor(t *testing.T) {
 	i.Step(op.LoginStep{Kind: op.StepDeviceCode, Code: "ABCD-EFGH"})
 	i.Step(op.LoginStep{Kind: op.StepCodeRequested})
 	i.Step(op.LoginStep{Kind: op.StepSucceeded, Message: "done"})
-	if want := "open https://x/y\nenter code ABCD-EFGH\npaste the code shown in your browser: "; out.String() != want {
+	i.Step(op.LoginStep{Provider: "github", Kind: op.StepOpenURL, URL: "http://localhost:1/start", Message: "close the page first"})
+	if want := "open https://x/y\nenter code ABCD-EFGH\npaste the code shown in your browser: close the page first\nopen http://localhost:1/start\n"; out.String() != want {
 		t.Errorf("steps printed %q", out.String())
 	}
 	code, err := i.Code(context.Background())

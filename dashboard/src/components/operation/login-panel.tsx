@@ -212,6 +212,11 @@ export function LoginPanel({
         </h3>
         <LoginSteps stage={state.stage} />
       </div>
+      {state.provider === 'github' && state.note && state.stage !== 'failed' && state.stage !== 'ended' && (
+        <p data-slot="login-note" className="text-sm break-words whitespace-pre-line">
+          {state.note}
+        </p>
+      )}
       {state.stage === 'authorizing' && <SignInLink url={state.url} />}
       {state.stage === 'authorizing' && state.deviceCode && !state.codeRequested && <DeviceCode code={state.deviceCode} />}
       {live && state.codeRequested && (

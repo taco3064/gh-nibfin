@@ -302,10 +302,9 @@ func (s *setup) existing(ctx context.Context, sc script) error {
 	if slug != "" {
 		notice += " (last known slug " + slug + ")"
 	}
-	notice += ", but its key is not usable and setup cannot find that App by its slug. If this App still exists under another name, close GitHub's create page without clicking Create, delete that App in your App settings, and run gh nibfin setup again."
-	s.notes = append(s.notes, notice+" App settings: "+s.owner.appsList())
-	s.say(providerGitHub, s.owner.appsList(), notice)
-	return s.create(ctx)
+	notice += ", but its key is not usable and setup cannot find that App by its slug. If this App still exists under another name, close GitHub's create page without clicking Create, delete that App in your App settings (" + s.owner.appsList() + "), and run gh nibfin setup again."
+	s.notes = append(s.notes, notice)
+	return s.create(ctx, notice)
 }
 
 // keyLost is app_key_lost for the App slug.
@@ -328,14 +327,15 @@ func (s *setup) missing(ctx context.Context) error {
 		op.Failed(ctx, s.steps[idApp], err)
 		return err
 	}
-	return s.create(ctx)
+	return s.create(ctx, "")
 }
 
 // create creates the App and deploys the Worker with its key and webhook
 // secret at once, so the key exists only in memory for a few seconds.
-func (s *setup) create(ctx context.Context) error {
+// notice, when set, is shown with the create page, before any Create click.
+func (s *setup) create(ctx context.Context, notice string) error {
 	batch := op.StartAll(ctx, []op.Step{s.steps[idApp], s.steps[idWorker], s.steps[idSecrets]})
-	c, err := s.createApp(ctx, s.url+"/webhook")
+	c, err := s.createApp(ctx, s.url+"/webhook", notice)
 	if err != nil {
 		batch.Close(err)
 		return err
