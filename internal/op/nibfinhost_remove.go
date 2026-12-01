@@ -32,6 +32,10 @@ type hostRemove struct {
 	key string
 	// wrote is true once Apply wrote anything.
 	wrote bool
+	// stopped is true once Apply stopped nibfin-host. Its "wait" item ran
+	// before the stop, so no job runs any more, and the container is gone:
+	// a later wait would only find no status feed to read.
+	stopped bool
 }
 
 func removeSettingsStep(p string) Step {
@@ -174,7 +178,13 @@ func (r *hostRemove) Apply(ctx context.Context, plan Plan) error {
 		case "wait":
 			fn = func() error { return n.waitIdle(ctx, s, "") }
 		case "stop":
-			fn = func() error { return n.systemctl(ctx, CodeRunnerRemoveFailed, "stop") }
+			fn = func() error {
+				if err := n.systemctl(ctx, CodeRunnerRemoveFailed, "stop"); err != nil {
+					return err
+				}
+				r.stopped = true
+				return nil
+			}
 		case idUnit:
 			fn = func() error {
 				_, err := n.script(ctx, CodeRunnerRemoveFailed, "remove "+n.unitPath(), nfUnitRemoveScript, nil, "")
@@ -184,8 +194,10 @@ func (r *hostRemove) Apply(ctx context.Context, plan Plan) error {
 			fn = func() error { return r.revoke(ctx) }
 		case "volume:" + r.prov.volume():
 			fn = func() error {
-				if err := n.waitIdle(ctx, s, r.prov.name); err != nil {
-					return err
+				if !r.stopped {
+					if err := n.waitIdle(ctx, s, r.prov.name); err != nil {
+						return err
+					}
 				}
 				code, stderr, err := quiet(ctx, r.host, "volume", "rm", r.prov.volume())
 				if err == nil && code != 0 {

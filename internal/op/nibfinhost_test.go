@@ -25,7 +25,8 @@ const (
 // The stand-ins the real nibfin-host scripts run with. systemctl keeps the
 // active units as files and, on a start, gives the container the image its
 // quadlet names; podman answers inspect, exec status (from status, or the
-// feed for --follow) and ps from files.
+// feed for --follow; an exec fails as podman's does once the service is
+// stopped) and ps from files.
 const (
 	stubSystemctl = `#!/bin/sh
 echo "$*" >> "$STUB/systemctl.log"
@@ -46,7 +47,9 @@ exit 0
 echo "$*" >> "$STUB/podman.log"
 case $1 in
 container) f="$STUB/image-${5#nibfin-host-}"; [ -f "$f" ] && [ -f "$STUB/active/$5.service" ] && cat "$f" ;;
-exec) if [ "$6" = --follow ]; then cat "$STUB/feed"; else cat "$STUB/status"; fi ;;
+exec)
+  [ -f "$STUB/active/$2.service" ] || { echo "Error: no container with name or ID \"$2\" found" >&2; exit 125; }
+  if [ "$6" = --follow ]; then cat "$STUB/feed"; else cat "$STUB/status"; fi ;;
 ps) cat "$STUB/leftovers" 2>/dev/null ;;
 esac
 exit 0
