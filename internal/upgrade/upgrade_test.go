@@ -867,7 +867,9 @@ func TestRenderHostAndRenderFailuresWriteNothing(t *testing.T) {
 			f := newFake(stale(t, templates.Peer))
 			stub(t, f)
 			if fail.podman != nil {
-				renderPodman = func(context.Context, string) (func(context.Context, ...string) *exec.Cmd, error) { return nil, fail.podman }
+				renderPodman = func(context.Context, string) (func(context.Context, ...string) *exec.Cmd, error) {
+					return nil, fail.podman
+				}
 			}
 			if fail.render != nil {
 				renderFiles = func(context.Context, templates.Podman, templates.Set, templates.Params) (map[string][]byte, error) {

@@ -227,6 +227,11 @@ type fakeWorker struct {
 	// registration's answer.
 	repos     []string
 	regAnswer map[string]string
+	// live is the answer of /live; perms and events are the installation's
+	// approved permissions, reported when set.
+	live   map[string]any
+	perms  map[string]string
+	events []string
 }
 
 func (f *fakeWorker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -234,6 +239,10 @@ func (f *fakeWorker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	e.cf.mu.Lock()
 	defer e.cf.mu.Unlock()
 	f.auth = append(f.auth, r.Header.Get("Authorization"))
+	if r.URL.Path == "/live" {
+		_ = json.NewEncoder(w).Encode(f.live)
+		return
+	}
 	if f.failCode != "" {
 		w.WriteHeader(http.StatusForbidden)
 		_ = json.NewEncoder(w).Encode(map[string]string{"code": f.failCode, "message": "the caller is not the owner"})
@@ -267,6 +276,9 @@ func (f *fakeWorker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			if e.app.installed {
 				ans["repository_selection"] = e.app.selection
+				if f.perms != nil {
+					ans["permissions"], ans["events"] = f.perms, f.events
+				}
 			}
 		}
 		_ = json.NewEncoder(w).Encode(ans)
@@ -305,6 +317,10 @@ type fakeBox struct {
 	tokenOut  string
 	deployErr error
 	onLogin   func()
+	// token is the API token stored in the container; wrapped counts the
+	// wrangler steps run with it.
+	token   string
+	wrapped int
 }
 
 type exitErr struct{ code int }
@@ -312,6 +328,15 @@ type exitErr struct{ code int }
 func (exitErr) Error() string { return "exit" }
 
 func (b *fakeBox) run(ctx context.Context, c command) error {
+	if len(c.argv) > 4 && c.argv[0] == "sh" && c.argv[2] == tokenStoreScript {
+		raw, _ := io.ReadAll(c.stdin)
+		b.token = string(raw)
+		return nil
+	}
+	if len(c.argv) > 5 && c.argv[0] == "sh" && c.argv[2] == tokenRunScript {
+		b.wrapped++
+		c.argv = c.argv[5:]
+	}
 	in := ""
 	if c.stdin != nil {
 		raw, _ := io.ReadAll(c.stdin)
