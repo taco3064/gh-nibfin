@@ -20,7 +20,21 @@ export const commands = [
     api: 'runner-add',
     short: 'Add Runners for a provider on this host',
     long: 'Add Runners for a provider on this host.\n\nThe machine starts when it is stopped, and the provider login is created when it is missing.',
-    flags: [{ name: 'count', shorthand: '', type: 'int', default: '2', usage: 'number of Runners', required: false, param: 'count' }, yes, json],
+    flags: [
+      { name: 'count', shorthand: '', type: 'int', default: '2', usage: 'number of Runners', required: false, param: 'count' },
+      { name: 'org', shorthand: '', type: 'string', default: '', usage: "register with this organization's Nibfin Worker (you are an active member)", required: false, param: 'org' },
+      {
+        name: 'worker',
+        shorthand: '',
+        type: 'string',
+        default: '',
+        usage: "the organization's Nibfin Worker URL, given once with --org when your gists have no record of it",
+        required: false,
+        param: 'worker',
+      },
+      yes,
+      json,
+    ],
     args: [providerArg],
   },
   {

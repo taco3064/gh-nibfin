@@ -352,9 +352,10 @@ for (const width of [...widths, 390]) {
       const { w, api } = await open(page, width, theme)
       const sfx = `${theme}-${width}`
 
-      // Inputs: one field per input with a request field, defaults set.
+      // Inputs: one field per input with a request field (provider, count,
+      // org, worker), defaults set.
       let dialog = await openDialog(page, 'runner add')
-      await expect(dialog.locator('[data-field]')).toHaveCount(2)
+      await expect(dialog.locator('[data-field]')).toHaveCount(4)
       await expect(dialog.getByLabel(/^count/)).toHaveValue('2')
       await expect(dialog.getByText('--yes')).toHaveCount(0)
       await expect(dialog.getByText('--json')).toHaveCount(0)
