@@ -113,6 +113,9 @@ const (
 	// CodeNotOrgMember is runner add --org by a caller who is not an active
 	// member of the organization.
 	CodeNotOrgMember = "not_org_member"
+	// CodeHostLogMissing is a job log nibfin-host does not have: an unknown
+	// job, or one older than the 7 days nibfin-host keeps logs.
+	CodeHostLogMissing = "host_log_missing"
 )
 
 // Error is an error with a machine-readable cause code.

@@ -49,7 +49,8 @@ case $1 in
 container) f="$STUB/image-${5#nibfin-host-}"; [ -f "$f" ] && [ -f "$STUB/active/$5.service" ] && cat "$f" ;;
 exec)
   [ -f "$STUB/active/$2.service" ] || { echo "Error: no container with name or ID \"$2\" found" >&2; exit 125; }
-  if [ "$6" = --follow ]; then cat "$STUB/feed"; else cat "$STUB/status"; fi ;;
+  if [ "$5" = log ]; then cat "$STUB/log-$6" 2>/dev/null || { echo "nibfin: HOST_LOG_MISSING: No log for job $6 on this host" >&2; exit 1; }
+  elif [ "$6" = --follow ]; then cat "$STUB/feed"; else cat "$STUB/status"; fi ;;
 ps) cat "$STUB/leftovers" 2>/dev/null ;;
 esac
 exit 0
@@ -96,7 +97,7 @@ func newNFFake(t *testing.T, f *fakeHost) *nfFake {
 }
 
 var nfScripts = map[string]bool{runners.HostReadScript: true, nfWriteScript: true, nfKeyReadScript: true, nfKeyDeleteScript: true, nfUnitScript: true,
-	nfUnitRemoveScript: true, nfSocketScript: true, nfServiceScript: true, nfStatusScript: true, nfLeftoverScript: true}
+	nfUnitRemoveScript: true, nfSocketScript: true, nfServiceScript: true, nfStatusScript: true, nfLeftoverScript: true, nfLogScript: true}
 
 func (n *nfFake) Shell(ctx context.Context, script string, args ...string) *exec.Cmd {
 	if script == probeScript && n.linger {
