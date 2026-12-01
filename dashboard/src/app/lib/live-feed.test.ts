@@ -6,7 +6,7 @@ import { initialFeed, parseEvent, reconnectDelay, reduceLive, type LiveFeedState
 const data: LiveData = {
   repos: [{ repo: 'github.com/acme/app', issues: [] }],
   summary: { since: '2026-11-21T00:00:00+08:00', created: 3, delivered: 1 },
-  runners: [],
+  runners: { online: 0, total: 0, slots: [], queued: 0, running: 0 },
 }
 
 const msg = (v: unknown) => JSON.stringify(v)

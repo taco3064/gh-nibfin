@@ -31,11 +31,14 @@ const validate = ajv.compile({
   additionalProperties: false,
 })
 
+// noOwner is an Owner's Worker that is not configured.
+const noOwner = async () => ({ ok: false as const, error: { code: 'config_missing', message: 'not set' } })
+
 const cli = 'taco3064/gh-nibfin'
 const t0 = Date.parse('2026-11-25T00:00:00Z')
 
 async function built(fake: FakeGitHub): Promise<RepoData[]> {
-  const { state } = await check(initialState(), createGitHub({ token, fetch: fake.fetch, ...quick }), t0)
+  const { state } = await check(initialState(), createGitHub({ token, fetch: fake.fetch, ...quick }), t0, noOwner)
   return state.data?.repos ?? []
 }
 
@@ -119,7 +122,7 @@ const validateSummary = ajv.compile({
 
 describe('Summary against the Summary type of messages.ts', () => {
   async function summaryOf(fake: FakeGitHub) {
-    const { state } = await check(initialState(), createGitHub({ token, fetch: fake.fetch, ...quick }), t0)
+    const { state } = await check(initialState(), createGitHub({ token, fetch: fake.fetch, ...quick }), t0, noOwner)
     return state.data?.summary
   }
 

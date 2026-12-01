@@ -1,9 +1,11 @@
 // One check: the due conditional reads of every probe, the follow-up reads
-// after a 200, and the rebuilt LiveData. It is a function over the plain
-// State and a GitHub client, so tests drive it with fake answers.
+// after a 200, the read of the Owner's Worker and the rebuilt LiveData.
+// It is a function over the plain State, a GitHub client and the Owner's
+// Worker reader, so tests drive it with fake answers.
 
 import { buildLiveData, issueKey } from './build'
 import { GitHubError, noToken, searchPath, type GitHub } from './github'
+import type { OwnerReader } from './owner'
 import type { ApiError, Blocker, Run, TrendDay } from './messages'
 import {
   createdQuery,
@@ -18,9 +20,7 @@ import {
   type BlockersEntry,
   type IssueBase,
   type IssuesResult,
-  type JobBase,
   type Probe,
-  type RunnerBase,
   type RunsResult,
   type Source,
   type State,
@@ -228,32 +228,6 @@ function parseRuns(repo: string) {
   }
 }
 
-function parseRunners(body: unknown): { runners: RunnerBase[] } {
-  return {
-    runners: list(obj(body).runners)
-      .map(obj)
-      .map((r) => ({ id: Number(r.id), name: str(r.name), status: str(r.status), busy: r.busy === true })),
-  }
-}
-
-function parseInProgress(body: unknown): { ids: number[] } {
-  return { ids: list(obj(body).workflow_runs).map((r) => Number(obj(r).id)) }
-}
-
-async function readJobs(gh: GitHub, repo: string, ids: number[]): Promise<JobBase[]> {
-  const out: JobBase[] = []
-  for (const id of ids) {
-    const path = `repos/${repo}/actions/runs/${id}/jobs?filter=latest&per_page=${perPage}`
-    const res = await gh.get(path)
-    if (res.status !== 200) throw new GitHubError(res.status, null, { code: 'github_api_failed', message: `GET ${path}: HTTP ${res.status} without a stored answer` })
-    for (const j of list(obj(res.body).jobs).map(obj)) {
-      if (j.status !== 'in_progress' || typeof j.runner_id !== 'number') continue
-      out.push({ runnerId: j.runner_id, status: str(j.status), workflowName: str(j.workflow_name), url: str(j.html_url) })
-    }
-  }
-  return out
-}
-
 const blockedFields = 'pageInfo { hasNextPage endCursor } nodes { number title state url repository { nameWithOwner } }'
 
 interface BlockedConn {
@@ -379,13 +353,29 @@ export async function readBlockers(gh: GitHub, listed: { repo: string; issues: n
   return out
 }
 
+// readOwner reads the Owner's Worker into state.owner: a failed read keeps
+// the last good counts with its error.
+async function readOwner(state: State, owner: OwnerReader, now: number): Promise<void> {
+  const a = await owner()
+  if (a.ok) {
+    state.owner.result = a.runners
+    pass(state.owner)
+  } else {
+    state.owner.lastError = a.error
+    state.owner.errorAt = now
+  }
+}
+
 // check runs one check at now. It returns the new state (the input is not
-// changed), whether the built LiveData changed, and the current errors.
-export async function check(input: State, gh: GitHub, now: number): Promise<CheckResult> {
+// changed), whether the built LiveData changed, and the current GitHub
+// errors. The Owner's Worker is read on every check, also without a
+// GitHub token; its error shows on the Runner counts.
+export async function check(input: State, gh: GitHub, now: number, owner: OwnerReader): Promise<CheckResult> {
   const state = structuredClone(input)
+  await readOwner(state, owner, now)
   if (!gh.hasToken) {
     state.fatal = noToken
-    return { state, changed: false, errors: currentErrors(state) }
+    return { state, ...rebuilt(state, now), errors: currentErrors(state) }
   }
   state.fatal = null
 
@@ -413,45 +403,6 @@ export async function check(input: State, gh: GitHub, now: number): Promise<Chec
       } else {
         commit(p, o, now)
       }
-    }
-
-    const ro = await single(gh, r.runners, `repos/${repo}/actions/runners?per_page=${perPage}`, now, parseRunners)
-    if (ro.kind === 'failed') commit(r.runners, ro, now)
-    const runners = ro.kind === 'new' ? ro.result.runners : (r.runners.result?.runners ?? [])
-
-    let po: Outcome<{ ids: number[] }>
-    if (runners.length > 0) {
-      po = await single(gh, r.inProgress, `repos/${repo}/actions/runs?status=in_progress&per_page=${perPage}`, now, parseInProgress)
-    } else {
-      po = { kind: 'skip' }
-      pass(r.inProgress)
-      r.inProgress.result = { ids: [] }
-      r.inProgress.etags = []
-      r.inProgress.due = 0
-    }
-    if (po.kind === 'failed') commit(r.inProgress, po, now)
-
-    // A failed jobs read is retried on the next check even when its
-    // triggering probes then answer 304, so its error clears.
-    let jobsOk = true
-    if (ro.kind === 'new' || po.kind === 'new' || r.jobs.lastError !== null) {
-      const ids = po.kind === 'new' ? po.result.ids : (r.inProgress.result?.ids ?? [])
-      try {
-        r.jobs.result = runners.some((x) => x.busy) ? await readJobs(gh, repo, ids) : []
-        pass(r.jobs)
-      } catch (e) {
-        jobsOk = false
-        fail(r.jobs, asError(e), now)
-      }
-    }
-    // A probe whose jobs read failed keeps its old ETag and result.
-    if (ro.kind !== 'failed') {
-      if (ro.kind === 'new' && !jobsOk) defer(r.runners)
-      else commit(r.runners, ro, now)
-    }
-    if (po.kind !== 'failed') {
-      if (po.kind === 'new' && !jobsOk) defer(r.inProgress)
-      else commit(r.inProgress, po, now)
     }
   }
 
@@ -501,6 +452,11 @@ export async function check(input: State, gh: GitHub, now: number): Promise<Chec
 
   const errors = currentErrors(state)
   if (errors.length === 0) state.okAt = now
+  return { state, ...rebuilt(state, now), errors }
+}
+
+// rebuilt builds the LiveData and stores it when it changed.
+function rebuilt(state: State, now: number): { changed: boolean } {
   const data = buildLiveData(state)
   const changed = JSON.stringify(data) !== JSON.stringify(state.data)
   if (changed) {
@@ -508,5 +464,5 @@ export async function check(input: State, gh: GitHub, now: number): Promise<Chec
     state.at = now
     state.seq++
   }
-  return { state, changed, errors }
+  return { changed }
 }

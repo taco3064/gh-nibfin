@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { issueOfTitle, parseJobTitle } from './build'
+import { issueOfTitle } from './build'
 import { createGitHub } from './github'
 import { check, minInterval, missingWorkflowInterval } from './poller'
 import { createdQuery, deliveredQuery, initialState, repos, type State } from './state'
-import { FakeGitHub, inProgressPath, issueJSON, issuesPath, jobsPath, runJSON, runnersPath, runsPath, searchPathOf, token, trendDateOf, quick } from './testing'
+import type { OwnerReader } from './owner'
+import { FakeGitHub, issueJSON, issuesPath, runJSON, runsPath, searchPathOf, token, trendDateOf, quick } from './testing'
 
 const core = 'taco3064/nibfin-core'
 const cli = 'taco3064/gh-nibfin'
@@ -12,9 +13,15 @@ const t0 = Date.parse('2026-11-25T00:00:00Z')
 // The 7 Taipei days that end on 25 Nov, the Taipei date of t0, without a delivery.
 const noDays = ['19', '20', '21', '22', '23', '24', '25'].map((d) => ({ date: `2026-11-${d}`, delivered: 0 }))
 
-async function run(fake: FakeGitHub, state: State, now: number, budget?: number) {
+// ownerOK is an Owner's Worker with two hosts, one online, and one busy slot.
+const ownerOK: OwnerReader = async () => ({
+  ok: true,
+  runners: { online: 1, total: 2, slots: [{ provider: 'claude', total: 2, busy: 1 }], queued: 3, running: 1 },
+})
+
+async function run(fake: FakeGitHub, state: State, now: number, budget?: number, owner: OwnerReader = ownerOK) {
   fake.reset()
-  return check(state, createGitHub({ token, fetch: fake.fetch, budget, ...quick }), now)
+  return check(state, createGitHub({ token, fetch: fake.fetch, budget, ...quick }), now, owner)
 }
 
 async function first(fake: FakeGitHub) {
@@ -25,18 +32,12 @@ function issuesOf(state: State, repo: string) {
   return state.data?.repos.find((r) => r.repo === `github.com/${repo}`)?.issues ?? []
 }
 
-describe('issueOfTitle and parseJobTitle', () => {
+describe('issueOfTitle', () => {
   it('read run titles as status does', () => {
     expect(issueOfTitle('Nibfin · Taco3064/GH-Nibfin#12 · deliver')).toBe('taco3064/gh-nibfin#12')
     expect(issueOfTitle('Nibfin · taco3064/gh-nibfin@nibfin/issue-354 · route')).toBe('')
     expect(issueOfTitle('Nibfin · taco3064/gh-nibfin#012 · shape')).toBe('')
     expect(issueOfTitle('CI')).toBe('')
-  })
-
-  it('read a job title into repo, Issue or ref, and stage', () => {
-    expect(parseJobTitle('Nibfin · taco3064/gh-nibfin#355 · review', 'u')).toEqual({ title: 'Nibfin · taco3064/gh-nibfin#355 · review', repo: 'taco3064/gh-nibfin', issue: 355, ref: null, stage: 'review', url: 'u' })
-    expect(parseJobTitle('Nibfin · taco3064/gh-nibfin@nibfin/issue-354 · route', 'u')).toMatchObject({ repo: 'taco3064/gh-nibfin', issue: null, ref: 'nibfin/issue-354', stage: 'route' })
-    expect(parseJobTitle('CI', 'u')).toEqual({ title: 'CI', repo: null, issue: null, ref: null, stage: null, url: 'u' })
   })
 })
 
@@ -55,7 +56,6 @@ describe('check', () => {
       expect(gets).toContain(issuesPath(repo))
       expect(gets).toContain(runsPath(repo, 'nibfin-issue.yml'))
       expect(gets).toContain(runsPath(repo, 'nibfin-shared-runner.yml'))
-      expect(gets).toContain(runnersPath(repo))
     }
     expect(fake.graphqlCalls()).toHaveLength(1)
     const is = issuesOf(state, cli)
@@ -145,65 +145,20 @@ describe('check', () => {
     expect(fake.gets()).not.toContain(runsPath(cli, 'nibfin-shared-runner.yml'))
   })
 
-  it('maps a busy runner to its running job by the run title', async () => {
-    const fake = new FakeGitHub()
-    fake.set(runnersPath(core), {
-      runners: [
-        { id: 7, name: 'nibfin-1', status: 'online', busy: true },
-        { id: 8, name: 'nibfin-2', status: 'online', busy: true },
-        { id: 9, name: 'nibfin-3', status: 'offline', busy: false },
-        { id: 10, name: 'nibfin-4', status: 'online', busy: true },
-      ],
-    })
-    fake.set(inProgressPath(core), { workflow_runs: [{ id: 501 }, { id: 502 }] })
-    fake.set(jobsPath(core, 501), { jobs: [{ runner_id: 7, status: 'in_progress', name: 'job / stage', workflow_name: 'Nibfin · taco3064/gh-nibfin#355 · review', html_url: 'https://github.com/j/1' }] }, null)
-    fake.set(jobsPath(core, 502), {
-      jobs: [
-        { runner_id: 8, status: 'in_progress', name: 'job / route', workflow_name: 'Nibfin · taco3064/gh-nibfin@nibfin/issue-354 · route', html_url: 'https://github.com/j/2' },
-        { runner_id: 10, status: 'completed', name: 'job / stage', workflow_name: 'Nibfin · taco3064/gh-nibfin#1 · shape', html_url: 'https://github.com/j/3' },
-      ],
-    }, null)
-    const { state, errors } = await first(fake)
-    expect(errors).toEqual([])
-    const rs = state.data?.runners.find((r) => r.repo === core)?.runners ?? []
-    expect(rs[0]).toEqual({ id: 7, status: 'online', busy: true, job: { title: 'Nibfin · taco3064/gh-nibfin#355 · review', repo: cli, issue: 355, ref: null, stage: 'review', url: 'https://github.com/j/1' } })
-    expect(rs[1].job).toMatchObject({ repo: cli, issue: null, ref: 'nibfin/issue-354', stage: 'route' })
-    expect(rs[2]).toEqual({ id: 9, status: 'offline', busy: false, job: null })
-    // Runner names include host names: no built runner carries one.
-    for (const r of rs) expect(Object.keys(r)).toEqual(['id', 'status', 'busy', 'job'])
-    expect(rs[3].job).toBeNull()
-    // No runner in the other repositories: no in-progress probe there.
-    expect(fake.gets()).not.toContain(inProgressPath(cli))
-  })
-
-  it('reads the jobs again after an in-progress 200 without a runners change', async () => {
-    const fake = new FakeGitHub()
-    fake.set(runnersPath(core), { runners: [{ id: 7, name: 'nibfin-1', status: 'online', busy: true }] })
-    fake.set(inProgressPath(core), { workflow_runs: [{ id: 501 }] })
-    fake.set(jobsPath(core, 501), { jobs: [{ runner_id: 7, status: 'in_progress', workflow_name: 'Nibfin · taco3064/gh-nibfin#1 · shape', html_url: 'u1' }] }, null)
-    const one = await first(fake)
-    fake.set(inProgressPath(core), { workflow_runs: [{ id: 502 }] })
-    fake.set(jobsPath(core, 502), { jobs: [{ runner_id: 7, status: 'in_progress', workflow_name: 'Nibfin · taco3064/gh-nibfin#2 · deliver', html_url: 'u2' }] }, null)
-    const two = await run(fake, one.state, t0 + minInterval)
-    expect(fake.gets()).toContain(jobsPath(core, 502))
-    expect(two.changed).toBe(true)
-    expect(two.state.data?.runners[0].runners[0].job).toMatchObject({ issue: 2, stage: 'deliver' })
-  })
-
   it('delays only the probe that sent x-poll-interval, and a failed probe until Retry-After', async () => {
     const fake = new FakeGitHub()
-    fake.set(runnersPath(cli), { runners: [] }, 'W/"r"', { 'x-poll-interval': '120' })
+    fake.set(runsPath(cli, 'nibfin-issue.yml'), { workflow_runs: [] }, 'W/"r"', { 'x-poll-interval': '120' })
     fake.fail(issuesPath(core), 403, 'secondary rate limit', { 'retry-after': '90' })
     const one = await first(fake)
     expect(one.errors.map((e) => e.message)).toEqual([`GET ${issuesPath(core)}: HTTP 403: secondary rate limit`])
-    expect(one.state.repos[cli].runners.due).toBe(t0 + 120_000)
+    expect(one.state.repos[cli].runs['nibfin-issue.yml'].due).toBe(t0 + 120_000)
     expect(one.state.repos[core].issues.due).toBe(t0 + 90_000)
     await run(fake, one.state, t0 + minInterval)
-    expect(fake.gets()).not.toContain(runnersPath(cli))
+    expect(fake.gets()).not.toContain(runsPath(cli, 'nibfin-issue.yml'))
     expect(fake.gets()).not.toContain(issuesPath(core))
-    expect(fake.gets()).toContain(runnersPath(core))
+    expect(fake.gets()).toContain(runsPath(core, 'nibfin-issue.yml'))
     await run(fake, one.state, t0 + 120_000)
-    expect(fake.gets()).toContain(runnersPath(cli))
+    expect(fake.gets()).toContain(runsPath(cli, 'nibfin-issue.yml'))
     expect(fake.gets()).toContain(issuesPath(core))
   })
 
@@ -229,17 +184,14 @@ describe('check', () => {
     const fake = new FakeGitHub()
     const one = await first(fake)
     for (const repo of repos) fake.set(issuesPath(repo), [issueJSON(4)])
-    fake.set(runnersPath(cli), { runners: [{ id: 1, name: 'r', status: 'online', busy: false }] })
     const two = await run(fake, one.state, t0 + minInterval, 5)
     expect(fake.requests).toHaveLength(5)
     expect(two.errors.some((e) => e.message.includes('request budget of this check reached'))).toBe(true)
-    expect(two.state.repos[cli].runners.etags).toEqual(one.state.repos[cli].runners.etags)
     // The issues read in budget wait for their blockers, so they are not
     // committed either.
     expect(two.state.repos[core].issues.etags).toEqual(one.state.repos[core].issues.etags)
     const three = await run(fake, two.state, t0 + 2 * minInterval)
     expect(three.errors).toEqual([])
-    expect(three.state.data?.runners[1].runners).toHaveLength(1)
     for (const repo of repos) expect(issuesOf(three.state, repo).map((i) => i.number)).toEqual([4])
   })
 
@@ -271,32 +223,6 @@ describe('check', () => {
     const three = await run(fake, two.state, t0 + 2 * minInterval)
     expect(issuesOf(three.state, cli).map((i) => i.number)).toEqual([1, 2])
     expect(three.errors).toEqual([])
-  })
-
-  it('retries a failed jobs read after its probes answer 304 again and clears the error', async () => {
-    const fake = new FakeGitHub()
-    const idle = { runners: [{ id: 7, name: 'nibfin-1', status: 'online', busy: false }] }
-    fake.set(runnersPath(core), idle, 'W/"idle"')
-    fake.set(inProgressPath(core), { workflow_runs: [] }, 'W/"none"')
-    const one = await first(fake)
-    expect(one.errors).toEqual([])
-    // A runner goes busy and its jobs read fails.
-    fake.set(runnersPath(core), { runners: [{ id: 7, name: 'nibfin-1', status: 'online', busy: true }] }, 'W/"busy"')
-    fake.set(inProgressPath(core), { workflow_runs: [{ id: 501 }] }, 'W/"one"')
-    fake.fail(jobsPath(core, 501), 502, 'Bad Gateway')
-    const two = await run(fake, one.state, t0 + minInterval)
-    expect(two.errors.map((e) => e.message).join()).toContain('HTTP 502')
-    expect(two.state.okAt).toBe(t0)
-    // The job finished: both probes are back to their old contents (304).
-    fake.set(runnersPath(core), idle, 'W/"idle"')
-    fake.set(inProgressPath(core), { workflow_runs: [] }, 'W/"none"')
-    const three = await run(fake, two.state, t0 + 2 * minInterval)
-    const probes = fake.requests.filter((r) => r.path === runnersPath(core) || r.path === inProgressPath(core))
-    expect(probes.map((r) => r.headers['If-None-Match'])).toEqual(['W/"idle"', 'W/"none"'])
-    expect(three.errors).toEqual([])
-    expect(three.state.repos[core].jobs.lastError).toBeNull()
-    expect(three.state.okAt).toBe(t0 + 2 * minInterval)
-    expect(three.state.data?.runners.find((r) => r.repo === core)?.runners[0]).toMatchObject({ busy: false, job: null })
   })
 
   it('retries a failed blocker query after the lists answer 304 again and clears the error', async () => {
@@ -331,10 +257,11 @@ describe('check', () => {
 
   it('makes no request and reports auth_unavailable without a token', async () => {
     const fake = new FakeGitHub()
-    const res = await check(initialState(), createGitHub({ token: '', fetch: fake.fetch, ...quick }), t0)
+    const res = await check(initialState(), createGitHub({ token: '', fetch: fake.fetch, ...quick }), t0, ownerOK)
     expect(fake.requests).toHaveLength(0)
     expect(res.errors).toEqual([{ code: 'auth_unavailable', message: 'the Worker has no GITHUB_TOKEN secret' }])
-    expect(res.changed).toBe(false)
+    // The Owner's Worker needs no token: its counts are still read.
+    expect(res.state.data?.runners).toMatchObject({ online: 1, total: 2 })
   })
 
   describe('Summary', () => {
@@ -380,6 +307,35 @@ describe('check', () => {
       const { state } = await first(fake)
       expect(state.data?.summary).toMatchObject({ created: null, delivered: null, error: { code: 'github_api_failed' } })
     })
+  })
+})
+
+describe("the Owner's Worker", () => {
+  it('serves its counts and reads no GitHub runner or job', async () => {
+    const fake = new FakeGitHub()
+    const { state, errors } = await first(fake)
+    expect(errors).toEqual([])
+    expect(state.data?.runners).toEqual({ online: 1, total: 2, slots: [{ provider: 'claude', total: 2, busy: 1 }], queued: 3, running: 1 })
+    expect(fake.gets().some((p) => p.includes('/actions/runners') || p.includes('/jobs') || p.includes('status=in_progress'))).toBe(false)
+  })
+
+  it('keeps the last counts with the error of a failed read, without a GitHub error', async () => {
+    const fake = new FakeGitHub()
+    const one = await first(fake)
+    const down: OwnerReader = async () => ({ ok: false, error: { code: 'worker_error', message: 'GET u/live: HTTP 503' } })
+    const two = await run(fake, one.state, t0 + minInterval, undefined, down)
+    expect(two.errors).toEqual([])
+    expect(two.changed).toBe(true)
+    expect(two.state.data?.runners).toMatchObject({ online: 1, error: { code: 'worker_error' } })
+    const three = await run(fake, two.state, t0 + 2 * minInterval)
+    expect(three.state.data?.runners.error).toBeUndefined()
+  })
+
+  it('reports zero counts with the error before a good read', async () => {
+    const fake = new FakeGitHub()
+    const missing: OwnerReader = async () => ({ ok: false, error: { code: 'config_missing', message: 'NIBFIN_WORKER_URL is not set' } })
+    const { state } = await run(fake, initialState(), t0, undefined, missing)
+    expect(state.data?.runners).toEqual({ online: 0, total: 0, slots: [], queued: 0, running: 0, error: { code: 'config_missing', message: 'NIBFIN_WORKER_URL is not set' } })
   })
 })
 
@@ -529,9 +485,9 @@ describe('delivered trend', () => {
     const fake = new FakeGitHub()
     fake.set(issuesPath(cli), [issueJSON(1)])
     fake.trend.counts = { '2026-11-23': 1 }
-    // 3 × (issues, 2 workflows, runners), 2 searches and 1 blocker query.
-    const one = await run(fake, initialState(), t0, 15)
-    expect(fake.requests).toHaveLength(15)
+    // 3 × (issues, 2 workflows), 2 searches and 1 blocker query.
+    const one = await run(fake, initialState(), t0, 12)
+    expect(fake.requests).toHaveLength(12)
     expect(fake.trendQueries()).toEqual([])
     expect(one.errors).toHaveLength(1)
     expect(one.errors[0].message).toContain('request budget of this check reached')
@@ -541,7 +497,7 @@ describe('delivered trend', () => {
     expect(one.state.blockers.lastError).toBeNull()
 
     // A budget spent part way through the trend fails the trend as a whole.
-    const mid = await run(fake, initialState(), t0, 18)
+    const mid = await run(fake, initialState(), t0, 15)
     expect(fake.trendQueries()).toHaveLength(3)
     expect(mid.errors.map((e) => e.message)).toEqual([expect.stringContaining('request budget of this check reached')])
     expect(mid.state.search.trend.result).toBeNull()

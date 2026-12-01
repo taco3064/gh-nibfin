@@ -1,5 +1,8 @@
 // The public live data Worker. worker.yml deploys it from dashboard/ and
-// sets the GITHUB_TOKEN secret; no secret or variable lives here.
+// sets the GITHUB_TOKEN secret. The Owner sets the NIBFIN_WORKER_URL secret
+// once (wrangler secret put NIBFIN_WORKER_URL), the URL of their Nibfin
+// Worker whose GET /live gives the Runner counts. No secret or variable
+// lives here.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "nibfin-live",

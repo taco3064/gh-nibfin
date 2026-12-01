@@ -2,7 +2,7 @@
 // TypeScript ports of the status rules in internal/status (toIssue,
 // IssueOfTitle and the run order), which cannot run in a Worker.
 
-import type { ApiError, Issue, Job, LiveData, RepoData, RepoRunners, Run, Runner, Summary } from './messages'
+import type { ApiError, Issue, LiveData, LiveRunners, RepoData, Run, Summary } from './messages'
 import type { BlockersEntry, IssueBase, RunsResult, State } from './state'
 import { repos, since, workflows } from './state'
 
@@ -29,25 +29,6 @@ export function issueOfTitle(title: string): string {
   const name = repo.slice(slash + 1)
   if (name === '' || name.includes('/')) return ''
   return `${repo}#${num}`
-}
-
-// parseJobTitle reads a running job's run title: "Nibfin · OWNER/REPO#N ·
-// STAGE" or "Nibfin · OWNER/REPO@REF · STAGE". Another title keeps title
-// with null parts.
-export function parseJobTitle(title: string, url: string): Job {
-  const job: Job = { title, repo: null, issue: null, ref: null, stage: null, url }
-  if (!title.toLowerCase().startsWith(runPrefix)) return job
-  const rest = title.slice(runPrefix.length)
-  const sep = rest.indexOf(' · ')
-  if (sep < 0) return job
-  const head = rest.slice(0, sep)
-  const stage = rest.slice(sep + ' · '.length).trim()
-  if (stage === '') return job
-  const byIssue = /^([^/@#\s]+\/[^/@#\s]+)#([1-9][0-9]*)$/.exec(head)
-  if (byIssue) return { ...job, repo: byIssue[1], issue: Number(byIssue[2]), stage }
-  const byRef = /^([^/@#\s]+\/[^/@#\s]+)@(\S+)$/.exec(head)
-  if (byRef) return { ...job, repo: byRef[1], ref: byRef[2], stage }
-  return job
 }
 
 // compareRuns orders runs newest first, then by URL, as status does.
@@ -142,22 +123,12 @@ function repoData(state: State, repo: string, runs: RunsView): RepoData {
   return out
 }
 
-function repoRunners(state: State, repo: string): RepoRunners {
-  const r = state.repos[repo]
-  const out: RepoRunners = { repo, runners: [] }
-  const error = r.runners.lastError ?? r.inProgress.lastError ?? r.jobs.lastError
-  if (r.runners.result === null) {
-    out.error = error ?? notRead(`the runners of ${repo}`)
-    return out
-  }
-  out.runners = r.runners.result.runners.map((rn): Runner => {
-    let job: Job | null = null
-    if (rn.busy) {
-      const j = r.jobs.result.find((x) => x.runnerId === rn.id && x.status === 'in_progress')
-      if (j) job = parseJobTitle(j.workflowName, j.url)
-    }
-    return { id: rn.id, status: rn.status, busy: rn.busy, job }
-  })
+// liveRunners is the Runner capacity of the Owner's Worker as last read;
+// before a good read every count is 0 and the error says why.
+function liveRunners(state: State): LiveRunners {
+  const o = state.owner
+  const out: LiveRunners = o.result ? { ...o.result, slots: o.result.slots.map((x) => ({ ...x })) } : { online: 0, total: 0, slots: [], queued: 0, running: 0 }
+  const error = o.lastError ?? (o.result ? null : notRead('the Runner capacity of the Nibfin Worker'))
   if (error) out.error = error
   return out
 }
@@ -174,14 +145,19 @@ function summary(state: State): Summary {
   return out
 }
 
-// publicData keeps exactly the public fields of every runner. The hub sends
-// each snapshot through it, so data stored before runner names were dropped
-// is never sent with them.
+// publicData keeps exactly the public counts of the Runner capacity
+// (Proposal R9.11, R9.57). The hub sends each snapshot through it, so data
+// stored before the Runners came from the Owner's Worker, which listed
+// GitHub runners, is never sent: it becomes zero counts with an error.
 export function publicData(data: LiveData): LiveData {
-  return {
-    ...data,
-    runners: data.runners.map((r) => ({ ...r, runners: r.runners.map(({ id, status, busy, job }): Runner => ({ id, status, busy, job })) })),
+  const r = data.runners as LiveRunners | unknown[]
+  if (Array.isArray(r) || r === null || typeof r !== 'object') {
+    return { ...data, runners: { online: 0, total: 0, slots: [], queued: 0, running: 0, error: notRead('the Runner capacity of the Nibfin Worker') } }
   }
+  const { online, total, slots, queued, running, error } = r
+  const out: LiveRunners = { online, total, slots: slots.map(({ provider, total: t, busy }) => ({ provider, total: t, busy })), queued, running }
+  if (error) out.error = { code: error.code, message: error.message }
+  return { ...data, runners: out }
 }
 
 export function buildLiveData(state: State): LiveData {
@@ -189,6 +165,6 @@ export function buildLiveData(state: State): LiveData {
   return {
     repos: repos.map((repo) => repoData(state, repo, runs)),
     summary: summary(state),
-    runners: repos.map((repo) => repoRunners(state, repo)),
+    runners: liveRunners(state),
   }
 }

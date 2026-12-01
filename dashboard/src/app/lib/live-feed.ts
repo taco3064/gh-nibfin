@@ -29,7 +29,7 @@ function isObject(v: unknown): v is Record<string, unknown> {
 }
 
 function isLiveData(v: unknown): v is LiveData {
-  return isObject(v) && Array.isArray(v.repos) && isObject(v.summary) && Array.isArray(v.runners)
+  return isObject(v) && Array.isArray(v.repos) && isObject(v.summary) && isObject(v.runners) && Array.isArray(v.runners.slots)
 }
 
 function isError(v: unknown): v is ApiError {
