@@ -2,6 +2,7 @@ package upgrade
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -45,6 +46,8 @@ type workerRef interface {
 // nibfinHost is this host's nibfin-host part (op.HostUpgradeNibfin).
 type nibfinHost interface {
 	Worker() string
+	// Installed reports whether it has slots, its unit or a running service.
+	Installed() bool
 	Describe() string
 	ImagePresent(ctx context.Context, ref string) (bool, error)
 	Pull(ctx context.Context, ref string) error
@@ -232,6 +235,10 @@ type hosted struct {
 	s       side
 	account caller
 	host    nibfinHost
+	// run is host when it is installed: it has slots, its unit or a
+	// running service. A nibfin-host that runner remove took to 0 slots is
+	// not installed again; its Worker is still checked.
+	run nibfinHost
 
 	// The records, once read; read is true then.
 	records []workerRef
@@ -264,18 +271,21 @@ func (u *hosted) Plan(ctx context.Context) (op.Plan, error) {
 		return plan, err
 	}
 	u.ref, u.commit = ref, commit
+	if u.host != nil && u.host.Installed() {
+		u.run = u.host
+	}
 	u.manual = map[string]bool{}
 	if u.p.Repo != "" {
 		u.notes = append(u.notes, "upgrade no longer changes repositories for accounts set up with gh nibfin setup; -R "+u.p.Repo+" is not used.")
 	}
-	if u.host != nil {
-		if u.hostSteps, err = u.host.Plan(ctx, ref); err != nil {
+	if u.run != nil {
+		if u.hostSteps, err = u.run.Plan(ctx, ref); err != nil {
 			return plan, err
 		}
-		if n, err := u.host.ActionsRunners(ctx); err != nil {
+		if n, err := u.run.ActionsRunners(ctx); err != nil {
 			return plan, err
 		} else if n > 0 {
-			u.notes = append(u.notes, "The "+strconv.Itoa(n)+" GitHub Actions runners on "+u.host.Describe()+" are left as they are.")
+			u.notes = append(u.notes, "The "+strconv.Itoa(n)+" GitHub Actions runners on "+u.run.Describe()+" are left as they are.")
 		}
 	} else {
 		u.notes = append(u.notes, "This machine has no nibfin-host for "+u.account.Login+"; gh nibfin runner add installs one.")
@@ -289,11 +299,11 @@ func (u *hosted) Plan(ctx context.Context) (op.Plan, error) {
 			redeploys = append(redeploys, op.Step{ID: workerStepID(wp.w), Action: "redeploy", Target: "Nibfin Worker " + wp.w.URL(), Detail: "from the image, keeping its settings and secrets", Current: buildName(wp.build), Next: u.commit, AfterStart: true})
 		}
 	}
-	if u.host != nil || len(redeploys) > 0 {
+	if u.run != nil || len(redeploys) > 0 {
 		img := op.Step{ID: idImage, Action: "pull image", Target: ref, Next: "present"}
 		present := false
-		if u.host != nil {
-			present, err = u.host.ImagePresent(ctx, ref)
+		if u.run != nil {
+			present, err = u.run.ImagePresent(ctx, ref)
 		} else {
 			u.rd = u.s.Redeployer(ref, "nibfin-upgrade-"+strconv.FormatInt(u.account.ID, 10), u.p)
 			present, err = u.rd.Present(ctx)
@@ -420,19 +430,26 @@ func (u *hosted) permissionSteps(ctx context.Context, wp *workerPlan) ([]op.Step
 	if g.Unknown != "" && !wp.redeploy {
 		u.notes = append(u.notes, "Nibfin App permissions of "+wp.w.URL()+" unknown: "+g.Unknown+".")
 	}
+	app, approve := gapSteps(id, g)
 	if len(g.App) > 0 {
-		s := op.Step{ID: "app-permissions:" + id, Action: "add in the App settings", Target: g.Settings, Detail: "the App lacks " + strings.Join(g.App, ", ") + "; open the page, tick them under Permissions & events and save (GitHub has no API for this)", Current: "missing", Next: "present"}
-		u.manual[s.ID] = true
+		u.manual[app.ID] = true
 		u.links = append(u.links, g.Settings)
-		out = append(out, s)
+		out = append(out, app)
 	}
 	if len(g.Install) > 0 {
-		s := op.Step{ID: "approve:" + id, Action: "approve the new permissions", Target: g.Approve, Detail: "the installation has not approved " + strings.Join(g.Install, ", ") + "; open the page, choose the Nibfin App and accept the new permissions", Current: "not approved", Next: "approved"}
-		u.manual[s.ID] = true
+		u.manual[approve.ID] = true
 		u.links = append(u.links, g.Approve)
-		out = append(out, s)
+		out = append(out, approve)
 	}
 	return out, nil
+}
+
+// gapSteps are the manual items of the owner id's App (app-permissions:<id>)
+// and its installation (approve:<id>) for the gaps g.
+func gapSteps(id string, g setup.Gaps) (app, approve op.Step) {
+	app = op.Step{ID: "app-permissions:" + id, Action: "add in the App settings", Target: g.Settings, Detail: "the App lacks " + strings.Join(g.App, ", ") + "; open the page, tick them under Permissions & events and save (GitHub has no API for this)", Current: "missing", Next: "present"}
+	approve = op.Step{ID: "approve:" + id, Action: "approve the new permissions", Target: g.Approve, Detail: "the installation has not approved " + strings.Join(g.Install, ", ") + "; open the page, choose the Nibfin App and accept the new permissions", Current: "not approved", Next: "approved"}
+	return app, approve
 }
 
 func (u *hosted) Apply(ctx context.Context, plan op.Plan) error {
@@ -445,8 +462,8 @@ func (u *hosted) Apply(ctx context.Context, plan op.Plan) error {
 	}
 	if s, ok := changes[idImage]; ok {
 		err := op.Track(ctx, s, func() error {
-			if u.host != nil {
-				return u.host.Pull(ctx, u.ref)
+			if u.run != nil {
+				return u.run.Pull(ctx, u.ref)
 			}
 			return u.rd.Pull(ctx)
 		})
@@ -454,8 +471,8 @@ func (u *hosted) Apply(ctx context.Context, plan op.Plan) error {
 			return err
 		}
 	}
-	if u.host != nil {
-		if err := u.host.Apply(ctx, op.Changes(u.hostSteps)); err != nil {
+	if u.run != nil {
+		if err := u.run.Apply(ctx, op.Changes(u.hostSteps)); err != nil {
 			return err
 		}
 	}
@@ -487,6 +504,7 @@ func (u *hosted) ReadBack(ctx context.Context, plan op.Plan) (op.Result, error) 
 	var checks op.Checks
 	checks.Expect(plan.Steps...)
 	r := op.Result{"image": u.ref, "commit": u.commit}
+	notes, links := slices.Clone(plan.Notes), slices.Clone(u.links)
 	fail := func(err error) (op.Result, error) { return checks.Fill(r, plan.Notes, err), err }
 	var failed []string
 	for _, s := range plan.Steps {
@@ -495,8 +513,8 @@ func (u *hosted) ReadBack(ctx context.Context, plan op.Plan) (op.Result, error) 
 		}
 		var has bool
 		var err error
-		if u.host != nil {
-			has, err = u.host.ImagePresent(ctx, u.ref)
+		if u.run != nil {
+			has, err = u.run.ImagePresent(ctx, u.ref)
 		} else {
 			has, err = u.rd.Present(ctx)
 		}
@@ -508,8 +526,8 @@ func (u *hosted) ReadBack(ctx context.Context, plan op.Plan) (op.Result, error) 
 			failed = append(failed, "the image")
 		}
 	}
-	if u.host != nil {
-		if err := u.host.ReadBack(ctx, &checks, r); err != nil {
+	if u.run != nil {
+		if err := u.run.ReadBack(ctx, &checks, r); err != nil {
 			return fail(err)
 		}
 	}
@@ -547,25 +565,37 @@ func (u *hosted) ReadBack(ctx context.Context, plan op.Plan) (op.Result, error) 
 		if err != nil {
 			return fail(err)
 		}
+		// A redeployed Worker is compared again: what it reports only now
+		// gets its item and link here.
 		id := strconv.FormatInt(wp.w.OwnerID(), 10)
-		if s, ok := findStep(plan.Steps, "app-permissions:"+id); ok {
+		app, approve := gapSteps(id, g)
+		if s, ok := findStep(plan.Steps, app.ID); ok || len(g.App) > 0 {
+			if !ok {
+				s, links = app, append(links, g.Settings)
+			}
 			checks.Set(s, len(g.App) == 0, map[bool]string{true: "present", false: "missing: " + strings.Join(g.App, ", ")}[len(g.App) == 0], "add them at "+g.Settings+" under Permissions & events, then run gh nibfin upgrade again")
 			if len(g.App) > 0 {
 				failed = append(failed, "the App's permissions")
 			}
 		}
-		if s, ok := findStep(plan.Steps, "approve:"+id); ok {
+		if s, ok := findStep(plan.Steps, approve.ID); ok || len(g.Install) > 0 {
+			if !ok {
+				s, links = approve, append(links, g.Approve)
+			}
 			checks.Set(s, len(g.Install) == 0, map[bool]string{true: "approved", false: "not approved: " + strings.Join(g.Install, ", ")}[len(g.Install) == 0], "approve them at "+g.Approve+", then run gh nibfin upgrade again")
 			if len(g.Install) > 0 {
 				failed = append(failed, "the installation's approval")
 			}
 		}
+		if wp.redeploy && g.Unknown != "" {
+			notes = append(notes, "Nibfin App permissions of "+wp.w.URL()+" unknown: "+g.Unknown+".")
+		}
 	}
 	r["workers"] = workers
-	if len(u.links) > 0 {
-		r["links"] = u.links
+	if len(links) > 0 {
+		r["links"] = links
 	}
-	checks.Fill(r, plan.Notes, nil)
+	checks.Fill(r, notes, nil)
 	if len(failed) > 0 {
 		return r, op.Errorf(op.CodeNotApplied, "not current after upgrade: %s", strings.Join(failed, ", "))
 	}

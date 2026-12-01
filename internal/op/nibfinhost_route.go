@@ -131,7 +131,8 @@ func RunnerRemove(p RunnerRemoveParams) Operation {
 // hostLogin is login's rule on a host with the gh user's nibfin-host: the
 // providers with slots there are the ones login acts on (Proposal R5.34),
 // and the login runs that nibfin-host's image. ok is false when the user
-// has no nibfin-host here, and the earlier rule applies.
+// has no nibfin-host here, or it has no slot of the named provider (or of
+// any, without one): then the earlier rule of the Actions runners applies.
 func (l *login) hostLogin(ctx context.Context) (have map[string]bool, ok bool, err error) {
 	if Nibfin == nil {
 		return nil, false, nil
@@ -157,12 +158,8 @@ func (l *login) hostLogin(ctx context.Context) (have map[string]bool, ok bool, e
 			have[p.name] = true
 		}
 	}
-	where := l.host.Describe()
-	if l.p.Provider != "" && !have[l.p.Provider] {
-		return nil, true, Errorf(CodeNoRunners, "no %s Runners on %s; add Runners first: gh nibfin runner add %s", l.p.Provider, where, l.p.Provider)
-	}
-	if len(have) == 0 {
-		return nil, true, Errorf(CodeNoRunners, "no Runners on %s; add Runners first: gh nibfin runner add <claude|codex>", where)
+	if len(have) == 0 || l.p.Provider != "" && !have[l.p.Provider] {
+		return nil, false, nil
 	}
 	if l.ref == "" {
 		l.ref = set.Image

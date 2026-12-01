@@ -160,3 +160,11 @@ func (u *HostUpgradeNibfin) ActionsRunners(ctx context.Context) (int, error) {
 	}
 	return len(inv.Runners), nil
 }
+
+// Installed reports whether nibfin-host is installed here: it has slots, its
+// unit or a running service. A nibfin-host that runner remove took to 0
+// slots keeps only its settings, which upgrade does not install again.
+func (u *HostUpgradeNibfin) Installed() bool {
+	in, _ := u.n.inst()
+	return u.cur.Total() > 0 || in.HasUnit || in.Running()
+}

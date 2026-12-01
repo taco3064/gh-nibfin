@@ -703,3 +703,27 @@ func TestHostUpgrade(t *testing.T) {
 		t.Error("found on a stopped machine")
 	}
 }
+
+func TestHostLoginFallsBackToActionsRunners(t *testing.T) {
+	f := &fakeHost{volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{},
+		slots: map[string]*fakeSlot{"claude-1": {configured: true, unit: true, enabled: true, active: true, name: "h-claude-1", url: "https://github.com/o/r"}}}
+	n := newNFFake(t, f)
+	useSide(t, false)
+	n.installed(t, `{"worker":"`+nfWorker+`","user":42,"image":"`+nfImage+`","providers":{"codex":{"slots":1}}}`, nfImage)
+	old := JobImage
+	JobImage = func(context.Context, string) (string, error) {
+		return "", Errorf(CodeImageUnresolved, "the Jobs' image")
+	}
+	defer func() { JobImage = old }()
+	// claude has Actions runners here but no nibfin-host slot: the
+	// earlier rule applies, with the Jobs' image.
+	p, _, err := Run(context.Background(), Login(LoginParams{Provider: "claude", Interact: &recInteract{}}), &yes{})
+	if _, ok := findID(p.Steps, "login:claude"); !ok || Code(err) != CodeImageUnresolved {
+		t.Errorf("claude: %v %+v", err, p.Steps)
+	}
+	for _, c := range f.calls {
+		if hasArg(c, nfImage) {
+			t.Errorf("nibfin-host image used: %v", c)
+		}
+	}
+}
