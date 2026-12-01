@@ -650,7 +650,7 @@ func writeResult(w io.Writer, r op.Result, asJSON bool) {
 // watchPerson keeps the Dashboard's person view current over the same
 // status entry point the CLI calls.
 func watchPerson(ctx context.Context, send func(any)) error {
-	return live.Watch(ctx, live.Deps{Status: ops.Status, ReadIssue: status.ReadIssue, FollowHost: followHost, ReadNibfin: status.ReadNibfin},
+	return live.Watch(ctx, live.Deps{Status: ops.Status, ReadIssue: status.ReadIssue, ReadWorkerIssue: status.ReadWorkerIssue, FollowHost: followHost, ReadNibfin: status.ReadNibfin},
 		func(e live.Event) { send(e) })
 }
 

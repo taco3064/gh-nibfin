@@ -84,6 +84,38 @@ func TestReadIssueListed(t *testing.T) {
 	}
 }
 
+// TestReadWorkerIssue: on the Worker path the re-read Issue keeps its
+// pending comment and blockers but reads no Actions runs.
+func TestReadWorkerIssue(t *testing.T) {
+	routes := map[string]any{
+		"repos/a/one/issues/3": single("a/one", 3, "open", []string{"me"}, "scope", "pending"),
+		"repos/a/one/issues/3/events?per_page=100&page=1": []any{
+			map[string]any{"event": "labeled", "created_at": "2026-11-05T00:00:00Z", "actor": map[string]any{"id": 7}, "label": map[string]any{"name": "pending"}},
+		},
+		"repos/a/one/issues/3/comments?per_page=100&page=1": []any{
+			map[string]any{"id": 1, "user": map[string]any{"id": 7}, "body": repair.PendingMarker + "\nwhy", "html_url": "https://github.com/a/one/issues/3#c1", "created_at": "2026-11-05T00:00:01Z"},
+		},
+	}
+	fx := setup(t, routes)
+	fx.graph.repo("a/one", "WRITE").blockers[3] = []map[string]any{blocker("b/two", 9, "OPEN")}
+
+	is, listed, err := ReadWorkerIssue(context.Background(), "github.com", "me", op.RunnersReport{Runners: []op.RunnerState{}}, "a/one", 3)
+	if err != nil || !listed {
+		t.Fatalf("ReadWorkerIssue = %v, %v", listed, err)
+	}
+	if !is.Pending || is.PendingComment != "https://github.com/a/one/issues/3#c1" || len(is.BlockedBy) != 1 {
+		t.Errorf("issue = %+v", is)
+	}
+	if is.Runs == nil || len(is.Runs) != 0 || is.RunsError != nil {
+		t.Errorf("runs = %#v, %v", is.Runs, is.RunsError)
+	}
+	for _, g := range fx.gh.gets {
+		if strings.Contains(g, "/actions/") {
+			t.Errorf("ReadWorkerIssue read %s", g)
+		}
+	}
+}
+
 // TestListedRequest: an open request Issue without scope is in the person
 // view (the Scope stage), as a scope Issue is.
 func TestListedRequest(t *testing.T) {

@@ -68,6 +68,13 @@ func TestWatchFollowsNibfinHost(t *testing.T) {
 	}
 	// The job ends: the Worker is re-read once, then the Issue, which gets
 	// the new record.
+	fx.mu.Lock()
+	calls := append([]string(nil), fx.calls...)
+	fx.mu.Unlock()
+	// The Worker path re-reads the Issue without its Actions runs.
+	if len(calls) != 1 || calls[0] != "worker:a/one#3" {
+		t.Errorf("Issue re-reads = %v", calls)
+	}
 	fx.feed <- hostWith()
 	fx.until("nibfinHost")
 	n := fx.until("nibfin")

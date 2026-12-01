@@ -40,6 +40,9 @@ type Deps struct {
 	Status func(op.RepoParams) op.Operation
 	// ReadIssue re-reads one person-view Issue (status.ReadIssue).
 	ReadIssue func(ctx context.Context, host, user string, runners op.RunnersReport, repo string, number int) (status.Issue, bool, *op.Error)
+	// ReadWorkerIssue re-reads one person-view Issue on status's Worker
+	// path (status.ReadWorkerIssue), which reads no Actions runs.
+	ReadWorkerIssue func(ctx context.Context, host, user string, runners op.RunnersReport, repo string, number int) (status.Issue, bool, *op.Error)
 	// FollowHost follows the gh user's nibfin-host feed on this host
 	// (op.FollowNibfinHost) and returns why it ended; ReadNibfin re-reads
 	// status's Workers (status.ReadNibfin). Without them the Worker path
@@ -450,7 +453,11 @@ func (w *watcher) work(ctx context.Context) {
 					continue
 				}
 				t := now()
-				is, listed, err := w.d.ReadIssue(ctx, v.host, v.user, v.runners, r.repo, r.number)
+				read := w.d.ReadIssue
+				if v.nr.Path == status.PathWorker {
+					read = w.d.ReadWorkerIssue
+				}
+				is, listed, err := read(ctx, v.host, v.user, v.runners, r.repo, r.number)
 				if ctx.Err() != nil {
 					break
 				}

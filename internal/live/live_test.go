@@ -241,6 +241,30 @@ func (o *old) save() {
 	o.restore = func() { newGetter, now, defaultHost, newTicker, podmanEvents = o.g, o.n, o.h, o.tk, o.pe }
 }
 
+// readIssue is the fake Issue re-read; it records each call as prefix plus
+// the Issue's key, so the Worker path's reads are told apart.
+func (fx *fixture) readIssue(prefix string) func(ctx context.Context, host, user string, runners op.RunnersReport, repo string, n int) (status.Issue, bool, *op.Error) {
+	return func(ctx context.Context, host, user string, runners op.RunnersReport, repo string, n int) (status.Issue, bool, *op.Error) {
+		fx.mu.Lock()
+		k := key(repo, n)
+		fx.calls = append(fx.calls, prefix+k)
+		block, unlisted := fx.block, fx.unlisted[k]
+		fx.mu.Unlock()
+		if host != "github.com" || user != "me" || runners.Repo != "github.com/e/exec" {
+			fx.t.Errorf("ReadIssue(%s, %s, %+v)", host, user, runners)
+		}
+		if block != nil {
+			select {
+			case <-block:
+			case <-ctx.Done():
+			}
+		}
+		is := issues(n)[0]
+		is.Title = "re-read"
+		return is, !unlisted, nil
+	}
+}
+
 func (fx *fixture) deps() Deps {
 	return Deps{
 		Status: func(p op.RepoParams) op.Operation {
@@ -249,25 +273,8 @@ func (fx *fixture) deps() Deps {
 			}
 			return statusOp{fx}
 		},
-		ReadIssue: func(ctx context.Context, host, user string, runners op.RunnersReport, repo string, n int) (status.Issue, bool, *op.Error) {
-			fx.mu.Lock()
-			k := key(repo, n)
-			fx.calls = append(fx.calls, k)
-			block, unlisted := fx.block, fx.unlisted[k]
-			fx.mu.Unlock()
-			if host != "github.com" || user != "me" || runners.Repo != "github.com/e/exec" {
-				fx.t.Errorf("ReadIssue(%s, %s, %+v)", host, user, runners)
-			}
-			if block != nil {
-				select {
-				case <-block:
-				case <-ctx.Done():
-				}
-			}
-			is := issues(n)[0]
-			is.Title = "re-read"
-			return is, !unlisted, nil
-		},
+		ReadIssue:       fx.readIssue(""),
+		ReadWorkerIssue: fx.readIssue("worker:"),
 		FollowHost: func(ctx context.Context, send func(op.NibfinHostReport)) error {
 			fx.mu.Lock()
 			fx.follows++
