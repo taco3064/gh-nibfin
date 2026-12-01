@@ -235,11 +235,11 @@ func (r *hostRemove) revoke(ctx context.Context) error {
 func (r *hostRemove) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 	var checks Checks
 	checks.Expect(plan.Steps...)
+	if r.n == nil {
+		return nil, Errorf(CodeInvalidArgument, "runner remove reads back only a plan it made")
+	}
 	res := Result{"host": r.host.Describe(), "provider": r.prov.name}
 	fail := func(err error) (Result, error) { return checks.Fill(res, nil, err), err }
-	if r.n == nil {
-		return fail(Errorf(CodeInvalidArgument, "runner remove reads back only a plan it made"))
-	}
 	n, err := loadHost(ctx, r.host, r.caller.ID)
 	if err != nil {
 		return fail(err)
@@ -267,6 +267,11 @@ func (r *hostRemove) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 		case idSettings:
 			set(s, in.Settings != nil && got == want, fmt.Sprint(got), fmt.Sprintf("%d slots in settings.json, not %d", got, want))
 		case idService:
+			if r.next.Total() == 0 {
+				// Restarted with 0 slots, then stopped below.
+				checks.Set(s, true, "restarted, then stopped", "")
+				continue
+			}
 			set(s, in.Running(), orUnknown(in.Active), n.service()+" is "+orUnknown(in.Active))
 		case "wait":
 			checks.Set(s, true, "done", "")

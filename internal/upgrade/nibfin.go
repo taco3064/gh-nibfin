@@ -66,7 +66,7 @@ type redeployer interface {
 // side is what upgrade reads from GitHub and this host; tests replace it.
 type side interface {
 	// Account is the gh user and whether setup has run for them.
-	Account(ctx context.Context) (setup.Account, bool, error)
+	Account(ctx context.Context) (caller, bool, error)
 	// Host is the user's nibfin-host on this host, nil when there is none.
 	Host(ctx context.Context, user int64) (nibfinHost, error)
 	// Records are the Workers in the caller's record gist.
@@ -90,8 +90,15 @@ var newSide = func() (side, error) {
 
 type realSide struct{ gh setup.RESTClient }
 
-func (s realSide) Account(ctx context.Context) (setup.Account, bool, error) {
-	return setup.SetupAccount(ctx, s.gh)
+// caller is the current gh user.
+type caller struct {
+	ID    int64
+	Login string
+}
+
+func (s realSide) Account(ctx context.Context) (caller, bool, error) {
+	a, setUp, err := setup.SetupAccount(ctx, s.gh)
+	return caller{ID: a.ID(), Login: a.Login()}, setUp, err
 }
 
 func (realSide) Host(ctx context.Context, user int64) (nibfinHost, error) {
@@ -154,7 +161,7 @@ func (r *router) Plan(ctx context.Context) (op.Plan, error) {
 	if err != nil {
 		return plan, err
 	}
-	h, err := s.Host(ctx, a.ID())
+	h, err := s.Host(ctx, a.ID)
 	if err != nil {
 		return plan, err
 	}
@@ -223,7 +230,7 @@ type workerPlan struct {
 type hosted struct {
 	p       Params
 	s       side
-	account setup.Account
+	account caller
 	host    nibfinHost
 
 	// The records, once read; read is true then.
@@ -271,7 +278,7 @@ func (u *hosted) Plan(ctx context.Context) (op.Plan, error) {
 			u.notes = append(u.notes, "The "+strconv.Itoa(n)+" GitHub Actions runners on "+u.host.Describe()+" are left as they are.")
 		}
 	} else {
-		u.notes = append(u.notes, "This machine has no nibfin-host for "+u.account.Login()+"; gh nibfin runner add installs one.")
+		u.notes = append(u.notes, "This machine has no nibfin-host for "+u.account.Login+"; gh nibfin runner add installs one.")
 	}
 	if err := u.planWorkers(ctx); err != nil {
 		return plan, err
@@ -288,7 +295,7 @@ func (u *hosted) Plan(ctx context.Context) (op.Plan, error) {
 		if u.host != nil {
 			present, err = u.host.ImagePresent(ctx, ref)
 		} else {
-			u.rd = u.s.Redeployer(ref, "nibfin-upgrade-"+strconv.FormatInt(u.account.ID(), 10), u.p)
+			u.rd = u.s.Redeployer(ref, "nibfin-upgrade-"+strconv.FormatInt(u.account.ID, 10), u.p)
 			present, err = u.rd.Present(ctx)
 		}
 		if err != nil {
@@ -300,7 +307,7 @@ func (u *hosted) Plan(ctx context.Context) (op.Plan, error) {
 	u.steps = append(u.steps, u.hostSteps...)
 	if len(redeploys) > 0 {
 		if u.rd == nil {
-			u.rd = u.s.Redeployer(ref, "nibfin-upgrade-"+strconv.FormatInt(u.account.ID(), 10), u.p)
+			u.rd = u.s.Redeployer(ref, "nibfin-upgrade-"+strconv.FormatInt(u.account.ID, 10), u.p)
 		}
 		u.steps = append(u.steps, setup.LoginStep())
 		u.steps = append(u.steps, redeploys...)

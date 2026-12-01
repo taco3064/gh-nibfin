@@ -12,7 +12,6 @@ import (
 	"testing"
 )
 
-
 const sampleSettings = `{"worker":"https://nibfin-7.octo.workers.dev","user":7,"name":"box-1a2b3c4d","image":"img@sha256:1",
 "providers":{"scripted":{"slots":1},"claude":{"slots":2,"model":"opus"}},"limits":{"enabled":false},"future":[1, 2]}`
 

@@ -27,10 +27,6 @@ type Records struct {
 	Invalid []string
 }
 
-// Found reports whether the gist holds any record file, usable or not:
-// only setup and setup --org write one.
-func (r Records) Found() bool { return len(r.Workers)+len(r.Invalid) > 0 }
-
 // RecordedWorker is one Worker and its owner.
 type RecordedWorker struct {
 	w worker
