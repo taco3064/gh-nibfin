@@ -58,7 +58,8 @@ selects the repository view instead (see [Status](#status)). A changing
 command shows its plan and asks to confirm; `--yes` skips the question.
 The plan lists every item the command considers, marking `[no change]` for
 those already in place and `[after start]` for those only known while it
-applies (after the machine starts, or after `setup`'s Cloudflare sign-in),
+applies (after the machine starts, after `setup`'s Cloudflare sign-in, or, for
+`init`'s registration, once it applies),
 then its notes. While it applies, each item prints
 `started:`, then `done:` or `failed:` on stderr. The result then lists each
 item as `[confirmed]` or `[not confirmed]` with the reason, also when the
@@ -237,9 +238,16 @@ before anything else: a member, a pending admin or a non-member is refused
 with `not_org_admin`, and a gh login that cannot read the membership gets
 `scope_missing` with `gh auth refresh -s read:org`.
 
+Next, before the image, setup reads the Worker record in the caller's gists
+(see [The Worker record](#the-worker-record)). A gh login whose
+`X-OAuth-Scopes` lacks `gist` stops here with `scope_missing` and
+`gh auth refresh -s gist`, before any write; a token whose scopes GitHub does
+not report goes on.
+
 The plan lists the owner, the image and, known only while it applies
 (`[after start]`), the Cloudflare sign-in, the `workers.dev` subdomain, the
-Worker, the App, the Worker secrets, the App's webhook and its installation.
+Worker, the App, the Worker secrets, the App's webhook, its installation and
+the Worker record (present, absent, or not usable and to be rewritten).
 After confirmation (`--yes` skips it) it:
 
 1. Pulls the latest attested Nibfin image (by digest, as `init` pins it)
@@ -293,6 +301,9 @@ After confirmation (`--yes` skips it) it:
    written to this host (R1.17).
 7. Opens the App's install page: choose All repositories and click Install.
    setup does not wait for it; the read-back reports the installation.
+8. Once the Worker is ready, records it in the caller's secret gist (below).
+   When setup stops before that, for example with `app_key_lost`, the record
+   is not written.
 
 A run again leaves what is in place as it is, and the read-back reports each
 such item as "No change needed":
@@ -323,8 +334,8 @@ run setup again. An App renamed on the create page whose Worker was lost
 later cannot be recognized either; the same advice applies.
 
 The result has `app` (the client id, and the slug and settings URL once
-verified), `workerUrl`, `items` and `notes`; never a key, a secret or a
-token. Errors keep their cause: `cloudflare_login_failed` (wrangler's login
+verified), `workerUrl`, `record` (`gist`: the record gist's URL), `items` and
+`notes`; never a key, a secret or a token. Errors keep their cause: `cloudflare_login_failed` (wrangler's login
 or token read), `cloudflare_api_failed` (with Cloudflare's own code),
 `app_manifest_failed` (the callback or the conversion), `worker_deploy_failed`
 (with wrangler's error output), `worker_error` (with the Worker's code, such
@@ -335,6 +346,41 @@ nowhere.
 In the Dashboard, the Runner view's "Nibfin App and Worker" card opens setup
 in the operation dialog. Its Cloudflare sign-in and its GitHub pages (the
 create page and the install page) show as steps with their URL and code.
+
+### The Worker record
+
+setup records where the owner's Worker is in one secret gist of the gh login
+(Proposal R5.89), so `init` and the other commands find it with the gh login
+alone instead of a Cloudflare sign-in. The gist has the description
+`Nibfin Worker record (gh nibfin setup; no secrets)` and one file per owner,
+`nibfin-worker-<owner id>.json`, so `setup` and `setup --org` share it and an
+update of one owner's file leaves the others as they are. A file holds:
+
+```json
+{
+  "version": 1,
+  "owner": { "login": "octo", "id": 42, "type": "User" },
+  "workerUrl": "https://nibfin-42.octo.workers.dev",
+  "app": { "slug": "nibfin-octo", "id": 9, "clientId": "Iv23..." }
+}
+```
+
+`app.slug` and `app.id` are written only when verified: from the manifest
+conversion, from the Worker's `/app/status`, or from `GET /apps/<slug>` with
+the same client id. The record never holds the App's private key, the webhook
+secret, a host key or a token (R1.17). A secret gist is unlisted but readable
+by anyone with its link; everything in it is a public identifier.
+
+setup finds the gist by listing `GET /gists?per_page=100&page=N` until a short
+page, keeping the gh user's own secret gists with that description; with more
+than one, the oldest is used and the read-back names the others in a note. The
+first run creates the gist once with `POST /gists` (`public: false`), not
+retried, so a lost answer never leaves two gists; the next run finds the gist
+GitHub created. A run again writes nothing when the owner's file already
+holds the same record ("No change needed") and otherwise updates that one
+file with `PATCH /gists/{id}` ("updated"). A write refused with 403 or 404 is
+`scope_missing` with `gh auth refresh -s gist`. Deleting the gist is safe: the
+next `setup` writes it again; until then `init` stops with `worker_missing`.
 
 ## Init
 
@@ -352,35 +398,36 @@ the earlier path below, unchanged; any other GitHub error stops init before any
 write. An App renamed on the create page or later is not recognised, so that
 account gets the earlier path too.
 
-The plan lists the image, the Cloudflare sign-in, the Worker and the
-registration (the last two known only after the sign-in, `[after start]`) and,
-for an admin of the repository, the settings items of the earlier path (labels,
-pull request creation, "Automatically delete head branches" off, rebase merge
+init finds the Worker while it plans, before anything is confirmed: it reads the
+owner's record from the gh user's secret gist
+(see [The Worker record](#the-worker-record)) with the gh login. It pulls no
+image, starts no container and signs in to Cloudflare nowhere (R5.36), so it
+runs unattended with `--yes` and from the Dashboard alike. A gh login whose
+`X-OAuth-Scopes` lacks `gist` stops with `scope_missing` and
+`gh auth refresh -s gist`. Without a record (no gist, or no file for the
+account), init stops with `worker_missing` and the advice to run
+`gh nibfin setup` first, which writes it; a record that cannot be used (bad
+JSON, unknown fields, another owner, or a Worker URL other than
+`https://nibfin-<user id>.<subdomain>.workers.dev`) stops the same way and
+names the gist. Nothing is written before the Worker is found. An account set
+up before the record existed gets the record by running `setup` again.
+
+The plan lists the Worker, found with its URL (`[no change]`), the
+registration (checked when init applies, `[after start]`) and, for an admin
+of the repository, the settings items of the earlier path (labels, pull
+request creation, "Automatically delete head branches" off, rebase merge
 only, "up to date" off and the default branch ruleset, each as described
 below) and the old workflow files. After confirmation (`--yes` skips it) it:
 
-1. Pulls the latest attested Nibfin image when it is not in local storage and
-   starts one idle container, `nibfin-init-<user id>-<repository id>`, on this
-   host's Podman (a stopped podman machine stops init before any write,
-   `machine_stopped`). It signs in to Cloudflare there with
-   `wrangler login --device`, every run, as `setup` does; the container, and
-   with it the sign-in, is removed before init goes on, also on failure and on
-   cancel. Nothing about the Worker or the App is stored on this host.
-2. Finds the Worker `nibfin-<user id>` on the Cloudflare account's
-   `workers.dev` subdomain (`CLOUDFLARE_ACCOUNT_ID` picks the account when the
-   login sees several). It never creates a subdomain or deploys anything: no
-   subdomain, no Worker, or a Worker that records no App stops init with
-   `worker_missing` and the advice to run `gh nibfin setup` first. Nothing in
-   the repository is written before the Worker is found.
-3. Asks the Worker's owner-only `GET /app/status` for the App's slug (R5.88),
+1. Asks the Worker's owner-only `GET /app/status` for the App's slug (R5.88),
    reads `GET /repos` and, when the repository is not listed, registers it with
    `PUT /repos/{owner}/{repo}`. The gh login's token goes only to the Worker's
    URL, never following a redirect.
-4. As an admin, applies the settings items where they differ, exactly as the
+2. As an admin, applies the settings items where they differ, exactly as the
    earlier path does. It writes no file, Secret or variable and no fork PR
    approval: the old `NIBFIN_GITHUB_TOKEN` Secret, `NIBFIN_EXECUTION_REPO`
    variable and fork PR approval setting are left as they are.
-5. As an admin, when any of the old Nibfin workflow files
+3. As an admin, when any of the old Nibfin workflow files
    (`nibfin-issue.yml`, `nibfin-shared-runner.yml`, `nibfin-job.yml`,
    `nibfin-runner-request.yml` under `.github/workflows/`) are on the default
    branch, opens one PR "Remove old Nibfin workflows" from
@@ -390,9 +437,9 @@ below) and the old workflow files. After confirmation (`--yes` skips it) it:
    When an open PR from the earlier `nibfin/init` branch exists, a note asks to
    close it, since it would add the workflows again.
 
-A collaborator without admin rights on the repository gets only the image, the
-sign-in, the Worker and the registration with their own Worker: init reads and
-changes no repository setting and opens no PR. The result carries
+A collaborator without admin rights on the repository gets only the Worker and
+the registration with their own Worker: init reads and changes no repository
+setting and opens no PR. The result carries
 `install.url`, `https://github.com/apps/<slug>/installations/new`, the
 collaborator's App install page, with a note asking an admin of the repository
 to install it there (R5.57). An admin of another account's repository gets the
@@ -401,10 +448,9 @@ installed. When the Worker reports no slug (its key is not usable, or it is an
 older Worker that does not report its App), init says why and to run
 `gh nibfin setup` instead of guessing a link.
 
-The read-back confirms the sign-in for this run, the Worker with its URL, the
-registration from `GET /repos` ("No change needed" when it was already listed)
-and, for an admin, the settings items and the cleanup PR or "none on <default
-branch>". A rerun reads every item as "No change needed" except the sign-in.
+The read-back confirms the Worker with its URL, the registration from
+`GET /repos` ("No change needed" when it was already listed) and, for an admin, the settings items and the cleanup PR or "none on <default
+branch>". A rerun reads every item as "No change needed".
 The result has `repo`, `workerUrl`, `registered`, `admin`, `install` when
 present, `cleanupPr` when the PR is open, the settings keys of the earlier path
 for an admin, `items` and `notes`; never a token.
@@ -1063,7 +1109,8 @@ also for `localhost`), and an `Origin` header, when present, must be exactly
   state; `noChange` marks an item already in place, which nothing applies;
   `afterStart` marks an item whose target or state is only known while the
   plan applies: after the machine starts (such as the slots `runner add`
-  chooses) or after `setup`'s Cloudflare sign-in. The dialog marks it "Known
+  chooses), after `setup`'s Cloudflare sign-in, or once `init` registers the
+  repository. The dialog marks it "Known
   during apply". A Secret's states
   are only `set` or `absent`. `notes` are advice and steps only you can take,
   such as the web-UI setting of `init`, absent when there are none; they are
