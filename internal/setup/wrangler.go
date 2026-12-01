@@ -5,8 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net/url"
 	"regexp"
 	"strings"
+	"sync"
+	"time"
+	"unicode"
 
 	"github.com/taco3064/gh-nibfin/internal/image"
 	"github.com/taco3064/gh-nibfin/internal/op"
@@ -56,6 +60,7 @@ func cfLogin(ctx context.Context, b box, t *op.Terminal, ia op.Interactor) error
 	}
 	sc := &deviceScanner{emit: ia.Step}
 	err := b.run(ctx, command{argv: argv, stdout: sc, stderr: sc})
+	sc.stop()
 	if err != nil {
 		err = childError(ctx, err, empty, op.CodeCloudflareLoginFailed, "wrangler login")
 		ia.Step(op.LoginStep{Provider: providerCloudflare, Kind: op.StepFailed, Message: err.Error()})
@@ -71,20 +76,53 @@ var (
 	devicePattern = regexp.MustCompile(`\b[A-Z0-9]{4}-[A-Z0-9]{4}\b`)
 )
 
-// maxScan bounds the unterminated output the scanner keeps.
-const maxScan = 64 << 10
+const (
+	// maxScan bounds the unterminated output the scanner keeps.
+	maxScan = 64 << 10
+	// codeLabel is the text wrangler prints just before the device code,
+	// either on the same line or on its own line after it.
+	codeLabel = "enter the code"
+	// maxCode bounds a code read after the label; longer text is not taken
+	// as a code.
+	maxCode = 64
+	// fallbackDelay is how long after the URL the scanner waits for a code
+	// before it passes wrangler's own text on instead.
+	fallbackDelay = 5 * time.Second
+	// maxKeptLines and maxKeptBytes bound the text after the URL that the
+	// fallback passes on.
+	maxKeptLines = 6
+	maxKeptBytes = 300
+)
 
 // deviceScanner turns wrangler's device login output into an open_url and
-// a device_code step. Only complete lines are read, so a URL split across chunks is
-// seen whole. The output itself is never returned or logged.
+// a device_code step. Only complete lines are read, so a URL or code split
+// across chunks is seen whole. The code is found by the label wrangler
+// prints before it, not by its shape, since Cloudflare decides that shape.
+// When no code is recognised shortly after the URL, one device_code step
+// carries the few lines wrangler printed after the URL, so the person still
+// sees the code. Nothing else from the output is returned or logged.
+//
+// The fallback timer runs on its own goroutine, so a mutex guards the state
+// and every emit; stop ends the scanner so no step follows the login's end.
 type deviceScanner struct {
-	emit    func(op.LoginStep)
-	tail    []byte
-	sawURL  bool
-	sawCode bool
+	emit  func(op.LoginStep)
+	delay time.Duration // fallbackDelay when zero
+
+	mu       sync.Mutex
+	tail     []byte
+	sawURL   bool
+	sawCode  bool
+	labelled bool // the label line was seen; the next non-empty line is the code
+	late     bool // the timer fired before any text was kept
+	stopped  bool
+	kept     []string
+	keptLen  int
+	timer    *time.Timer
 }
 
 func (d *deviceScanner) Write(b []byte) (int, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	d.tail = append(d.tail, b...)
 	for {
 		i := bytes.IndexAny(d.tail, "\r\n")
@@ -100,20 +138,125 @@ func (d *deviceScanner) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
+// stop ends the scanner: the fallback timer is cancelled and no step is
+// emitted afterwards.
+func (d *deviceScanner) stop() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.stopped = true
+	if d.timer != nil {
+		d.timer.Stop()
+	}
+}
+
 func (d *deviceScanner) line(raw string) {
-	l := ansiPattern.ReplaceAllString(raw, "")
+	if d.stopped {
+		return
+	}
+	l := printable(ansiPattern.ReplaceAllString(raw, ""))
+	urlLine := false
 	if !d.sawURL {
 		if u := urlPattern.FindString(l); u != "" {
-			d.sawURL = true
+			d.sawURL, urlLine = true, true
 			d.emit(op.LoginStep{Provider: providerCloudflare, Kind: op.StepOpenURL, URL: u, Message: "open this URL and approve the Cloudflare sign-in"})
+			delay := d.delay
+			if delay <= 0 {
+				delay = fallbackDelay
+			}
+			d.timer = time.AfterFunc(delay, d.timeout)
 		}
 	}
-	if !d.sawCode {
-		if c := devicePattern.FindString(l); c != "" {
-			d.sawCode = true
-			d.emit(op.LoginStep{Provider: providerCloudflare, Kind: op.StepDeviceCode, Code: c, Message: "check that Cloudflare shows this code"})
+	if d.sawCode {
+		return
+	}
+	if c := d.code(l); c != "" {
+		d.sawCode = true
+		d.emit(op.LoginStep{Provider: providerCloudflare, Kind: op.StepDeviceCode, Code: c, Message: "enter this code at the URL"})
+		return
+	}
+	if d.sawURL && !urlLine {
+		d.keep(l)
+		if d.late && len(d.kept) > 0 {
+			d.fallback()
 		}
 	}
+}
+
+// code returns the device code the line l holds, or "": a user_code in a
+// URL, the text after the label (on its line or the next non-empty one),
+// or the older XXXX-XXXX form anywhere.
+func (d *deviceScanner) code(l string) string {
+	for _, raw := range urlPattern.FindAllString(l, -1) {
+		if u, err := url.Parse(raw); err == nil {
+			if c := strings.TrimSpace(u.Query().Get("user_code")); c != "" && len(c) <= maxCode {
+				return c
+			}
+		}
+	}
+	t := strings.TrimSpace(l)
+	if d.labelled && t != "" {
+		d.labelled = false
+		if len(t) <= maxCode {
+			return t
+		}
+	}
+	if i := strings.Index(strings.ToLower(l), codeLabel); i >= 0 {
+		rest := strings.TrimSpace(l[i+len(codeLabel):])
+		rest = strings.TrimSpace(strings.TrimPrefix(rest, ":"))
+		if rest == "" {
+			d.labelled = true
+		} else if len(rest) <= maxCode {
+			return rest
+		}
+	}
+	return devicePattern.FindString(l)
+}
+
+// keep adds a non-empty line after the URL to the fallback text, within its
+// bounds.
+func (d *deviceScanner) keep(l string) {
+	t := strings.TrimSpace(l)
+	if t == "" || len(d.kept) >= maxKeptLines || d.keptLen >= maxKeptBytes {
+		return
+	}
+	if room := maxKeptBytes - d.keptLen; len(t) > room {
+		t = strings.ToValidUTF8(t[:room], "")
+	}
+	d.kept = append(d.kept, t)
+	d.keptLen += len(t)
+}
+
+// timeout runs when no code was recognised within the delay after the URL.
+func (d *deviceScanner) timeout() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.stopped || d.sawCode {
+		return
+	}
+	if len(d.kept) == 0 {
+		d.late = true
+		return
+	}
+	d.fallback()
+}
+
+// fallback emits the one device_code step that carries wrangler's own text
+// after the URL.
+func (d *deviceScanner) fallback() {
+	d.sawCode = true
+	d.emit(op.LoginStep{Provider: providerCloudflare, Kind: op.StepDeviceCode, Code: strings.Join(d.kept, " "),
+		Message: "no Cloudflare code was recognised; this is what wrangler printed after the URL"})
+}
+
+// printable drops control characters left after ANSI stripping, so wrangler's
+// text cannot drive the terminal it is shown on.
+func printable(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && r != '\t' {
+			return -1
+		}
+		return r
+	}, s)
 }
 
 // cfToken reads the token of the login in b. It stays in memory and is used

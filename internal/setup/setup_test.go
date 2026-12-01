@@ -124,7 +124,7 @@ func TestFirstRunCreatesEverything(t *testing.T) {
 	if !slices.Equal(kinds, wantKinds) {
 		t.Errorf("steps = %v", kinds)
 	}
-	if e.ia.steps[1].Code != "ABCD-EFGH" || !strings.HasPrefix(e.ia.steps[0].URL, "https://dash.cloudflare.com/") {
+	if e.ia.steps[1].Code != "a9aaAaAa" || !strings.HasPrefix(e.ia.steps[0].URL, "https://dash.cloudflare.com/") {
 		t.Errorf("cloudflare steps = %+v", e.ia.steps[:2])
 	}
 	e.leaks(r, err)
