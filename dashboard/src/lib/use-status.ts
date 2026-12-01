@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { Change } from '@/lib/issue'
 import { openLive, type LiveEvent } from '@/lib/live'
+import { withNibfinHost } from '@/lib/nibfin'
 import { applyPersonChanges, replaceIssue } from '@/lib/person'
 import { complete, dropPartial, fillPersonView, takePartial, type Loading, type Shown } from '@/lib/partial'
 import { openSession, readProof, readStatus, type ApiError } from '@/lib/session'
@@ -17,7 +18,8 @@ export type Connection =
 // runs, off with the reason once it ended.
 export type Live = { state: 'connecting' } | { state: 'on' } | { state: 'off'; error: ApiError }
 
-// Podman is whether the server follows this host's Job events.
+// Podman is whether the server follows this host's Job events: podman
+// events on the earlier path, nibfin-host's feed on the Worker path.
 export interface Podman {
   watching: boolean
   error?: ApiError
@@ -138,6 +140,15 @@ export function useStatus(): Status {
           break
         case 'podman':
           setPodman({ watching: e.watching, ...(e.error ? { error: e.error } : {}) })
+          break
+        case 'nibfinHost': {
+          setPodman({ watching: e.watching, ...(e.error ? { error: e.error } : {}) })
+          const rep = e.nibfinHost
+          if (rep) setData((d) => withNibfinHost(d, rep))
+          break
+        }
+        case 'nibfin':
+          setData((d) => ({ ...d, nibfin: e.nibfin }))
           break
         case 'error':
           if (e.source === 'github') setCheckError(e.error)

@@ -1,26 +1,25 @@
 import { useState, type ReactNode } from 'react'
-import { CloudCog, KeyRound, LogIn, MemoryStick, Minus, Plus, Server, type LucideIcon } from 'lucide-react'
+import { CloudCog, KeyRound, LogIn, Minus, Plus, Server, type LucideIcon } from 'lucide-react'
 
-import { tones } from '@/components/issue/tones'
 import { OperationDialog } from '@/components/operation'
 import { Note } from '@/components/shell/note'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { commandByApi } from '@/lib/commands'
 import type { Change } from '@/lib/issue'
 import { providerTitle } from '@/lib/login'
 import type { Command, Values } from '@/lib/operation'
-import { busyIssue, elapsed, jobLabel, providerPreset, slotsByProvider, type Label } from '@/lib/runner'
-import { hasNoRunner } from '@/lib/shell'
+import { busyIssue, providerPreset, slotsByProvider } from '@/lib/runner'
+import { onWorkerPath } from '@/lib/nibfin'
+import { noRunner } from '@/lib/shell'
 import type { Activity, ApiError, HostReport, PersonView, ProviderReport, RunnerState } from '@/lib/status'
-import { cn } from '@/lib/utils'
 
 import { BusyTimeline } from './busy-timeline'
-import { MemoryGauge } from './memory-gauge'
+import { ErrorText, HostCard, Tag } from './host-card'
 import { RunnerTile } from './runner-tiles'
 import { useActivity, useNow, type ActivityView } from './use-activity'
 import { useCommands, type CommandsState } from './use-commands'
+import { WorkerSections } from './worker-sections'
 
 const code = 'rounded-sm bg-[var(--nf-code-bg)] px-1.5 py-0.5 font-mono text-[0.85em] break-words text-[var(--nf-code)]'
 
@@ -28,8 +27,10 @@ type Opener = (api: string, provider: string) => void
 
 // RunnerView shows this host's runner state: the machine and its memory
 // gauge, each provider's login and Runner tiles with what each Runner is
-// doing, and each Runner's busy periods of the last 24 hours. It opens
-// runner add, runner remove, login and setup in the operation dialog. onFinished
+// doing, and each Runner's busy periods of the last 24 hours. On status's
+// Worker path these come from nibfin-host and the Nibfin Worker
+// (WorkerSections), and upgrade is offered too. It opens runner add, runner
+// remove, login, setup and upgrade in the operation dialog. onFinished
 // reads the status again after a dialog that applied something; each newer
 // status read reads the activity again. A busy Runner's Issue that data
 // lists is drawn with the shared Issue element; onChanged applies its
@@ -44,7 +45,6 @@ export function RunnerView({
   onFinished?: () => void
 }) {
   const commands = useCommands()
-  const activity = useActivity(data)
   const [open, setOpen] = useState<{ command: Command; initial: Values } | null>(null)
 
   const opener: Opener | undefined =
@@ -55,15 +55,27 @@ export function RunnerView({
         }
       : undefined
   const has = (api: string) => commands.state === 'loaded' && commandByApi(commands.commands, api) !== undefined
-  // Without a complete Runner the guide leads; the host and the providers
-  // still show below it.
-  const none = hasNoRunner(data.host)
+  // Without a Runner the guide leads; the host and the providers still
+  // show below it. A host that could not be read is not without one.
+  const worker = onWorkerPath(data)
+  const none = noRunner(data)
 
   return (
     <>
       <CommandsNote commands={commands} />
-      {none && <NoRunnerGuide host={data.host} open={has('runner-add') ? opener : undefined} />}
-      <RunnerSections data={data} onChanged={onChanged} open={opener} has={has} runnersError={!none} activity={activity} />
+      {none && (
+        <NoRunnerGuide
+          host={data.host}
+          open={has('runner-add') ? opener : undefined}
+          setup={has('setup') ? opener : undefined}
+          error={worker ? undefined : data.host.runners.error}
+        />
+      )}
+      {worker ? (
+        <WorkerSections data={data} open={opener} has={has} />
+      ) : (
+        <EarlierSections data={data} onChanged={onChanged} open={opener} has={has} runnersError={!none} />
+      )}
       <SetupCard open={has('setup') ? opener : undefined} />
       {open && (
         <OperationDialog
@@ -88,21 +100,11 @@ function CommandsNote({ commands }: { commands: CommandsState }) {
   )
 }
 
-function ErrorText({ error, className }: { error: ApiError; className?: string }) {
-  return (
-    <p data-slot="error" className={cn('text-sm break-words text-danger', className)}>
-      <code className="font-semibold">{error.code}</code>: {error.message}
-    </p>
-  )
-}
-
-function Tag({ label, icon: I, slot }: { label: Label; icon?: LucideIcon; slot: string }) {
-  return (
-    <Badge variant="outline" data-badge={slot} className={cn('whitespace-normal', tones[label.tone])}>
-      {I && <I aria-hidden="true" />}
-      {label.text}
-    </Badge>
-  )
+// EarlierSections reads the Actions runners' activity for the earlier
+// path's sections; the Worker path never reads it.
+function EarlierSections(props: Omit<Parameters<typeof RunnerSections>[0], 'activity'>) {
+  const activity = useActivity(props.data)
+  return <RunnerSections {...props} activity={activity} />
 }
 
 // RunnerSections is the host card and one section per provider. runnersError
@@ -164,103 +166,6 @@ function RunnerSections({
       ))}
       {slots.length > 0 && <BusyTimeline slots={slots} activity={activity.timeline} />}
     </>
-  )
-}
-
-// HostJobs lists the running Job containers no Runner was matched to, and
-// says when the containers could not be read.
-function HostJobs({ activity, now }: { activity?: Activity; now: number }) {
-  if (!activity) return null
-  const { unattributed, containersError, jobsError } = activity
-  return (
-    <>
-      {unattributed.map((j, i) => {
-        const took = elapsed(j.startedAt, now)
-        return (
-          <p key={i} data-slot="host-job" className="text-sm break-words">
-            <span className="text-muted-foreground">Job running on this host: </span>
-            {j.issueUrl ? (
-              <a href={j.issueUrl} target="_blank" rel="noreferrer" className="font-medium text-link underline-offset-2 hover:underline">
-                {jobLabel(j)}
-              </a>
-            ) : (
-              <span className="font-medium">{jobLabel(j)}</span>
-            )}
-            {took && <span className="text-muted-foreground"> for {took}</span>}
-          </p>
-        )
-      })}
-      {containersError && containersError.message !== jobsError?.message && (
-        <p data-slot="containers-error" className="text-sm break-words text-muted-foreground">
-          Job containers could not be read: {containersError.code}: {containersError.message}
-        </p>
-      )}
-    </>
-  )
-}
-
-function HostCard({ host, activity, now }: { host: HostReport; activity?: Activity; now: number }) {
-  const h = host.host
-  const m = host.memory
-  const repo = host.runners.repo
-  return (
-    <Card className="gap-4 border-border-subtle py-4" data-card="host">
-      <CardHeader className="px-4 sm:px-6">
-        <CardTitle>
-          <h2 className="flex items-center gap-2 text-base">
-            <Server aria-hidden="true" className="size-5 shrink-0" />
-            <span className="min-w-0 wrap-anywhere">{h.describe || 'This host'}</span>
-          </h2>
-        </CardTitle>
-        {(h.machine || h.vmType) && (
-          <CardDescription className="wrap-anywhere">
-            {h.machine && (
-              <>
-                Machine <span className="font-medium text-foreground">{h.machine}</span>
-              </>
-            )}
-            {h.machine && h.vmType && ' · '}
-            {h.vmType && <>VM type {h.vmType}</>}
-          </CardDescription>
-        )}
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4 px-4 sm:px-6">
-        <dl className="grid gap-4 sm:grid-cols-2">
-          <div className="flex flex-col gap-1.5">
-            <dt className="text-sm text-muted-foreground">State</dt>
-            <dd className="flex flex-col gap-1.5">
-              {h.error ? (
-                <ErrorText error={h.error} />
-              ) : (
-                <Tag slot="machine" label={h.running ? { text: 'Running', tone: 'success' } : { text: 'Stopped', tone: 'warning' }} />
-              )}
-            </dd>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <dt className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              <MemoryStick aria-hidden="true" className="size-4" />
-              Free memory
-            </dt>
-            <dd className="flex flex-col gap-1.5">
-              {m?.error ? (
-                <ErrorText error={m.error} />
-              ) : m && m.totalKB > 0 ? (
-                <MemoryGauge memory={m} />
-              ) : (
-                <p className="text-sm text-muted-foreground">Not read</p>
-              )}
-            </dd>
-          </div>
-        </dl>
-        {repo && (
-          <p data-slot="repo" className="text-sm break-words">
-            <span className="text-muted-foreground">Runners serve </span>
-            <span className="font-medium">{repo}</span>
-          </p>
-        )}
-        <HostJobs activity={activity} now={now} />
-      </CardContent>
-    </Card>
   )
 }
 
@@ -417,10 +322,11 @@ function SetupCard({ open }: { open?: Opener }) {
   )
 }
 
-// NoRunnerGuide guides runner add then init when this host has no Runner
-// yet; Add Runners… opens runner add per provider.
-function NoRunnerGuide({ host, open }: { host: HostReport; open?: Opener }) {
-  const error = host.runners.error
+// NoRunnerGuide guides setup, runner add and init when this host has no
+// Runner yet (Proposal R9.18); Set up… opens setup and Add Runners… opens
+// runner add per provider. error is why the earlier path's Runners could
+// not be read.
+function NoRunnerGuide({ host, open, setup, error }: { host: HostReport; open?: Opener; setup?: Opener; error?: ApiError }) {
   const providers = (host.providers ?? []).map((p) => p.provider)
   const list = providers.length > 0 ? providers : ['claude', 'codex']
   return (
@@ -432,7 +338,7 @@ function NoRunnerGuide({ host, open }: { host: HostReport; open?: Opener }) {
             This host has no Runner yet
           </h2>
         </CardTitle>
-        <CardDescription>Nibfin runs its work on Runners on this host. Set them up in two steps.</CardDescription>
+        <CardDescription>Nibfin runs its work on Runners on this host. Set them up in three steps.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {error && (
@@ -442,6 +348,20 @@ function NoRunnerGuide({ host, open }: { host: HostReport; open?: Opener }) {
         )}
         <ol className="flex flex-col gap-4">
           <Step n={1}>
+            <p>
+              Run <code className={code}>gh nibfin setup</code> once for your account: it creates your Nibfin App and deploys its Worker.
+            </p>
+            <p className="text-sm text-muted-foreground">Already done? Go on with step 2.</p>
+            {setup && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                <Button variant="outline" size="sm" onClick={() => setup('setup', '')} data-open="setup" data-guide-open="setup">
+                  <CloudCog aria-hidden="true" />
+                  Set up…
+                </Button>
+              </div>
+            )}
+          </Step>
+          <Step n={2}>
             <p>
               Run <code className={code}>gh nibfin runner add &lt;claude|codex&gt;</code> in the repository the Runners
               should serve.
@@ -458,7 +378,7 @@ function NoRunnerGuide({ host, open }: { host: HostReport; open?: Opener }) {
               </div>
             )}
           </Step>
-          <Step n={2}>
+          <Step n={3}>
             <p>
               Run <code className={code}>gh nibfin init</code> in each repository that should use Nibfin.
             </p>

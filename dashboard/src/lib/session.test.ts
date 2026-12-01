@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { api, apiGet, applyPlan, applyStream, openSession, planStream, readProof, readStatus, resetSession, sendCode } from './session'
+import { api, apiGet, apiGetText, applyPlan, applyStream, openSession, planStream, readProof, readStatus, resetSession, sendCode } from './session'
 
 vi.stubGlobal('location', { pathname: '/', search: '' })
 
@@ -388,5 +388,29 @@ describe('planStream', () => {
 
   it('needs a session', async () => {
     expect(await planStream('upgrade', {}, () => {})).toMatchObject({ ok: false, error: { code: 'session_required' } })
+  })
+})
+
+describe('apiGetText', () => {
+  const text = (status: number, body: string) => vi.fn(() => Promise.resolve(new Response(body, { status })))
+
+  it('reads text with the session', async () => {
+    expect(await apiGetText('/api/job-log?id=x', text(200, 'log'))).toMatchObject({ ok: false, error: { code: 'session_required' } })
+    await openSession('P', reply(200, { session: 'S1' }))
+    const f = text(200, '<b>step</b>\n')
+    expect(await apiGetText('/api/job-log?id=x', f)).toEqual({ ok: true, value: '<b>step</b>\n' })
+    const init = f.mock.calls[0] as unknown as [string, RequestInit]
+    expect(init[1]).toMatchObject({ method: 'GET', headers: { 'X-Nibfin-Session': 'S1' } })
+  })
+
+  it('keeps the error of a refusal', async () => {
+    await openSession('P', reply(200, { session: 'S1' }))
+    expect(await apiGetText('/x', text(404, JSON.stringify({ error: { code: 'host_log_missing', message: 'gone' } })))).toEqual({
+      ok: false,
+      error: { code: 'host_log_missing', message: 'gone' },
+    })
+    expect(await apiGetText('/x', text(502, 'oops'))).toEqual({ ok: false, error: { code: 'error', message: '/x answered 502' } })
+    const broken = vi.fn(() => Promise.reject(new Error('down')))
+    expect(await apiGetText('/x', broken)).toMatchObject({ ok: false, error: { code: 'network_error' } })
   })
 })

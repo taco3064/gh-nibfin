@@ -1,0 +1,93 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+
+import type { NibfinHostReport, NibfinReport, PersonView } from '@/lib/status'
+
+import { WorkerSections } from './worker-sections'
+
+const nh: NibfinHostReport = {
+  installed: true,
+  service: 'active',
+  image: 'ghcr.io/taco3064/nibfin@sha256:aaaa',
+  name: 'box',
+  link: { state: 'connected', since: '2026-12-01T10:00:00Z' },
+  slots: [{ provider: 'claude', total: 2, busy: 1 }],
+  jobs: [{ id: '0b8e6c1e-4c1a-4f6e-9a39-2f1b6f0c9d11', repo: 'acme/web', issue: 42, stage: 'deliver', provider: 'claude', state: 'running', startedAt: '2026-12-01T10:05:00Z' }],
+}
+
+const hostWorker: NibfinReport = {
+  path: 'worker',
+  source: 'host',
+  host: 'present',
+  workers: [
+    {
+      url: 'https://nibfin-42.octo.workers.dev',
+      owner: 'octo',
+      queue: { queued: 3, running: 1, hostsOnline: 1, hostsTotal: 2 },
+      records: [{ repo: 'acme/web', issue: 41, stage: 'shape', host: 'box', startedAt: new Date(Date.now() - 3600_000).toISOString(), endedAt: new Date(Date.now() - 1800_000).toISOString(), result: 'success' }],
+      repos: [{ repo: 'acme/web', worker: 'https://nibfin-42.octo.workers.dev' }],
+    },
+  ],
+}
+
+function view(n: NibfinReport, host?: NibfinHostReport): PersonView {
+  return {
+    nibfin: n,
+    host: {
+      host: { describe: 'podman machine m', running: true },
+      memory: { totalKB: 16 << 20, availableKB: 9 << 20 },
+      runners: { runners: [] },
+      providers: [{ provider: 'claude', loggedIn: true }],
+      ...(host ? { nibfinHost: host } : {}),
+    },
+    latestImage: {},
+    githubHost: 'github.com',
+    repos: [],
+    truncated: false,
+    nibfinRepos: [],
+  }
+}
+
+const render = (v: PersonView) => renderToStaticMarkup(<WorkerSections data={v} has={() => true} open={() => {}} />)
+
+describe('WorkerSections', () => {
+  it('shows each slot, the busy job with its log, the Worker and the lanes', () => {
+    const html = render(view(hostWorker, nh))
+    expect(html).toContain('data-slot-card="claude-1" data-state="busy"')
+    expect(html).toContain('data-slot-card="claude-2" data-state="idle"')
+    expect(html).toContain('href="https://github.com/acme/web/issues/42"')
+    expect(html).toContain('data-action="open-log"')
+    expect(html).toContain('Connected to the Worker')
+    expect(html).toContain('data-slot="queue"')
+    expect(html).toContain('data-lane="1"')
+    expect(html).toContain('data-open="upgrade"')
+    expect(html).not.toContain('data-note="records-error"')
+  })
+
+  it('shows an unreadable host as unknown, with no card', () => {
+    const n: NibfinReport = { path: 'worker', source: 'gist', host: 'unknown', hostError: { code: 'machine_stopped', message: 'm is stopped' }, note: 'could not be read', workers: [{ url: 'u', repos: [], queueError: { code: 'worker_error', message: 'down' } }] }
+    const html = render(view(n, { installed: null, slots: [], jobs: [], error: { code: 'machine_stopped', message: 'm is stopped' } }))
+    expect(html).toContain('data-note="host-unknown"')
+    expect(html).toContain('machine_stopped')
+    expect(html).not.toContain('data-slot-card')
+    expect(html).not.toContain('data-provider="claude"')
+    expect(html).toContain('data-note="records-error"')
+    expect(html).toContain('worker_error')
+  })
+
+  it('shows an absent host without Runners and says why the records are missing', () => {
+    const n: NibfinReport = { path: 'worker', source: 'gist', host: 'absent', note: 'this machine has no nibfin-host yet; run gh nibfin runner add', workers: [] }
+    const html = render(view(n, { installed: false, slots: [], jobs: [] }))
+    expect(html).toContain('Not on this host')
+    expect(html).toContain('No Runners of claude on this host.')
+    expect(html).toContain('runner add')
+  })
+
+  it('shows a stopped service and a refused key', () => {
+    const html = render(view(hostWorker, { ...nh, service: 'inactive', link: undefined }))
+    expect(html).toContain('Service inactive')
+    expect(html).toContain('data-state="offline"')
+    expect(render(view(hostWorker, { ...nh, link: { state: 'key-refused' } }))).toContain('Host key refused')
+    expect(render(view(hostWorker, { ...nh, link: { state: 'connecting' } }))).toContain('Connecting to the Worker')
+  })
+})

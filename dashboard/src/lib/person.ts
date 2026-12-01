@@ -1,7 +1,7 @@
 // Pure logic of the person view: the image state of a repository and the
 // updates of its Issues, and the counts of its summary tiles.
 
-import { applyChanges, runBucket, stageOf, type Change, type RunBucket } from '@/lib/issue'
+import { applyChanges, runBucket, runsView, stageOf, type Change, type RunBucket } from '@/lib/issue'
 import type { ApiError, HostReport, LatestImage, PersonView, RepoImage, StatusIssue } from '@/lib/status'
 
 export type ImageTone = 'neutral' | 'success' | 'warning' | 'danger'
@@ -125,11 +125,15 @@ export interface RunCounts extends Record<RunBucket, number> {
 // runCounts counts the conclusions of the listed Issues' runs in the data.
 export function runCounts(view: PersonView): RunCounts {
   const out: RunCounts = { total: 0, running: 0, succeeded: 0, failed: 0, skipped: 0, incomplete: false }
-  for (const i of listed(view)) {
-    if (i.runsError || i.runsTruncated || i.runs === undefined || i.runs === null) out.incomplete = true
-    for (const r of i.runs ?? []) {
-      out.total++
-      out[runBucket(r)]++
+  for (const r of view.repos ?? []) {
+    for (const i of r.issues ?? []) {
+      // On the Worker path the runs are the Issue's jobs (runsView).
+      const v = runsView(i, r.repo)
+      if (v.notes.length > 0) out.incomplete = true
+      for (const run of v.runs) {
+        out.total++
+        out[runBucket(run)]++
+      }
     }
   }
   return out

@@ -25,13 +25,15 @@ export interface RepoGroupProps {
 }
 
 // RepoGroup is one repository of the person view: its link, Issue count and
-// image state, then its Issues as the shared Issue element.
+// image state, then its Issues as the shared Issue element. On the Worker
+// path repositories pin no image, so none is shown.
 export function RepoGroup({ group, githubHost, latestImage, selected, onSelect, onChanged, legend = false }: RepoGroupProps) {
   const loading = useLoading()
-  const image = imageState(group.image, latestImage)
-  const ImageIcon = imageIcons[image.kind]
+  const pin = group.image
+  const image = pin ? imageState(pin, latestImage) : undefined
+  const ImageIcon = image ? imageIcons[image.kind] : undefined
   // A pin is compared with the latest image once that is read.
-  const comparing = loading.has('latestImage') && group.image.set === 'execution' && group.image.ref !== null && group.image.latest === null
+  const comparing = loading.has('latestImage') && pin?.set === 'execution' && pin.ref !== null && pin.latest === null
   const issues = group.issues ?? []
   const access = accessOf(group, loading)
   return (
@@ -58,7 +60,7 @@ export function RepoGroup({ group, githubHost, latestImage, selected, onSelect, 
           <SectionLoading label="Reading the image pin…" data-loading="image" />
         ) : comparing ? (
           <SectionLoading label="Comparing with the latest image…" data-loading="latestImage" />
-        ) : (
+        ) : image && ImageIcon ? (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm" data-image={image.kind}>
             <Badge variant="outline" className={tones[image.tone]}>
               <ImageIcon aria-hidden="true" />
@@ -66,7 +68,7 @@ export function RepoGroup({ group, githubHost, latestImage, selected, onSelect, 
             </Badge>
             {image.detail && <span className="min-w-0 break-words text-muted-foreground">{image.detail}</span>}
           </div>
-        )}
+        ) : null}
       </CardHeader>
       <CardContent className="px-4 sm:px-5">
         {issues.length === 0 ? (

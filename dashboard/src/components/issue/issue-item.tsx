@@ -204,7 +204,11 @@ export function IssueItem({ issue, repo, access, selected, onSelectedChange, onC
         </div>
         <div className={cn('flex shrink-0 flex-col gap-2', !stacked && 'sm:items-end')}>
           <div className="flex flex-wrap items-center gap-2">
-            {loading.has('runs') ? <SectionLoading label="Reading runs…" data-loading="runs" /> : <RunStrip issue={issue} />}
+            {loading.has('runs') || loading.has('jobs') ? (
+              <SectionLoading label="Reading runs…" data-loading="runs" />
+            ) : (
+              <RunStrip issue={issue} repo={repo} />
+            )}
             {!readOnly && (
               <Button
                 variant="outline"

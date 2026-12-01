@@ -1,6 +1,7 @@
 // Pure logic of the Dashboard shell: the views, the landing rule and the
 // freshness of the data.
 
+import { noLocalRunner, onWorkerPath } from '@/lib/nibfin'
 import type { HostReport, PersonView } from '@/lib/status'
 
 export type View = 'person' | 'repo' | 'runner'
@@ -27,10 +28,17 @@ export function hasNoRunner(host: HostReport): boolean {
   return !(r.runners ?? []).some((s) => s.configured && s.unit && s.enabled)
 }
 
+// noRunner is the onboarding rule (Proposal R9.18): on the Worker path no
+// nibfin-host here or none with a slot, never a host that could not be
+// read; on the earlier path no complete Actions runner slot.
+export function noRunner(view: Pick<PersonView, 'nibfin' | 'host'>): boolean {
+  return onWorkerPath(view) ? noLocalRunner(view) : hasNoRunner(view.host)
+}
+
 // landingView is the view the shell opens on: the runner view when this host
 // has no Runner yet, the person view otherwise.
 export function landingView(view: PersonView): View {
-  return hasNoRunner(view.host) ? 'runner' : 'person'
+  return noRunner(view) ? 'runner' : 'person'
 }
 
 export const staleAfterMs = 5 * 60 * 1000

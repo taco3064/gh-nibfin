@@ -63,9 +63,11 @@ export function filterRepos(repos: readonly NibfinRepo[], query: string): Nibfin
 }
 
 // offeredActions names the commands the summary offers: init without Nibfin
-// workflows, upgrade with them, both when the image could not be read. The
+// workflows, upgrade with them, both when the image could not be read. On
+// the Worker path, where no image is pinned, only init (R9.15). The
 // server's plan decides what the command does.
 export function offeredActions(image: RepoView['image']): ('init' | 'upgrade')[] {
+  if (!image) return ['init']
   if (image.error) return ['init', 'upgrade']
   return image.set === 'none' ? ['init'] : ['upgrade']
 }

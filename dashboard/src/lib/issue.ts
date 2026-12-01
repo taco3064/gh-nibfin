@@ -4,6 +4,7 @@
 
 import { api, applyPlan, deletePlan, type ApiError } from '@/lib/session'
 import type { Blocker, Repair, RepairState, RepoPermission, Run, StatusIssue } from '@/lib/status'
+import { jobRun } from '@/lib/nibfin'
 import type { Loading } from '@/lib/partial'
 
 type Fetch = typeof fetch
@@ -89,7 +90,17 @@ export interface RunsView {
   empty: boolean
 }
 
-export function runsView(issue: StatusIssue): RunsView {
+// runsView is the Issue's Nibfin runs, newest first, and why some may be
+// missing. On the Worker path the runs are its jobs (jobRun): the local
+// jobs and the Worker's records.
+export function runsView(issue: StatusIssue, repo = ''): RunsView {
+  if (issue.jobs !== undefined || issue.jobsError) {
+    const runs = (issue.jobs ?? []).map((j) => jobRun(j, repo)).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+    const notes: RunsNote[] = []
+    if (issue.jobsError) notes.push({ kind: 'failed', error: issue.jobsError })
+    else if (issue.jobs === null) notes.push({ kind: 'notRead' })
+    return { runs, notes, empty: runs.length === 0 && notes.length === 0 }
+  }
   const runs = [...(issue.runs ?? [])].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
   const notes: RunsNote[] = []
   if (issue.runsError) notes.push({ kind: 'failed', error: issue.runsError })
@@ -150,9 +161,15 @@ export function runBucket(run: Pick<Run, 'conclusion'>): RunBucket {
   }
 }
 
+// runKey keys a run in a list: its URL, or for a Nibfin job its id, start
+// and name.
+export function runKey(run: Run, i: number): string {
+  return run.url || `${run.jobId ?? ''}|${run.createdAt}|${run.name}|${i}`
+}
+
 // recentRuns is the newest max runs of the Issue, oldest first.
-export function recentRuns(issue: StatusIssue, max = 20): Run[] {
-  return runsView(issue).runs.slice(0, max).reverse()
+export function recentRuns(issue: StatusIssue, max = 20, repo = ''): Run[] {
+  return runsView(issue, repo).runs.slice(0, max).reverse()
 }
 
 export interface BlockersView {

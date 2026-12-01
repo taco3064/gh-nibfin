@@ -14,6 +14,7 @@ import { commandByApi, loadCommands } from '@/lib/commands'
 import { useLoading } from '@/lib/loading-context'
 import type { Command } from '@/lib/operation'
 import { loadingLabels, type Loading } from '@/lib/partial'
+import { imageLight, runsLight, workerLight, type Light } from '@/lib/nibfin'
 import { imageState } from '@/lib/person'
 import { offeredActions, runLook, workflowsLook, type RunLook, type WorkflowsLook } from '@/lib/repo'
 import { useReadOnly, type RepoViewData } from '@/lib/repo-source'
@@ -64,6 +65,7 @@ export function RepoSummary({ data, onFinished }: RepoSummaryProps) {
   const hasImage = image !== undefined && latestImage !== undefined
   const name = ownerRepo(data.repo)
   const rest = loadingLabels(loading, ['permission', 'host', 'latestImage'])
+  const worker = data.nibfin?.path === 'worker'
   return (
     <Card className="gap-4 border-border-subtle py-4" data-slot="repo-summary">
       <CardHeader className="flex flex-wrap items-start justify-between gap-3 px-4 sm:px-5">
@@ -78,8 +80,15 @@ export function RepoSummary({ data, onFinished }: RepoSummaryProps) {
           <p className="text-sm text-muted-foreground">on {repoHost(data.repo)}</p>
         </div>
         {!readOnly && image && !loading.has('image') && <Actions repo={data.repo} image={image} onFinished={onFinished} />}
+        {!readOnly && worker && <Actions repo={data.repo} onFinished={onFinished} />}
       </CardHeader>
-      {(image || nibfinRun || rest.length > 0) && (
+      {worker && (
+        <CardContent className="flex flex-col gap-3 px-4 sm:px-5">
+          <WorkerHealth data={data} loading={loading} />
+          {rest.length > 0 && <SectionLoading label={`Still reading: ${rest.join(', ')}`} data-loading="summary" />}
+        </CardContent>
+      )}
+      {!worker && (image || nibfinRun || rest.length > 0) && (
         <CardContent className="flex flex-col gap-3 px-4 sm:px-5">
           {(image || nibfinRun) && (
             <div className="grid gap-3 text-sm sm:grid-cols-3" data-slot="health">
@@ -284,12 +293,106 @@ function ChangeLine({ run }: { run: NibfinRun }) {
   )
 }
 
+const lightIcons: Record<Light['tone'], LucideIcon> = {
+  success: CircleCheck,
+  danger: CircleAlert,
+  warning: TriangleAlert,
+  neutral: CircleMinus,
+}
+
+// LightCard is one Worker-path health light with its label and detail.
+function LightCard({ title, light, slot }: { title: string; light: Light; slot: string }) {
+  return (
+    <HealthCard title={title} tone={light.tone} data-slot={slot}>
+      <div className="flex min-w-0 flex-col items-start gap-1" data-state={light.tone}>
+        <StateBadge tone={light.tone} icon={lightIcons[light.tone]} label={light.label} />
+        {light.detail && <span className="min-w-0 break-words text-muted-foreground">{light.detail}</span>}
+      </div>
+    </HealthCard>
+  )
+}
+
+// WorkerHealth is the repository view on status's Worker path (Proposal
+// R5.49, R9.4, R9.15): whether the repository is registered with the
+// Worker, then three lights from status's data only: whether Nibfin's
+// latest job succeeded, this host's nibfin-host image, and the Worker
+// connection. A light still loading shows its own loading state.
+function WorkerHealth({ data, loading }: { data: RepoViewData; loading: Loading }) {
+  const view = { nibfin: data.nibfin, host: data.host ?? { host: {}, memory: { totalKB: 0, availableKB: 0 }, runners: { runners: [] }, providers: [] } }
+  return (
+    <>
+      <RegistrationLine data={data} loading={loading} />
+      <div className="grid gap-3 text-sm sm:grid-cols-3" data-slot="health">
+        {loading.has('lastJob') ? (
+          <HealthCard title="Nibfin runs" data-slot="nibfin-run">
+            <SectionLoading label="Reading the last job…" data-loading="lastJob" />
+          </HealthCard>
+        ) : (
+          <LightCard title="Nibfin runs" light={runsLight(data)} slot="nibfin-run" />
+        )}
+        {loading.has('host') ? (
+          <HealthCard title="Image" data-slot="image">
+            <SectionLoading label="Reading the host…" data-loading="host" />
+          </HealthCard>
+        ) : (
+          <LightCard title="Image" light={imageLight(view, data.latestImage)} slot="image" />
+        )}
+        {loading.has('host') || loading.has('nibfin') ? (
+          <HealthCard title="Worker connection" data-slot="worker">
+            <SectionLoading label="Reading the Worker…" data-loading="worker" />
+          </HealthCard>
+        ) : (
+          <LightCard title="Worker connection" light={workerLight(view)} slot="worker" />
+        )}
+      </div>
+    </>
+  )
+}
+
+// RegistrationLine says whether the repository is registered with the
+// Worker (Proposal R5.50), by whom and when.
+function RegistrationLine({ data, loading }: { data: RepoViewData; loading: Loading }) {
+  if (loading.has('registered')) return <SectionLoading label="Reading the registration…" data-loading="registered" />
+  if (data.registered === true) {
+    const r = data.registration
+    return (
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm" data-slot="registered" data-registered="yes">
+        <StateBadge tone="success" icon={CircleCheck} label="Registered with the Nibfin Worker" />
+        {r?.by && <span className="text-muted-foreground">by {r.by}</span>}
+        {r?.at && (
+          <span className="text-muted-foreground">
+            on <time dateTime={r.at}>{formatTime(r.at)}</time>
+          </span>
+        )}
+      </p>
+    )
+  }
+  if (data.registered === false) {
+    return (
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm" data-slot="registered" data-registered="no">
+        <StateBadge tone="warning" icon={TriangleAlert} label="Not registered" />
+        <span className="text-muted-foreground">Init registers it with your Nibfin Worker.</span>
+      </p>
+    )
+  }
+  return (
+    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm" data-slot="registered" data-registered="unknown">
+      <StateBadge tone="warning" icon={CircleHelp} label="Registration unknown" />
+      {data.registeredError && (
+        <span className="break-words text-danger">
+          {data.registeredError.code}: {data.registeredError.message}
+        </span>
+      )}
+    </p>
+  )
+}
+
 const actionLook = {
   init: { label: 'Init', icon: Rocket },
   upgrade: { label: 'Upgrade', icon: Wrench },
 }
 
-function Actions({ repo, image, onFinished }: { repo: string; image: RepoImage; onFinished: () => void }) {
+function Actions({ repo, image, onFinished }: { repo: string; image?: RepoImage; onFinished: () => void }) {
   const commands = useCommands()
   const [open, setOpen] = useState<'init' | 'upgrade'>()
   const offered = offeredActions(image)
