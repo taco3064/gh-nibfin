@@ -1097,6 +1097,13 @@ never starts the podman machine, pulls an image, creates a volume or writes to
 GitHub, and it shows labels, comments and runs as GitHub returns them, without
 deriving a cause or advice.
 
+Status reads from one of two paths, which `nibfin.path` names in `--json`
+(see [After setup: nibfin-host and the Nibfin Worker](#after-setup-nibfin-host-and-the-nibfin-worker)):
+the **Worker path** when this host has your nibfin-host, when `setup` has run
+for your account or when your gists hold a Nibfin Worker record; the
+**earlier path** otherwise. The rest of this section until that heading
+describes the earlier path.
+
 Every view shows the runner host:
 
 - the Podman host and whether its machine is running, with the host's total
@@ -1187,6 +1194,83 @@ printed. Only an invalid `-R` (`invalid_repo`) or no gh login
 (`auth_unavailable`) fails the command. `--json` prints the same report as a
 JSON object.
 
+### After setup: nibfin-host and the Nibfin Worker
+
+Status first reads the gh user (`setup` has run when your Nibfin App exists)
+and this host's nibfin-host, and gives the host one of three states
+(`nibfin.host`):
+
+- `present`: the host was read and has nibfin-host settings for your gh user
+  id;
+- `absent`: the host was read and has none for you (none, or only other
+  users');
+- `unknown`: the host could not be read: Podman is missing or fails, the
+  podman machine is stopped (`machine_stopped`; status never starts it), or
+  the nibfin-host read failed. `nibfin.hostError` gives the error with its
+  code. An unknown host is never reported as one without nibfin-host.
+
+The first rule that holds picks the path and the source:
+
+1. `present`: the Worker path, **source `host`**. The Worker this host's
+   nibfin-host settings name is read with its host key (`GET /status`: the
+   hosts, the queue and the job records of the last 24 hours) and with your gh
+   token (`GET /repos`: the registered repositories). The host key is read
+   into memory only, sent only to that Worker's URL and never printed.
+2. `setup` has run for you, or your record gist holds a record file: the
+   Worker path, **source `gist`**. Every Worker in your record gist is read
+   without a host key: `GET /live` for the queue and the hosts online, and
+   `GET /repos`. Job records are not read; `nibfin.note` says why: "this
+   machine has no nibfin-host yet; run gh nibfin runner add" for an absent
+   host, or that this machine's nibfin-host could not be read, with the
+   error, for an unknown one.
+3. Otherwise the earlier path above, with its reads unchanged. A gh login
+   without the `gist` scope, or another GitHub error while reading the gist,
+   also takes the earlier path and is reported in `nibfin.error`.
+
+Status never signs in to Cloudflare on either path.
+
+On the Worker path:
+
+- the host part has no Actions runners; it adds `host.nibfinHost`: whether
+  nibfin-host is installed (`null` when the host could not be read), its
+  service state, image, Worker URL and host name, its link to the Worker
+  (`connecting`, `connected` or `key-refused`, with `since`), its slots per
+  provider (total from the settings, busy from nibfin-host's `status.json`)
+  and its running and held jobs (job id, repository, Issue or commit, stage,
+  provider, state, held code, start). A job whose fields are not valid is
+  left out and counted in `nibfinHost.error`. The login check runs the
+  nibfin-host settings' image;
+- `nibfin.workers` lists each Worker read: URL, owner, `queue` (queued,
+  running, hosts online and in total), on the host source `hosts` and
+  `records` (repository, Issue or commit, stage, host name, start, end,
+  result), and `repos` (each registration with who registered it and when),
+  each with its own error (`queueError`, `statusError`, `reposError`);
+- each Issue has `jobs`, newest first: this host's running and held jobs
+  of the Issue (with their job id, whose log the Dashboard opens) and the
+  Worker's records of the Issue (`done`, with the result and host).
+  `jobsError` says why records are missing. Actions runs are not read
+  (`runs` is empty);
+- the repository list (`nibfinRepos`) is the repositories registered with
+  the Workers read that your gh login can read, with visibility and
+  permission; `execution` is `null`;
+- the repository view shows `registered` (with `registration`: by and at)
+  and `lastJob`, the newest Worker record of the repository with its result,
+  instead of the pinned image and the `nibfin-issue.yml` run; the person
+  view shows no image per repository.
+
+Records name the host that ran a job only by its name, so this host's
+records are those with its nibfin-host name; the records carry no job id, so
+only the jobs nibfin-host lists open a log.
+
+The text output shows nibfin-host (service, image, link, slots and jobs; for
+an unknown host `nibfin-host: unknown: <code>: <message>`), each Worker with
+its queue and registrations, the note, each Issue's jobs and, in the
+repository view, the registration and the last job.
+
+Both paths add `schemaVersion` (`2`; the output before it was versioned
+counts as 1) and `nibfin`: `path`, `source`, `host`, `hostError`, `note`,
+`error` and `workers`. On the earlier path every other key keeps its value.
+
 ## Dashboard
 
 `gh nibfin dashboard [--port N] [--no-browser]` runs a local server in the
@@ -1235,6 +1319,30 @@ Runners view, with a guide to `runner add` then `init`, when this host has no
 complete Runner (or no Podman or machine), and on the Person view otherwise.
 Its Dark, Light and System theme choice is the only thing it stores (in the
 browser).
+
+On status's Worker path (see [Status](#after-setup-nibfin-host-and-the-nibfin-worker)):
+
+- the Runners view shows the host, this host's nibfin-host (link, image),
+  each provider's login and one card per slot: idle, busy with the Issue,
+  stage and time of its job and an Open log action, or offline when the
+  service is not active or not connected. It shows each Worker's queue and
+  hosts online, and the busy periods of the last 24 hours from the host
+  Worker's records of this host, one lane per job running at the same time
+  (`route` and `finish` run no agent and are left out). Without records (the
+  gist source, or a failed `GET /status`) it says why and shows the local
+  state only. A host that could not be read shows its error instead of
+  cards. It offers `setup`, `runner add`, `runner remove`, `login` and
+  `upgrade`;
+- the page opens on the Runners view, with a guide to `setup`, `runner add`
+  and `init`, when this host has no nibfin-host or one without slots; never
+  for a host that could not be read;
+- the Repositories view shows whether the repository is registered and three
+  lights: Nibfin runs (the last job's result), Image (nibfin-host's image
+  against the latest) and Worker connection (nibfin-host's link, or whether
+  the gist's Worker answered). It offers `init` only;
+- the Person view's Runners tile counts nibfin-host's slots online and busy
+  (unknown, with why, when the host could not be read), and each Issue's run
+  strip and history show its jobs; a local job opens its log.
 
 The Runners view shows the host (the podman machine state and its free
 memory), each Runner slot's local service against GitHub's online, offline and
@@ -1352,6 +1460,15 @@ also for `localhost`), and an `Origin` header, when present, must be exactly
   login that asked for it. It is accepted once the `code_requested` line has
   been sent, and `409` means no code is requested.
 - `DELETE /api/plans/<id>` drops a stored plan.
+- `GET /api/job-log?id=<job id>` reads one job's log on this host through
+  nibfin-host's own `nibfin host log <job id>` in your `nibfin-host-<user id>`
+  container. The id must be a UUID (`400` otherwise). The answer is
+  `text/plain`; above 1 MiB only the end is kept, the answer starts with a
+  line saying so and carries `X-Nibfin-Log-Cut: true`. A log nibfin-host
+  does not have (unknown, or older than its 7 days) is `404`
+  `host_log_missing`; a stopped machine (`machine_stopped`, never started) or
+  a Podman failure is `502`. The log holds agent output: the page shows it as
+  text only.
 
 One apply runs at a time; another is refused with `operation_running`. Errors
 are `{"error": {"code", "message"}}` with the codes the CLI prints: `400` for
@@ -1365,7 +1482,16 @@ The page stays current by itself; nothing is pushed by GitHub and no Job ever
 connects to the Dashboard. Dispatch is unchanged: it stays event-driven in
 Core.
 
-- **Local Jobs.** The server follows `podman events` on the Runners' store
+- **Local Jobs, Worker path.** On status's Worker path with this host's
+  nibfin-host the server follows nibfin-host's own push feed (`nibfin host
+  status --follow`, no timer) instead of `podman events`. Each new
+  `status.json` is sent as a `nibfinHost` event. A job that starts re-reads
+  its Issue; a job that ends or changes state first re-reads the Workers
+  once (a `nibfin` event), then its Issue, which gets the new record. When the
+  feed ends the page says local changes are not live, with why; it is not
+  restarted until the next stream. Without nibfin-host here nothing is
+  followed; with a host that could not be read the page says why.
+- **Local Jobs, earlier path.** The server follows `podman events` on the Runners' store
   (the default machine's rootless store on Windows and macOS; it never starts a
   machine). The Job template labels each Job container with
   `io.github.taco3064.nibfin.repo` and `io.github.taco3064.nibfin.issue`;
@@ -1405,7 +1531,13 @@ session never goes in the URL) answers `text/event-stream`. Each event is one
   `status --json` prints;
 - `issue` `{at, repo, issue}`: one re-read Issue of `repo`;
 - `checked` `{at}`: every check succeeded and found nothing new up to `at`;
-- `podman` `{watching, error}`: whether local Job events are followed;
+- `podman` `{watching, error}`: whether local Job events are followed (earlier
+  path);
+- `nibfinHost` `{watching, nibfinHost, error}`: on the Worker path, whether
+  nibfin-host's feed is followed, its new report (as `host.nibfinHost`) or why
+  it is not followed;
+- `nibfin` `{nibfin}`: the Workers read again after a job ended (as
+  `nibfin` in the snapshot);
 - `error` `{source, error}`: a failed GitHub check (`github`) or read
   (`status`). A first read that fails as a command, such as no gh login, ends
   the stream with this frame.
@@ -1420,10 +1552,21 @@ server's role for the public read-only site. One Durable Object serves every
 visitor at `wss://<worker>/live` (a WebSocket upgrade is required, otherwise
 `426`; other paths are `404`). It reads `taco3064/nibfin-core`,
 `taco3064/gh-nibfin` and `taco3064/nibfin-e2e` with a read-only fine-grained
-token (Issues, Actions and Administration read) held only as the Worker secret
+token (Issues and Actions read) held only as the Worker secret
 `GITHUB_TOKEN`; the token never reaches a page, a message or the stored state.
 It never writes to GitHub. `.github/workflows/worker.yml` deploys it from
 `dashboard/src/worker/wrangler.jsonc` and sets the secret.
+
+The Runner capacity comes from the Owner's Nibfin Worker instead of GitHub:
+each check sends `GET <url>/live` to it, without any credential and without
+following a redirect, where `<url>` is the Worker secret `NIBFIN_WORKER_URL`
+(`https://nibfin-<owner id>.<subdomain>.workers.dev`). The Owner sets it once
+with `wrangler secret put NIBFIN_WORKER_URL`; it is not kept in the
+repository. Without it, or with another URL, no request is made and
+`runners.error` is `config_missing`; a failed read keeps the last counts with
+`runners.error`. The read takes one request of the check's budget. The
+token only needs Issues and Actions read; a token that still has
+Administration read keeps working.
 
 A Durable Object alarm checks GitHub every 30 seconds or more, only while a
 page is connected, with conditional requests (`ETag`, `If-None-Match`),
@@ -1447,10 +1590,11 @@ Before the secret is set, pages get `auth_unavailable` and no request is made.
 - `summary`: `created`, the Issues created since 2026-11-21 (Asia/Taipei),
   and `delivered`, the Issues closed since then with `delivered` whenever they
   were created, summed over the three repositories from search totals;
-- `runners`: per repository each runner's GitHub `status` and `busy`, and
-  for a busy runner its running job's repository, Issue or ref, and stage,
-  read from the job's run title. Runner names are not sent: they include host
-  names.
+- `runners`: the Owner's Worker counts only: `online` and `total` hosts,
+  `slots` per provider (`total` and `busy`, online hosts only), `queued`,
+  `running` and `error`. No host, Runner, repository or Issue name is sent.
+  The page shows one card per online slot, busy or idle, and the number of
+  hosts offline.
 
 ### Building the Dashboard UI
 
