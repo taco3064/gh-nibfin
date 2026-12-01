@@ -310,10 +310,21 @@ After confirmation (`--yes` skips it) it:
    removed right after. They are never in an argument, printed, logged or
    written to this host (R1.17).
 7. Opens the App's install page: choose All repositories and click Install.
-   setup does not wait for it; the read-back reports the installation.
 8. Once the Worker is ready, records it in the caller's secret gist (below).
    When setup stops before that, for example with `app_key_lost`, the record
    is not written.
+9. After the record, waits for the installation: every 3 seconds it reads
+   the Worker's owner `GET /app/status` with the gh login, for up to 15
+   minutes, and shows "waiting for you to install the App". A failed read
+   does not end the wait. The wait ends when the Worker reports the App as
+   installed: on All repositories the install item reads "installed on all
+   repositories"; on selected repositories it is confirmed with a note that
+   Nibfin expects All repositories and where to change the installation's
+   Repository access (R5.82). On the time limit, or Ctrl-C in a terminal
+   (which stops only the wait; a second Ctrl-C stops setup), the install
+   item stays "install page opened" and is not confirmed, with "finish
+   installing the App at … then run gh nibfin setup again". In the
+   Dashboard, a request that ends during the wait ends setup as `cancelled`.
 
 A run again leaves what is in place as it is, and the read-back reports each
 such item as "No change needed":
@@ -323,7 +334,8 @@ such item as "No change needed":
   `POST /app/sync` (item "updated"). When GitHub hides the App's secret
   (`hidden`), no difference can be seen, so setup syncs anyway; that writes
   the values the App already has, and the item stays "No change needed".
-- An App that is not installed gets its install page again.
+- An App that is not installed gets its install page again, and setup waits
+  for the installation as in step 9.
 - A Worker without a usable key (`missing`, `invalid` or `rejected`) cannot
   get it back. When the recorded App still exists, setup stops with
   `app_key_lost`, the App's settings link and the advice to delete the App
