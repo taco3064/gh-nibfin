@@ -284,11 +284,15 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			"opens GitHub's page that creates the Nibfin App from a manifest (click Create GitHub App\n" +
 			"once), deploys the Worker nibfin-<owner id> with the App's private key and webhook secret\n" +
 			"as Worker secrets, and opens the App's install page: choose All repositories and click\n" +
-			"Install. The key and the secret are never written to this host, printed or logged.\n\n" +
+			"Install. The key and the secret are never written to this host, printed or logged.\n" +
+			"After the install page opens and the Worker record is written, setup waits up to 15\n" +
+			"minutes for the installation, reading the Worker's status every few seconds; Ctrl-C\n" +
+			"stops only the wait. Without the installation the install item is not confirmed:\n" +
+			"finish installing and run setup again.\n\n" +
 			"A run again leaves what is in place as it is and reads it back as \"No change needed\".\n" +
 			"A missing subdomain or Worker is created again; a webhook URL or secret that differs\n" +
 			"from the Worker's is set again by the Worker; an App that is not installed gets its\n" +
-			"install page again. A Worker that no longer holds a usable private key cannot get it\n" +
+			"install page again and the same wait. A Worker without a usable private key cannot get it\n" +
 			"back: setup stops with app_key_lost and the App's settings link; delete the App there\n" +
 			"and run setup again. When the App recorded in the Worker cannot be found by its slug\n" +
 			"(renamed or deleted), setup names it before it opens the create page: if it still exists,\n" +
