@@ -736,9 +736,7 @@ the provider's slots (without `--count`, to 0) and restarts nibfin-host at
 once: the Worker sends no new job beyond the new count, and running job
 containers keep running and finish. When no slot of any provider (`scripted`
 included) remains, it waits until nibfin-host runs no job (it reads `nibfin
-host status --follow`; no timer; cancelling ends the wait and a rerun goes
-on); a feed that ends or fails first stops it with `podman_failed`
-before anything is stopped or revoked, stops the service, removes the unit, revokes the host key with
+host status --follow`; no timer), then stops the service, removes the unit, revokes the host key with
 `DELETE /hosts/self` (the Worker requeues the host's unfinished jobs; a key it
 no longer knows counts as revoked), removes the user's job containers that
 are left and deletes `host-key`. `settings.json` stays with 0 slots, so a
@@ -747,6 +745,10 @@ later `runner add` reuses its Worker. `--delete-login` deletes
 entry goes when no other user's nibfin-host and no Actions runner remain;
 `.wslconfig` is kept. The read-back reports the remaining slots per provider
 and, at 0, that the service is stopped, the unit gone and the key refused.
+Cancelling the wait, or a status feed that ends or fails before it reports no
+running job (`podman_failed`), stops `runner remove` before anything is
+stopped or revoked; the slots are already 0, and running `runner remove` for
+any provider again finishes the removal.
 
 ### GitHub Actions runners
 
