@@ -13,6 +13,7 @@ import (
 	"github.com/taco3064/gh-nibfin/internal/op"
 	"github.com/taco3064/gh-nibfin/internal/setup"
 	"github.com/taco3064/gh-nibfin/internal/status"
+	"github.com/taco3064/gh-nibfin/internal/upgrade"
 )
 
 // maxBody limits every request body.
@@ -76,22 +77,28 @@ func (s *server) build(command string, r *http.Request, ia *interactor) (op.Oper
 		p.Repo = repo
 		p.Interact = ia
 		return ops.Init(p), 0, nil
-	case "upgrade", "status":
+	case "upgrade":
+		var p upgrade.Params
+		if err := decode(r, &p); err != nil {
+			return nil, http.StatusBadRequest, err
+		}
+		// The repository is resolved only on the path that uses it, so an
+		// account set up with gh nibfin setup upgrades from a server that
+		// started outside a repository.
+		p.Resolve, p.Interact = resolve, ia
+		return ops.Upgrade(p), 0, nil
+	case "status":
 		var p op.RepoParams
 		if err := decode(r, &p); err != nil {
 			return nil, http.StatusBadRequest, err
 		}
-		// Without a repository status gives the person view; upgrade uses
-		// the directory the server started in.
-		if command != "status" || p.Repo != "" {
+		// Without a repository status gives the person view.
+		if p.Repo != "" {
 			repo, err := resolve(p.Repo)
 			if err != nil {
 				return nil, http.StatusUnprocessableEntity, err
 			}
 			p.Repo = repo
-		}
-		if command == "upgrade" {
-			return ops.Upgrade(p), 0, nil
 		}
 		return ops.Status(p), 0, nil
 	case "pause", "resume":

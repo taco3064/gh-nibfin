@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/taco3064/gh-nibfin/internal/op"
+	"github.com/taco3064/gh-nibfin/internal/upgrade"
 )
 
 // planLine is one line of the planning stream.
@@ -154,7 +155,7 @@ func TestPlanStreamCancels(t *testing.T) {
 		return op.Plan{Operation: "upgrade", Confirm: true}, nil
 	}}
 	s := newServer(Options{
-		Ops:         Ops{Upgrade: func(op.RepoParams) op.Operation { return o }},
+		Ops:         Ops{Upgrade: func(upgrade.Params) op.Operation { return o }},
 		ResolveRepo: func(v string) (string, error) { return "github.com/" + v, nil },
 	}, 0)
 	ctx, cancel := context.WithCancel(context.Background())

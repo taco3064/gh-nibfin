@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -233,30 +234,33 @@ func (e *invalidRecord) Error() string {
 	return fmt.Sprintf("the Nibfin Worker record %s in %s is not usable (%s)", e.file, e.gist, e.why)
 }
 
-// readRecord reads o's file from the gist g. It returns nil when the file
-// or the gist is absent, and an *invalidRecord when the file cannot be
-// used.
-func readRecord(ctx context.Context, gh restClient, g *recordGist, o owner) (*record, error) {
+// gistFile is one file of GET /gists/{id}.
+type gistFile struct {
+	Content   string `json:"content"`
+	Truncated bool   `json:"truncated"`
+}
+
+// readGistFiles reads the files of the gist g. found is false when the
+// gist is gone.
+func readGistFiles(ctx context.Context, gh restClient, g *recordGist) (files map[string]*gistFile, found bool, err error) {
 	var full struct {
-		Files map[string]*struct {
-			Content   string `json:"content"`
-			Truncated bool   `json:"truncated"`
-		} `json:"files"`
+		Files map[string]*gistFile `json:"files"`
 	}
 	if err := gh.DoWithContext(ctx, http.MethodGet, "gists/"+g.ID, nil, &full); err != nil {
 		switch httpStatus(err) {
 		case http.StatusNotFound:
-			return nil, nil
+			return nil, false, nil
 		case http.StatusForbidden:
-			return nil, scopeMissing()
+			return nil, false, scopeMissing()
 		}
-		return nil, ghFailed(ctx, err, "read the gist "+g.name())
+		return nil, false, ghFailed(ctx, err, "read the gist "+g.name())
 	}
-	name := recordFile(o.ID)
-	f := full.Files[name]
-	if f == nil {
-		return nil, nil
-	}
+	return full.Files, true, nil
+}
+
+// decodeRecord reads the file name of the gist g as o's record; a file
+// that cannot be used is an *invalidRecord.
+func decodeRecord(g *recordGist, name string, f *gistFile, o owner) (*record, error) {
 	bad := func(why string) error { return &invalidRecord{gist: g.name(), file: name, why: why} }
 	if f.Truncated {
 		return nil, bad("truncated")
@@ -274,6 +278,65 @@ func readRecord(ctx context.Context, gh restClient, g *recordGist, o owner) (*re
 		return nil, bad(err.Error())
 	}
 	return &r, nil
+}
+
+// readRecord reads o's file from the gist g. It returns nil when the file
+// or the gist is absent, and an *invalidRecord when the file cannot be
+// used.
+func readRecord(ctx context.Context, gh restClient, g *recordGist, o owner) (*record, error) {
+	files, found, err := readGistFiles(ctx, gh, g)
+	if err != nil || !found {
+		return nil, err
+	}
+	name := recordFile(o.ID)
+	f := files[name]
+	if f == nil {
+		return nil, nil
+	}
+	return decodeRecord(g, name, f, o)
+}
+
+// recordFilePattern is an owner's file name; its number is the owner id.
+var recordFilePattern = regexp.MustCompile(`^nibfin-worker-([1-9][0-9]{0,18})\.json$`)
+
+// readRecords reads every owner's file of the gist g, in file name order:
+// the usable records, and the files that cannot be used. The owner id comes
+// from the file name, the login and the type from the record, which must
+// name the same owner.
+func readRecords(ctx context.Context, gh restClient, g *recordGist) ([]record, []*invalidRecord, error) {
+	files, found, err := readGistFiles(ctx, gh, g)
+	if err != nil || !found {
+		return nil, nil, err
+	}
+	names := make([]string, 0, len(files))
+	for n := range files {
+		if recordFilePattern.MatchString(n) && files[n] != nil {
+			names = append(names, n)
+		}
+	}
+	slices.Sort(names)
+	var good []record
+	var bad []*invalidRecord
+	for _, n := range names {
+		id, _ := strconv.ParseInt(recordFilePattern.FindStringSubmatch(n)[1], 10, 64)
+		var head struct {
+			Owner recordOwner `json:"owner"`
+		}
+		_ = json.Unmarshal([]byte(files[n].Content), &head)
+		o := owner{Login: head.Owner.Login, ID: id, Type: head.Owner.Type}
+		if o.Type != typeUser && o.Type != typeOrg {
+			bad = append(bad, &invalidRecord{gist: g.name(), file: n, why: fmt.Sprintf("the owner type %q", o.Type)})
+			continue
+		}
+		r, err := decodeRecord(g, n, files[n], o)
+		var inv *invalidRecord
+		if errors.As(err, &inv) {
+			bad = append(bad, inv)
+			continue
+		}
+		good = append(good, *r)
+	}
+	return good, bad, nil
 }
 
 // gistFiles is the files part of a gist write.

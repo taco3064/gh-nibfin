@@ -18,14 +18,17 @@ import (
 // RunnerAddParams are the inputs of runner add. Terminal and Interact are
 // handed to the provider login when it is needed; neither is serialised.
 type RunnerAddParams struct {
-	Provider string     `json:"provider"`
-	Count    int        `json:"count"`
+	Provider string `json:"provider"`
+	Count    int    `json:"count"`
+	// Org registers the host with the organization's Nibfin Worker, which the
+	// caller is an active member of.
+	Org string `json:"org,omitempty"`
+	// Worker is the organization's Worker URL, for a member who cannot read
+	// the record in the admin's gist; it needs Org.
+	Worker   string     `json:"worker,omitempty"`
 	Terminal *Terminal  `json:"-"`
 	Interact Interactor `json:"-"`
 }
-
-// RunnerAdd is the entry point of runner add.
-func RunnerAdd(p RunnerAddParams) Operation { return &runnerAdd{p: p} }
 
 const (
 	actLinger      = "enable linger"
@@ -647,42 +650,57 @@ func slotCondition(r runners.Runner) string {
 func (a *runnerAdd) advice(pr hostProbe, runnersOnHost int) []string {
 	out := []string{}
 	if a.host.Local() {
-		var missing []string
-		for _, c := range []string{"cpu", "memory", "pids"} {
-			if !pr.controllers[c] {
-				missing = append(missing, c)
-			}
-		}
-		what := ""
-		switch {
-		case !pr.cgroupRead:
-			what = "the delegated cgroup controllers cannot be read"
-		case len(missing) > 0:
-			what = "the cgroup v2 controllers " + strings.Join(missing, ", ") + " are not delegated to this user"
-		}
-		if what != "" {
-			out = append(out, what+", so container limits will fail: "+
-				"delegate them with /etc/systemd/system/user@.service.d/delegate.conf containing "+
-				"\"[Service]\" and \"Delegate=cpu cpuset io memory pids\", then run sudo systemctl daemon-reload and log in again or reboot "+
-				"(https://rootlesscontaine.rs/getting-started/common/cgroup2/), "+
-				"or set the repository variable NIBFIN_CONTAINER_LIMITS=off")
+		if msg := cgroupAdvice(pr, "or set the repository variable NIBFIN_CONTAINER_LIMITS=off"); msg != "" {
+			out = append(out, msg)
 		}
 	}
 	if a.host.WSL() {
-		need := runnersOnHost * memoryPerRunnerGB
 		out = append(out, "a WSL podman machine cannot apply per-container limits: set the repository variable NIBFIN_CONTAINER_LIMITS=off")
-		msg := fmt.Sprintf("cap the VM memory with [wsl2] memory= in %%UserProfile%%\\.wslconfig, leaving at least %d GB for %d runners (%d GB each, the NIBFIN_MEMORY default), then run wsl --shutdown", need, runnersOnHost, memoryPerRunnerGB)
-		if pr.memKB > 0 {
-			gb := float64(pr.memKB) / (1 << 20)
-			if pr.memKB < int64(need)<<20 {
-				msg += fmt.Sprintf("; the VM has %.1f GB, below that minimum", gb)
-			} else {
-				msg += fmt.Sprintf("; the VM has %.1f GB", gb)
-			}
-		}
-		out = append(out, msg)
+		out = append(out, wslMemoryAdvice(pr, runnersOnHost))
 	}
 	return out
+}
+
+// cgroupAdvice says that container limits will fail on a Linux host whose
+// cgroup v2 controllers are not delegated to the user, with how to delegate
+// them and the other remedy; "" when they are.
+func cgroupAdvice(pr hostProbe, remedy string) string {
+	var missing []string
+	for _, c := range []string{"cpu", "memory", "pids"} {
+		if !pr.controllers[c] {
+			missing = append(missing, c)
+		}
+	}
+	what := ""
+	switch {
+	case !pr.cgroupRead:
+		what = "the delegated cgroup controllers cannot be read"
+	case len(missing) > 0:
+		what = "the cgroup v2 controllers " + strings.Join(missing, ", ") + " are not delegated to this user"
+	}
+	if what == "" {
+		return ""
+	}
+	return what + ", so container limits will fail: " +
+		"delegate them with /etc/systemd/system/user@.service.d/delegate.conf containing " +
+		"\"[Service]\" and \"Delegate=cpu cpuset io memory pids\", then run sudo systemctl daemon-reload and log in again or reboot " +
+		"(https://rootlesscontaine.rs/getting-started/common/cgroup2/), " + remedy
+}
+
+// wslMemoryAdvice is the VM memory cap a WSL podman machine needs for n
+// Runners.
+func wslMemoryAdvice(pr hostProbe, n int) string {
+	need := n * memoryPerRunnerGB
+	msg := fmt.Sprintf("cap the VM memory with [wsl2] memory= in %%UserProfile%%\\.wslconfig, leaving at least %d GB for %d runners (%d GB each, the NIBFIN_MEMORY default), then run wsl --shutdown", need, n, memoryPerRunnerGB)
+	if pr.memKB > 0 {
+		gb := float64(pr.memKB) / (1 << 20)
+		if pr.memKB < int64(need)<<20 {
+			msg += fmt.Sprintf("; the VM has %.1f GB, below that minimum", gb)
+		} else {
+			msg += fmt.Sprintf("; the VM has %.1f GB", gb)
+		}
+	}
+	return msg
 }
 
 func (a *runnerAdd) probe(ctx context.Context) (hostProbe, error) {

@@ -22,6 +22,7 @@ import (
 	"github.com/taco3064/gh-nibfin/internal/op"
 	"github.com/taco3064/gh-nibfin/internal/setup"
 	"github.com/taco3064/gh-nibfin/internal/status"
+	"github.com/taco3064/gh-nibfin/internal/upgrade"
 )
 
 // fakeOp records its calls; apply, when set, runs as its Apply.
@@ -135,7 +136,7 @@ func startFull(t *testing.T, commands []Command, watch func(context.Context, fun
 			}
 			return entry("init:" + p.Repo)
 		},
-		Upgrade: func(p op.RepoParams) op.Operation { return entry("upgrade:" + p.Repo) },
+		Upgrade: func(p upgrade.Params) op.Operation { r, _ := p.Resolve(p.Repo); return entry("upgrade:" + r) },
 		Status:  func(p op.RepoParams) op.Operation { return entry("status:" + p.Repo) },
 		Pause:   func(p op.IssuesParams) op.Operation { return entry(p) },
 		Resume:  func(p op.ResumeParams) op.Operation { return entry(p) },

@@ -110,6 +110,9 @@ const (
 	// Worker when the Cloudflare account has none: no workers.dev subdomain,
 	// no Worker nibfin-<user id>, or a Worker that records no App.
 	CodeWorkerMissing = "worker_missing"
+	// CodeNotOrgMember is runner add --org by a caller who is not an active
+	// member of the organization.
+	CodeNotOrgMember = "not_org_member"
 )
 
 // Error is an error with a machine-readable cause code.

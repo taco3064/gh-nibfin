@@ -16,6 +16,7 @@ import (
 	"github.com/taco3064/gh-nibfin/internal/initrepo"
 	"github.com/taco3064/gh-nibfin/internal/op"
 	"github.com/taco3064/gh-nibfin/internal/setup"
+	"github.com/taco3064/gh-nibfin/internal/upgrade"
 )
 
 func testRoot() *cobra.Command {
@@ -186,6 +187,8 @@ func TestCommandSchemaOfTheCLI(t *testing.T) {
 	add := byPath["runner add"]
 	wantFlags := []dashboard.Flag{
 		{Name: "count", Type: "int", Default: "2", Usage: "number of Runners", Param: "count"},
+		{Name: "org", Type: "string", Usage: "register with this organization's Nibfin Worker (you are an active member)", Param: "org"},
+		{Name: "worker", Type: "string", Usage: "the organization's Nibfin Worker URL, given once with --org when your gists have no record of it", Param: "worker"},
 		{Name: "yes", Type: "bool", Default: "false", Usage: "apply the plan without asking to confirm"},
 	}
 	if add.API != "runner-add" || !reflect.DeepEqual(add.Flags, wantFlags) {
@@ -222,12 +225,12 @@ func TestSchemaNamesMatchThePlanRoute(t *testing.T) {
 	rec := func(name string, p any) op.Operation { got[name] = p; return recordingOp{} }
 	fake := dashboard.Ops{
 		RunnerAdd: func(p op.RunnerAddParams) op.Operation {
-			return rec("RunnerAdd", op.RunnerAddParams{Provider: p.Provider, Count: p.Count})
+			return rec("RunnerAdd", op.RunnerAddParams{Provider: p.Provider, Count: p.Count, Org: p.Org, Worker: p.Worker})
 		},
 		RunnerRemove: func(p op.RunnerRemoveParams) op.Operation { return rec("RunnerRemove", p) },
 		Login:        func(p op.LoginParams) op.Operation { return rec("Login", op.LoginParams{Provider: p.Provider}) },
 		Init:         func(p initrepo.Params) op.Operation { return rec("Init", p) },
-		Upgrade:      func(p op.RepoParams) op.Operation { return rec("Upgrade", p) },
+		Upgrade:      func(p upgrade.Params) op.Operation { return rec("Upgrade", p) },
 		Status:       func(p op.RepoParams) op.Operation { return rec("Status", p) },
 		Pause:        func(p op.IssuesParams) op.Operation { return rec("Pause", p) },
 		Resume:       func(p op.ResumeParams) op.Operation { return rec("Resume", p) },

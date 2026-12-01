@@ -969,7 +969,7 @@ func TestRunnerAddDeployKeyReadBack(t *testing.T) {
 		fx, _ := usePrivateRequest(t, f)
 		fx.gh.listErr = errors.New("ListRunners must not be called")
 		f.deployPub, f.deployMode = c.pub, c.mode
-		o := RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1}).(*runnerAdd)
+		o := &runnerAdd{p: RunnerAddParams{Provider: "claude", Count: 1}}
 		o.deploySent = c.sent
 		if c.sent != "" {
 			o.deployPath = deployKeyAt

@@ -1,7 +1,9 @@
-// Package upgrade is the upgrade operation of the shared operation layer. It
-// renders a repository's Nibfin workflow set with `nibfin render-workflows` in
-// the latest attested image, pinned to its digest, and opens one PR when the
-// result differs from the default branch. It lives outside internal/op
+// Package upgrade is the upgrade operation of the shared operation layer.
+// For an account set up with gh nibfin setup it updates this host's
+// nibfin-host and the Workers the caller owns (nibfin.go). For an account
+// without setup it renders a repository's Nibfin workflow set with `nibfin
+// render-workflows` in the latest attested image, pinned to its digest, and
+// opens one PR when the result differs from the default branch. It lives outside internal/op
 // because templates and image import op for their error codes.
 package upgrade
 
@@ -64,8 +66,8 @@ var executionOnly = func() []string {
 	return out
 }()
 
-// New is the entry point of upgrade.
-func New(p op.RepoParams) op.Operation { return &upgrade{p: p} }
+// newRepo is upgrade of the repository repo for accounts without setup.
+func newRepo(p op.RepoParams) op.Operation { return &upgrade{p: p} }
 
 // upgrade keeps what Plan read for Apply and ReadBack on the same value.
 type upgrade struct {

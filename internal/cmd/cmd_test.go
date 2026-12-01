@@ -109,7 +109,7 @@ func TestFlagPlacement(t *testing.T) {
 	var j bool
 	root := newRoot(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{}, &j)
 	want := map[string][]string{
-		"runner add":    {"count", "yes"},
+		"runner add":    {"count", "org", "worker", "yes"},
 		"runner remove": {"count", "delete-login", "yes"},
 		"login":         {},
 		"init":          {"repo", "yes"},
@@ -178,7 +178,7 @@ func TestHandlersPassArguments(t *testing.T) {
 		}
 		return rec("init:" + p.Repo)
 	}
-	ops.Upgrade = func(p op.RepoParams) op.Operation { return rec("upgrade:" + p.Repo) }
+	ops.Upgrade = func(p upgrade.Params) op.Operation { r, _ := p.Resolve(p.Repo); return rec("upgrade:" + r) }
 	ops.Status = func(p op.RepoParams) op.Operation { return rec("status:" + p.Repo) }
 	ops.Pause = func(p op.IssuesParams) op.Operation { return rec(p) }
 	ops.Resume = func(p op.ResumeParams) op.Operation { return rec(p) }

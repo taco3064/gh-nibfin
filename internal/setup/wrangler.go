@@ -24,17 +24,70 @@ const (
 )
 
 // env is the environment of every wrangler step once the account is known.
-func (s *setup) env() []string {
-	if s.cf == nil || s.cf.account == "" {
+func (s *setup) env() []string { return s.cf.env() }
+
+// env is the environment of every wrangler step once the account is known.
+func (c *cloudflare) env() []string {
+	if c == nil || c.account == "" {
 		return nil
 	}
-	return []string{accountEnv + "=" + s.cf.account}
+	return []string{accountEnv + "=" + c.account}
 }
 
-// signIn runs the Cloudflare device login in the container b, reads its
-// token and picks the account. The client is returned also when only the
-// account pick fails.
+// tokenEnv is wrangler's own variable for a Cloudflare API token, which
+// setup and upgrade use instead of a device login when it is set in gh's
+// environment (Proposal R5.92).
+const tokenEnv = "CLOUDFLARE_API_TOKEN"
+
+// envToken is the Cloudflare API token of gh's environment, "" when unset.
+func envToken() string { return strings.TrimSpace(getenv(tokenEnv)) }
+
+// tokenFile is where the API token waits in the container's tmpfs for the
+// wrangler steps; it never reaches a disk and ends with the container.
+const tokenFile = secretsDir + "/cloudflare-api-token"
+
+// tokenStoreScript writes stdin, the API token, to tokenFile readable by
+// the container user only.
+const tokenStoreScript = `umask 077
+cat > "$1"
+`
+
+// tokenRunScript runs a wrangler step ("$@" after the token file) with the
+// API token from the tmpfs in its environment, so the token is never an
+// argument.
+const tokenRunScript = `CLOUDFLARE_API_TOKEN=$(cat "$1") || exit 1
+export CLOUDFLARE_API_TOKEN
+shift
+exec "$@"
+`
+
+// argv is a wrangler step's argv: as it is after a device login, wrapped by
+// tokenRunScript with an API token.
+func (c *cloudflare) argv(a ...string) []string {
+	if c == nil || !c.fromEnv {
+		return a
+	}
+	return append([]string{"sh", "-c", tokenRunScript, "sh", tokenFile}, a...)
+}
+
+// signIn signs in to Cloudflare in the container b and picks the account.
+// With an API token in the environment it hands the token to the container
+// through stdin and uses it, with no device login; otherwise it runs the
+// device login and reads its token. The client is returned also when only
+// the account pick fails.
 func signIn(ctx context.Context, b box, t *op.Terminal, ia op.Interactor) (*cloudflare, error) {
+	if token := envToken(); token != "" {
+		var stderr bytes.Buffer
+		err := b.run(ctx, command{argv: []string{"sh", "-c", tokenStoreScript, "sh", tokenFile}, stdin: strings.NewReader(token), stdout: io.Discard, stderr: &stderr})
+		if err != nil {
+			return nil, childError(ctx, err, &stderr, op.CodeCloudflareLoginFailed, "store the Cloudflare API token in the container")
+		}
+		if t == nil && ia != nil {
+			ia.Step(op.LoginStep{Provider: providerCloudflare, Kind: op.StepSucceeded, Message: "Cloudflare API token from " + tokenEnv + "; no device approval"})
+		}
+		cf := &cloudflare{token: token, fromEnv: true}
+		return cf, cf.pickAccount(ctx)
+	}
 	if err := cfLogin(ctx, b, t, ia); err != nil {
 		return nil, err
 	}
@@ -284,7 +337,7 @@ func cfToken(ctx context.Context, b box) (string, error) {
 func (s *setup) putSecret(ctx context.Context, name, value string) error {
 	var stderr bytes.Buffer
 	err := s.box.run(ctx, command{
-		argv:   []string{"wrangler", "secret", "put", name, "--name", s.owner.workerName()},
+		argv:   s.cf.argv("wrangler", "secret", "put", name, "--name", s.owner.workerName()),
 		env:    s.env(),
 		stdin:  strings.NewReader(value),
 		stdout: io.Discard,
@@ -321,24 +374,30 @@ fi
 // deploy deploys the Worker with its vars. With secrets, the code and both
 // secrets land in one deployment; without, the existing secrets are kept.
 func (s *setup) deploy(ctx context.Context, vars map[string]string, secrets map[string]string) error {
+	return deployWorker(ctx, s.box, s.cf, s.owner.workerName(), vars, secrets)
+}
+
+// deployWorker deploys the Worker name from the image in the container b
+// with the session cf (see deploy).
+func deployWorker(ctx context.Context, b box, cf *cloudflare, name string, vars map[string]string, secrets map[string]string) error {
 	mode := "keep"
 	var stdin io.Reader
 	if secrets != nil {
-		b, err := json.Marshal(secrets)
+		raw, err := json.Marshal(secrets)
 		if err != nil {
 			return op.Wrap(op.CodeWorkerDeployFailed, err)
 		}
-		mode, stdin = "secrets", bytes.NewReader(b)
+		mode, stdin = "secrets", bytes.NewReader(raw)
 	}
-	argv := []string{"sh", "-c", deployScript, "sh", mode, image.WorkerDir, secretsDir,
-		"--no-bundle", "--name", s.owner.workerName()}
+	argv := cf.argv("sh", "-c", deployScript, "sh", mode, image.WorkerDir, secretsDir,
+		"--no-bundle", "--name", name)
 	for _, k := range []string{varOwner, varOwnerID, varOwnerType, varClientID, varSlug} {
 		if vars[k] != "" {
 			argv = append(argv, "--var", k+":"+vars[k])
 		}
 	}
 	var stderr bytes.Buffer
-	err := s.box.run(ctx, command{argv: argv, env: s.env(), stdin: stdin, stdout: io.Discard, stderr: &stderr})
+	err := b.run(ctx, command{argv: argv, env: cf.env(), stdin: stdin, stdout: io.Discard, stderr: &stderr})
 	if err != nil {
 		return childError(ctx, err, &stderr, op.CodeWorkerDeployFailed, "wrangler deploy")
 	}

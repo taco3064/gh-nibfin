@@ -42,9 +42,13 @@ var ops = dashboard.Ops{
 	Setup:        setup.New,
 }
 
-// The login, its checks and status run the image of the Jobs by digest; the
-// CLI and the Dashboard share this resolver.
-func init() { op.JobImage = jobimage.Resolve }
+// The login, its checks and status run the image of the Jobs by digest, and
+// runner add, runner remove and login reach the gh user's setup and Nibfin
+// Worker through setup; the CLI and the Dashboard share both.
+func init() {
+	op.JobImage = jobimage.Resolve
+	op.Nibfin = setup.HostSide{}
+}
 
 var providers = []string{"claude", "codex"}
 
@@ -124,10 +128,30 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 
 	var addCount int
 	var addYes bool
+	var addOrg, addWorker string
 	runnerAdd := &cobra.Command{
 		Use:   "add <claude|codex>",
 		Short: "Add Runners for a provider on this host",
 		Long: "Add Runners for a provider on this host (the Linux host, or the podman machine VM).\n\n" +
+			"After gh nibfin setup (your own Nibfin App exists), with --org, or when this host already\n" +
+			"runs nibfin-host for your gh user, a Runner is one agent slot of nibfin-host: runner add\n" +
+			"adds --count slots for the provider to it. The first run installs nibfin-host from the\n" +
+			"latest attested image as a rootless Podman quadlet, the systemd user service\n" +
+			"nibfin-host-<user id>.service (unit ~/.config/containers/systemd/nibfin-host-<user\n" +
+			"id>.container; settings and host key in ~/.local/share/nibfin/host/<user id>, under\n" +
+			"XDG_CONFIG_HOME and XDG_DATA_HOME when set), enables podman.socket and linger so it runs\n" +
+			"after logout and reboot, and registers the host with your Nibfin Worker using the gh\n" +
+			"login. The Worker comes from the record gh nibfin setup wrote into your secret gist, so\n" +
+			"no Cloudflare sign-in is needed. The host key goes only into host-key (mode 0600).\n" +
+			"Each GitHub user on the host has their own nibfin-host; they never replace each other.\n" +
+			"A Podman without Quadlet stops runner add before any write: install or upgrade Podman.\n" +
+			"Settings you added, such as a provider's model, limits or other providers, are kept.\n\n" +
+			"With --org ORG the host registers with the organization's Worker, which accepts active\n" +
+			"members: an admin who ran setup --org finds it in their gist; a member gives its URL once\n" +
+			"with --worker https://nibfin-<organization id>.<subdomain>.workers.dev, which is kept in\n" +
+			"this host's settings and reused. Another Worker than the one this host's nibfin-host is\n" +
+			"registered with is refused: remove its Runners first.\n\n" +
+			"Without setup, --org or nibfin-host, runner add adds GitHub Actions runners as below.\n\n" +
 			"The first Runner on the host registers to the current directory's repository; later\n" +
 			"Runners reuse the repository the existing Runners use. Each Runner carries the label\n" +
 			"nibfin-<user id> (and nibfin when you are admin of the repository), names its provider\n" +
@@ -160,7 +184,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			if err := checkCount(addCount); err != nil {
 				return err
 			}
-			p := op.RunnerAddParams{Provider: args[0], Count: addCount}
+			p := op.RunnerAddParams{Provider: args[0], Count: addCount, Org: addOrg, Worker: addWorker}
 			p.Terminal, p.Interact = loginIO(stdin, stdout, stderr)
 			return run(c, ops.RunnerAdd(p), addYes)
 		},
@@ -169,6 +193,10 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	declareAPI(runnerAdd, "runner-add")
 	runnerAdd.Flags().IntVar(&addCount, "count", op.DefaultRunnerAddCount, "number of Runners")
 	declareParam(runnerAdd, "count", "count")
+	runnerAdd.Flags().StringVar(&addOrg, "org", "", "register with this organization's Nibfin Worker (you are an active member)")
+	declareParam(runnerAdd, "org", "org")
+	runnerAdd.Flags().StringVar(&addWorker, "worker", "", "the organization's Nibfin Worker URL, given once with --org when your gists have no record of it")
+	declareParam(runnerAdd, "worker", "worker")
 	addYesFlag(runnerAdd, &addYes)
 
 	var removeCount int
@@ -177,6 +205,15 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 		Use:   "remove <claude|codex>",
 		Short: "Remove Runners for a provider on this host",
 		Long: "Remove Runners for a provider on this host (the Linux host, or the podman machine VM).\n\n" +
+			"When this host runs nibfin-host for your gh user, runner remove lowers the provider's\n" +
+			"slots (without --count, all of them) and restarts nibfin-host at once: running jobs keep\n" +
+			"running and finish, and no new job beyond the new count starts. When no slot of any\n" +
+			"provider remains, it waits until no job runs (it reads nibfin-host's status feed; no\n" +
+			"timer), stops nibfin-host, removes its unit, revokes the host key with the Worker and\n" +
+			"deletes it. settings.json stays with 0 slots, so a later runner add reuses its Worker.\n" +
+			"--delete-login deletes the provider's login volume once no job of it runs. The autostart\n" +
+			"entry goes when no other nibfin-host or Actions runner is left.\n\n" +
+			"Otherwise runner remove removes GitHub Actions runners as below.\n\n" +
 			"Without --count every Runner of the provider is removed. Idle Runners go first. A busy\n" +
 			"Runner loses its nibfin labels, so it takes no new nibfin Job, and its GitHub registration\n" +
 			"is deleted once its Job ends; the command waits for it and never cancels the Job. Each\n" +
@@ -215,6 +252,9 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	login := &cobra.Command{
 		Use:   "login [claude|codex]",
 		Short: "Log in to a provider for the Runners",
+		Long: "Log in to a provider for the Runners on this host, in the Nibfin image.\n\n" +
+			"Only providers with Runners here are offered: the slots of your gh user's nibfin-host,\n" +
+			"whose image the login runs, or else the GitHub Actions runners, whose Jobs' image it runs.",
 		RunE: func(c *cobra.Command, args []string) error {
 			p := op.LoginParams{}
 			if len(args) == 1 {
@@ -341,9 +381,46 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 		"nibfin-core's Action at the commit the image was built from.\n\n" +
 		"GitHub offers Issues \"Creation allowed by: Collaborators only\" only in the web UI;\n" +
 		"init prints the Settings link to set it there."
-	upgradeCmd := repoCmd("upgrade", "Upgrade Nibfin in a repository", func(repo string) op.Operation { return ops.Upgrade(op.RepoParams{Repo: repo}) })
-	upgradeCmd.Long = "Upgrade Nibfin in a repository and bring this host's Runners to the current spec.\n\n" +
-		"The repository part renders the workflows with nibfin render-workflows in the latest\n" +
+	var upgradeRepo string
+	var upgradeYes bool
+	upgradeCmd := &cobra.Command{
+		Use:   "upgrade",
+		Short: "Upgrade Nibfin on this host, your Workers, or a repository",
+		RunE: func(c *cobra.Command, _ []string) error {
+			p := upgrade.Params{Repo: upgradeRepo, Resolve: repoResolver}
+			p.Terminal, p.Interact = loginIO(stdin, stdout, stderr)
+			return run(c, ops.Upgrade(p), upgradeYes)
+		},
+	}
+	declareArgs(upgradeCmd)
+	declareAPI(upgradeCmd, "upgrade")
+	addRepoFlag(upgradeCmd, &upgradeRepo)
+	addYesFlag(upgradeCmd, &upgradeYes)
+	upgradeCmd.Long = "Upgrade Nibfin. It takes no version: it moves to the latest attested image.\n\n" +
+		"For an account set up with gh nibfin setup it changes no repository and ignores -R. It\n" +
+		"takes this path when this host runs nibfin-host for your gh user, when your own Nibfin\n" +
+		"App exists, or when your secret gist holds a Nibfin Worker record (setup and setup --org\n" +
+		"write one; an organization admin without a personal setup gets this path too). Then:\n\n" +
+		"- nibfin-host on this host gets the latest image and the current quadlet unit; its\n" +
+		"  providers, slots, models, scripted slots and limits are kept. It is restarted only\n" +
+		"  once no job runs (upgrade waits on nibfin-host's status feed); running jobs keep their\n" +
+		"  image.\n" +
+		"- Each Nibfin Worker of this host and of your gist records is compared with the image:\n" +
+		"  its /live build against the image's nibfin-core commit. A Worker you own (an admin, for\n" +
+		"  an organization) that is behind is redeployed from the image with its settings and\n" +
+		"  secrets kept. That is the only Cloudflare sign-in: with CLOUDFLARE_API_TOKEN set its API\n" +
+		"  token is used without a device approval, otherwise one device approval; set\n" +
+		"  CLOUDFLARE_ACCOUNT_ID when the login sees several accounts. A member's upgrade updates\n" +
+		"  only their own host and says when the Worker is behind: ask an admin to run upgrade.\n" +
+		"- When this version's App needs a permission or event the App lacks, upgrade prints the\n" +
+		"  App's settings page (GitHub has no API for it): tick them under Permissions & events.\n" +
+		"  When only the installation has not approved them, it prints the installations page.\n" +
+		"  Both read back as not confirmed until done.\n\n" +
+		"An account without setup, a Worker record or nibfin-host keeps the repository upgrade\n" +
+		"below. When the gh login cannot read gists, upgrade says so before it asks to confirm: if\n" +
+		"you ran setup, stop, run gh auth refresh -s gist and run upgrade again.\n\n" +
+		"The repository upgrade brings this host's Runners to the current spec too. Its\n" +
+		"repository part renders the workflows with nibfin render-workflows in the latest\n" +
 		"attested image, run with this host's Podman (a stopped podman machine stops upgrade\n" +
 		"before any write: start it and run upgrade again), and opens one PR on branch\n" +
 		"nibfin/upgrade when they differ from the default branch.\n\n" +

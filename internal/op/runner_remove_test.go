@@ -707,9 +707,9 @@ func TestRunnerRemoveReadBackNotApplied(t *testing.T) {
 	// A planned volume deletion that left the volume.
 	f = &fakeHost{slots: map[string]*fakeSlot{}, volumes: map[string]bool{"codex": true}}
 	useRunnerHost(t, f)
-	o := RunnerRemove(RunnerRemoveParams{Provider: "codex", DeleteLogin: true})
+	o := &runnerRemove{p: RunnerRemoveParams{Provider: "codex", DeleteLogin: true}}
 	p, _ := o.Plan(context.Background())
-	o.(*runnerRemove).deleteVolume = true
+	o.deleteVolume = true
 	if _, err := o.ReadBack(context.Background(), p); Code(err) != CodeNotApplied || !strings.Contains(err.Error(), "nibfin-home-codex") {
 		t.Errorf("volume: %v", err)
 	}

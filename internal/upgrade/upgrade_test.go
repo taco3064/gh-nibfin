@@ -368,7 +368,7 @@ func (c *confirm) Confirm(p op.Plan) (bool, error) { c.asked, c.plan = true, p; 
 func run(t *testing.T) (*confirm, op.Plan, op.Result, error) {
 	t.Helper()
 	c := &confirm{}
-	p, r, err := op.Run(context.Background(), New(op.RepoParams{Repo: repo}), c)
+	p, r, err := op.Run(context.Background(), newRepo(op.RepoParams{Repo: repo}), c)
 	return c, p, r, err
 }
 
@@ -533,7 +533,7 @@ func TestReadFailuresKeepTheirCause(t *testing.T) {
 	if _, _, _, err := run(t); op.Code(err) != op.CodeWorkflowsUnreadable {
 		t.Errorf("CI workflows: %v", err)
 	}
-	if _, err := New(op.RepoParams{Repo: "o/r"}).Plan(context.Background()); op.Code(err) != op.CodeInvalidRepo {
+	if _, err := newRepo(op.RepoParams{Repo: "o/r"}).Plan(context.Background()); op.Code(err) != op.CodeInvalidRepo {
 		t.Errorf("bad repo: %v", err)
 	}
 }
@@ -772,7 +772,7 @@ func TestWriteFailureNamesTheScope(t *testing.T) {
 func TestReadBackChecksTheHead(t *testing.T) {
 	f := newFake(stale(t, templates.Peer))
 	stub(t, f)
-	o := New(op.RepoParams{Repo: repo})
+	o := newRepo(op.RepoParams{Repo: repo})
 	ctx := context.Background()
 	p, err := o.Plan(ctx)
 	if err != nil {
@@ -796,7 +796,7 @@ func TestReadBackChecksTheHead(t *testing.T) {
 }
 
 func TestApplyNeedsAPlan(t *testing.T) {
-	o := New(op.RepoParams{Repo: repo})
+	o := newRepo(op.RepoParams{Repo: repo})
 	if err := o.Apply(context.Background(), op.Plan{}); op.Code(err) != op.CodeInvalidArgument {
 		t.Errorf("Apply: %v", err)
 	}
@@ -809,7 +809,7 @@ func TestConcurrentCreateConverges(t *testing.T) {
 	f := newFake(stale(t, templates.Peer))
 	stub(t, f)
 	ctx := context.Background()
-	a, b := New(op.RepoParams{Repo: repo}), New(op.RepoParams{Repo: repo})
+	a, b := newRepo(op.RepoParams{Repo: repo}), newRepo(op.RepoParams{Repo: repo})
 	pa, _ := a.Plan(ctx)
 	pb, _ := b.Plan(ctx)
 	if err := a.Apply(ctx, pa); err != nil {
@@ -894,7 +894,7 @@ func TestRenderGetsTheImageAndItsCommit(t *testing.T) {
 		gotSet, got = set, p
 		return fakeRender(ctx, podman, set, p)
 	}
-	o := New(op.RepoParams{Repo: repo})
+	o := newRepo(op.RepoParams{Repo: repo})
 	if _, err := o.Plan(context.Background()); err != nil {
 		t.Fatal(err)
 	}

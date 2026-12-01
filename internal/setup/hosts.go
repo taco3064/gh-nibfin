@@ -1,0 +1,189 @@
+package setup
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/taco3064/gh-nibfin/internal/ghretry"
+	"github.com/taco3064/gh-nibfin/internal/op"
+)
+
+// This file is what runner add and runner remove need from the Worker side
+// (Proposal R5.29, R5.32, R5.89, R5.91): the current gh user, the Worker a
+// host registers with, and the Worker's host endpoints (nibfin-core
+// src/worker/README.md). It implements op.NibfinSide.
+
+// HostSide implements op.NibfinSide; internal/cmd sets op.Nibfin to it.
+type HostSide struct{}
+
+// Caller reads the current gh user and whether setup has run for them.
+func (HostSide) Caller(ctx context.Context) (op.Caller, error) {
+	gh, err := newGitHub()
+	if err != nil {
+		return op.Caller{}, err
+	}
+	a, setUp, err := SetupAccount(ctx, gh)
+	if err != nil {
+		return op.Caller{}, err
+	}
+	return op.Caller{Login: a.Login(), ID: a.ID(), SetupAccount: setUp}, nil
+}
+
+// Image is the latest attested image.
+func (HostSide) Image(ctx context.Context) (string, error) { return latestImage(ctx) }
+
+// workerURLPattern is a Nibfin Worker URL: https://nibfin-<owner id>.<subdomain>.workers.dev.
+var workerURLPattern = regexp.MustCompile(`^https://nibfin-([1-9][0-9]{0,18})\.([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\.workers\.dev$`)
+
+// workerOwnerOf is the owner id a Worker URL names, false when raw is not
+// a Nibfin Worker URL. Tests replace it to accept their local Worker.
+var workerOwnerOf = func(raw string) (int64, bool) {
+	m := workerURLPattern.FindStringSubmatch(raw)
+	if m == nil {
+		return 0, false
+	}
+	id, err := strconv.ParseInt(m[1], 10, 64)
+	return id, err == nil
+}
+
+// Worker finds the Worker a host registers with. Without Org it is the one
+// this host's settings name, else the caller's own from their gist record.
+// With Org it is the organization's, which the caller must be an active
+// member of: from the caller's own record for it, else the URL --worker
+// gives, else the one this host's settings name. The gh token goes only to
+// a URL of the form https://nibfin-<owner id>.<subdomain>.workers.dev.
+func (HostSide) Worker(ctx context.Context, q op.WorkerQuery) (op.HostWorker, error) {
+	if q.URL != "" {
+		if _, ok := workerOwnerOf(q.URL); !ok || q.Org == "" {
+			return nil, op.Errorf(op.CodeInvalidArgument, "--worker %q is not a Nibfin Worker URL (https://nibfin-<organization id>.<subdomain>.workers.dev) given with --org", q.URL)
+		}
+	}
+	token, err := ghToken()
+	if err != nil {
+		return nil, err
+	}
+	if q.Org == "" && q.Saved != "" {
+		if _, ok := workerOwnerOf(q.Saved); !ok {
+			return nil, op.Errorf(op.CodeWorkerMissing, "this host's nibfin-host settings name the Worker %q, which is not a Nibfin Worker URL; remove this host's Runners (gh nibfin runner remove) and add them again", q.Saved)
+		}
+		return hostWorker{w: worker{base: q.Saved, token: token}}, nil
+	}
+	gh, err := newGitHub()
+	if err != nil {
+		return nil, err
+	}
+	if q.Org == "" {
+		o, err := readOwner(ctx, gh, "")
+		if err != nil {
+			return nil, err
+		}
+		w, err := (&Finder{Account: Account{o}}).Find(ctx, gh)
+		if err != nil {
+			return nil, err
+		}
+		return hostWorker{w: w.w}, nil
+	}
+	o, err := readOrg(ctx, gh, q.Org, false)
+	if err != nil {
+		return nil, err
+	}
+	r, err := ownRecord(ctx, gh, o)
+	if err != nil && (q.URL == "" || op.Code(err) != op.CodeScopeMissing && op.Code(err) != op.CodeWorkerMissing) {
+		return nil, err
+	}
+	switch {
+	case r != nil:
+		return hostWorker{w: worker{base: r.WorkerURL, token: token}}, nil
+	case q.URL != "":
+		if !workerURLOK(q.URL, o) {
+			return nil, op.Errorf(op.CodeInvalidArgument, "--worker %s is not the Nibfin Worker of %s: its URL is https://%s.<subdomain>.workers.dev", q.URL, o.Login, o.workerName())
+		}
+		return hostWorker{w: worker{base: q.URL, token: token}}, nil
+	case q.Saved != "" && workerURLOK(q.Saved, o):
+		return hostWorker{w: worker{base: q.Saved, token: token}}, nil
+	}
+	return nil, recordMissing(o)
+}
+
+// ownRecord reads o's record from the caller's gist. A missing record is
+// nil; one that cannot be used is worker_missing.
+func ownRecord(ctx context.Context, gh restClient, o owner) (*record, error) {
+	callerID, err := gistScope(ctx, gh)
+	if err != nil {
+		return nil, err
+	}
+	g, err := findRecordGist(ctx, gh, callerID)
+	if err != nil || g == nil {
+		return nil, err
+	}
+	r, err := readRecord(ctx, gh, g, o)
+	var bad *invalidRecord
+	if errors.As(err, &bad) {
+		return nil, op.Errorf(op.CodeWorkerMissing, "%v; ask whoever ran gh nibfin setup --org %s to run it again", bad, o.Login)
+	}
+	return r, err
+}
+
+// hostWorker is the Worker a host registers with. Registering sends the gh
+// token; the host key alone authorizes the host's own endpoints.
+type hostWorker struct{ w worker }
+
+func (h hostWorker) URL() string { return h.w.base }
+
+// maxHostKey bounds the host key the Worker may return.
+const maxHostKey = 4096
+
+// CheckIn is POST /hosts {name}. The host id is <user id>:<name>, so a host
+// already registered gets a new key and its old one stops.
+func (h hostWorker) CheckIn(ctx context.Context, name string) (string, error) {
+	var r struct {
+		Host string `json:"host"`
+		Key  string `json:"key"`
+	}
+	if err := h.w.send(ctx, http.MethodPost, "/hosts", h.w.token, map[string]string{"name": name}, &r); err != nil {
+		return "", err
+	}
+	if r.Key == "" || len(r.Key) > maxHostKey || strings.ContainsFunc(r.Key, func(c rune) bool { return c <= ' ' || c == 0x7f }) {
+		return "", op.Errorf(op.CodeWorkerError, "Nibfin Worker %s/hosts returned no usable host key", h.w.base)
+	}
+	return r.Key, nil
+}
+
+// refused reports whether err is the Worker refusing a host key (401 HOST_KEY_INVALID).
+func refused(err error) bool {
+	f := failureOf(err)
+	return f != nil && f.status == http.StatusUnauthorized
+}
+
+// KeyValid is GET /status with the key: 200 accepts it, 401 refuses it. It
+// is sent once, since a refusal is an answer.
+func (h hostWorker) KeyValid(ctx context.Context, key string) (bool, error) {
+	var r map[string]any
+	err := h.w.send(ghretry.Once(ctx), http.MethodGet, "/status", key, nil, &r)
+	if refused(err) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// Revoke is DELETE /hosts/self with the key; the Worker requeues the
+// host's unfinished jobs. A key it does not know is already revoked.
+func (h hostWorker) Revoke(ctx context.Context, key string) error {
+	var r struct {
+		State string `json:"state"`
+	}
+	err := h.w.send(ghretry.Once(ctx), http.MethodDelete, "/hosts/self", key, nil, &r)
+	switch {
+	case refused(err):
+		return nil
+	case err != nil:
+		return err
+	case r.State != "revoked":
+		return op.Errorf(op.CodeWorkerError, "Nibfin Worker %s/hosts/self answered the state %q", h.w.base, r.State)
+	}
+	return nil
+}

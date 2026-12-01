@@ -1,11 +1,14 @@
 package setup
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/taco3064/gh-nibfin/internal/ghretry"
@@ -75,6 +78,11 @@ type appStatus struct {
 		Slug string `json:"slug"`
 		ID   int64  `json:"id"`
 	} `json:"app"`
+	// Permissions and Events are what the installation has approved; a
+	// Worker reports them only while the App is installed, and an older
+	// Worker never does.
+	Permissions map[string]string `json:"permissions"`
+	Events      []string          `json:"events"`
 }
 
 // valid checks the answer's shape before it is used.
@@ -107,18 +115,55 @@ type worker struct {
 }
 
 func (w worker) call(ctx context.Context, method, path string, out any) error {
-	req, err := http.NewRequestWithContext(ctx, method, w.base+path, nil)
+	return w.send(ctx, method, path, w.token, nil, out)
+}
+
+// workerFailure is a Worker answer that is not a success. It keeps the HTTP
+// status and the Worker's own code, so a caller can tell an answer such as
+// HOST_KEY_INVALID or NOT_OWNER from a failure.
+type workerFailure struct {
+	status int
+	code   string
+	msg    string
+}
+
+func (e *workerFailure) Error() string { return e.msg }
+
+// failureOf is the Worker answer in err, nil when err is not one.
+func failureOf(err error) *workerFailure {
+	var f *workerFailure
+	if errors.As(err, &f) {
+		return f
+	}
+	return nil
+}
+
+// send sends one request with the bearer credential (the gh token or a
+// host key; none when empty) and the JSON body, when not nil, and decodes
+// the answer into out. A refusal is worker_error around a *workerFailure.
+func (w worker) send(ctx context.Context, method, path, credential string, body, out any) error {
+	var r io.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		r = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, w.base+path, r)
 	if err != nil {
 		return op.Wrap(op.CodeWorkerError, err)
 	}
-	req.Header.Set("Authorization", "Bearer "+w.token)
+	if credential != "" {
+		req.Header.Set("Authorization", "Bearer "+credential)
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	req.Header.Set("Accept", "application/json")
 	resp, err := workerHTTP.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return op.Errorf(op.CodeCancelled, "cancelled")
 		}
-		return op.Errorf(op.CodeWorkerError, "Nibfin Worker %s %s%s: no answer: %v", method, w.base, path, err)
+		return op.Errorf(op.CodeWorkerError, "Nibfin Worker %s %s%s: no answer: %v", method, w.base, path, maskCredential(err.Error(), credential))
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -135,7 +180,7 @@ func (w worker) call(ctx context.Context, method, path string, out any) error {
 		if e.Message != "" {
 			msg += ": " + e.Message
 		}
-		return op.Errorf(op.CodeWorkerError, "%s", msg)
+		return op.Wrap(op.CodeWorkerError, &workerFailure{status: resp.StatusCode, code: e.Code, msg: maskCredential(msg, credential)})
 	}
 	if err := json.Unmarshal(raw, out); err != nil {
 		return op.Errorf(op.CodeWorkerError, "Nibfin Worker %s %s%s: unexpected answer: %v", method, w.base, path, err)
@@ -168,4 +213,12 @@ func (w worker) sync(ctx context.Context) error {
 		return op.Errorf(op.CodeWorkerError, "Nibfin Worker %s/app/sync answered the state %q", w.base, r.State)
 	}
 	return nil
+}
+
+// maskCredential keeps a credential out of an error text.
+func maskCredential(s, credential string) string {
+	if credential == "" {
+		return s
+	}
+	return strings.ReplaceAll(s, credential, "[credential]")
 }

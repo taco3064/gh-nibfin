@@ -32,7 +32,7 @@ func TestUpgradeReportsRepositoryItems(t *testing.T) {
 					checked = append(checked, e.Steps...)
 				}
 			})
-			p, err := New(op.RepoParams{Repo: repo}).Plan(ctx)
+			p, err := newRepo(op.RepoParams{Repo: repo}).Plan(ctx)
 			if err != nil {
 				t.Fatal(err)
 			}

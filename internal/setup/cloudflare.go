@@ -31,10 +31,14 @@ const accountEnv = "CLOUDFLARE_ACCOUNT_ID"
 var accountPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 // cloudflare calls Cloudflare's API with the token of this run's wrangler
-// login. The token is never printed or logged.
+// login, or with the API token from gh's environment. The token is never
+// printed or logged.
 type cloudflare struct {
 	token   string
 	account string
+	// fromEnv is true when the token is CLOUDFLARE_API_TOKEN from gh's
+	// environment rather than a device login's.
+	fromEnv bool
 }
 
 type cfMessage struct {
