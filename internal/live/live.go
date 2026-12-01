@@ -1,6 +1,7 @@
 // Package live keeps the Dashboard's person view current. It follows
-// podman events for the Job containers of this host's Runners and checks
-// GitHub with conditional requests, re-reads what changed, and sends each
+// podman events for the Job containers of this host's Runners or, on
+// status's Worker path, nibfin-host's push feed, checks GitHub with
+// conditional requests, re-reads what changed, and sends each
 // change as an Event. It only reads: dispatch stays event-driven in Core,
 // and no Job connects back.
 package live
@@ -39,6 +40,12 @@ type Deps struct {
 	Status func(op.RepoParams) op.Operation
 	// ReadIssue re-reads one person-view Issue (status.ReadIssue).
 	ReadIssue func(ctx context.Context, host, user string, runners op.RunnersReport, repo string, number int) (status.Issue, bool, *op.Error)
+	// FollowHost follows the gh user's nibfin-host feed on this host
+	// (op.FollowNibfinHost) and returns why it ended; ReadNibfin re-reads
+	// status's Workers (status.ReadNibfin). Without them the Worker path
+	// follows nothing.
+	FollowHost func(ctx context.Context, send func(op.NibfinHostReport)) error
+	ReadNibfin func(ctx context.Context) status.NibfinReport
 }
 
 // Event is one change Watch sends. Event names it:
@@ -49,20 +56,26 @@ type Deps struct {
 //   - issue: one re-read Issue of Repo.
 //   - checked: every GitHub check succeeded and found nothing new up to At.
 //   - podman: whether podman events are followed, and why not.
+//   - nibfinHost: on the Worker path, whether nibfin-host's feed is
+//     followed (Watching), its new report (NibfinHost) or why it is not
+//     followed (Error).
+//   - nibfin: the Workers re-read after a job ended (Nibfin).
 //   - error: a failed GitHub check (Source github) or read (Source status).
 //
 // At is the server's RFC 3339 time: when a read began, or the oldest last
 // successful check.
 type Event struct {
-	Event    string        `json:"event"`
-	At       string        `json:"at,omitempty"`
-	Result   op.Result     `json:"result,omitempty"`
-	Loading  []string      `json:"loading,omitempty"`
-	Repo     string        `json:"repo,omitempty"`
-	Issue    *status.Issue `json:"issue,omitempty"`
-	Watching *bool         `json:"watching,omitempty"`
-	Source   string        `json:"source,omitempty"`
-	Error    *op.Error     `json:"error,omitempty"`
+	Event      string               `json:"event"`
+	At         string               `json:"at,omitempty"`
+	Result     op.Result            `json:"result,omitempty"`
+	Loading    []string             `json:"loading,omitempty"`
+	Repo       string               `json:"repo,omitempty"`
+	Issue      *status.Issue        `json:"issue,omitempty"`
+	Watching   *bool                `json:"watching,omitempty"`
+	Source     string               `json:"source,omitempty"`
+	Error      *op.Error            `json:"error,omitempty"`
+	NibfinHost *op.NibfinHostReport `json:"nibfinHost,omitempty"`
+	Nibfin     *status.NibfinReport `json:"nibfin,omitempty"`
 }
 
 func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
@@ -84,14 +97,20 @@ type view struct {
 	execElsewhere bool
 	repos         []string
 	listed        map[string]ref // owner/repo#n, lower case
+	// nr is the routing and Workers status read; nh this host's
+	// nibfin-host as last read or pushed.
+	nr status.NibfinReport
+	nh *op.NibfinHostReport
 }
 
 func viewOf(res op.Result) view {
 	v := view{listed: map[string]ref{}}
 	v.host, _ = res["githubHost"].(string)
 	v.user, _ = res["user"].(string)
+	v.nr, _ = res["nibfin"].(status.NibfinReport)
 	if hr, ok := res["host"].(op.HostReport); ok {
 		v.runners = hr.Runners
+		v.nh = hr.NibfinHost
 		if hr.Runners.Error == nil && hr.Runners.Repo != "" {
 			parts := strings.Split(hr.Runners.Repo, "/")
 			if len(parts) == 3 && strings.EqualFold(parts[0], v.host) {
@@ -131,6 +150,12 @@ type watcher struct {
 	wake    chan struct{} // the worker has pending work
 	rebuilt chan struct{} // a snapshot changed the watch set
 	podDone chan error
+	// hostDone receives the end of nibfin-host's feed.
+	hostDone chan error
+	// nibfinDirty is a pending re-read of the Workers.
+	nibfinDirty bool
+	// local is how local changes are followed (localPodman, ...).
+	local int
 
 	// Poll loop state.
 	g        getter
@@ -157,7 +182,7 @@ func (w *watcher) sendError(source string, err *op.Error) {
 func Watch(ctx context.Context, d Deps, send func(Event)) error {
 	w := &watcher{
 		d: d, sendRaw: send, dirty: map[string]bool{},
-		wake: make(chan struct{}, 1), rebuilt: make(chan struct{}, 1), podDone: make(chan error, 1),
+		wake: make(chan struct{}, 1), rebuilt: make(chan struct{}, 1), podDone: make(chan error, 1), hostDone: make(chan error, 1),
 		probes: map[string]*probe{},
 	}
 	// The assigned Issues' baseline comes before the read, so a change
@@ -180,7 +205,7 @@ func Watch(ctx context.Context, d Deps, send func(Event)) error {
 	defer cancel()
 	wg.Add(1)
 	go func() { defer wg.Done(); w.work(ctx) }()
-	w.startPodman(ctx, &wg)
+	w.startLocal(ctx, &wg)
 
 	tick, stop := newTicker(interval)
 	defer stop()
@@ -193,6 +218,8 @@ func Watch(ctx context.Context, d Deps, send func(Event)) error {
 		case err := <-w.podDone:
 			w.podOn = false
 			w.podman(false, err)
+		case err := <-w.hostDone:
+			w.hostEnded(err)
 		case <-tick:
 			// A snapshot signals rebuilt before it is sent, so a tick that
 			// follows it always sees the rebuilt watch set (#433).
@@ -305,7 +332,7 @@ func (w *watcher) isListed(k string) bool {
 // tick checks every due probe, restarts a stopped podman follower, and
 // sends checked when everything due succeeded and no read is pending.
 func (w *watcher) tick(ctx context.Context, wg *sync.WaitGroup) {
-	if !w.podOn {
+	if !w.podOn && w.local == localPodman {
 		w.startPodman(ctx, wg)
 	}
 	if w.g == nil {
@@ -398,8 +425,16 @@ func (w *watcher) work(ctx context.Context) {
 		case <-w.wake:
 		}
 		w.mu.Lock()
-		full, dirty := w.full, w.dirty
-		w.full, w.dirty, w.busy = false, map[string]bool{}, true
+		full, dirty, refresh := w.full, w.dirty, w.nibfinDirty
+		w.full, w.dirty, w.busy, w.nibfinDirty = false, map[string]bool{}, true, false
+		w.mu.Unlock()
+
+		// A job that ended re-reads the Workers first, so its Issue gets the
+		// new record; a full read reads them anyway.
+		if refresh && !full {
+			w.refreshNibfin(ctx)
+		}
+		w.mu.Lock()
 		v := w.v
 		w.mu.Unlock()
 
@@ -427,6 +462,7 @@ func (w *watcher) work(ctx context.Context) {
 					full = true
 					break
 				}
+				is = withJobs(v, r.repo, is)
 				w.send(Event{Event: "issue", At: stamp(t), Repo: r.repo, Issue: &is})
 			}
 		}

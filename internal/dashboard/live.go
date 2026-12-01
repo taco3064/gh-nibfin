@@ -3,6 +3,7 @@ package dashboard
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"sync"
 
@@ -92,4 +93,43 @@ func (s *server) activity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, v)
+}
+
+// cutHeader marks a job log whose beginning was cut to the size limit.
+const cutHeader = "X-Nibfin-Log-Cut"
+
+// jobLog serves one nibfin-host job's log (?id=<job id>) as plain text.
+// The log holds agent output, so it is never served as HTML; the page shows
+// it as text. It only reads.
+func (s *server) jobLog(w http.ResponseWriter, r *http.Request) {
+	if s.o.JobLog == nil {
+		writeError(w, http.StatusNotFound, op.Errorf(op.CodeNotFound, "job logs are not available"))
+		return
+	}
+	id := r.URL.Query().Get("id")
+	if !op.ValidJobID(id) {
+		writeError(w, http.StatusBadRequest, op.Errorf(op.CodeInvalidArgument, "the job id %q is not a UUID", id))
+		return
+	}
+	text, cut, err := s.o.JobLog(r.Context(), id)
+	switch {
+	case err == nil:
+	case op.Code(err) == op.CodeHostLogMissing:
+		writeError(w, http.StatusNotFound, err)
+		return
+	case op.Code(err) == op.CodeInvalidArgument:
+		writeError(w, http.StatusBadRequest, err)
+		return
+	default:
+		writeError(w, http.StatusBadGateway, err)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", "text/plain; charset=utf-8")
+	if cut {
+		h.Set(cutHeader, "true")
+		text = fmt.Sprintf("[the beginning of this log is cut: only its last %d KiB are shown]\n", op.MaxJobLog>>10) + text
+	}
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(text))
 }

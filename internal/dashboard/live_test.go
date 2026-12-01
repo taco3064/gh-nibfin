@@ -254,3 +254,61 @@ func TestRunnerActivityUnavailable(t *testing.T) {
 		t.Errorf("nil Activity: %d %s", status, body)
 	}
 }
+
+func TestJobLog(t *testing.T) {
+	const id = "0b8e6c1e-4c1a-4f6e-9a39-2f1b6f0c9d11"
+	var ids []string
+	var fail error
+	cut := false
+	h := startFull(t, nil, nil, func(o *Options) {
+		o.JobLog = func(_ context.Context, got string) (string, bool, error) {
+			ids = append(ids, got)
+			if fail != nil {
+				return "", false, fail
+			}
+			return "<script>alert(1)</script>\nstep 2\n", cut, nil
+		}
+	})
+	if status, body, _ := h.do("GET", "/api/job-log?id="+id, "", nil); status != http.StatusUnauthorized || errCode(t, body) != op.CodeSessionRequired {
+		t.Errorf("no session: %d %s", status, body)
+	}
+	h.open()
+	if status, _, _ := h.do("GET", "/api/job-log?id="+id, "", map[string]string{"Origin": "http://evil.example"}); status != http.StatusForbidden {
+		t.Errorf("foreign origin: %d", status)
+	}
+	for _, bad := range []string{"", "../x", id + "x", "0b8e6c1e4c1a4f6e9a392f1b6f0c9d11"} {
+		if status, body, _ := h.do("GET", "/api/job-log?id="+bad, "", nil); status != http.StatusBadRequest || errCode(t, body) != op.CodeInvalidArgument {
+			t.Errorf("%q: %d %s", bad, status, body)
+		}
+	}
+	if len(ids) != 0 {
+		t.Errorf("read for refused requests: %q", ids)
+	}
+	status, body, hdr := h.do("GET", "/api/job-log?id="+id, "", nil)
+	if status != http.StatusOK || string(body) != "<script>alert(1)</script>\nstep 2\n" || hdr.Get("Content-Type") != "text/plain; charset=utf-8" || hdr.Get(cutHeader) != "" {
+		t.Errorf("log: %d %q %v", status, body, hdr)
+	}
+	checkCommonHeaders(t, "job log", hdr)
+	cut = true
+	if _, body, hdr := h.do("GET", "/api/job-log?id="+id, "", nil); hdr.Get(cutHeader) != "true" || !strings.HasPrefix(string(body), "[the beginning of this log is cut") {
+		t.Errorf("cut: %q %v", body, hdr)
+	}
+	for err, want := range map[error]int{
+		op.Errorf(op.CodeHostLogMissing, "gone"): http.StatusNotFound,
+		op.Errorf(op.CodeInvalidArgument, "bad"): http.StatusBadRequest,
+		op.Errorf(op.CodeMachineStopped, "stop"): http.StatusBadGateway,
+	} {
+		fail = err
+		if status, body, _ := h.do("GET", "/api/job-log?id="+id, "", nil); status != want || errCode(t, body) != op.Code(err) {
+			t.Errorf("%v: %d %s", err, status, body)
+		}
+	}
+}
+
+func TestJobLogUnavailable(t *testing.T) {
+	h := start(t)
+	h.open()
+	if status, body, _ := h.do("GET", "/api/job-log?id=0b8e6c1e-4c1a-4f6e-9a39-2f1b6f0c9d11", "", nil); status != http.StatusNotFound || errCode(t, body) != op.CodeNotFound {
+		t.Errorf("nil JobLog: %d %s", status, body)
+	}
+}
