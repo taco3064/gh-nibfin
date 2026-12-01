@@ -116,6 +116,10 @@ const (
 	// CodeHostLogMissing is a job log nibfin-host does not have: an unknown
 	// job, or one older than the 7 days nibfin-host keeps logs.
 	CodeHostLogMissing = "host_log_missing"
+	// CodeHostMissing is a read that needs the gh user's nibfin-host on this
+	// host, such as the Nibfin job records the host key reads, when this host
+	// has none.
+	CodeHostMissing = "host_missing"
 )
 
 // Error is an error with a machine-readable cause code.

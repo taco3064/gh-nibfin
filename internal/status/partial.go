@@ -122,15 +122,16 @@ func withLatest(img RepoImage, latest *LatestImage) RepoImage {
 }
 
 // withExecution marks the execution repository among repos once the host's
-// runner report is known; ghHost is the reader's host.
-func withExecution(repos []NibfinRepo, host *op.HostReport, ghHost string) []NibfinRepo {
+// runner report is known; ghHost is the reader's host. On the Worker path
+// no Actions runner serves a repository, so it stays nil.
+func withExecution(repos []NibfinRepo, host *op.HostReport, ghHost string, worker bool) []NibfinRepo {
 	if repos == nil {
 		return nil
 	}
 	out := slices.Clone(repos)
 	for i := range out {
 		out[i].Execution = nil
-		if host == nil || host.Runners.Error != nil {
+		if worker || host == nil || host.Runners.Error != nil {
 			continue
 		}
 		exec := host.Runners.Repo
@@ -149,9 +150,16 @@ func cloneIssues(in []Issue) []Issue {
 		is.Labels = slices.Clone(is.Labels)
 		is.BlockedBy = slices.Clone(is.BlockedBy)
 		is.Runs = slices.Clone(is.Runs)
+		is.Jobs = slices.Clone(is.Jobs)
 		out[i] = is
 	}
 	return out
+}
+
+// nibfinResult adds the schema version and the routing to a view's Result.
+func nibfinResult(res op.Result, nr NibfinReport) {
+	res["schemaVersion"] = SchemaVersion
+	res["nibfin"] = nr
 }
 
 // repoRead is the GitHub part of the repository view as read so far.
@@ -169,6 +177,26 @@ type repoRead struct {
 	reposRead bool
 	repos     []NibfinRepo
 	reposErr  *op.Error
+	// nr is the routing and the Workers read; the rest is the Worker
+	// path's: the registration and the last job.
+	nr         NibfinReport
+	regRead    bool
+	registered *bool
+	reg        *Registration
+	regErr     *op.Error
+	lastRead   bool
+	last       *WorkerRecord
+	lastErr    *op.Error
+}
+
+// registration reads whether repo is registered with the Workers read.
+func (d *repoRead) registration(repo string) {
+	reg, ok, err := registration(&d.nr, repo)
+	d.regRead, d.reg, d.regErr = true, reg, err
+	if ok {
+		found := reg != nil
+		d.registered = &found
+	}
 }
 
 func (d *repoRead) clone() builder {
@@ -188,6 +216,7 @@ func (d *repoRead) clone() builder {
 
 func (d repoRead) result(host *op.HostReport, latest *LatestImage) op.Result {
 	res := op.Result{"repo": d.repo}
+	nibfinResult(res, d.nr)
 	if host != nil {
 		res["host"] = *host
 	}
@@ -212,8 +241,27 @@ func (d repoRead) result(host *op.HostReport, latest *LatestImage) op.Result {
 			res["permissionError"] = d.permErr
 		}
 	}
+	if d.regRead {
+		if d.registered != nil {
+			res["registered"] = *d.registered
+		}
+		if d.reg != nil {
+			res["registration"] = *d.reg
+		}
+		if d.regErr != nil {
+			res["registeredError"] = d.regErr
+		}
+	}
+	if d.lastRead {
+		if d.last != nil {
+			res["lastJob"] = *d.last
+		}
+		if d.lastErr != nil {
+			res["lastJobError"] = d.lastErr
+		}
+	}
 	if d.reposRead {
-		res["nibfinRepos"] = withExecution(d.repos, host, d.ghHost)
+		res["nibfinRepos"] = withExecution(d.repos, host, d.ghHost, d.nr.Path == PathWorker)
 		if d.reposErr != nil {
 			res["nibfinReposError"] = d.reposErr
 		}
@@ -234,6 +282,8 @@ type personRead struct {
 	reposRead bool
 	nibfin    []NibfinRepo
 	nibfinErr *op.Error
+	// nr is the routing and the Workers read.
+	nr NibfinReport
 }
 
 func (d *personRead) clone() builder {
@@ -248,6 +298,7 @@ func (d *personRead) clone() builder {
 
 func (d personRead) result(host *op.HostReport, latest *LatestImage) op.Result {
 	res := op.Result{"githubHost": d.ghHost}
+	nibfinResult(res, d.nr)
 	if host != nil {
 		res["host"] = *host
 	}
@@ -273,7 +324,7 @@ func (d personRead) result(host *op.HostReport, latest *LatestImage) op.Result {
 		}
 	}
 	if d.reposRead {
-		res["nibfinRepos"] = withExecution(d.nibfin, host, d.ghHost)
+		res["nibfinRepos"] = withExecution(d.nibfin, host, d.ghHost, d.nr.Path == PathWorker)
 		if d.nibfinErr != nil {
 			res["nibfinReposError"] = d.nibfinErr
 		}

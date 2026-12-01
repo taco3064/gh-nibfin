@@ -101,7 +101,7 @@ type HostJobReport struct {
 var (
 	jobIDPattern   = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 	jobSHAPattern  = regexp.MustCompile(`^[0-9a-f]{40}$`)
-	jobCodePattern = regexp.MustCompile(`^[A-Za-z0-9_]{1,64}$`)
+	jobCodePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$`)
 	// JobStages are the stages a Nibfin job runs (nibfin-core
 	// src/worker/queue.ts); route and finish run no agent.
 	JobStages = map[string]bool{"route": true, "scope": true, "shape": true, "deliver": true, "review": true, "finish": true, "repair": true}
@@ -411,4 +411,16 @@ func FollowNibfinHost(ctx context.Context, user int64, send func(NibfinHostRepor
 		return Errorf(CodePodmanFailed, "nibfin host status --follow of %s ended: %s", runners.HostName(user), stderrText(werr, &stderr))
 	}
 	return Wrap(CodePodmanFailed, werr)
+}
+
+// Worker is the Worker URL the nibfin-host settings name, "" without one.
+func (p *NibfinHostProbe) Worker() string {
+	if p.n == nil {
+		return ""
+	}
+	set, err := p.n.settings()
+	if err != nil || set == nil {
+		return ""
+	}
+	return set.Worker
 }

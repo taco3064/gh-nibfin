@@ -100,6 +100,7 @@ func setup(t *testing.T, routes map[string]any) *fixture {
 		fx.graph.hosts = append(fx.graph.hosts, host)
 		return fx.graph, nil
 	}
+	useEarlierRoute(t)
 	readHost = func(context.Context) op.HostReport {
 		return op.HostReport{Host: op.HostInfo{Describe: "fake", Running: true}}
 	}
