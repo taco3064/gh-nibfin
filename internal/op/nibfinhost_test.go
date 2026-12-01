@@ -1,6 +1,7 @@
 package op
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -45,7 +46,7 @@ exit 0
 echo "$*" >> "$STUB/podman.log"
 case $1 in
 container) f="$STUB/image-${5#nibfin-host-}"; [ -f "$f" ] && [ -f "$STUB/active/$5.service" ] && cat "$f" ;;
-exec) if [ "$5" = --follow ]; then cat "$STUB/feed"; else cat "$STUB/status"; fi ;;
+exec) if [ "$6" = --follow ]; then cat "$STUB/feed"; else cat "$STUB/status"; fi ;;
 ps) cat "$STUB/leftovers" 2>/dev/null ;;
 esac
 exit 0
@@ -577,7 +578,7 @@ func TestHostRemoveAll(t *testing.T) {
 	n.installed(t, `{"worker":"`+nfWorker+`","user":42,"name":"box","image":"`+nfImage+`","providers":{"claude":{"slots":1}}}`, nfImage)
 	n.put(filepath.Join(n.data, "nibfin", "host", "7", "settings.json"), `{"providers":{"claude":{"slots":1}}}`)
 	f.entry.Present = true
-	os.Remove(filepath.Join(n.stub, "feed"))
+	n.put(filepath.Join(n.stub, "feed"), `{"jobs":[]}`)
 	p, _, err = Run(context.Background(), RunnerRemove(RunnerRemoveParams{Provider: "claude"}), &yes{})
 	if _, ok := findID(p.Steps, "autostart"); err != nil || ok {
 		t.Errorf("autostart with another user: %v %+v", err, p.Steps)
@@ -746,5 +747,33 @@ func TestHostAddMovesARemovedHost(t *testing.T) {
 	n.put(filepath.Join(n.hostDir(), "settings.json"), `{"worker":"`+nfWorker+`","user":42,"name":"box","image":"`+nfImage+`","providers":{"claude":{"slots":0}}}`)
 	if _, err := RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1, Org: "acme"}).Plan(context.Background()); Code(err) != CodeInvalidArgument {
 		t.Errorf("with a key: %v", err)
+	}
+}
+
+func TestHostRemoveFeedEndsEarly(t *testing.T) {
+	f := &fakeHost{volumes: map[string]bool{}, loggedIn: map[string]bool{}}
+	n := newNFFake(t, f)
+	side := useSide(t, false)
+	n.installed(t, `{"worker":"`+nfWorker+`","user":42,"name":"box","image":"`+nfImage+`","providers":{"claude":{"slots":1}}}`, nfImage)
+	// The feed ends while a job still runs: nothing is stopped or revoked.
+	n.put(filepath.Join(n.stub, "feed"), `{"jobs":[{"provider":"claude","state":"running"}]}`)
+	n.put(filepath.Join(n.stub, "leftovers"), "c1\n")
+	_, r, err := Run(context.Background(), RunnerRemove(RunnerRemoveParams{Provider: "claude"}), &yes{})
+	if Code(err) != CodePodmanFailed || !strings.Contains(err.Error(), "ended before running jobs ended") || r == nil {
+		t.Fatalf("feed ended: %v", err)
+	}
+	if len(side.worker.revoked) != 0 || strings.Contains(n.log(t, "systemctl.log"), "stop") || strings.Contains(n.log(t, "podman.log"), "rm -f") {
+		t.Errorf("went on after the wait: revoked %v", side.worker.revoked)
+	}
+	// An empty feed is no answer either.
+	n.installed(t, `{"worker":"`+nfWorker+`","user":42,"name":"box","image":"`+nfImage+`","providers":{"claude":{"slots":1}}}`, nfImage)
+	n.put(filepath.Join(n.stub, "feed"), "")
+	if _, _, err := Run(context.Background(), RunnerRemove(RunnerRemoveParams{Provider: "claude"}), &yes{}); Code(err) != CodePodmanFailed {
+		t.Errorf("empty feed: %v", err)
+	}
+	var lw bytes.Buffer
+	l := &limitedWriter{w: &lw, n: 3}
+	if k, _ := l.Write([]byte("abcdef")); k != 6 || lw.String() != "abc" {
+		t.Errorf("limited %q", lw.String())
 	}
 }
