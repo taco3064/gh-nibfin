@@ -727,3 +727,24 @@ func TestHostLoginFallsBackToActionsRunners(t *testing.T) {
 		}
 	}
 }
+
+func TestHostAddMovesARemovedHost(t *testing.T) {
+	f := &fakeHost{volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true}}
+	n := newNFFake(t, f)
+	side := useSide(t, false)
+	// runner remove took it to 0 slots: settings only, no key, no unit.
+	n.put(filepath.Join(n.hostDir(), "settings.json"), `{"worker":"`+nfWorker+`","user":42,"name":"box","image":"`+nfImage+`","providers":{"claude":{"slots":0}}}`)
+	side.worker.url = "https://nibfin-77.acme.workers.dev"
+	_, r, err := Run(context.Background(), RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1, Org: "acme"}), &yes{})
+	if err != nil {
+		t.Fatalf("move: %v %v", err, r)
+	}
+	if s := n.settings(t); s.Worker != side.worker.url || s.Slots("claude") != 1 || len(side.worker.names) != 1 {
+		t.Errorf("settings %s check-ins %v", s.Encode(), side.worker.names)
+	}
+	// With a key left, it is refused.
+	n.put(filepath.Join(n.hostDir(), "settings.json"), `{"worker":"`+nfWorker+`","user":42,"name":"box","image":"`+nfImage+`","providers":{"claude":{"slots":0}}}`)
+	if _, err := RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1, Org: "acme"}).Plan(context.Background()); Code(err) != CodeInvalidArgument {
+		t.Errorf("with a key: %v", err)
+	}
+}

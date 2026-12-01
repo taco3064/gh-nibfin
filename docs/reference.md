@@ -720,7 +720,9 @@ registered again. The Worker is found without a Cloudflare sign-in:
   without `--org` is `invalid_argument`.
 
 Another Worker than the one this host's nibfin-host is registered with is
-refused with `invalid_argument`: remove its Runners first. On a first install
+refused with `invalid_argument` while it has slots or a host key: remove its
+Runners first (`runner remove` down to 0 revokes and deletes the key), then
+add them with the other Worker. On a first install
 on a WSL podman machine, which cannot apply per-container limits,
 `settings.json` gets `"limits": {"enabled": false}`; an existing `limits` is
 never changed. The notes give the VM memory advice on WSL and, on Linux, how
