@@ -32,6 +32,20 @@ type issueStateJSON struct {
 // its pending comment, blockers and runs exactly as status reads them. A
 // missing (404) or deleted (410) Issue is not listed and no error.
 func ReadIssue(ctx context.Context, host, user string, runners op.RunnersReport, repo string, number int) (Issue, bool, *op.Error) {
+	return readOneIssue(ctx, host, user, runners, repo, number, true)
+}
+
+// ReadWorkerIssue is ReadIssue for status's Worker path, where an Issue's
+// history is its Worker records and nibfin-host jobs: it reads no Actions
+// runs and returns Runs empty, as the full status read does on that path.
+// runners keeps ReadIssue's signature and is not used for runs.
+func ReadWorkerIssue(ctx context.Context, host, user string, runners op.RunnersReport, repo string, number int) (Issue, bool, *op.Error) {
+	return readOneIssue(ctx, host, user, runners, repo, number, false)
+}
+
+// readOneIssue is ReadIssue; runs is whether the Issue's Actions runs are
+// read.
+func readOneIssue(ctx context.Context, host, user string, runners op.RunnersReport, repo string, number int, runs bool) (Issue, bool, *op.Error) {
 	c, err := newREST(host)
 	if err != nil {
 		return Issue{}, false, op.AsError(op.Errorf(op.CodeAuthUnavailable, "cannot use the gh login for %s: %v", host, err))
@@ -50,7 +64,12 @@ func ReadIssue(ctx context.Context, host, user string, runners op.RunnersReport,
 	}
 	is := r.withPending(ctx, repo, toIssue(j.issueJSON))
 	issues := []Issue{is}
-	r.links(ctx, []*repoGroup{newGroup(repo, issues)})
+	groups := []*repoGroup{newGroup(repo, issues)}
+	if runs {
+		r.links(ctx, groups)
+	} else {
+		r.issueGraph(ctx, groups)
+	}
 	return issues[0], true, nil
 }
 
