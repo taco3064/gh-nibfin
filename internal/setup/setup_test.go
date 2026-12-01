@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -54,6 +55,11 @@ func TestFirstRunCreatesEverything(t *testing.T) {
 	// The person installs on All repositories while setup waits.
 	installWait = 10 * time.Second
 	e.wk.installAs, e.wk.installAfter = "all", 2
+	before := -1
+	e.github = func(e *env, start string) {
+		before = len(e.deploys())
+		createOnGitHub(e, start)
+	}
 	plan, r, err := e.run(Params{})
 	if err != nil {
 		t.Fatalf("run: %v", err)
@@ -83,8 +89,11 @@ func TestFirstRunCreatesEverything(t *testing.T) {
 		}
 	}
 	d := e.deploys()
-	if len(d) != 1 || d[0].argv[4] != "secrets" || !slices.Contains(d[0].argv, "--no-bundle") || !slices.Contains(d[0].env, accountEnv+"="+testAccount) {
-		t.Errorf("deploys = %+v", d)
+	// The Worker code is deployed before the create page opens, without
+	// App vars or secrets; the App's vars and secrets come after.
+	if len(d) != 2 || before != 1 || d[0].argv[4] != "keep" || d[0].stdin != nil || slices.ContainsFunc(d[0].argv, func(a string) bool { return strings.HasPrefix(a, varClientID+":") }) ||
+		d[1].argv[4] != "secrets" || !slices.Contains(d[1].argv, "--no-bundle") || !slices.Contains(d[1].env, accountEnv+"="+testAccount) {
+		t.Errorf("deploys before the create page %d, deploys = %+v", before, d)
 	}
 	if e.wk.syncs != 0 {
 		t.Errorf("a new App was synced %d times", e.wk.syncs)
@@ -289,7 +298,7 @@ func TestMissingWorkerWithoutAppCreates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run: %v", err)
 	}
-	if len(e.deploys()) != 1 || items(t, r)[idApp].State != stateCreated {
+	if len(e.deploys()) != 2 || items(t, r)[idApp].State != stateCreated || items(t, r)[idWorker].State != stateCreated {
 		t.Errorf("deploys %d, app %+v", len(e.deploys()), items(t, r)[idApp])
 	}
 }
@@ -497,15 +506,122 @@ func TestConversionFailureIsReported(t *testing.T) {
 	}
 }
 
-func TestDeployFailureAfterCreateSaysToDeleteTheApp(t *testing.T) {
+// cloudflare10034 is what wrangler prints when the account's email address
+// is not verified.
+const cloudflare10034 = "✘ [ERROR] A request to the Cloudflare API (/accounts/x/workers/scripts/nibfin-42) failed.\n  You need to verify your email address to use Workers. [code: 10034]"
+
+func TestEarlyDeployFailureStopsBeforeTheApp(t *testing.T) {
 	e := newEnv(t)
-	e.box.deployErr = exited(t, 1)
+	e.box.keepErrs = []error{exited(t, 1)}
+	e.box.deployStderr = cloudflare10034
 	_, _, err := e.run(Params{})
-	if op.Code(err) != op.CodeWorkerDeployFailed || !strings.Contains(err.Error(), "settings/apps/nibfin-octo") || !strings.Contains(err.Error(), "deploy refused") {
+	if op.Code(err) != op.CodeWorkerDeployFailed || !strings.Contains(err.Error(), "[code: 10034]") || !strings.Contains(err.Error(), "verify your email address") ||
+		!strings.Contains(err.Error(), "No App was created") || !strings.Contains(err.Error(), "gh nibfin setup again") || strings.Contains(err.Error(), "settings/apps") {
 		t.Fatalf("err = %v", err)
+	}
+	if len(e.opened) != 0 || len(e.manifests) != 0 || e.app.exists || slices.ContainsFunc(e.gh.calls, func(c string) bool { return strings.Contains(c, "conversions") }) {
+		t.Errorf("opened %v, manifests %d, app %+v, calls %v", e.opened, len(e.manifests), e.app, e.gh.calls)
+	}
+	if d := e.deploys(); len(d) != 1 || d[0].argv[4] != "keep" || e.box.removed != 1 {
+		t.Errorf("deploys %d, removed %d", len(d), e.box.removed)
 	}
 }
 
+func TestDeployAfterCreateIsRetriedOnce(t *testing.T) {
+	e := newEnv(t)
+	e.app.hookSecret = testHookSec
+	e.box.secretsErrs = []error{exited(t, 1)}
+	_, r, err := e.run(Params{})
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	d := e.deploys()
+	if len(d) != 3 || d[1].argv[4] != "secrets" || d[2].argv[4] != "secrets" || e.box.stdins[len(e.box.stdins)-1] == "" {
+		t.Errorf("deploys = %d", len(d))
+	}
+	if e.cf.secrets[secretKey] != testPEM || e.cf.secrets[secretWebhook] != testHookSec || e.cf.vars[varClientID] != "Iv23new" {
+		t.Errorf("secrets %v, vars %v", e.cf.secrets, e.cf.vars)
+	}
+	if c := items(t, r)[idSecrets]; !c.Confirmed || c.State != stateCreated {
+		t.Errorf("secrets = %+v", c)
+	}
+	e.leaks(r, err)
+}
+
+func TestDeployFailureAfterCreateSaysToDeleteTheApp(t *testing.T) {
+	e := newEnv(t)
+	e.box.secretsErrs = []error{exited(t, 1), exited(t, 1)}
+	_, r, err := e.run(Params{})
+	if op.Code(err) != op.CodeWorkerDeployFailed || !strings.Contains(err.Error(), "settings/apps/nibfin-octo") || !strings.Contains(err.Error(), "deploy refused") ||
+		!strings.Contains(err.Error(), "has no key anywhere") {
+		t.Fatalf("err = %v", err)
+	}
+	if len(e.deploys()) != 3 || e.box.removed != 1 {
+		t.Errorf("deploys %d, removed %d", len(e.deploys()), e.box.removed)
+	}
+	e.leaks(r, err)
+}
+
+func TestDeployAfterCreateIsNotRetriedWhenPodmanFails(t *testing.T) {
+	e := newEnv(t)
+	e.box.secretsErrs = []error{exited(t, 125)}
+	_, _, err := e.run(Params{})
+	if op.Code(err) != op.CodePodmanFailed || !strings.Contains(err.Error(), "settings/apps/nibfin-octo") {
+		t.Fatalf("err = %v", err)
+	}
+	if len(e.deploys()) != 2 {
+		t.Errorf("deploys %d", len(e.deploys()))
+	}
+}
+
+func TestRecordedAppNotFoundKeepsItsVarsInTheEarlyDeploy(t *testing.T) {
+	e := newEnv(t)
+	e.installed()
+	e.app.slug = "renamed"
+	e.cf.secrets[secretKey] = "broken"
+	var early map[string]string
+	e.github = func(e *env, start string) {
+		early = maps.Clone(e.cf.vars)
+		createOnGitHub(e, start)
+	}
+	_, r, err := e.run(Params{})
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	if early[varClientID] != "Iv23old" || early[varSlug] != "nibfin-octo" || early[varOwner] != "Octo" {
+		t.Errorf("vars when the create page opened = %v", early)
+	}
+	d := e.deploys()
+	if len(d) != 2 || d[0].argv[4] != "keep" || d[0].stdin != nil {
+		t.Errorf("deploys = %d", len(d))
+	}
+	if c := items(t, r)[idWorker]; !c.Confirmed || c.State != stateUpdated {
+		t.Errorf("worker = %+v", c)
+	}
+}
+
+func TestRedoAfterTheEarlyDeployCreatesTheApp(t *testing.T) {
+	e := newEnv(t)
+	e.app.hookSecret = testHookSec
+	// An earlier run deployed the Worker code and stopped before Create.
+	e.cf.subdomain = "octo"
+	e.cf.exists = true
+	e.cf.vars = map[string]string{varOwner: "Octo", varOwnerID: "42", varOwnerType: typeUser}
+	_, r, err := e.run(Params{})
+	if err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	got := items(t, r)
+	if c := got[idApp]; !c.Confirmed || c.State != stateCreated {
+		t.Errorf("app = %+v", c)
+	}
+	if c := got[idWorker]; !c.Confirmed || c.State != stateUpdated {
+		t.Errorf("worker = %+v", c)
+	}
+	if len(e.manifests) != 1 || e.cf.vars[varClientID] != "Iv23new" || e.cf.secrets[secretKey] != testPEM {
+		t.Errorf("manifests %d, vars %v", len(e.manifests), e.cf.vars)
+	}
+}
 func TestSecretFromUsWhenGitHubIssuesNone(t *testing.T) {
 	e := newEnv(t)
 	_, r, err := e.run(Params{})

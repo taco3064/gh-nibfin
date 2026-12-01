@@ -275,6 +275,8 @@ After confirmation (`--yes` skips it) it:
    needs a person to create and install the App. The token needs to edit
    Workers scripts and read the account and its `workers.dev` subdomain;
    Cloudflare's own error code is kept when it refuses.
+   The Cloudflare account must have a verified email address; Cloudflare
+   refuses Workers deploys on an account whose email is not verified.
 3. Creates the account's `workers.dev` subdomain when it has none, trying the
    owner's login, then `<login>-nibfin`, then `<login>-<4 hex digits>` when a
    name is taken.
@@ -288,7 +290,16 @@ After confirmation (`--yes` skips it) it:
    - A Worker that is absent or records no App leads to a new App, unless an
      App of this owner exists under the default slug: no Worker holds its key,
      so setup stops with `app_key_lost`.
-5. Creates the App when one is needed: a page on `http://localhost:<port>`
+5. When a new App is needed, deploys the Worker first, before any App
+   exists: from the image's bundle (`/opt/nibfin/worker`) with
+   `wrangler deploy --no-bundle --name nibfin-<owner id>`, its owner vars
+   `NIBFIN_OWNER`, `NIBFIN_OWNER_ID` and `NIBFIN_OWNER_TYPE` (plus the
+   `NIBFIN_APP_CLIENT_ID` and `NIBFIN_APP_SLUG` a Worker already records) and
+   no secrets. A Cloudflare account that refuses Workers deploys, for example
+   one whose email address is not verified (Cloudflare code 10034), stops
+   setup here with `worker_deploy_failed`, Cloudflare's reason and "No App
+   was created": fix it and run setup again; nothing needs deleting.
+6. Creates the App: a page on `http://localhost:<port>`
    posts the App manifest to GitHub's create page
    (`https://github.com/settings/apps/new`, or the organization's), you click
    Create GitHub App once, and GitHub redirects to the local callback, which
@@ -300,31 +311,30 @@ After confirmation (`--yes` skips it) it:
    Checks, Commit statuses, Metadata and Administration read; and the events
    `issues`, `issue_comment`, `pull_request`, `pull_request_review`, `push`,
    `workflow_run`, `check_suite`, `status` and `issue_dependencies`.
-6. Deploys the Worker from the image's bundle (`/opt/nibfin/worker`) with
-   `wrangler deploy --no-bundle --name nibfin-<owner id>`, the vars
-   `NIBFIN_OWNER`, `NIBFIN_OWNER_ID`, `NIBFIN_OWNER_TYPE`,
-   `NIBFIN_APP_CLIENT_ID` and `NIBFIN_APP_SLUG`, and, for a new App, both
-   secrets in the same deployment. The private key and the webhook secret
+7. Deploys the Worker again right after the conversion, with the owner vars,
+   the new App's `NIBFIN_APP_CLIENT_ID` and `NIBFIN_APP_SLUG`, and both
+   secrets in the same deployment. When that deploy fails, it is retried
+   once at once, while the key is still in memory. The private key and the webhook secret
    pass from memory through `podman exec`'s stdin into a file on the
    container's tmpfs that wrangler's `--secrets-file` reads and that is
    removed right after. They are never in an argument, printed, logged or
    written to this host (R1.17).
-7. Opens the App's install page: choose All repositories and click Install.
-8. Once the Worker is ready, records it in the caller's secret gist (below).
+8. Opens the App's install page: choose All repositories and click Install.
+9. Once the Worker is ready, records it in the caller's secret gist (below).
    When setup stops before that, for example with `app_key_lost`, the record
    is not written.
-9. After the record, waits for the installation: every 3 seconds it reads
-   the Worker's owner `GET /app/status` with the gh login, for up to 15
-   minutes, and shows "waiting for you to install the App". A failed read
-   does not end the wait. The wait ends when the Worker reports the App as
-   installed: on All repositories the install item reads "installed on all
-   repositories"; on selected repositories it is confirmed with a note that
-   Nibfin expects All repositories and where to change the installation's
-   Repository access (R5.82). On the time limit, or Ctrl-C in a terminal
-   (which stops only the wait; a second Ctrl-C stops setup), the install
-   item stays "install page opened" and is not confirmed, with "finish
-   installing the App at … then run gh nibfin setup again". In the
-   Dashboard, a request that ends during the wait ends setup as `cancelled`.
+10. After the record, waits for the installation: every 3 seconds it reads
+    the Worker's owner `GET /app/status` with the gh login, for up to 15
+    minutes, and shows "waiting for you to install the App". A failed read
+    does not end the wait. The wait ends when the Worker reports the App as
+    installed: on All repositories the install item reads "installed on all
+    repositories"; on selected repositories it is confirmed with a note that
+    Nibfin expects All repositories and where to change the installation's
+    Repository access (R5.82). On the time limit, or Ctrl-C in a terminal
+    (which stops only the wait; a second Ctrl-C stops setup), the install
+    item stays "install page opened" and is not confirmed, with "finish
+    installing the App at … then run gh nibfin setup again". In the
+    Dashboard, a request that ends during the wait ends setup as `cancelled`.
 
 A run again leaves what is in place as it is, and the read-back reports each
 such item as "No change needed":
@@ -335,7 +345,7 @@ such item as "No change needed":
   (`hidden`), no difference can be seen, so setup syncs anyway; that writes
   the values the App already has, and the item stays "No change needed".
 - An App that is not installed gets its install page again, and setup waits
-  for the installation as in step 9.
+  for the installation as in step 10.
 - A Worker without a usable key (`missing`, `invalid` or `rejected`) cannot
   get it back. When the recorded App still exists, setup stops with
   `app_key_lost`, the App's settings link and the advice to delete the App
@@ -361,9 +371,10 @@ verified), `workerUrl`, `record` (`gist`: the record gist's URL), `items` and
 or token read), `cloudflare_api_failed` (with Cloudflare's own code),
 `app_manifest_failed` (the callback or the conversion), `worker_deploy_failed`
 (with wrangler's error output), `worker_error` (with the Worker's code, such
-as `NOT_OWNER` or `NOT_ADMIN`) and `app_key_lost`. A deploy that fails right
-after a new App was created says to delete that App, whose key then exists
-nowhere.
+as `NOT_OWNER` or `NOT_ADMIN`) and `app_key_lost`. A deploy that fails before the App
+is created says that no App was created. Only when the deploy right after a
+new App was created fails twice does setup say to delete that App, whose key
+then exists nowhere.
 
 In the Dashboard, the Runner view's "Nibfin App and Worker" card opens setup
 in the operation dialog. Its Cloudflare sign-in and its GitHub pages (the
