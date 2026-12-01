@@ -24,6 +24,7 @@ import { runBucketLabels } from '@/lib/issue'
 import { useLoading } from '@/lib/loading-context'
 import { needsYouCount, repairingCount, runCounts, runnerCounts, stageCounts } from '@/lib/person'
 import { gib } from '@/lib/runner'
+import { localRunners, onWorkerPath } from '@/lib/nibfin'
 import { hasNoRunner } from '@/lib/shell'
 import type { ApiError, PersonView } from '@/lib/status'
 
@@ -168,7 +169,7 @@ function RunsTile({ data }: { data: PersonView }) {
   const c = runCounts(data)
   return (
     <Tile title="Runs" icon={History} tile="runs">
-      {loading.has('repos') || loading.has('runs') ? (
+      {loading.has('repos') || loading.has('runs') || loading.has('jobs') ? (
         <SectionLoading label="Reading runs…" data-loading="runs" />
       ) : data.issuesError ? (
         <IssuesError error={data.issuesError} />
@@ -213,6 +214,7 @@ function RunnersTile({ data, onShowRunners }: { data: PersonView; onShowRunners?
     )
   }
   const host = data.host
+  if (onWorkerPath(data)) return <WorkerRunnersTile data={data} onShowRunners={onShowRunners} />
   if (hasNoRunner(host)) {
     return (
       <Tile title="Runners" icon={Server} tile="runners">
@@ -229,8 +231,6 @@ function RunnersTile({ data, onShowRunners }: { data: PersonView; onShowRunners?
   }
   const c = runnerCounts(host)
   const r = host.runners
-  const m = host.memory
-  const used = c.usedKB !== null && c.totalKB ? Math.round((c.usedKB / c.totalKB) * 100) : null
   return (
     <Tile title="Runners" icon={Server} tile="runners">
       {r.error && !absentCodes.includes(r.error.code) ? (
@@ -250,28 +250,70 @@ function RunnersTile({ data, onShowRunners }: { data: PersonView; onShowRunners?
           <span className="font-semibold text-foreground tabular-nums">{c.busy}</span> busy
         </p>
       )}
-      {m.error ? (
-        <TileError what="Memory" error={m.error} />
-      ) : c.usedKB !== null && c.totalKB !== null && used !== null ? (
-        <div className="flex flex-col gap-1.5" data-slot="memory-used">
-          <p className="text-xs text-muted-foreground">
-            Memory <span className="font-semibold text-foreground tabular-nums">{gib(c.usedKB)}</span> of {gib(c.totalKB)} in use
+      <MemoryUsed data={data} />
+    </Tile>
+  )
+}
+
+// MemoryUsed is the podman machine's memory in use, as a meter.
+function MemoryUsed({ data }: { data: PersonView }) {
+  const c = runnerCounts(data.host)
+  const m = data.host.memory
+  const used = c.usedKB !== null && c.totalKB ? Math.round((c.usedKB / c.totalKB) * 100) : null
+  return m.error ? (
+    <TileError what="Memory" error={m.error} />
+  ) : c.usedKB !== null && c.totalKB !== null && used !== null ? (
+    <div className="flex flex-col gap-1.5" data-slot="memory-used">
+      <p className="text-xs text-muted-foreground">
+        Memory <span className="font-semibold text-foreground tabular-nums">{gib(c.usedKB)}</span> of {gib(c.totalKB)} in use
+      </p>
+      <div
+        role="meter"
+        aria-label="Memory in use"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={used}
+        aria-valuetext={`${used}% in use`}
+        className="h-2 w-full overflow-hidden rounded-full border border-border bg-muted"
+      >
+        <div className="h-full rounded-full bg-primary" style={{ width: `${used}%` }} />
+      </div>
+    </div>
+  ) : (
+    <p className="text-xs text-muted-foreground">Memory not read</p>
+  )
+}
+
+// WorkerRunnersTile is the Runners tile on the Worker path: this host's
+// nibfin-host slots online and busy (Proposal R9.1). A host that could not
+// be read is unknown with why, never "no Runner".
+function WorkerRunnersTile({ data, onShowRunners }: { data: PersonView; onShowRunners?: () => void }) {
+  const local = localRunners(data)
+  return (
+    <Tile title="Runners" icon={Server} tile="runners">
+      {local.kind === 'unknown' ? (
+        <p className="text-sm break-words text-warning" data-state="unknown">
+          Unknown: {local.error ? errorText(local.error) : 'this host could not be read'}
+        </p>
+      ) : local.kind === 'absent' || local.total === 0 ? (
+        <>
+          <p className="text-sm" data-state="no-runner">
+            No Runner on this host
           </p>
-          <div
-            role="meter"
-            aria-label="Memory in use"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={used}
-            aria-valuetext={`${used}% in use`}
-            className="h-2 w-full overflow-hidden rounded-full border border-border bg-muted"
-          >
-            <div className="h-full rounded-full bg-primary" style={{ width: `${used}%` }} />
-          </div>
-        </div>
+          {onShowRunners && (
+            <Button variant="link" size="sm" className="h-auto justify-start p-0 whitespace-normal" onClick={onShowRunners} data-action="show-runners">
+              Set up in Runners
+            </Button>
+          )}
+        </>
       ) : (
-        <p className="text-xs text-muted-foreground">Memory not read</p>
+        <p className="flex flex-wrap items-baseline gap-x-1.5 text-sm text-muted-foreground" data-slot="runner-counts">
+          <CircleDot aria-hidden="true" className="size-3.5 self-center text-success" />
+          <span className="font-heading text-2xl font-semibold text-foreground tabular-nums">{local.online}</span> online ·{' '}
+          <span className="font-semibold text-foreground tabular-nums">{local.busy}</span> busy
+        </p>
       )}
+      <MemoryUsed data={data} />
     </Tile>
   )
 }

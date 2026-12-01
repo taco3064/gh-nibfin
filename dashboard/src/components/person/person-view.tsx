@@ -50,7 +50,7 @@ export function PersonView({ data, onChanged, onShowRunners }: PersonViewProps) 
   )
   // The run legend shows once, above the first run strip: in the first group
   // that lists Issues, once the runs are read.
-  const legendAt = loading.has('runs') ? -1 : repos.findIndex((r) => (r.issues?.length ?? 0) > 0)
+  const legendAt = loading.has('runs') || loading.has('jobs') ? -1 : repos.findIndex((r) => (r.issues?.length ?? 0) > 0)
   const onSelect = (url: string, on: boolean) =>
     setSelected((prev) => {
       const next = new Set(prev)

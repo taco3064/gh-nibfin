@@ -3,7 +3,7 @@
 // the session never goes in a URL, so the stream is read with fetch.
 
 import { currentSession, type ApiError } from '@/lib/session'
-import type { PersonView, StatusIssue } from '@/lib/status'
+import type { NibfinHostReport, NibfinReport, PersonView, StatusIssue } from '@/lib/status'
 
 // LiveEvent is one event of the stream. at is the server's RFC 3339 time.
 // partial comes before the first snapshot only: the part of the first read
@@ -14,6 +14,11 @@ export type LiveEvent =
   | { event: 'issue'; at: string; repo: string; issue: StatusIssue }
   | { event: 'checked'; at: string }
   | { event: 'podman'; watching: boolean; error?: ApiError }
+  // nibfinHost is, on status's Worker path, whether nibfin-host's feed is
+  // followed and its new report; nibfin the Workers read again after a job
+  // ended.
+  | { event: 'nibfinHost'; watching: boolean; nibfinHost?: NibfinHostReport; error?: ApiError }
+  | { event: 'nibfin'; nibfin: NibfinReport }
   | { event: 'error'; source: 'github' | 'status'; error: ApiError }
 
 // LiveEnd is why the stream ended: the request failed (network), the server

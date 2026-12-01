@@ -3,7 +3,8 @@ import { Radio, RefreshCw, Unplug } from 'lucide-react'
 import { tones } from '@/components/issue/tones'
 import { Note } from '@/components/shell/note'
 import { Badge } from '@/components/ui/badge'
-import { hasNoRunner } from '@/lib/shell'
+import { onWorkerPath } from '@/lib/nibfin'
+import { noRunner } from '@/lib/shell'
 import type { ApiError, PersonView } from '@/lib/status'
 import type { Live, Podman } from '@/lib/use-status'
 
@@ -71,9 +72,10 @@ export function LiveNotes({
           Live re-read failed: {text(liveReadError)}. The data shown is kept.
         </Note>
       )}
-      {live.state === 'on' && podman && !podman.watching && data && !hasNoRunner(data.host) && (
+      {live.state === 'on' && podman && !podman.watching && data && !noRunner(data) && (
         <p data-note="podman" className="text-sm break-words text-muted-foreground">
-          Local Job events are not watched{podman.error ? `: ${text(podman.error)}` : ''}; GitHub is still checked.
+          {onWorkerPath(data) ? 'Local nibfin-host changes are not live' : 'Local Job events are not watched'}
+          {podman.error ? `: ${text(podman.error)}` : ''}; GitHub is still checked.
         </p>
       )}
     </>

@@ -1,6 +1,6 @@
 import { CircleAlert } from 'lucide-react'
 
-import { recentRuns, runBucket, runBucketLabels, runBuckets, runsView, type RunBucket } from '@/lib/issue'
+import { recentRuns, runBucket, runKey, runBucketLabels, runBuckets, runsView, type RunBucket } from '@/lib/issue'
 import type { Run, StatusIssue } from '@/lib/status'
 import { cn, formatTime } from '@/lib/utils'
 
@@ -31,9 +31,9 @@ function barName(run: Run): string {
 // conclusion. Selecting it opens the run-history dialog. The bars stay
 // outside the button, which would flatten them, so screen readers reach
 // each bar; the button covers the strip for pointer and keyboard.
-export function RunStrip({ issue }: { issue: StatusIssue }) {
-  const v = runsView(issue)
-  const runs = recentRuns(issue)
+export function RunStrip({ issue, repo = '' }: { issue: StatusIssue; repo?: string }) {
+  const v = runsView(issue, repo)
+  const runs = recentRuns(issue, 20, repo)
   const incomplete = v.notes.some((n) => n.kind !== 'truncated')
   const count = v.runs.length
   return (
@@ -43,10 +43,10 @@ export function RunStrip({ issue }: { issue: StatusIssue }) {
     >
       {runs.length > 0 ? (
         <ol aria-label={`Recent runs of #${issue.number}, oldest first`} className="m-0 flex h-4 list-none items-end gap-0.5 p-0">
-          {runs.map((r) => {
+          {runs.map((r, i) => {
             const bucket = runBucket(r)
             return (
-              <li key={r.url} className="flex h-full items-end">
+              <li key={runKey(r, i)} className="flex h-full items-end">
                 <span role="img" aria-label={barName(r)} data-run={bucket} className={cn('block w-1.5 rounded-[1px]', barClass[bucket])} />
               </li>
             )
@@ -63,6 +63,7 @@ export function RunStrip({ issue }: { issue: StatusIssue }) {
       )}
       <IssueRunsDialog
         issue={issue}
+        repo={repo}
         trigger={(
           <button
             type="button"

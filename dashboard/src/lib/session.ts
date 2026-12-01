@@ -52,6 +52,28 @@ export async function apiGet<T>(path: string, fetcher: Fetch = fetch): Promise<O
   return (await send<T>(fetcher, path, { method: 'GET', headers: { 'X-Nibfin-Session': session } })).outcome
 }
 
+// apiGetText reads path with the session as text, such as a job log. A
+// refusal is the JSON error body the server sends with it.
+export async function apiGetText(path: string, fetcher: Fetch = fetch): Promise<Outcome<string>> {
+  if (session === null) return failure('session_required', 'no session is open')
+  let res: Response
+  let text: string
+  try {
+    res = await fetcher(path, { method: 'GET', headers: { 'X-Nibfin-Session': session } })
+    text = await res.text()
+  } catch (e) {
+    return failure('network_error', `the request to ${path} failed: ${String(e)}`)
+  }
+  if (res.ok) return { ok: true, value: text }
+  let error: Partial<ApiError> | undefined
+  try {
+    error = (JSON.parse(text) as { error?: Partial<ApiError> } | null)?.error
+  } catch {
+    // A body that is not JSON keeps the status as the message.
+  }
+  return failure(error?.code ?? 'error', error?.message ?? `${path} answered ${res.status}`)
+}
+
 // PlanOutcome is the answer of a plan route. A failure keeps the plan and the
 // result its error body carries: a read-only plan whose read-back failed
 // answers 422 with both.

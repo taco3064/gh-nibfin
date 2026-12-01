@@ -135,9 +135,11 @@ for (const theme of themes) {
       const guide = page.locator('[data-guide=no-runner]')
       await expect(guide).toContainText('This host has no Runner yet')
       const steps = guide.getByRole('listitem')
-      await expect(steps).toHaveCount(2)
-      await expect(steps.nth(0)).toContainText('gh nibfin runner add <claude|codex>')
-      await expect(steps.nth(1)).toContainText('gh nibfin init')
+      // setup, then runner add, then init (Proposal R9.18).
+      await expect(steps).toHaveCount(3)
+      await expect(steps.nth(0)).toContainText('gh nibfin setup')
+      await expect(steps.nth(1)).toContainText('gh nibfin runner add <claude|codex>')
+      await expect(steps.nth(2)).toContainText('gh nibfin init')
       await expect(guide.locator('[data-slot=note]')).toHaveCount(0)
       // The host and the providers still show below the guide.
       await expect(page.locator('[data-card=host] [data-badge=machine]')).toHaveText('Running')
