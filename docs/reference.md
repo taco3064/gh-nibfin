@@ -9,7 +9,7 @@ previous implementation remains in the Git history at commit `5aad9ea`.
 
 ```
 gh nibfin setup [--org ORG] [--yes]
-gh nibfin runner add <claude|codex> [--count N] [--yes]
+gh nibfin runner add <claude|codex> [--count N] [--org ORG [--worker URL]] [--yes]
 gh nibfin runner remove <claude|codex> [--count N] [--delete-login] [--yes]
 gh nibfin login [claude|codex]
 gh nibfin init [-R OWNER/REPO] [--yes]
@@ -265,6 +265,16 @@ After confirmation (`--yes` skips it) it:
    Cloudflare's API. When the login sees several accounts,
    `CLOUDFLARE_ACCOUNT_ID` must name one of them; otherwise setup stops with
    `cloudflare_account_ambiguous` and lists them.
+   With `CLOUDFLARE_API_TOKEN` set in gh's environment (Proposal R5.92),
+   setup skips the device login: it hands the token to the container through
+   stdin into its in-memory `/nibfin-secrets` (readable by the container user
+   only; never an argument or a file on this host), each wrangler step reads
+   it from there, and setup uses it for Cloudflare's API. The plan's sign-in
+   item then says "API token from the environment; no device approval". So a
+   run again completes its Cloudflare steps unattended; the first setup still
+   needs a person to create and install the App. The token needs to edit
+   Workers scripts and read the account and its `workers.dev` subdomain;
+   Cloudflare's own error code is kept when it refuses.
 3. Creates the account's `workers.dev` subdomain when it has none, trying the
    owner's login, then `<login>-nibfin`, then `<login>-<4 hex digits>` when a
    name is taken.
@@ -537,6 +547,77 @@ UI, so init prints the repository's Settings link and asks you to set it there.
 
 ## Upgrade
 
+`gh nibfin upgrade [-R OWNER/REPO] [--yes]` takes no version: it moves to the
+latest attested image. It has two paths, chosen while it plans:
+
+- **After setup** (below): when this host runs nibfin-host for the gh user,
+  when the user's own Nibfin App exists, or when the caller's secret gist
+  holds any Nibfin Worker record file, usable or not (only `setup` and
+  `setup --org` write one, so an organization admin without a personal setup
+  or a host takes this path too). In that order; the first that holds
+  decides.
+- **Without setup**: the repository upgrade further below, which needs `-R`
+  or a repository in the current directory, as before. When the gh login
+  cannot read gists (its scopes lack `gist`, or GitHub refuses the listing),
+  this path is taken and the plan's first note, shown before you confirm,
+  says to stop, run `gh auth refresh -s gist` and run upgrade again if you
+  ran setup. Any other error reading the gists stops upgrade with its code
+  before anything is written.
+
+### After setup: nibfin-host and the Workers
+
+This path changes no repository; a given `-R` only gets a plan note. The plan
+reads the latest image and the nibfin-core commit it was built from, then:
+
+- **nibfin-host** (when this host runs it for you): `settings.json` gets the
+  new `image`, keeping every provider, slot count, `model`, `scripted` slot
+  and `limits`; the quadlet unit is rewritten when it differs; and the service
+  is restarted when its container runs another image or anything changed. The
+  restart waits until nibfin-host runs no job (it reads `nibfin host status
+  --follow`; no timer), pulls the image again if a job's cleanup removed it,
+  then restarts; running jobs keep their image. Without nibfin-host the plan
+  notes that `runner add` installs one, and plans no host item. GitHub Actions
+  runners left on the host get a note and are not touched.
+- **Workers**: the Worker this host's nibfin-host names and every Worker in
+  your gist records, once each. A record file that cannot be used gets a note
+  naming the gist and the file and is skipped. upgrade reads each Worker's
+  `GET /live` `build` (no credential) and compares it with the image's
+  commit; a missing or `null` build counts as behind. Then `GET /app/status`
+  with the gh login decides who you are to it: its owner (an admin, for an
+  organization) gets the item `worker:<owner id>` to redeploy it from the
+  image with its vars and secrets kept (`wrangler deploy` without a secrets
+  file), only when it is behind; a member (403 `NOT_OWNER` or `NOT_ADMIN`)
+  gets a note to ask the owner or an admin to run upgrade, and nothing on the
+  Worker changes. upgrade never creates a Worker: one missing from the
+  Cloudflare account stops with `worker_missing`.
+- **Cloudflare**: only a redeploy signs in, in one idle container
+  `nibfin-upgrade-<user id>` started from the image and removed at the end.
+  With `CLOUDFLARE_API_TOKEN` set its API token is used with no device
+  approval, as in [Setup](#setup); otherwise one device approval.
+  `CLOUDFLARE_ACCOUNT_ID` picks the account when the login sees several.
+- **Permissions** (owner or admin only): what this version's App asks for
+  (the permissions and events `setup` creates the App with) is compared with
+  the App (`GET /apps/{slug}`, public) and with what the installation
+  approved (`/app/status` `permissions` and `events`). A permission is
+  satisfied by an equal or higher level. When the App lacks one, a manual
+  item names it and prints the App's settings page
+  (`…/settings/apps/<slug>/permissions`): tick it under Permissions & events
+  and save; GitHub has no API for this. When only the installation has not
+  approved it, the manual item prints the installed-Apps page
+  (`https://github.com/settings/installations`, or the organization's) to
+  accept the new permissions. Manual items are read back as not confirmed
+  until done, and make upgrade exit with `not_applied`; they write nothing.
+  What a side does not report is a note.
+
+The image is pulled only when nibfin-host is installed or a Worker is
+redeployed. A plan with nothing to apply writes nothing. The read-back checks
+the image, nibfin-host's settings, unit, service and running image, each
+redeployed Worker's `/live` `build`, and the permissions again. The result
+lists each Worker's URL, build and whether you own it, and the links printed;
+it holds no token or key.
+
+### Without setup
+
 `gh nibfin upgrade [-R OWNER/REPO]` renders the repository's Nibfin workflows
 with `nibfin render-workflows` in the latest attested image (see
 [Workflow templates](#workflow-templates)), so it needs Podman: without it,
@@ -576,7 +657,93 @@ the runner binary, which updates itself. The result holds the Runners under
 
 `gh nibfin runner add <claude|codex> [--count N]` adds N Runners (default 2)
 where the Runners live: the Linux host, or the default `podman machine` VM on
-Windows and macOS.
+Windows and macOS. `runner add` and `runner remove` have two paths:
+nibfin-host (below) and, for accounts without setup, the GitHub Actions
+runners further below.
+
+### nibfin-host
+
+`runner add` manages nibfin-host when `--org` or `--worker` is given, when the
+gh user's own Nibfin App exists (`gh nibfin setup` ran), or when this host
+already has nibfin-host settings for the gh user. `runner remove` manages it
+when this host has those settings. A stopped podman machine cannot be asked,
+so on one `runner remove` takes the Actions-runner path; `runner add` with
+setup starts the machine first.
+
+A Runner is one agent slot of nibfin-host (nibfin-core `src/host`), counted
+per provider. Each GitHub user id `U` has their own instance, so the hosts of
+different users never replace each other:
+
+- `~/.local/share/nibfin/host/U` (under `XDG_DATA_HOME` when set) is its
+  `NIBFIN_HOST_DIR`: `settings.json` (`worker`, `user`, `name`, `image` and
+  `providers.<p>.slots`, which gh writes; every other field, such as a
+  provider's `model`, a `scripted` provider or `limits`, is kept) and
+  `host-key` (mode 0600).
+- `~/.config/containers/systemd/nibfin-host-U.container` (under
+  `XDG_CONFIG_HOME` when set) is its rootless Podman quadlet: container
+  `nibfin-host-U`, the image by digest, `nibfin host run`,
+  `UserNS=keep-id:uid=1000,gid=1000`, `SecurityLabelDisable=true`, the
+  directory mounted at the same path, the user's Podman socket
+  (`/podman/podman.sock`) as `CONTAINER_HOST`, and
+  `WantedBy=default.target`, so it starts at boot. It sets no pull policy and
+  no `Restart=`. The service is `nibfin-host-U.service`.
+
+`runner add` plans the host items below (the `.wslconfig` key and the
+autostart entry), linger, `podman.socket` (enabled and active), the
+`nibfin-tools` volume, the image (the attested latest digest on a first
+install; an installed nibfin-host keeps its image, which `upgrade` changes),
+the provider login when it is not logged in, in that image, the host key, the
+slots (current → current + N, at most 64), the unit and the service (start, or
+restart to apply the slots; running job containers keep running). A Podman
+without a Quadlet generator stops it before any write with
+`unsupported_host`: install or upgrade Podman (Quadlet needs cgroup v2).
+
+The host registers with the Nibfin Worker with `POST /hosts` and the gh token
+under the name `<host name>-<hash of the machine id>`; the key the Worker
+returns is written from stdin into `host-key` and never appears in an
+argument, output or result. A key the Worker refuses (`GET /status` 401) is
+registered again. The Worker is found without a Cloudflare sign-in:
+
+- this host's `settings.json` names it (only a URL of the form
+  `https://nibfin-<owner id>.<subdomain>.workers.dev` is used);
+- otherwise your own record in your secret gist
+  ([The Worker record](#the-worker-record));
+- with `--org ORG`, the organization's Worker, which accepts active members of
+  ORG: your own record for ORG (an admin who ran `setup --org`), else
+  `--worker URL`, which must be `https://nibfin-<ORG id>.<subdomain>.workers.dev`
+  and is checked before any request, else this host's settings. Without them
+  it stops with `worker_missing`: ask an admin of ORG for the Worker URL. A
+  member gives `--worker` once; it is kept in `settings.json` and reused.
+  A caller who is not an active member gets `not_org_member`. `--worker`
+  without `--org` is `invalid_argument`.
+
+Another Worker than the one this host's nibfin-host is registered with is
+refused with `invalid_argument`: remove its Runners first. On a first install
+on a WSL podman machine, which cannot apply per-container limits,
+`settings.json` gets `"limits": {"enabled": false}`; an existing `limits` is
+never changed. The notes give the VM memory advice on WSL and, on Linux, how
+to delegate the cgroup controllers or turn the limits off in `settings.json`.
+The read-back checks the slots, the unit, an active service, that the Worker
+accepts the host key and the login; the result has the slot count, the Worker
+URL, the host name and the Worker link state from `nibfin host status`.
+
+`gh nibfin runner remove <claude|codex> [--count N] [--delete-login]` lowers
+the provider's slots (without `--count`, to 0) and restarts nibfin-host at
+once: the Worker sends no new job beyond the new count, and running job
+containers keep running and finish. When no slot of any provider (`scripted`
+included) remains, it waits until nibfin-host runs no job (it reads `nibfin
+host status --follow`; no timer; cancelling ends the wait and a rerun goes
+on), stops the service, removes the unit, revokes the host key with
+`DELETE /hosts/self` (the Worker requeues the host's unfinished jobs; a key it
+no longer knows counts as revoked), removes the user's job containers that
+are left and deletes `host-key`. `settings.json` stays with 0 slots, so a
+later `runner add` reuses its Worker. `--delete-login` deletes
+`nibfin-home-<provider>` once no job of that provider runs. The autostart
+entry goes when no other user's nibfin-host and no Actions runner remain;
+`.wslconfig` is kept. The read-back reports the remaining slots per provider
+and, at 0, that the service is stopped, the unit gone and the key refused.
+
+### GitHub Actions runners
 
 - The first Runner on the host registers to the current directory's
   repository. Later Runners reuse the repository the existing Runners use, from
@@ -873,6 +1040,9 @@ N of the provider's Runners on this host, all of them without `--count`.
 ## Login
 
 `gh nibfin login [claude|codex]` logs a provider CLI in where the Runners run.
+When this host has the gh user's nibfin-host, the providers with slots
+there are the ones it offers, and the login runs nibfin-host's image;
+otherwise the Actions runners' providers and their Jobs' image below.
 It needs Runners of that provider on the host (`no_runners` otherwise; add
 them with `runner add`).
 It creates the `nibfin-home-<provider>` Podman volume when it is missing and
