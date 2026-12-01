@@ -18,6 +18,7 @@ import (
 	"github.com/taco3064/gh-nibfin/internal/initrepo"
 	"github.com/taco3064/gh-nibfin/internal/op"
 	"github.com/taco3064/gh-nibfin/internal/setup"
+	"github.com/taco3064/gh-nibfin/internal/upgrade"
 )
 
 // Ops holds the operation entry points. The CLI and the server share one
@@ -27,7 +28,7 @@ type Ops struct {
 	RunnerRemove func(op.RunnerRemoveParams) op.Operation
 	Login        func(op.LoginParams) op.Operation
 	Init         func(initrepo.Params) op.Operation
-	Upgrade      func(op.RepoParams) op.Operation
+	Upgrade      func(upgrade.Params) op.Operation
 	Status       func(op.RepoParams) op.Operation
 	Pause        func(op.IssuesParams) op.Operation
 	Resume       func(op.ResumeParams) op.Operation

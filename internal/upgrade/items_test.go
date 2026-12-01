@@ -17,7 +17,7 @@ func TestUpgradeItemsAndProgress(t *testing.T) {
 	stub(t, f)
 	var events []string
 	ctx := op.WithProgress(context.Background(), func(e op.Event) { events = append(events, e.Phase+" "+e.ID) })
-	o := New(op.RepoParams{Repo: repo})
+	o := newRepo(op.RepoParams{Repo: repo})
 	p, err := o.Plan(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -95,7 +95,7 @@ func TestUpgradeFailedItem(t *testing.T) {
 			failed = append(failed, e.ID+" "+e.Code)
 		}
 	})
-	_, _, err := op.Run(ctx, New(op.RepoParams{Repo: repo}), &confirm{})
+	_, _, err := op.Run(ctx, newRepo(op.RepoParams{Repo: repo}), &confirm{})
 	if err == nil || !reflect.DeepEqual(failed, []string{"pr " + op.Code(err)}) {
 		t.Errorf("err %v, failed %q", err, failed)
 	}

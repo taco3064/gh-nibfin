@@ -21,9 +21,6 @@ type RunnerRemoveParams struct {
 	DeleteLogin bool   `json:"deleteLogin"`
 }
 
-// RunnerRemove is the entry point of runner remove.
-func RunnerRemove(p RunnerRemoveParams) Operation { return &runnerRemove{p: p} }
-
 const (
 	actRemoveRunner  = "remove runner"
 	actRemoveRunners = "remove runners"

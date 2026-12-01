@@ -1,0 +1,544 @@
+package runners
+
+// This file is the host-side state of nibfin-host (nibfin-core src/host),
+// which runs the agent jobs of a GitHub user on this host. A Runner is one
+// agent slot in its settings.json (Proposal R5.79). Each GitHub user id U
+// has its own instance, so the hosts of different users never replace each
+// other (R5.75):
+//
+//   - NIBFIN_HOST_DIR, ${XDG_DATA_HOME:-$HOME/.local/share}/nibfin/host/U,
+//     holds settings.json (written by gh nibfin, read once by nibfin-host at
+//     start) and host-key (mode 0600, the key the Worker gave the host);
+//   - the rootless Podman quadlet
+//     ${XDG_CONFIG_HOME:-$HOME/.config}/containers/systemd/nibfin-host-U.container
+//     gives the systemd user service nibfin-host-U.service, whose container
+//     is nibfin-host-U.
+//
+// On Windows and macOS all of it lives inside the podman machine VM.
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"path"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// HostReadScript reports the nibfin-host layout. Its arguments are the paths
+// where a Quadlet generator may be installed. It prints the directories,
+// whether a generator exists and the podman.socket state, then one line per
+// instance directory: the user id, settings.json (base64), whether host-key
+// exists (never its content), the quadlet file (base64), the service's
+// is-active and the image of the running container (base64).
+const HostReadScript = `d="${XDG_DATA_HOME:-$HOME/.local/share}/nibfin/host"
+q="${XDG_CONFIG_HOME:-$HOME/.config}/containers/systemd"
+r="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+b() { printf '%s' "$1" | base64 | tr -d '\n'; }
+f() { if [ -f "$1" ]; then printf 'b64:'; base64 < "$1" | tr -d '\n'; else printf -- '-'; fi; }
+g=0
+for x in "$@"; do [ -x "$x" ] && g=1; done
+s=$(systemctl --user is-active podman.socket 2>/dev/null | head -n 1 | tr -cd 'a-z-')
+printf 'dirs %s %s %s %s %s\n' "$(b "$d")" "$(b "$q")" "$(b "$r")" "$g" "${s:-unknown}"
+[ -d "$d" ] || exit 0
+for h in "$d"/*; do
+  [ -d "$h" ] || continue
+  n=${h##*/}
+  case $n in ''|*[!0-9]*) continue ;; esac
+  k=0
+  [ -f "$h/host-key" ] && k=1
+  a=$(systemctl --user is-active "nibfin-host-$n.service" 2>/dev/null | head -n 1 | tr -cd 'a-z-')
+  i=$(podman container inspect --format '{{.ImageName}}' "nibfin-host-$n" 2>/dev/null | head -n 1)
+  printf 'host %s %s %s %s %s %s\n' "$n" "$(f "$h/settings.json")" "$k" "$(f "$q/nibfin-host-$n.container")" "${a:-unknown}" "$(b "$i")"
+done
+`
+
+// QuadletGenerators are where Podman's Quadlet generator is installed by the
+// distributions: the systemd user generator link and the quadlet binary.
+var QuadletGenerators = []string{
+	"/usr/lib/systemd/user-generators/podman-user-generator",
+	"/lib/systemd/user-generators/podman-user-generator",
+	"/usr/local/lib/systemd/user-generators/podman-user-generator",
+	"/usr/libexec/podman/quadlet",
+	"/usr/lib/podman/quadlet",
+	"/usr/local/libexec/podman/quadlet",
+}
+
+// HostInventory is what HostReadScript found.
+type HostInventory struct {
+	// Dir holds the instance directories; QuadletDir the quadlet files;
+	// RuntimeDir is the user's XDG_RUNTIME_DIR.
+	Dir, QuadletDir, RuntimeDir string
+	// Quadlet is true when a Quadlet generator is installed.
+	Quadlet bool
+	// Socket is podman.socket's is-active.
+	Socket string
+	Hosts  []HostInstance
+}
+
+// HostInstance is one user's nibfin-host on this host.
+type HostInstance struct {
+	User int64
+	// Settings is settings.json, nil when absent; SettingsErr says why a
+	// present file could not be used.
+	Settings    *HostSettings
+	SettingsErr string
+	// Key is true when host-key exists.
+	Key bool
+	// Unit is the quadlet file's text; HasUnit is true when it exists.
+	Unit    string
+	HasUnit bool
+	// Active is the service's is-active.
+	Active string
+	// Image is the image of the running or stopped container, "" when
+	// there is none.
+	Image string
+}
+
+// Running reports whether the service is up.
+func (h HostInstance) Running() bool {
+	return h.Active == "active" || h.Active == "activating" || h.Active == "reloading"
+}
+
+// Find returns user's instance.
+func (inv *HostInventory) Find(user int64) (HostInstance, bool) {
+	for _, h := range inv.Hosts {
+		if h.User == user {
+			return h, true
+		}
+	}
+	return HostInstance{}, false
+}
+
+// HostDir is user's NIBFIN_HOST_DIR.
+func (inv *HostInventory) HostDir(user int64) string {
+	return path.Join(inv.Dir, strconv.FormatInt(user, 10))
+}
+
+// SocketPath is the user's Podman API socket, which nibfin-host starts the
+// job containers through.
+func (inv *HostInventory) SocketPath() string {
+	return path.Join(inv.RuntimeDir, "podman", "podman.sock")
+}
+
+// HostName is the container name and the service name's stem of user's
+// instance.
+func HostName(user int64) string { return "nibfin-host-" + strconv.FormatInt(user, 10) }
+
+// HostService is user's systemd user service.
+func HostService(user int64) string { return HostName(user) + ".service" }
+
+// ReadHosts runs HostReadScript.
+func ReadHosts(ctx context.Context, sh Shell) (*HostInventory, error) {
+	var stdout, stderr bytes.Buffer
+	c := sh.Shell(ctx, HostReadScript, QuadletGenerators...)
+	c.Stdout = &stdout
+	c.Stderr = &stderr
+	if err := c.Run(); err != nil {
+		return nil, &Error{Err: err, Stderr: strings.TrimSpace(stderr.String())}
+	}
+	inv, err := ParseHosts(stdout.String())
+	if err != nil {
+		return nil, &Error{Err: err}
+	}
+	return inv, nil
+}
+
+// ParseHosts reads HostReadScript's output strictly.
+func ParseHosts(out string) (*HostInventory, error) {
+	inv := &HostInventory{}
+	sawDirs := false
+	sc := bufio.NewScanner(strings.NewReader(out))
+	sc.Buffer(make([]byte, 0, 64<<10), 4<<20)
+	for sc.Scan() {
+		f := strings.Split(sc.Text(), " ")
+		switch {
+		case f[0] == "dirs" && len(f) == 6 && !sawDirs:
+			var err error
+			for i, p := range []*string{&inv.Dir, &inv.QuadletDir, &inv.RuntimeDir} {
+				if *p, err = dirField(f[i+1]); err != nil {
+					return nil, err
+				}
+			}
+			inv.Quadlet, inv.Socket, sawDirs = f[4] == "1", f[5], true
+		case f[0] == "host" && len(f) == 7 && sawDirs:
+			h, err := parseInstance(f)
+			if err != nil {
+				return nil, err
+			}
+			inv.Hosts = append(inv.Hosts, h)
+		default:
+			return nil, fmt.Errorf("unexpected line %q", sc.Text())
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return nil, err
+	}
+	if !sawDirs {
+		return nil, errors.New("no layout line")
+	}
+	sort.Slice(inv.Hosts, func(i, j int) bool { return inv.Hosts[i].User < inv.Hosts[j].User })
+	return inv, nil
+}
+
+func parseInstance(f []string) (HostInstance, error) {
+	u, err := strconv.ParseInt(f[1], 10, 64)
+	if err != nil || u <= 0 {
+		return HostInstance{}, fmt.Errorf("bad nibfin-host user %q", f[1])
+	}
+	h := HostInstance{User: u, Key: f[3] == "1", Active: f[5]}
+	settings, has, err := fileField(f[2])
+	if err != nil {
+		return h, fmt.Errorf("nibfin-host %d: bad settings field", u)
+	}
+	if has {
+		if h.Settings, err = ParseSettings(settings); err != nil {
+			h.Settings, h.SettingsErr = nil, err.Error()
+		}
+	}
+	unit, has, err := fileField(f[4])
+	if err != nil {
+		return h, fmt.Errorf("nibfin-host %d: bad unit field", u)
+	}
+	h.Unit, h.HasUnit = string(unit), has
+	img, err := base64.StdEncoding.DecodeString(f[6])
+	if err != nil {
+		return h, fmt.Errorf("nibfin-host %d: bad image field", u)
+	}
+	h.Image = strings.TrimSpace(string(img))
+	return h, nil
+}
+
+// fileField decodes "-" (absent) or "b64:<content>".
+func fileField(s string) ([]byte, bool, error) {
+	if s == "-" {
+		return nil, false, nil
+	}
+	raw, ok := strings.CutPrefix(s, "b64:")
+	if !ok {
+		return nil, false, errors.New("bad file field")
+	}
+	b, err := base64.StdEncoding.DecodeString(raw)
+	return b, true, err
+}
+
+// MaxSlots is the most slots nibfin-host accepts for one provider.
+const MaxSlots = 64
+
+// Provider is one provider's entry in settings.json. Fields gh nibfin does
+// not own, model among them, are kept as they are.
+type Provider struct {
+	Name  string
+	Slots int
+	extra map[string]json.RawMessage
+}
+
+// Model is the provider's model setting, "" when unset.
+func (p Provider) Model() string {
+	var m string
+	_ = json.Unmarshal(p.extra["model"], &m)
+	return m
+}
+
+// HostSettings is nibfin-host's settings.json. gh nibfin owns worker,
+// user, name, image and each provider's slots; every other field, limits
+// among them, is kept as it is. The providers keep their order, which is
+// the order nibfin-host offers them to the Worker.
+type HostSettings struct {
+	Worker    string
+	User      int64
+	Name      string
+	Image     string
+	Providers []Provider
+	extra     map[string]json.RawMessage
+}
+
+// ParseSettings reads settings.json.
+func ParseSettings(raw []byte) (*HostSettings, error) {
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &top); err != nil {
+		return nil, fmt.Errorf("unreadable settings.json: %v", err)
+	}
+	s := &HostSettings{extra: map[string]json.RawMessage{}}
+	for k, v := range top {
+		var err error
+		switch k {
+		case "worker":
+			err = json.Unmarshal(v, &s.Worker)
+		case "user":
+			err = json.Unmarshal(v, &s.User)
+		case "name":
+			err = json.Unmarshal(v, &s.Name)
+		case "image":
+			err = json.Unmarshal(v, &s.Image)
+		case "providers":
+			s.Providers, err = parseProviders(v)
+		default:
+			s.extra[k] = v
+		}
+		if err != nil {
+			return nil, fmt.Errorf("settings.json %s: %v", k, err)
+		}
+	}
+	return s, nil
+}
+
+// parseProviders reads the providers object in its order.
+func parseProviders(raw json.RawMessage) ([]Provider, error) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil, errors.New("not an object")
+	}
+	var out []Provider
+	for dec.More() {
+		t, err := dec.Token()
+		if err != nil {
+			return nil, err
+		}
+		name, _ := t.(string)
+		var fields map[string]json.RawMessage
+		if err := dec.Decode(&fields); err != nil {
+			return nil, fmt.Errorf("%s: %v", name, err)
+		}
+		p := Provider{Name: name, extra: map[string]json.RawMessage{}}
+		for k, v := range fields {
+			if k == "slots" {
+				if err := json.Unmarshal(v, &p.Slots); err != nil {
+					return nil, fmt.Errorf("%s slots: %v", name, err)
+				}
+				continue
+			}
+			p.extra[k] = v
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+// Clone is a copy that can be changed without changing s.
+func (s *HostSettings) Clone() *HostSettings {
+	c := *s
+	c.Providers = make([]Provider, len(s.Providers))
+	copy(c.Providers, s.Providers)
+	return &c
+}
+
+// Slots is provider's slot count, 0 when absent.
+func (s *HostSettings) Slots(provider string) int {
+	for _, p := range s.Providers {
+		if p.Name == provider {
+			return p.Slots
+		}
+	}
+	return 0
+}
+
+// Total is the slot count of every provider, scripted included.
+func (s *HostSettings) Total() int {
+	n := 0
+	for _, p := range s.Providers {
+		n += p.Slots
+	}
+	return n
+}
+
+// SetSlots sets provider's slot count, adding the provider at the end when
+// it is new; its other fields stay.
+func (s *HostSettings) SetSlots(provider string, n int) {
+	for i := range s.Providers {
+		if s.Providers[i].Name == provider {
+			s.Providers[i].Slots = n
+			return
+		}
+	}
+	s.Providers = append(s.Providers, Provider{Name: provider, Slots: n})
+}
+
+// Has reports whether the top-level field is set, such as limits.
+func (s *HostSettings) Has(field string) bool {
+	_, ok := s.extra[field]
+	return ok
+}
+
+// Set sets a top-level field gh nibfin does not own, such as limits.
+func (s *HostSettings) Set(field string, v json.RawMessage) {
+	if s.extra == nil {
+		s.extra = map[string]json.RawMessage{}
+	}
+	s.extra[field] = v
+}
+
+// Encode is settings.json: the fields gh nibfin owns first, then the kept
+// ones in name order.
+func (s *HostSettings) Encode() []byte {
+	var b bytes.Buffer
+	b.WriteString("{\n")
+	field := func(k string, v any) {
+		raw, _ := json.Marshal(v)
+		fmt.Fprintf(&b, "  %q: %s,\n", k, raw)
+	}
+	field("worker", s.Worker)
+	field("user", s.User)
+	field("name", s.Name)
+	field("image", s.Image)
+	b.WriteString("  \"providers\": {")
+	for i, p := range s.Providers {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		fields := map[string]json.RawMessage{}
+		for k, v := range p.extra {
+			fields[k] = v
+		}
+		fields["slots"], _ = json.Marshal(p.Slots)
+		raw, _ := json.Marshal(fields)
+		name, _ := json.Marshal(p.Name)
+		fmt.Fprintf(&b, "\n    %s: %s", name, raw)
+	}
+	if len(s.Providers) > 0 {
+		b.WriteString("\n  ")
+	}
+	b.WriteString("}")
+	keys := make([]string, 0, len(s.extra))
+	for k := range s.extra {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		var compact bytes.Buffer
+		if json.Compact(&compact, s.extra[k]) != nil {
+			compact.Reset()
+			compact.Write(s.extra[k])
+		}
+		fmt.Fprintf(&b, ",\n  %q: %s", k, compact.Bytes())
+	}
+	b.WriteString("\n}\n")
+	return b.Bytes()
+}
+
+// Equal reports whether s and o encode alike.
+func (s *HostSettings) Equal(o *HostSettings) bool {
+	return s != nil && o != nil && bytes.Equal(s.Encode(), o.Encode())
+}
+
+// QuadletSpec is what the quadlet unit of one instance names.
+type QuadletSpec struct {
+	User   int64
+	Image  string
+	Dir    string
+	Socket string
+}
+
+// unitSafe are the paths and references a unit file line can hold as they
+// are.
+var unitSafe = regexp.MustCompile(`^[A-Za-z0-9/._@:+-]+$`)
+
+// Quadlet is the nibfin-host quadlet unit (see nibfin-core
+// src/host/README.md): the user's Podman socket and NIBFIN_HOST_DIR mounted
+// at the same paths, started at boot by the user manager's default.target.
+// It sets no pull policy, so the digest image is pulled at boot when it is
+// missing, and no Restart=, so nothing retries on a timer.
+func Quadlet(q QuadletSpec) (string, error) {
+	for _, v := range []string{q.Image, q.Dir, q.Socket} {
+		if !unitSafe.MatchString(v) || strings.Contains(v, "%") {
+			return "", fmt.Errorf("%q has characters a unit file cannot hold", v)
+		}
+	}
+	name := HostName(q.User)
+	return "[Unit]\n" +
+		"Description=Nibfin host for GitHub user " + strconv.FormatInt(q.User, 10) + "\n" +
+		"After=podman.socket\n" +
+		"Requires=podman.socket\n\n" +
+		"[Container]\n" +
+		"ContainerName=" + name + "\n" +
+		"Image=" + q.Image + "\n" +
+		"Exec=nibfin host run\n" +
+		"UserNS=keep-id:uid=1000,gid=1000\n" +
+		"SecurityLabelDisable=true\n" +
+		"Volume=" + q.Dir + ":" + q.Dir + "\n" +
+		"Volume=" + q.Socket + ":/run/podman/podman.sock\n" +
+		"Environment=NIBFIN_HOST_DIR=" + q.Dir + "\n" +
+		"Environment=CONTAINER_HOST=unix:///run/podman/podman.sock\n\n" +
+		"[Install]\n" +
+		"WantedBy=default.target\n", nil
+}
+
+// HostStatus is nibfin-host's status.json as nibfin host status prints it.
+type HostStatus struct {
+	Worker struct {
+		State string `json:"state"`
+	} `json:"worker"`
+	Slots map[string]struct {
+		Total int `json:"total"`
+		Busy  int `json:"busy"`
+	} `json:"slots"`
+	Jobs []struct {
+		Provider string `json:"provider,omitempty"`
+		State    string `json:"state"`
+	} `json:"jobs"`
+}
+
+// Running counts the running jobs, of provider only when it is not "".
+func (s HostStatus) Running(provider string) int {
+	n := 0
+	for _, j := range s.Jobs {
+		if j.State == "running" && (provider == "" || j.Provider == provider) {
+			n++
+		}
+	}
+	return n
+}
+
+// Busy is provider's busy slots.
+func (s HostStatus) Busy(provider string) int { return s.Slots[provider].Busy }
+
+// TotalsMatch reports whether the slot totals nibfin-host runs with are the
+// settings' counts.
+func (s HostStatus) TotalsMatch(set *HostSettings) bool {
+	for _, p := range set.Providers {
+		if s.Slots[p.Name].Total != p.Slots {
+			return false
+		}
+	}
+	for name, v := range s.Slots {
+		if v.Total != set.Slots(name) {
+			return false
+		}
+	}
+	return true
+}
+
+// DecodeStatus reads one status document.
+func DecodeStatus(raw []byte) (HostStatus, error) {
+	var s HostStatus
+	if err := json.Unmarshal(raw, &s); err != nil {
+		return HostStatus{}, fmt.Errorf("unreadable nibfin-host status: %v", err)
+	}
+	return s, nil
+}
+
+// WatchStatus reads the status documents of nibfin host status --follow
+// from r, one after the other however they are framed, and returns once
+// done accepts one. It ends with r: io.EOF when the feed ended first.
+func WatchStatus(r io.Reader, done func(HostStatus) bool) error {
+	dec := json.NewDecoder(r)
+	for {
+		var s HostStatus
+		if err := dec.Decode(&s); err != nil {
+			if errors.Is(err, io.EOF) {
+				return io.EOF
+			}
+			return fmt.Errorf("unreadable nibfin-host status: %v", err)
+		}
+		if done(s) {
+			return nil
+		}
+	}
+}

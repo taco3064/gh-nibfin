@@ -140,7 +140,7 @@ func (s *setup) Plan(ctx context.Context) (op.Plan, error) {
 		s.steps[st.ID] = st
 	}
 	plan.Notes = []string{
-		"Every run asks for one Cloudflare device approval in the Nibfin image container; the sign-in ends with the run and nothing is stored.",
+		signInNote(),
 		"Items already in place are left as they are and read back as \"No change needed\".",
 		"When the Cloudflare login sees several accounts, set " + accountEnv + " to the one the Worker goes to.",
 		"Once the Worker is ready, its URL and the App's slug, id and client id are recorded in your own secret gist \"" + recordDescription + "\", file " + recordFile(o.ID) + ". It holds no key, secret or token; gh nibfin init and other commands read it with your gh login instead of signing in to Cloudflare.",
@@ -182,11 +182,28 @@ func presence(has bool) string {
 	return "absent"
 }
 
+// signInNote says how this run signs in to Cloudflare.
+func signInNote() string {
+	if envToken() != "" {
+		return "The Cloudflare API token in " + tokenEnv + " is used in the Nibfin image container, with no device approval; it is never stored on this host and ends with the run."
+	}
+	return "Every run asks for one Cloudflare device approval in the Nibfin image container; the sign-in ends with the run and nothing is stored. With " + tokenEnv + " set, its API token is used instead, with no device approval."
+}
+
+// loginStep is the Cloudflare sign-in item.
+func loginStep() op.Step {
+	detail := "device approval in the Nibfin image container, every run; signed in for this run only, nothing stored"
+	if envToken() != "" {
+		detail = "API token from the environment (" + tokenEnv + "); no device approval; nothing stored"
+	}
+	return op.Step{ID: idLogin, Action: "sign in to", Target: "Cloudflare", Detail: detail, Next: "signed in for this run"}
+}
+
 // laterSteps are the items known only after the Cloudflare sign-in, which
 // happens in Apply: the Dashboard streams interactive steps only then.
 func laterSteps(o owner) []op.Step {
 	return []op.Step{
-		{ID: idLogin, Action: "sign in to", Target: "Cloudflare", Detail: "device approval in the Nibfin image container, every run; signed in for this run only, nothing stored", Next: "signed in for this run"},
+		loginStep(),
 		{ID: idSubdomain, Action: "check or create", Target: "workers.dev subdomain", Detail: "checked after the Cloudflare sign-in; created if missing", Next: "present", AfterStart: true},
 		{ID: idWorker, Action: "check or deploy", Target: "Nibfin Worker " + o.workerName(), Detail: "checked after the Cloudflare sign-in; deployed from the image if missing or out of date", Next: "deployed", AfterStart: true},
 		{ID: idApp, Action: "check or create", Target: "Nibfin App", Detail: "the Worker holds its usable key; created from a manifest with one Create click if there is none", Next: "usable", AfterStart: true},

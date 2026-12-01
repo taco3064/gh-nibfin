@@ -59,6 +59,8 @@ var (
 type ghAccount struct {
 	Login string `json:"login"`
 	ID    int64  `json:"id"`
+	// Type is User or Organization, where GitHub reports it.
+	Type string `json:"type"`
 }
 
 // ghApp is a GitHub App as GET /apps/{slug} and the manifest conversion
@@ -68,6 +70,10 @@ type ghApp struct {
 	Slug     string    `json:"slug"`
 	ClientID string    `json:"client_id"`
 	Owner    ghAccount `json:"owner"`
+	// Permissions and Events are what the App asks for; installations
+	// approve them separately.
+	Permissions map[string]string `json:"permissions"`
+	Events      []string          `json:"events"`
 }
 
 // httpStatus is the HTTP status go-gh kept in err, 0 when it has none.
@@ -104,6 +110,12 @@ const (
 // readOwner is the current gh account, or the organization org when the
 // account is its active admin. A refusal comes before any write.
 func readOwner(ctx context.Context, gh restClient, org string) (owner, error) {
+	return readOrg(ctx, gh, org, true)
+}
+
+// readOrg is readOwner; with admin false any active member of org will do,
+// as for a host that registers with the organization's Worker.
+func readOrg(ctx context.Context, gh restClient, org string, admin bool) (owner, error) {
 	var u ghAccount
 	if err := gh.DoWithContext(ctx, http.MethodGet, "user", nil, &u); err != nil {
 		return owner{}, ghFailed(ctx, err, "read the gh account")
@@ -135,13 +147,19 @@ func readOwner(ctx context.Context, gh restClient, org string) (owner, error) {
 			return owner{}, ghFailed(ctx, err, "read your membership of "+org)
 		}
 	case http.StatusNotFound:
+		if !admin {
+			return owner{}, op.Errorf(op.CodeNotOrgMember, "%s is not a member of the organization %s; runner add --org needs an active member of it", u.Login, org)
+		}
 		return owner{}, op.Errorf(op.CodeNotOrgAdmin, "%s is not a member of the organization %s; setup --org needs an active admin of it", u.Login, org)
 	case http.StatusForbidden:
 		return owner{}, op.Errorf(op.CodeScopeMissing, "the gh login cannot read your membership of %s; run gh auth refresh -s read:org and try again", org)
 	default:
 		return owner{}, ghFailed(ctx, err, "read your membership of "+org)
 	}
-	if m.State != "active" || m.Role != "admin" {
+	if !admin && m.State != "active" {
+		return owner{}, op.Errorf(op.CodeNotOrgMember, "%s is a %s member of the organization %s, not an active one; accept the invitation first", u.Login, m.State, org)
+	}
+	if admin && (m.State != "active" || m.Role != "admin") {
 		return owner{}, op.Errorf(op.CodeNotOrgAdmin, "%s is a %s %s of the organization %s, not an active admin; only an active admin can run setup --org", u.Login, m.State, m.Role, org)
 	}
 	if !loginPattern.MatchString(o.Login) || o.ID <= 0 {

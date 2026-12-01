@@ -188,3 +188,6 @@ func (w Worker) Register(ctx context.Context, owner, name string) error {
 	}
 	return nil
 }
+
+// GitHub is a client for github.com with the current gh login.
+func GitHub() (RESTClient, error) { return newGitHub() }

@@ -204,14 +204,21 @@ type login struct {
 	// ref is the image the login and its checks run, resolved once per
 	// operation by imageRef so Plan, Apply and ReadBack use one digest.
 	ref string
+	// nf are the providers with slots on the gh user's nibfin-host, once
+	// hostLogin found it.
+	nf map[string]bool
 }
 
-// allowed returns the providers that have runners on the host, which are
-// the only ones login acts on; nil when the rule does not apply. A named
+// allowed returns the providers that have runners on the host (slots of the
+// gh user's nibfin-host, else Actions runners), which are the only ones
+// login acts on; nil when the rule does not apply. A named
 // provider without runners, or no runners at all, is no_runners.
 func (l *login) allowed(ctx context.Context) (map[string]bool, error) {
 	if l.ifNeeded {
 		return nil, nil
+	}
+	if have, ok, err := l.hostLogin(ctx); ok || err != nil {
+		return have, err
 	}
 	inv, err := listRunners(ctx, l.host)
 	if err != nil {
@@ -633,7 +640,9 @@ func createVolume(ctx context.Context, h runnerHost, volume string) error {
 }
 
 // imageRef is the image of the Jobs of the Runners' repository, resolved on
-// the first check or login of the operation and reused after it.
+// the first check or login of the operation and reused after it. On a host
+// with the gh user's nibfin-host, and for runner add there, it is set
+// before to that nibfin-host's image.
 func (l *login) imageRef(ctx context.Context) (string, error) {
 	if l.ref != "" {
 		return l.ref, nil
