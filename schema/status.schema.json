@@ -77,6 +77,61 @@
       ],
       "additionalProperties": false
     },
+    "op.HostJobReport": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "issue": {
+          "type": "integer"
+        },
+        "sha": {
+          "type": "string"
+        },
+        "stage": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
+        },
+        "startedAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "repo",
+        "stage",
+        "state",
+        "startedAt"
+      ],
+      "additionalProperties": false
+    },
+    "op.HostLink": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string"
+        },
+        "since": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "additionalProperties": false
+    },
     "op.HostReport": {
       "type": "object",
       "properties": {
@@ -100,6 +155,9 @@
         },
         "autostart": {
           "$ref": "#/$defs/op.AutostartReport"
+        },
+        "nibfinHost": {
+          "$ref": "#/$defs/op.NibfinHostReport"
         }
       },
       "required": [
@@ -108,6 +166,26 @@
         "runners",
         "providers",
         "autostart"
+      ],
+      "additionalProperties": false
+    },
+    "op.HostSlot": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "type": "string"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "busy": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "provider",
+        "total",
+        "busy"
       ],
       "additionalProperties": false
     },
@@ -127,6 +205,59 @@
       "required": [
         "totalKB",
         "availableKB"
+      ],
+      "additionalProperties": false
+    },
+    "op.NibfinHostReport": {
+      "type": "object",
+      "properties": {
+        "installed": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "service": {
+          "type": "string"
+        },
+        "image": {
+          "type": "string"
+        },
+        "worker": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "link": {
+          "$ref": "#/$defs/op.HostLink"
+        },
+        "slots": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/op.HostSlot"
+          }
+        },
+        "jobs": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/op.HostJobReport"
+          }
+        },
+        "error": {
+          "$ref": "#/$defs/op.Error"
+        }
+      },
+      "required": [
+        "installed",
+        "slots",
+        "jobs"
       ],
       "additionalProperties": false
     },
@@ -324,6 +455,15 @@
         },
         "runsTruncated": {
           "type": "boolean"
+        },
+        "jobs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/status.IssueJob"
+          }
+        },
+        "jobsError": {
+          "$ref": "#/$defs/op.Error"
         }
       },
       "required": [
@@ -336,6 +476,41 @@
         "createdAt",
         "blockedBy",
         "runs"
+      ],
+      "additionalProperties": false
+    },
+    "status.IssueJob": {
+      "type": "object",
+      "properties": {
+        "stage": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "result": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
+        },
+        "host": {
+          "type": "string"
+        },
+        "startedAt": {
+          "type": "string"
+        },
+        "endedAt": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage",
+        "state",
+        "startedAt"
       ],
       "additionalProperties": false
     },
@@ -408,6 +583,40 @@
       ],
       "additionalProperties": false
     },
+    "status.NibfinReport": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "host": {
+          "type": "string"
+        },
+        "hostError": {
+          "$ref": "#/$defs/op.Error"
+        },
+        "note": {
+          "type": "string"
+        },
+        "error": {
+          "$ref": "#/$defs/op.Error"
+        },
+        "workers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/status.WorkerReport"
+          }
+        }
+      },
+      "required": [
+        "path",
+        "host"
+      ],
+      "additionalProperties": false
+    },
     "status.NibfinRun": {
       "type": "object",
       "properties": {
@@ -445,6 +654,12 @@
     "status.PersonView": {
       "type": "object",
       "properties": {
+        "schemaVersion": {
+          "type": "integer"
+        },
+        "nibfin": {
+          "$ref": "#/$defs/status.NibfinReport"
+        },
         "host": {
           "$ref": "#/$defs/op.HostReport"
         },
@@ -489,6 +704,8 @@
         }
       },
       "required": [
+        "schemaVersion",
+        "nibfin",
         "host",
         "latestImage",
         "githubHost",
@@ -511,6 +728,28 @@
       "required": [
         "number",
         "url"
+      ],
+      "additionalProperties": false
+    },
+    "status.Registration": {
+      "type": "object",
+      "properties": {
+        "repo": {
+          "type": "string"
+        },
+        "by": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string"
+        },
+        "worker": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "worker"
       ],
       "additionalProperties": false
     },
@@ -681,7 +920,6 @@
       },
       "required": [
         "repo",
-        "image",
         "issues",
         "permission"
       ],
@@ -690,6 +928,12 @@
     "status.RepoView": {
       "type": "object",
       "properties": {
+        "schemaVersion": {
+          "type": "integer"
+        },
+        "nibfin": {
+          "$ref": "#/$defs/status.NibfinReport"
+        },
         "host": {
           "$ref": "#/$defs/op.HostReport"
         },
@@ -726,6 +970,21 @@
         "permissionError": {
           "$ref": "#/$defs/op.Error"
         },
+        "registered": {
+          "type": "boolean"
+        },
+        "registration": {
+          "$ref": "#/$defs/status.Registration"
+        },
+        "registeredError": {
+          "$ref": "#/$defs/op.Error"
+        },
+        "lastJob": {
+          "$ref": "#/$defs/status.WorkerRecord"
+        },
+        "lastJobError": {
+          "$ref": "#/$defs/op.Error"
+        },
         "nibfinRepos": {
           "type": [
             "array",
@@ -740,12 +999,12 @@
         }
       },
       "required": [
+        "schemaVersion",
+        "nibfin",
         "host",
         "latestImage",
         "repo",
-        "image",
         "issues",
-        "nibfinRun",
         "permission",
         "nibfinRepos"
       ],
@@ -787,6 +1046,153 @@
         "conclusion",
         "createdAt",
         "url"
+      ],
+      "additionalProperties": false
+    },
+    "status.WorkerHost": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "login": {
+          "type": "string"
+        },
+        "online": {
+          "type": "boolean"
+        },
+        "slots": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "type": "integer"
+          }
+        },
+        "busy": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "online",
+        "slots",
+        "busy"
+      ],
+      "additionalProperties": false
+    },
+    "status.WorkerQueue": {
+      "type": "object",
+      "properties": {
+        "queued": {
+          "type": "integer"
+        },
+        "running": {
+          "type": "integer"
+        },
+        "hostsOnline": {
+          "type": "integer"
+        },
+        "hostsTotal": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "queued",
+        "running",
+        "hostsOnline",
+        "hostsTotal"
+      ],
+      "additionalProperties": false
+    },
+    "status.WorkerRecord": {
+      "type": "object",
+      "properties": {
+        "repo": {
+          "type": "string"
+        },
+        "issue": {
+          "type": "integer"
+        },
+        "sha": {
+          "type": "string"
+        },
+        "stage": {
+          "type": "string"
+        },
+        "host": {
+          "type": "string"
+        },
+        "startedAt": {
+          "type": "string"
+        },
+        "endedAt": {
+          "type": "string"
+        },
+        "result": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "stage",
+        "host",
+        "startedAt",
+        "endedAt",
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    "status.WorkerReport": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "ownerType": {
+          "type": "string"
+        },
+        "queue": {
+          "$ref": "#/$defs/status.WorkerQueue"
+        },
+        "queueError": {
+          "$ref": "#/$defs/op.Error"
+        },
+        "hosts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/status.WorkerHost"
+          }
+        },
+        "records": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/status.WorkerRecord"
+          }
+        },
+        "statusError": {
+          "$ref": "#/$defs/op.Error"
+        },
+        "repos": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/status.Registration"
+          }
+        },
+        "reposError": {
+          "$ref": "#/$defs/op.Error"
+        }
+      },
+      "required": [
+        "url",
+        "repos"
       ],
       "additionalProperties": false
     }

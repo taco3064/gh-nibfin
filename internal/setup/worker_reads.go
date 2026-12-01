@@ -80,7 +80,7 @@ type Registration struct {
 // The shapes a Worker value must have.
 var (
 	readNamePattern   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
-	readResultPattern = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,64}$`)
+	readResultPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$`)
 	readSHAPattern    = regexp.MustCompile(`^[0-9a-f]{40}$`)
 	readSlotPattern   = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
 )

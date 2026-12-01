@@ -13,8 +13,15 @@ import (
 // writeStatus renders the status Result as text. --json prints the Result
 // itself.
 func writeStatus(w io.Writer, r op.Result) {
+	n, worker := nibfinOf(r)
 	if h, ok := r["host"].(op.HostReport); ok {
-		writeHost(w, h)
+		writeHost(w, h, worker)
+		if worker {
+			writeNibfinHost(w, n, h.NibfinHost)
+		}
+	}
+	if worker {
+		writeWorkers(w, n)
 	}
 	latest, _ := r["latestImage"].(status.LatestImage)
 	if latest.Error != nil {
@@ -24,9 +31,14 @@ func writeStatus(w io.Writer, r op.Result) {
 	}
 
 	if repo, ok := r["repo"].(string); ok {
-		img, _ := r["image"].(status.RepoImage)
-		fmt.Fprintf(w, "\n%s  image: %s\n", clean(repo), imageText(img))
-		writeErr(w, "  image", img.Error)
+		if worker {
+			fmt.Fprintf(w, "\n%s\n", clean(repo))
+			writeRegistration(w, r)
+		} else {
+			img, _ := r["image"].(status.RepoImage)
+			fmt.Fprintf(w, "\n%s  image: %s\n", clean(repo), imageText(img))
+			writeErr(w, "  image", img.Error)
+		}
 		writeErr(w, "  issues", errOf(r["issuesError"]))
 		issues, _ := r["issues"].([]status.Issue)
 		writeIssues(w, issues)
@@ -50,8 +62,12 @@ func writeStatus(w io.Writer, r op.Result) {
 		fmt.Fprintln(w, "  none")
 	}
 	for _, ri := range repos {
-		fmt.Fprintf(w, "%s  image: %s\n", clean(ri.Repo), imageText(ri.Image))
-		writeErr(w, "  image", ri.Image.Error)
+		if worker {
+			fmt.Fprintln(w, clean(ri.Repo))
+		} else {
+			fmt.Fprintf(w, "%s  image: %s\n", clean(ri.Repo), imageText(ri.Image))
+			writeErr(w, "  image", ri.Image.Error)
+		}
 		writeIssues(w, ri.Issues)
 	}
 	if t, _ := r["truncated"].(bool); t {
@@ -94,7 +110,9 @@ func writeAutostart(w io.Writer, a op.AutostartReport) {
 	fmt.Fprintln(w, line)
 }
 
-func writeHost(w io.Writer, h op.HostReport) {
+// writeHost prints the host part. On the Worker path the Actions runners are
+// not read, so they are not printed.
+func writeHost(w io.Writer, h op.HostReport, worker bool) {
 	if h.Host.Error != nil {
 		writeErr(w, "host", h.Host.Error)
 	} else {
@@ -114,7 +132,7 @@ func writeHost(w io.Writer, h op.HostReport) {
 	} else if h.Host.Error == nil {
 		fmt.Fprintf(w, "memory: %s total, %s available\n", gb(h.Memory.TotalKB), gb(h.Memory.AvailableKB))
 	}
-	if h.Runners.Error == nil || len(h.Runners.Runners) > 0 {
+	if !worker && (h.Runners.Error == nil || len(h.Runners.Runners) > 0) {
 		if h.Runners.Repo != "" {
 			fmt.Fprintf(w, "runners (%s):\n", clean(h.Runners.Repo))
 		} else {
@@ -232,6 +250,7 @@ func writeIssues(w io.Writer, issues []status.Issue) {
 			fmt.Fprintf(w, "    blocked by: %s\n", strings.Join(open, ", "))
 		}
 		writeErr(w, "    blocked by", is.BlockedByError)
+		writeJobs(w, is)
 	}
 }
 
