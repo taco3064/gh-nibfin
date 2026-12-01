@@ -171,7 +171,8 @@ func TestHandlersPassArguments(t *testing.T) {
 		return rec(op.LoginParams{Provider: p.Provider})
 	}
 	ops.Init = func(p initrepo.Params) op.Operation {
-		// init hands the Cloudflare sign-in of the Worker path an interactor.
+		// The CLI hands init an interactor, as it does for the commands that
+		// sign in; init itself signs in nowhere.
 		if p.Terminal != nil || p.Interact == nil {
 			t.Errorf("init params = %+v", p)
 		}

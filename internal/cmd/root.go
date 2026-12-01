@@ -252,7 +252,13 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			"back: setup stops with app_key_lost and the App's settings link; delete the App there\n" +
 			"and run setup again. When the App recorded in the Worker cannot be found by its slug\n" +
 			"(renamed or deleted), setup names it before it opens the create page: if it still exists,\n" +
-			"close the create page without clicking Create, delete that App and run setup again.",
+			"close the create page without clicking Create, delete that App and run setup again.\n\n" +
+			"Once the Worker is ready, setup records its URL and the App's slug, id and client id in\n" +
+			"your own secret gist \"Nibfin Worker record (gh nibfin setup; no secrets)\", one file\n" +
+			"nibfin-worker-<owner id>.json per account or organization; a run again updates the same\n" +
+			"gist. It holds no key, secret or token. init and the other commands read it with your gh\n" +
+			"login instead of signing in to Cloudflare. The gh login needs the gist scope; without it\n" +
+			"setup stops with scope_missing before any write: run gh auth refresh -s gist.",
 		RunE: func(c *cobra.Command, _ []string) error {
 			p := setup.Params{Org: setupOrg}
 			p.Terminal, p.Interact = loginIO(stdin, stdout, stderr)
@@ -293,12 +299,11 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	initCmd.Long = "Set up Nibfin in a repository.\n\n" +
 		"After gh nibfin setup (your Nibfin App exists under its default name \"Nibfin <login>\"),\n" +
 		"init registers the repository with your own Nibfin Worker and writes no file, Secret or\n" +
-		"variable. Every run starts the latest attested Nibfin image on this host's Podman and signs\n" +
-		"in to Cloudflare there with wrangler's device approval: open the URL it shows and approve.\n" +
-		"The sign-in ends with the run and nothing is stored. It finds the Worker nibfin-<user id>\n" +
-		"on the account's workers.dev subdomain; without one it stops with worker_missing before\n" +
-		"any repository write: run gh nibfin setup first, or set CLOUDFLARE_ACCOUNT_ID when the\n" +
-		"login sees several Cloudflare accounts. As an admin it then applies the labels, pull\n" +
+		"variable. It finds the Worker nibfin-<user id> in the record setup wrote into your own\n" +
+		"secret gist, read with your gh login, so it starts no container and signs in to Cloudflare\n" +
+		"nowhere. Without a usable record it stops with worker_missing before any write: run gh\n" +
+		"nibfin setup, which writes it. A gh login without the gist scope stops with scope_missing:\n" +
+		"run gh auth refresh -s gist. As an admin it then applies the labels, pull\n" +
 		"request creation, head-branch auto-delete, merge methods, up-to-date and ruleset settings\n" +
 		"described below, and, when old Nibfin workflow files are on the default branch, opens one\n" +
 		"PR from nibfin-maint/remove-workflows that only deletes them (deleting them needs the\n" +
