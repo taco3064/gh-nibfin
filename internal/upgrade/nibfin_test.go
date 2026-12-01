@@ -48,10 +48,13 @@ type fakeNibfinHost struct {
 	applied []string
 	runners int
 	failRB  error
+	// removed is a nibfin-host runner remove took to 0 slots.
+	removed bool
 }
 
 func (h *fakeNibfinHost) Worker() string   { return h.worker }
 func (h *fakeNibfinHost) Describe() string { return "fake host" }
+func (h *fakeNibfinHost) Installed() bool  { return !h.removed }
 func (h *fakeNibfinHost) ImagePresent(context.Context, string) (bool, error) {
 	return h.present, nil
 }
@@ -373,3 +376,58 @@ type rdSide struct {
 }
 
 func (s *rdSide) Redeployer(string, string, Params) redeployer { return s.rd }
+
+func TestHostedRemovedHostIsNotInstalledAgain(t *testing.T) {
+	w := &fakeWorker{url: "https://w", id: 42, login: "Octo", build: latestCommit, access: ownerAccess()}
+	h := &fakeNibfinHost{worker: "https://w", image: "old", removed: true}
+	s := &fakeSide{host: h, at: map[string]*fakeWorker{"https://w": w}}
+	useSide(t, s)
+	c, p, _, err := runHosted(t, Params{})
+	if err != nil || c.asked || !p.ReadOnly || len(p.Steps) != 0 || len(h.applied) != 0 || h.pulls != 0 {
+		t.Errorf("removed host: %v %+v", err, p)
+	}
+	if !strings.Contains(strings.Join(p.Notes, " "), "no nibfin-host for Octo") {
+		t.Errorf("notes %v", p.Notes)
+	}
+}
+
+// gapsAfter answers the permission comparison: before the redeploy the
+// older Worker reports nothing, after it the installation lacks one.
+type gapsAfter struct {
+	*fakeSide
+	calls int
+}
+
+func (s *gapsAfter) Gaps(context.Context, workerRef, setup.Access) (setup.Gaps, error) {
+	s.calls++
+	if s.calls == 1 {
+		return setup.Gaps{Unknown: "the Nibfin Worker does not report the installation's permissions", Approve: "https://github.com/settings/installations"}, nil
+	}
+	return setup.Gaps{Install: []string{"issues: write"}, Approve: "https://github.com/settings/installations"}, nil
+}
+
+func TestHostedApprovalAfterRedeploy(t *testing.T) {
+	w := &fakeWorker{url: "https://w", id: 42, login: "Octo", build: behindCommit, access: ownerAccess()}
+	s := &fakeSide{setUp: true, records: []workerRef{w}}
+	useSide(t, s)
+	g := &gapsAfter{fakeSide: s}
+	newSide = func() (side, error) { return g, nil }
+	_, p, r, err := runHosted(t, Params{})
+	if op.Code(err) != op.CodeNotApplied || !strings.Contains(err.Error(), "installation's approval") {
+		t.Fatalf("after redeploy: %v", err)
+	}
+	if _, ok := findStep(p.Steps, "approve:42"); ok {
+		t.Error("approval planned before the Worker reported it")
+	}
+	links, _ := r["links"].([]string)
+	if len(links) != 1 || links[0] != "https://github.com/settings/installations" {
+		t.Errorf("links %v", r["links"])
+	}
+	found := false
+	for _, c := range r[op.ResultItems].([]op.Check) {
+		found = found || c.ID == "approve:42" && !c.Confirmed
+	}
+	if !found {
+		t.Errorf("items %v", r[op.ResultItems])
+	}
+}

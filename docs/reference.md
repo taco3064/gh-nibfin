@@ -575,8 +575,10 @@ reads the latest image and the nibfin-core commit it was built from, then:
   is restarted when its container runs another image or anything changed. The
   restart waits until nibfin-host runs no job (it reads `nibfin host status
   --follow`; no timer), pulls the image again if a job's cleanup removed it,
-  then restarts; running jobs keep their image. Without nibfin-host the plan
-  notes that `runner add` installs one, and plans no host item. GitHub Actions
+  then restarts; running jobs keep their image. Without nibfin-host, or with
+  one `runner remove` took to 0 slots (only its settings are left; its Worker
+  is still checked), the plan notes that `runner add` installs one, and plans
+  no host item. GitHub Actions
   runners left on the host get a note and are not touched.
 - **Workers**: the Worker this host's nibfin-host names and every Worker in
   your gist records, once each. A record file that cannot be used gets a note
@@ -1040,9 +1042,10 @@ N of the provider's Runners on this host, all of them without `--count`.
 ## Login
 
 `gh nibfin login [claude|codex]` logs a provider CLI in where the Runners run.
-When this host has the gh user's nibfin-host, the providers with slots
-there are the ones it offers, and the login runs nibfin-host's image;
-otherwise the Actions runners' providers and their Jobs' image below.
+When the gh user's nibfin-host on this host has slots, the providers with
+slots there are the ones it offers, and the login runs nibfin-host's image.
+A provider without a slot there, or a nibfin-host without any slot, falls
+back to the Actions runners' providers and their Jobs' image below.
 It needs Runners of that provider on the host (`no_runners` otherwise; add
 them with `runner add`).
 It creates the `nibfin-home-<provider>` Podman volume when it is missing and
