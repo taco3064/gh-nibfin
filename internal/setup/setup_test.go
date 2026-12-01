@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/taco3064/gh-nibfin/internal/op"
 )
@@ -50,6 +51,9 @@ func (e *env) leaks(r op.Result, err error) {
 func TestFirstRunCreatesEverything(t *testing.T) {
 	e := newEnv(t)
 	e.app.hookSecret = testHookSec
+	// The person installs on All repositories while setup waits.
+	installWait = 10 * time.Second
+	e.wk.installAs, e.wk.installAfter = "all", 2
 	plan, r, err := e.run(Params{})
 	if err != nil {
 		t.Fatalf("run: %v", err)
@@ -94,8 +98,11 @@ func TestFirstRunCreatesEverything(t *testing.T) {
 			t.Errorf("%s = %+v, want confirmed %q", id, c, state)
 		}
 	}
-	if c := got[idInstall]; c.Confirmed || c.State != stateInstallOpened || !strings.Contains(c.Reason, "installations/new") {
+	if c := got[idInstall]; !c.Confirmed || c.State != "installed on all repositories" {
 		t.Errorf("install = %+v", c)
+	}
+	if c := got[idRecord]; !c.Confirmed {
+		t.Errorf("record = %+v", c)
 	}
 	if r["workerUrl"] != e.workerSrv.URL {
 		t.Errorf("workerUrl = %v", r["workerUrl"])

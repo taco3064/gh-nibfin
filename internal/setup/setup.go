@@ -81,8 +81,11 @@ type setup struct {
 	url       string
 	vars      map[string]string
 	slugOK    bool
-	outcome   map[string]string
-	notes     []string
+	// awaitInstall is set once the install page opened: Apply then waits
+	// for the installation after the record is written.
+	awaitInstall bool
+	outcome      map[string]string
+	notes        []string
 
 	// The Worker record: the caller's user id, the record gist and the
 	// owner's record read in Plan, the App data verified in Apply, and the
@@ -259,7 +262,19 @@ func (s *setup) Apply(ctx context.Context, _ op.Plan) error {
 	if err != nil {
 		return err
 	}
-	return s.record(ctx)
+	// The record is written before the wait, so it never waits on the
+	// person (R5.89).
+	if err := s.record(ctx); err != nil {
+		if s.awaitInstall {
+			// The GitHub install step closes with the error that ended Apply.
+			s.failed(providerGitHub, err)
+		}
+		return err
+	}
+	if s.awaitInstall {
+		return s.waitInstalled(ctx)
+	}
+	return nil
 }
 
 // signIn runs the Cloudflare device login, reads its token and picks the
@@ -562,12 +577,10 @@ func (s *setup) ensureInstalled(ctx context.Context, st appStatus) error {
 
 func (s *setup) openInstall(slug string) {
 	s.show(providerGitHub, installURL(slug), "Install the Nibfin App: choose All repositories, then click Install")
-	// setup does not wait for the install: the step ends here and the
-	// read-back reports the installation.
-	if s.p.Terminal == nil {
-		s.p.Interact.Step(op.LoginStep{Provider: providerGitHub, Kind: op.StepSucceeded, Message: "the install page opened; choose All repositories, then click Install"})
-	}
+	// Apply waits for the installation once the record is written; the
+	// GitHub step closes when that wait ends.
 	s.outcome[idInstall] = stateInstallOpened
+	s.awaitInstall = true
 }
 
 // state is the read-back state of a confirmed item: what Apply did, or
@@ -684,7 +697,7 @@ func (s *setup) readInstall(checks *op.Checks, st appStatus) {
 		return
 	}
 	if st.RepositorySelection == "selected" {
-		s.notes = append(s.notes, "The Nibfin App is installed on selected repositories only, as you chose; it reaches only those repositories.")
+		s.notes = append(s.notes, "The Nibfin App is installed on selected repositories only and reaches only those repositories. "+allRepositoriesHint(s.owner)+".")
 		checks.Set(step, true, "installed on selected repositories", "")
 		return
 	}

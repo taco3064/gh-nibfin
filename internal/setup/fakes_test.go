@@ -232,6 +232,16 @@ type fakeWorker struct {
 	live   map[string]any
 	perms  map[string]string
 	events []string
+	// installAs, when set, installs the App with this repository selection
+	// once installAfter more status reads saw it not installed, as a person
+	// on the install page does. statusFails fails that many status reads
+	// first. statusReads counts the reads.
+	installAs    string
+	installAfter int
+	statusFails  int
+	statusReads  int
+	// onStatus, when set, is called with the count of each status read.
+	onStatus func(int)
 }
 
 func (f *fakeWorker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -258,6 +268,21 @@ func (f *fakeWorker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	hookURL := e.workerSrv.URL + "/webhook"
 	switch r.URL.Path {
 	case "/app/status":
+		f.statusReads++
+		if f.onStatus != nil {
+			f.onStatus(f.statusReads)
+		}
+		if f.statusFails > 0 {
+			f.statusFails--
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		if f.installAs != "" && key == keyUsable && !e.app.installed {
+			if f.installAfter <= 0 {
+				e.app.installed, e.app.selection = true, f.installAs
+			}
+			f.installAfter--
+		}
 		ans := map[string]any{"key": key, "worker_url": e.workerSrv.URL}
 		if key == keyUsable {
 			secret := secretMismatch
@@ -511,12 +536,14 @@ func newEnv(t *testing.T) *env {
 		sleep       func(context.Context, time.Duration) error
 		log         io.Writer
 		urlOK       func(string, owner) bool
-	}{newGitHub, ghToken, cfBase, cfHTTP, getenv, workerHTTP, workerURL, detectHost, startBox, openBrowser, latestImage, ghretry.Sleep, ghretry.Log, workerURLOK}
+		poll, wait  time.Duration
+	}{newGitHub, ghToken, cfBase, cfHTTP, getenv, workerHTTP, workerURL, detectHost, startBox, openBrowser, latestImage, ghretry.Sleep, ghretry.Log, workerURLOK, installPoll, installWait}
 	t.Cleanup(func() {
 		newGitHub, ghToken, cfBase, cfHTTP, getenv = saved.newGitHub, saved.ghToken, saved.cfBase, saved.cfHTTP, saved.getenv
 		workerHTTP, workerURL, detectHost, startBox = saved.workerHTTP, saved.workerURL, saved.detectHost, saved.startBox
 		openBrowser, latestImage, ghretry.Sleep, ghretry.Log = saved.openBrowser, saved.latestImage, saved.sleep, saved.log
 		workerURLOK = saved.urlOK
+		installPoll, installWait = saved.poll, saved.wait
 	})
 	newGitHub = func() (restClient, error) { return e.gh, nil }
 	ghToken = func() (string, error) { return ghTok, nil }
@@ -548,6 +575,8 @@ func newEnv(t *testing.T) *env {
 	}
 	latestImage = func(context.Context) (string, error) { return testRef, nil }
 	ghretry.Sleep = func(context.Context, time.Duration) error { return nil }
+	// A wait for the installation ends at once unless a test installs.
+	installPoll, installWait = time.Millisecond, 30*time.Millisecond
 	ghretry.Log = io.Discard
 	return e
 }
