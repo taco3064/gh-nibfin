@@ -765,6 +765,17 @@ func TestHostRemoveFeedEndsEarly(t *testing.T) {
 	if len(side.worker.revoked) != 0 || strings.Contains(n.log(t, "systemctl.log"), "stop") || strings.Contains(n.log(t, "podman.log"), "rm -f") {
 		t.Errorf("went on after the wait: revoked %v", side.worker.revoked)
 	}
+	// The rerun, for any provider, finishes the removal.
+	n.put(filepath.Join(n.stub, "feed"), `{"jobs":[]}`)
+	if _, r, err := Run(context.Background(), RunnerRemove(RunnerRemoveParams{Provider: "codex"}), &yes{}); err != nil {
+		t.Fatalf("rerun: %v %v", err, r)
+	}
+	if _, err := os.Stat(n.unitFile()); err == nil || len(side.worker.revoked) != 1 {
+		t.Errorf("rerun left the unit or the key: revoked %v", side.worker.revoked)
+	}
+	if _, err := RunnerRemove(RunnerRemoveParams{Provider: "claude"}).Plan(context.Background()); Code(err) != CodeNoRunners {
+		t.Errorf("finished: %v", err)
+	}
 	// An empty feed is no answer either.
 	n.installed(t, `{"worker":"`+nfWorker+`","user":42,"name":"box","image":"`+nfImage+`","providers":{"claude":{"slots":1}}}`, nfImage)
 	n.put(filepath.Join(n.stub, "feed"), "")

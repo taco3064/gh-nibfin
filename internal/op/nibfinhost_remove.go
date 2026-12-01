@@ -61,7 +61,12 @@ func (r *hostRemove) Plan(ctx context.Context) (Plan, error) {
 		return plan, Errorf(CodeNoRunners, "no nibfin-host for %s on %s; add Runners first: gh nibfin runner add %s", r.caller.Login, where, p.name)
 	}
 	have := r.cur.Slots(p.name)
-	if have == 0 && !r.p.DeleteLogin {
+	in, _ := n.inst()
+	// A removal to 0 slots that was cancelled, or whose wait failed, left
+	// the settings at 0 with nibfin-host still installed: a rerun finishes
+	// it.
+	unfinished := r.cur.Total() == 0 && (in.HasUnit || in.Running() || in.Key)
+	if have == 0 && !r.p.DeleteLogin && !unfinished {
 		return plan, Errorf(CodeNoRunners, "no %s Runners on %s; add Runners first: gh nibfin runner add %s", p.name, where, p.name)
 	}
 	left := 0
@@ -71,7 +76,6 @@ func (r *hostRemove) Plan(ctx context.Context) (Plan, error) {
 	r.next = r.cur.Clone()
 	r.next.SetSlots(p.name, left)
 	total := r.next.Total()
-	in, _ := n.inst()
 	st, live := n.status(ctx)
 	busy := "no job running"
 	if live {
