@@ -57,6 +57,10 @@ type Options struct {
 	// Runners' current Jobs only (?part=current). Nil leaves the route
 	// unavailable.
 	Activity func(ctx context.Context, part string) (any, error)
+	// JobLog reads the log of one of this host's nibfin-host jobs by its id
+	// (op.JobLog); GET /api/job-log serves it. cut is true when only the
+	// end is returned. Nil leaves the route unavailable.
+	JobLog func(ctx context.Context, id string) (text string, cut bool, err error)
 }
 
 // Header names of the session proof and the session.
@@ -138,6 +142,7 @@ func newServer(o Options, port int) *server {
 	s.mux.HandleFunc("DELETE /api/plans/{id}", s.drop)
 	s.mux.HandleFunc("GET /api/live", s.live)
 	s.mux.HandleFunc("GET /api/runner-activity", s.activity)
+	s.mux.HandleFunc("GET /api/job-log", s.jobLog)
 	s.mux.HandleFunc("GET /", s.asset)
 	s.mux.HandleFunc("/", notFound)
 	return s

@@ -573,6 +573,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 				Commands:      commandSchema(c.Root()),
 				Watch:         watchPerson,
 				Activity:      readActivity(),
+				JobLog:        readJobLog,
 			})
 		},
 	}
@@ -649,7 +650,32 @@ func writeResult(w io.Writer, r op.Result, asJSON bool) {
 // watchPerson keeps the Dashboard's person view current over the same
 // status entry point the CLI calls.
 func watchPerson(ctx context.Context, send func(any)) error {
-	return live.Watch(ctx, live.Deps{Status: ops.Status, ReadIssue: status.ReadIssue}, func(e live.Event) { send(e) })
+	return live.Watch(ctx, live.Deps{Status: ops.Status, ReadIssue: status.ReadIssue, FollowHost: followHost, ReadNibfin: status.ReadNibfin},
+		func(e live.Event) { send(e) })
+}
+
+// readCaller reads the gh user the nibfin-host reads are for. Tests replace
+// it.
+var readCaller = func(ctx context.Context) (op.Caller, error) { return setup.HostSide{}.Caller(ctx) }
+
+// followHost follows the gh user's nibfin-host feed on this host for the
+// Dashboard's live updates.
+func followHost(ctx context.Context, send func(op.NibfinHostReport)) error {
+	c, err := readCaller(ctx)
+	if err != nil {
+		return err
+	}
+	return op.FollowNibfinHost(ctx, c.ID, send)
+}
+
+// readJobLog reads the log of one of the gh user's nibfin-host jobs on this
+// host for the Dashboard.
+func readJobLog(ctx context.Context, id string) (string, bool, error) {
+	c, err := readCaller(ctx)
+	if err != nil {
+		return "", false, err
+	}
+	return op.JobLog(ctx, c.ID, id)
 }
 
 // dashboardServe runs the Dashboard server. Tests replace it.

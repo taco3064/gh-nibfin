@@ -113,10 +113,18 @@ type fixture struct {
 	calls    []string
 	unlisted map[string]bool
 	block    chan struct{}
-	podCalls int
-	podErr   error
-	podW     *io.PipeWriter
-	podCtx   context.Context
+	// nr and nh make the read status's Worker path; feed is the nibfin-host
+	// feed FollowHost sends, and feedErr how it ends.
+	nr          *status.NibfinReport
+	nh          *op.NibfinHostReport
+	feed        chan op.NibfinHostReport
+	feedErr     error
+	follows     int
+	nibfinReads int
+	podCalls    int
+	podErr      error
+	podW        *io.PipeWriter
+	podCtx      context.Context
 
 	ticks  chan time.Time
 	events chan Event
@@ -137,12 +145,16 @@ func (fx *fixture) advance(d time.Duration) {
 }
 
 func (fx *fixture) result() op.Result {
-	return op.Result{
+	res := op.Result{
 		"githubHost": "github.com",
 		"user":       "me",
-		"host":       op.HostReport{Runners: op.RunnersReport{Repo: "github.com/e/exec", Runners: []op.RunnerState{}}},
+		"host":       op.HostReport{Runners: op.RunnersReport{Repo: "github.com/e/exec", Runners: []op.RunnerState{}}, NibfinHost: fx.nh},
 		"repos":      fx.repos,
 	}
+	if fx.nr != nil {
+		res["nibfin"] = *fx.nr
+	}
+	return res
 }
 
 func issues(ns ...int) []status.Issue {
@@ -255,6 +267,33 @@ func (fx *fixture) deps() Deps {
 			is := issues(n)[0]
 			is.Title = "re-read"
 			return is, !unlisted, nil
+		},
+		FollowHost: func(ctx context.Context, send func(op.NibfinHostReport)) error {
+			fx.mu.Lock()
+			fx.follows++
+			feed := fx.feed
+			fx.mu.Unlock()
+			for {
+				select {
+				case r, ok := <-feed:
+					if !ok {
+						return fx.feedErr
+					}
+					send(r)
+				case <-ctx.Done():
+					return nil
+				}
+			}
+		},
+		ReadNibfin: func(context.Context) status.NibfinReport {
+			fx.mu.Lock()
+			defer fx.mu.Unlock()
+			fx.nibfinReads++
+			n := *fx.nr
+			w := n.Workers[0]
+			w.Records = append([]status.WorkerRecord{{Repo: "a/one", Issue: 3, Stage: "deliver", Host: "box", StartedAt: "2026-11-25T10:01:00Z", EndedAt: "2026-11-25T10:09:00Z", Result: "success"}}, w.Records...)
+			n.Workers = []status.WorkerReport{w}
+			return n
 		},
 	}
 }

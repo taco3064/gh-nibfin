@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -123,5 +124,23 @@ func TestStatusWorkerRepoAndGistText(t *testing.T) {
 	writeNibfinHost(&b, status.NibfinReport{Host: op.HostUnknown}, nil)
 	if b.String() != "nibfin-host: unknown\n" {
 		t.Errorf("unknown = %q", b.String())
+	}
+}
+
+func TestNibfinHostReadsNeedTheCaller(t *testing.T) {
+	old := readCaller
+	t.Cleanup(func() { readCaller = old })
+	readCaller = func(context.Context) (op.Caller, error) {
+		return op.Caller{}, op.Errorf(op.CodeAuthUnavailable, "no login")
+	}
+	if _, _, err := readJobLog(context.Background(), "0b8e6c1e-4c1a-4f6e-9a39-2f1b6f0c9d11"); op.Code(err) != op.CodeAuthUnavailable {
+		t.Errorf("log = %v", err)
+	}
+	if err := followHost(context.Background(), func(op.NibfinHostReport) {}); op.Code(err) != op.CodeAuthUnavailable {
+		t.Errorf("follow = %v", err)
+	}
+	readCaller = func(context.Context) (op.Caller, error) { return op.Caller{ID: 42}, nil }
+	if _, _, err := readJobLog(context.Background(), "not-a-uuid"); op.Code(err) != op.CodeInvalidArgument {
+		t.Errorf("bad id = %v", err)
 	}
 }
