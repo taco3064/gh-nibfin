@@ -341,7 +341,13 @@ type fakeBox struct {
 	loginErr  error
 	tokenOut  string
 	deployErr error
-	onLogin   func()
+	// keepErrs and secretsErrs fail the next deploys of that mode, one
+	// error per deploy, before deployErr is used; deployStderr is the
+	// text a failed deploy writes.
+	keepErrs     []error
+	secretsErrs  []error
+	deployStderr string
+	onLogin      func()
 	// token is the API token stored in the container; wrapped counts the
 	// wrangler steps run with it.
 	token   string
@@ -387,9 +393,13 @@ func (b *fakeBox) run(ctx context.Context, c command) error {
 		e.cf.secrets[a[3]] = in
 		e.cf.mu.Unlock()
 	case len(a) > 4 && a[0] == "sh":
-		if b.deployErr != nil {
-			_, _ = io.WriteString(c.stderr, "wrangler: deploy refused")
-			return b.deployErr
+		if err := b.nextDeployErr(a[4]); err != nil {
+			msg := b.deployStderr
+			if msg == "" {
+				msg = "wrangler: deploy refused"
+			}
+			_, _ = io.WriteString(c.stderr, msg)
+			return err
 		}
 		e.cf.mu.Lock()
 		defer e.cf.mu.Unlock()
@@ -766,4 +776,19 @@ func (e *env) testRecord(o owner) record {
 func (e *env) recorded() {
 	o := owner{Login: "Octo", ID: userID, Type: typeUser}
 	e.gh.gists = append(e.gh.gists, &fakeGist{id: "rec1", desc: recordDescription, ownerID: userID, created: "2026-11-30T00:00:00Z", files: map[string]string{recordFile(userID): e.testRecord(o).encode()}})
+}
+
+// nextDeployErr is the error of the next deploy in mode, "keep" or
+// "secrets".
+func (b *fakeBox) nextDeployErr(mode string) error {
+	list := &b.keepErrs
+	if mode == "secrets" {
+		list = &b.secretsErrs
+	}
+	if len(*list) > 0 {
+		err := (*list)[0]
+		*list = (*list)[1:]
+		return err
+	}
+	return b.deployErr
 }

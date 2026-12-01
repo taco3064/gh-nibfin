@@ -81,6 +81,9 @@ type setup struct {
 	url       string
 	vars      map[string]string
 	slugOK    bool
+	// scriptExists is whether the Worker script existed before this run
+	// deployed it.
+	scriptExists bool
 	// awaitInstall is set once the install page opened: Apply then waits
 	// for the installation after the record is written.
 	awaitInstall bool
@@ -208,7 +211,7 @@ func laterSteps(o owner) []op.Step {
 	return []op.Step{
 		loginStep(),
 		{ID: idSubdomain, Action: "check or create", Target: "workers.dev subdomain", Detail: "checked after the Cloudflare sign-in; created if missing", Next: "present", AfterStart: true},
-		{ID: idWorker, Action: "check or deploy", Target: "Nibfin Worker " + o.workerName(), Detail: "checked after the Cloudflare sign-in; deployed from the image if missing or out of date", Next: "deployed", AfterStart: true},
+		{ID: idWorker, Action: "check or deploy", Target: "Nibfin Worker " + o.workerName(), Detail: "checked after the Cloudflare sign-in; deployed from the image if missing or out of date, and before any App is created", Next: "deployed", AfterStart: true},
 		{ID: idApp, Action: "check or create", Target: "Nibfin App", Detail: "the Worker holds its usable key; created from a manifest with one Create click if there is none", Next: "usable", AfterStart: true},
 		{ID: idSecrets, Action: "check or write", Target: "Worker secrets", Detail: secretKey + " and " + secretWebhook + "; written if missing", Next: "present", AfterStart: true},
 		{ID: idHook, Action: "check or sync", Target: "App webhook", Detail: "points at the Worker's /webhook with the Worker's secret; fixed through the Worker if not", Next: "matches the Worker", AfterStart: true},
@@ -254,6 +257,7 @@ func (s *setup) Apply(ctx context.Context, _ op.Plan) error {
 		op.Failed(ctx, s.steps[idWorker], err)
 		return err
 	}
+	s.scriptExists = sc.exists
 	if sc.exists && sc.vars[varClientID] != "" {
 		err = s.existing(ctx, sc)
 	} else {
@@ -380,7 +384,7 @@ func (s *setup) existing(ctx context.Context, sc script) error {
 	}
 	notice += ", but its key is not usable and setup cannot find that App by its slug. If this App still exists under another name, close GitHub's create page without clicking Create, delete that App in your App settings (" + s.owner.appsList() + "), and run gh nibfin setup again."
 	s.notes = append(s.notes, notice)
-	return s.create(ctx, notice)
+	return s.create(ctx, vars, notice)
 }
 
 // record writes the Worker record once the Worker is ready. The App's slug
@@ -486,14 +490,34 @@ func (s *setup) missing(ctx context.Context) error {
 		op.Failed(ctx, s.steps[idApp], err)
 		return err
 	}
-	return s.create(ctx, "")
+	return s.create(ctx, s.ownerVars(), "")
 }
 
-// create creates the App and deploys the Worker with its key and webhook
-// secret at once, so the key exists only in memory for a few seconds.
-// notice, when set, is shown with the create page, before any Create click.
-func (s *setup) create(ctx context.Context, notice string) error {
-	batch := op.StartAll(ctx, []op.Step{s.steps[idApp], s.steps[idWorker], s.steps[idSecrets]})
+// create deploys the Worker code first, with only the vars it is given and
+// no secrets, so a Cloudflare account that refuses Workers deploys stops
+// setup before any App exists on GitHub. Only then does it create the App
+// and deploy the Worker again with the App's vars, its key and webhook
+// secret, so the key exists only in memory for a few seconds. pre are the
+// vars of the first deploy: the owner vars, plus the vars of an App the
+// Worker records, so a redo that never reached the Create click takes the
+// same path again. notice, when set, is shown with the create page, before
+// any Create click.
+func (s *setup) create(ctx context.Context, pre map[string]string, notice string) error {
+	err := op.Track(ctx, s.steps[idWorker], func() error {
+		err := s.deploy(ctx, pre, nil)
+		if err != nil && op.Code(err) == op.CodeWorkerDeployFailed {
+			err = op.Errorf(op.CodeWorkerDeployFailed, "%v. No App was created: fix the Cloudflare problem it names (for example, verify the email address of your Cloudflare account), then run gh nibfin setup again", err)
+		}
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	s.outcome[idWorker] = stateCreated
+	if s.scriptExists {
+		s.outcome[idWorker] = stateUpdated
+	}
+	batch := op.StartAll(ctx, []op.Step{s.steps[idApp], s.steps[idSecrets]})
 	c, err := s.createApp(ctx, s.url+"/webhook", notice)
 	if err != nil {
 		batch.Close(err)
@@ -505,7 +529,13 @@ func (s *setup) create(ctx context.Context, notice string) error {
 	}
 	vars := s.ownerVars()
 	vars[varClientID], vars[varSlug] = c.ClientID, c.Slug
-	err = s.deploy(ctx, vars, map[string]string{secretKey: c.PEM, secretWebhook: secret})
+	secrets := map[string]string{secretKey: c.PEM, secretWebhook: secret}
+	err = s.deploy(ctx, vars, secrets)
+	if op.Code(err) == op.CodeWorkerDeployFailed {
+		// The key is still only in memory: one immediate retry before it
+		// is dropped, since the App cannot get it back.
+		err = s.deploy(ctx, vars, secrets)
+	}
 	if err != nil {
 		err = op.Errorf(op.Code(err), "%v. The new App %s has no key anywhere now: delete it at %s (Advanced → Delete GitHub App), then run gh nibfin setup again", err, c.Slug, s.owner.appSettings(c.Slug))
 	}
@@ -515,7 +545,7 @@ func (s *setup) create(ctx context.Context, notice string) error {
 	}
 	s.vars, s.slugOK = vars, true
 	s.app = recordApp{Slug: c.Slug, ID: c.ID}
-	for _, id := range []string{idApp, idWorker, idSecrets} {
+	for _, id := range []string{idApp, idSecrets} {
 		s.outcome[id] = stateCreated
 	}
 	// GitHub created the webhook from the manifest with the Worker's URL;
