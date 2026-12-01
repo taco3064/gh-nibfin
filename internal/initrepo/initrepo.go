@@ -109,9 +109,10 @@ const (
 	actDerive = "choose set and write workflows"
 )
 
-// Params are the inputs of init. Terminal and Interact are used only for
-// the Cloudflare sign-in of the Worker path; the caller sets one of them and
-// neither is serialised.
+// Params are the inputs of init. The CLI and the Dashboard set one of
+// Terminal and Interact, as for the commands that sign in; init itself signs
+// in nowhere, since its Worker comes from the gist record setup writes, so
+// it does not use them. Neither is serialised.
 type Params struct {
 	Repo     string        `json:"repo"`
 	Terminal *op.Terminal  `json:"-"`

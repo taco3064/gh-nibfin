@@ -3,13 +3,17 @@
 // (Proposal R5.80–R5.86). The App is created from a GitHub App manifest and
 // installed on all repositories; the Worker is deployed into the caller's
 // Cloudflare account from the attested Nibfin image. The App's key and
-// webhook secret go only into Worker secrets (R1.17). A run again fills in
-// only what is missing (R5.85).
+// webhook secret go only into Worker secrets (R1.17). Once the Worker is
+// ready, setup records its URL and the App's public identifiers in the
+// caller's own secret gist, where other commands find the Worker (R5.89). A
+// run again fills in only what is missing (R5.85).
 package setup
 
 import (
 	"context"
+	"errors"
 	"maps"
+	"strings"
 
 	"github.com/taco3064/gh-nibfin/internal/image"
 	"github.com/taco3064/gh-nibfin/internal/op"
@@ -46,6 +50,7 @@ const (
 	idSecrets   = "secrets"
 	idHook      = "hook"
 	idInstall   = "install"
+	idRecord    = "record"
 )
 
 // What Apply did to an item, which the read-back reports as its state.
@@ -67,7 +72,8 @@ type setup struct {
 	ref   string
 	steps map[string]op.Step
 
-	// Apply's state, which ReadBack reads; nothing of it is persisted.
+	// Apply's state, which ReadBack reads; nothing of it is persisted on
+	// this host.
 	box       box
 	cf        *cloudflare
 	token     string
@@ -77,6 +83,15 @@ type setup struct {
 	slugOK    bool
 	outcome   map[string]string
 	notes     []string
+
+	// The Worker record: the caller's user id, the record gist and the
+	// owner's record read in Plan, the App data verified in Apply, and the
+	// record Apply meant to hold.
+	callerID int64
+	gist     *recordGist
+	prior    *record
+	app      recordApp
+	want     *record
 }
 
 func (s *setup) Plan(ctx context.Context) (op.Plan, error) {
@@ -102,6 +117,14 @@ func (s *setup) Plan(ctx context.Context) (op.Plan, error) {
 	plan.Steps = append(plan.Steps, ownerStep)
 	op.Checked(ctx, ownerStep)
 
+	// The record is read before anything else is checked, so a gh login
+	// without the gist scope stops here, before any write.
+	op.Checking(ctx, "Nibfin Worker record in your gists")
+	recordStep, err := s.planRecord(ctx)
+	if err != nil {
+		return plan, err
+	}
+
 	h, ref, imageStep, err := prepareImage(ctx, "setup runs wrangler", "setup")
 	if err != nil {
 		return plan, err
@@ -111,6 +134,7 @@ func (s *setup) Plan(ctx context.Context) (op.Plan, error) {
 	op.Checked(ctx, imageStep)
 
 	plan.Steps = append(plan.Steps, laterSteps(o)...)
+	plan.Steps = append(plan.Steps, recordStep)
 	s.steps = map[string]op.Step{}
 	for _, st := range plan.Steps {
 		s.steps[st.ID] = st
@@ -119,8 +143,36 @@ func (s *setup) Plan(ctx context.Context) (op.Plan, error) {
 		"Every run asks for one Cloudflare device approval in the Nibfin image container; the sign-in ends with the run and nothing is stored.",
 		"Items already in place are left as they are and read back as \"No change needed\".",
 		"When the Cloudflare login sees several accounts, set " + accountEnv + " to the one the Worker goes to.",
+		"Once the Worker is ready, its URL and the App's slug, id and client id are recorded in your own secret gist \"" + recordDescription + "\", file " + recordFile(o.ID) + ". It holds no key, secret or token; gh nibfin init and other commands read it with your gh login instead of signing in to Cloudflare.",
 	}
 	return plan, nil
+}
+
+// planRecord checks the gist scope, reads the owner's record and returns
+// the record item. A record that cannot be used is rewritten by Apply.
+func (s *setup) planRecord(ctx context.Context) (op.Step, error) {
+	callerID, err := gistScope(ctx, s.gh)
+	if err != nil {
+		return op.Step{}, err
+	}
+	s.callerID = callerID
+	current := "absent"
+	if s.gist, err = findRecordGist(ctx, s.gh, callerID); err != nil {
+		return op.Step{}, err
+	}
+	if s.gist != nil {
+		s.prior, err = readRecord(ctx, s.gh, s.gist, s.owner)
+		var bad *invalidRecord
+		switch {
+		case errors.As(err, &bad):
+			current = "not usable; rewritten"
+		case err != nil:
+			return op.Step{}, err
+		case s.prior != nil:
+			current = "present"
+		}
+	}
+	return op.Step{ID: idRecord, Action: "record in your secret gist", Target: "Nibfin Worker record", Detail: "gist \"" + recordDescription + "\", file " + recordFile(s.owner.ID) + ": Worker URL, App slug, id and client id; no key or secret", Current: current, Next: "present", AfterStart: true}, nil
 }
 
 func presence(has bool) string {
@@ -183,9 +235,14 @@ func (s *setup) Apply(ctx context.Context, _ op.Plan) error {
 		return err
 	}
 	if sc.exists && sc.vars[varClientID] != "" {
-		return s.existing(ctx, sc)
+		err = s.existing(ctx, sc)
+	} else {
+		err = s.missing(ctx)
 	}
-	return s.missing(ctx)
+	if err != nil {
+		return err
+	}
+	return s.record(ctx)
 }
 
 // signIn runs the Cloudflare device login, reads its token and picks the
@@ -264,6 +321,9 @@ func (s *setup) existing(ctx context.Context, sc script) error {
 	}
 	clientID, slug := vars[varClientID], vars[varSlug]
 	if st.Key == keyUsable {
+		if st.App != nil {
+			s.app = recordApp{Slug: st.App.Slug, ID: st.App.ID}
+		}
 		s.outcome[idApp] = stateNoChange
 		if err := s.syncHook(ctx, st); err != nil {
 			return err
@@ -289,6 +349,89 @@ func (s *setup) existing(ctx context.Context, sc script) error {
 	notice += ", but its key is not usable and setup cannot find that App by its slug. If this App still exists under another name, close GitHub's create page without clicking Create, delete that App in your App settings (" + s.owner.appsList() + "), and run gh nibfin setup again."
 	s.notes = append(s.notes, notice)
 	return s.create(ctx, notice)
+}
+
+// record writes the Worker record once the Worker is ready. The App's slug
+// and id go in only when verified: from the manifest conversion, from the
+// Worker's /app/status, or from GitHub's App whose client id matches. The
+// gist is looked up again, so a gist a concurrent run created since Plan is
+// updated instead of a second one being created.
+func (s *setup) record(ctx context.Context) error {
+	step := s.steps[idRecord]
+	app := s.app
+	app.ClientID = s.vars[varClientID]
+	if app.Slug == "" {
+		a, found, err := readApp(ctx, s.gh, s.vars[varSlug])
+		if err != nil {
+			op.Failed(ctx, step, err)
+			return err
+		}
+		if found && a.ClientID == app.ClientID && a.ID > 0 {
+			app.Slug, app.ID = a.Slug, a.ID
+		}
+	}
+	want := newRecord(s.owner, s.url, app)
+	s.want = &want
+	g, cur, err := s.readOwnRecord(ctx)
+	if err != nil {
+		op.Failed(ctx, step, err)
+		return err
+	}
+	if cur != nil && *cur == want {
+		s.gist, s.outcome[idRecord] = g, stateNoChange
+		return nil
+	}
+	state := stateCreated
+	if cur != nil {
+		state = stateUpdated
+	}
+	return op.Track(ctx, step, func() error {
+		g, err := writeRecord(ctx, s.gh, g, s.owner, want)
+		if err != nil {
+			return err
+		}
+		s.gist, s.outcome[idRecord] = g, state
+		return nil
+	})
+}
+
+// readOwnRecord finds the record gist and reads the owner's record from it.
+// A record that cannot be used reads as nil, since setup rewrites it.
+func (s *setup) readOwnRecord(ctx context.Context) (*recordGist, *record, error) {
+	g, err := findRecordGist(ctx, s.gh, s.callerID)
+	if err != nil || g == nil {
+		return nil, nil, err
+	}
+	r, err := readRecord(ctx, s.gh, g, s.owner)
+	var bad *invalidRecord
+	if errors.As(err, &bad) {
+		return g, nil, nil
+	}
+	return g, r, err
+}
+
+// readBackRecord confirms that the owner's record holds what Apply meant.
+func (s *setup) readBackRecord(ctx context.Context, checks *op.Checks, r op.Result) error {
+	g, cur, err := s.readOwnRecord(ctx)
+	if err != nil {
+		return err
+	}
+	read := "absent"
+	if g != nil {
+		r["record"] = map[string]string{"gist": g.name()}
+		if len(g.others) > 0 {
+			s.notes = append(s.notes, "More gists carry the description \""+recordDescription+"\": "+strings.Join(g.others, ", ")+". Nibfin reads only the oldest, "+g.name()+"; you can delete the others.")
+		}
+	}
+	ok := cur != nil && *cur == *s.want
+	switch {
+	case ok:
+		read = s.state(idRecord, "present")
+	case cur != nil:
+		read = "different"
+	}
+	checks.Set(s.steps[idRecord], ok, read, "the Nibfin Worker record in your gist is "+read+"; run gh nibfin setup again")
+	return nil
 }
 
 // keyLost is app_key_lost for the App slug.
@@ -339,6 +482,7 @@ func (s *setup) create(ctx context.Context, notice string) error {
 		return err
 	}
 	s.vars, s.slugOK = vars, true
+	s.app = recordApp{Slug: c.Slug, ID: c.ID}
 	for _, id := range []string{idApp, idWorker, idSecrets} {
 		s.outcome[id] = stateCreated
 	}
@@ -439,6 +583,11 @@ func (s *setup) ReadBack(ctx context.Context, plan op.Plan) (op.Result, error) {
 	}
 	checks.Set(step(idLogin), true, stateSignedIn, "")
 	r["workerUrl"] = s.url
+	if s.want != nil {
+		if err := s.readBackRecord(ctx, &checks, r); err != nil {
+			return fail(err)
+		}
+	}
 
 	sub, err := s.cf.subdomain(ctx)
 	if err != nil {

@@ -32,6 +32,13 @@ func (e *env) leaks(r op.Result, err error) {
 	for _, a := range e.host.calls {
 		shown = append(shown, strings.Join(a, " "))
 	}
+	// The gist never holds a credential either.
+	shown = append(shown, e.gh.gistWrites...)
+	for _, g := range e.gh.gists {
+		for _, c := range g.files {
+			shown = append(shown, c)
+		}
+	}
 	all := strings.Join(shown, "\n")
 	for _, secret := range []string{"PEMKEY", testHookSec, cfTok, ghTok, "worker-secret"} {
 		if strings.Contains(all, secret) {
@@ -47,7 +54,7 @@ func TestFirstRunCreatesEverything(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run: %v", err)
 	}
-	if !plan.Confirm || plan.ReadOnly || len(plan.Steps) != 9 {
+	if !plan.Confirm || plan.ReadOnly || len(plan.Steps) != 10 {
 		t.Errorf("plan = %+v", plan)
 	}
 	if e.cf.subdomain != "octo" || e.cf.puts[0] != "octo" {

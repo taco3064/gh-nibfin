@@ -22,8 +22,7 @@ import (
 // files.
 const CleanupBranch = "nibfin-maint/remove-workflows"
 
-// Item ids of the Worker path; the image, sign-in and Worker items come
-// from setup's lookup.
+// Item ids of the Worker path; the Worker item comes from setup's lookup.
 const (
 	registerItem = "register"
 	oldItem      = "old-workflows"
@@ -32,18 +31,16 @@ const (
 const (
 	cleanupTitle   = "Remove old Nibfin workflows"
 	stateNoChange  = "No change needed"
-	stateSignedIn  = "signed in for this run; nothing stored"
 	stateRegister  = "registered"
 	noAdminSetting = "init changes no repository setting"
 )
 
-// finder and worker are setup's Worker lookup as init uses it.
+// finder and worker are setup's Worker lookup as init uses it: the
+// Worker comes from the record in the caller's secret gist, read with the
+// gh login, without any Cloudflare sign-in (R5.36, R5.89).
 type finder interface {
-	Prepare(ctx context.Context) (op.Step, error)
-	Steps() []op.Step
-	Pull(ctx context.Context, image op.Step) error
-	ImagePresent(ctx context.Context) bool
-	Find(ctx context.Context, name string) (worker, error)
+	Step() op.Step
+	Find(ctx context.Context) (worker, error)
 }
 
 type worker interface {
@@ -53,15 +50,19 @@ type worker interface {
 	Register(ctx context.Context, owner, name string) error
 }
 
-// newFinder builds the lookup for the account; tests replace it.
-var newFinder = func(a setup.Account, t *op.Terminal, ia op.Interactor) finder {
-	return setupFinder{&setup.Finder{Account: a, Terminal: t, Interact: ia, Command: "init"}}
+// newFinder builds the lookup for the account on the gh client; tests
+// replace it.
+var newFinder = func(a setup.Account, gh setup.RESTClient) finder {
+	return setupFinder{&setup.Finder{Account: a}, gh}
 }
 
-type setupFinder struct{ *setup.Finder }
+type setupFinder struct {
+	*setup.Finder
+	gh setup.RESTClient
+}
 
-func (f setupFinder) Find(ctx context.Context, name string) (worker, error) {
-	w, err := f.Finder.Find(ctx, name)
+func (f setupFinder) Find(ctx context.Context) (worker, error) {
+	w, err := f.Finder.Find(ctx, f.gh)
 	if err != nil {
 		return nil, err
 	}
@@ -77,8 +78,7 @@ type workerPath struct {
 	// where the App reaches it only once installed there.
 	otherOwner bool
 	items      []op.Step
-	image      op.Step
-	lookup     []op.Step // the sign-in and the Worker
+	lookup     op.Step // the Worker item
 	register   op.Step
 	notes      []string
 
@@ -87,7 +87,8 @@ type workerPath struct {
 	cleanup *workflowpr.PR
 	steps   []op.Step // the cleanup PR's items
 
-	// Apply's state; nothing of it is persisted.
+	// worker is the Worker Plan found; slug, noSlug and registered are
+	// Apply's state. Nothing of it is persisted.
 	worker     worker
 	slug       string
 	noSlug     string
@@ -116,20 +117,24 @@ func (i *initRepo) planWorker(ctx context.Context, plan op.Plan, a setup.Account
 		op.Checked(ctx, steps...)
 	}
 	owner, _ := i.ownerName()
-	w := &workerPath{account: a, finder: newFinder(a, i.p.Terminal, i.p.Interact), admin: i.info.Permissions.Admin}
+	w := &workerPath{account: a, finder: newFinder(a, i.client), admin: i.info.Permissions.Admin}
 	w.otherOwner = !strings.EqualFold(owner, a.Login())
-	var err error
-	if w.image, err = w.finder.Prepare(ctx); err != nil {
+	// The Worker is found first and read-only, so without a usable record
+	// init stops before confirmation and nothing is written (R5.36).
+	op.Checking(ctx, "Nibfin Worker record in your gists")
+	found, err := w.finder.Find(ctx)
+	if err != nil {
 		return plan, err
 	}
-	add(w.image)
-	w.lookup = w.finder.Steps()
-	add(w.lookup...)
-	w.register = op.Step{ID: registerItem, Action: "register", Target: i.info.FullName, Detail: "with the Nibfin Worker " + a.WorkerName() + "; checked after the Cloudflare sign-in", Next: stateRegister, AfterStart: true}
+	w.worker = found
+	w.lookup = w.finder.Step()
+	w.lookup.Current, w.lookup.NoChange = "found: "+found.URL(), true
+	add(w.lookup)
+	w.register = op.Step{ID: registerItem, Action: "register", Target: i.info.FullName, Detail: "with the Nibfin Worker " + a.WorkerName() + "; checked when applied", Next: stateRegister, AfterStart: true}
 	add(w.register)
 
 	if !w.admin {
-		w.notes = []string{"you are not an admin of " + i.info.FullName + ": " + noAdminSetting + "; ask an admin to install your Nibfin App from the link shown after the sign-in"}
+		w.notes = []string{"you are not an admin of " + i.info.FullName + ": " + noAdminSetting + "; ask an admin to install your Nibfin App from the link shown once init is applied"}
 	} else {
 		if err := i.planRepoSettings(ctx, add); err != nil {
 			return plan, err
@@ -139,7 +144,7 @@ func (i *initRepo) planWorker(ctx context.Context, plan op.Plan, a setup.Account
 		}
 		w.notes = i.notes()
 		if w.otherOwner {
-			w.notes = append(w.notes, "your Nibfin App reaches only repositories where it is installed; the install link for "+i.info.FullName+" follows after the sign-in")
+			w.notes = append(w.notes, "your Nibfin App reaches only repositories where it is installed; the install link for "+i.info.FullName+" follows once init is applied")
 		}
 		note, err := i.oldInitPR(ctx)
 		if err != nil {
@@ -152,7 +157,6 @@ func (i *initRepo) planWorker(ctx context.Context, plan op.Plan, a setup.Account
 	w.items = slices.Clone(plan.Steps)
 	i.wk = w
 	plan.Notes = slices.Clone(w.notes)
-	plan.Notes = append(plan.Notes, "Every run asks for one Cloudflare device approval in the Nibfin image container; the sign-in ends with the run and nothing is stored.")
 	i.planned = true
 	plan.Confirm = true
 	return plan, nil
@@ -261,21 +265,13 @@ func (i *initRepo) oldInitPR(ctx context.Context) (string, error) {
 	return fmt.Sprintf("an earlier init PR #%d (%s) would add Nibfin workflows again; close it", prs[0].Number, prs[0].HTMLURL), nil
 }
 
-// applyWorker finds the Worker first, so without one nothing in the
-// repository is written (R5.36), then registers the repository and, for an
-// admin, applies the settings and the cleanup PR.
+// applyWorker asks the Worker Plan found for its App first, so a Worker
+// that does not answer leaves the repository unwritten, then registers the
+// repository and, for an admin, applies the settings and the cleanup PR.
 func (i *initRepo) applyWorker(ctx context.Context) error {
 	w := i.wk
-	if !w.image.NoChange {
-		if err := w.finder.Pull(ctx, w.image); err != nil {
-			return err
-		}
-	}
-	found, err := w.finder.Find(ctx, fmt.Sprintf("nibfin-init-%d-%d", w.account.ID(), i.info.ID))
-	if err != nil {
-		return err
-	}
-	w.worker = found
+	found := w.worker
+	var err error
 	if w.slug, w.noSlug, err = found.AppSlug(ctx); err != nil {
 		return err
 	}
@@ -321,13 +317,10 @@ func (i *initRepo) readBackWorker(ctx context.Context) (op.Result, error) {
 	notes := slices.Clone(w.notes)
 	fail := func(err error) (op.Result, error) { return checks.Fill(r, notes, err), err }
 
-	has := w.finder.ImagePresent(ctx)
-	checks.Set(w.image, has, presence(has), "the image is not in local storage")
 	if w.worker == nil {
 		return fail(op.Errorf(op.CodeNotApplied, "init did not find the Nibfin Worker"))
 	}
-	checks.Set(w.lookup[0], true, stateSignedIn, "")
-	checks.Set(w.lookup[1], true, "found: "+w.worker.URL(), "")
+	checks.Set(w.lookup, true, "found: "+w.worker.URL(), "")
 	r["workerUrl"] = w.worker.URL()
 	listed, err := w.listed(ctx, i.info.FullName)
 	if err != nil {
@@ -403,11 +396,4 @@ func (i *initRepo) installNote(r op.Result) string {
 		return "ask an admin of " + i.info.FullName + " to install your Nibfin App on it: " + link
 	}
 	return "install your Nibfin App on " + i.info.FullName + " so Nibfin reaches it: " + link
-}
-
-func presence(has bool) string {
-	if has {
-		return "present"
-	}
-	return "absent"
 }
