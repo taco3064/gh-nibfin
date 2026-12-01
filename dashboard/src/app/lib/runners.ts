@@ -1,115 +1,50 @@
-// The runner cards of the Live page. A card names a runner only by its
-// place in the list: runner names include host names and are never shown.
+// The Runner cards of the Live page, from the Owner's Nibfin Worker's
+// read-only counts (Proposal R9.42, R9.57). A card names a Runner only by
+// its place in the list: the counts carry no host, Runner, repository or
+// Issue name, and none is ever shown (R9.11).
 
-import type { ApiError, Job, RepoRunners } from '@/worker/messages'
+import type { LiveRunners } from '@/worker/messages'
 
-export type RunnerState = 'busy' | 'idle' | 'offline' | 'other'
+export type RunnerState = 'busy' | 'idle'
 
 export interface RunnerCard {
   key: string
-  // label is "Runner N", by the runner's place in the Worker's order.
+  // label is "Runner N", by the card's place: busy slots first.
   label: string
   state: RunnerState
-  // status is GitHub's status as sent.
-  status: string
-  job: Job | null
+  // provider is the agent provider the slot runs.
+  provider: string
 }
 
-// runnerState: offline is GitHub's offline; busy and idle apply to an
-// online runner; any other status stays as it is.
-export function runnerState(status: string, busy: boolean): RunnerState {
-  if (status === 'offline') return 'offline'
-  if (status === 'online') return busy ? 'busy' : 'idle'
-  return 'other'
-}
-
-// runnerCards flattens the runners of every repository in the Worker's
-// order. A card carries only the public fields, even when a message still
-// has others.
-export function runnerCards(runners: RepoRunners[]): RunnerCard[] {
-  const out: RunnerCard[] = []
-  for (const r of runners) {
-    for (const rn of r.runners) {
-      out.push({
-        key: `${r.repo}:${rn.id}`,
-        label: `Runner ${out.length + 1}`,
-        state: runnerState(rn.status, rn.busy),
-        status: rn.status,
-        job: rn.busy ? rn.job : null,
-      })
+// runnerCards gives one card per slot of the online hosts: each provider's
+// busy slots, then its idle ones, providers in the Worker's order. An
+// offline host's slots are unknown, so it has no card.
+export function runnerCards(runners: LiveRunners): RunnerCard[] {
+  const busy: RunnerCard[] = []
+  const idle: RunnerCard[] = []
+  for (const s of runners.slots) {
+    const b = Math.min(s.busy, s.total)
+    for (let i = 0; i < s.total; i++) {
+      const card = { key: `${s.provider}:${i}`, label: '', state: (i < b ? 'busy' : 'idle') as RunnerState, provider: s.provider }
+      ;(i < b ? busy : idle).push(card)
     }
   }
-  return out
+  return [...busy, ...idle].map((c, i) => ({ ...c, label: `Runner ${i + 1}` }))
 }
 
 export interface Counts {
   total: number
   busy: number
   idle: number
-  offline: number
-  other: number
+  // offlineHosts are the hosts registered but not connected.
+  offlineHosts: number
 }
 
-export function capacityCounts(cards: RunnerCard[]): Counts {
-  const c: Counts = { total: cards.length, busy: 0, idle: 0, offline: 0, other: 0 }
-  for (const card of cards) c[card.state]++
-  return c
-}
-
-// runnerErrors lists the repositories whose runners could not be read.
-export function runnerErrors(runners: RepoRunners[]): { repo: string; error: ApiError }[] {
-  return runners.flatMap((r) => (r.error ? [{ repo: r.repo, error: r.error }] : []))
-}
-
-const ownerRepoPattern = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
-
-// safeUrl keeps an https URL from the data, or gives undefined.
-export function safeUrl(url: string | null | undefined): string | undefined {
-  if (!url || !URL.canParse(url)) return undefined
-  return new URL(url).protocol === 'https:' ? url : undefined
-}
-
-export type JobTarget = { kind: 'issue'; label: string; url: string } | { kind: 'ref'; label: string } | { kind: 'title'; label: string }
-
-// jobTarget names what a job works on: its Issue, linked on GitHub only
-// for a valid OWNER/REPO and number; else its ref; else its run title.
-export function jobTarget(job: Job): JobTarget {
-  if (job.repo !== null && ownerRepoPattern.test(job.repo) && job.issue !== null && Number.isSafeInteger(job.issue) && job.issue > 0) {
-    return { kind: 'issue', label: `${job.repo}#${job.issue}`, url: `https://github.com/${job.repo}/issues/${job.issue}` }
+export function capacityCounts(runners: LiveRunners, cards: RunnerCard[]): Counts {
+  return {
+    total: cards.length,
+    busy: cards.filter((c) => c.state === 'busy').length,
+    idle: cards.filter((c) => c.state === 'idle').length,
+    offlineHosts: Math.max(0, runners.total - runners.online),
   }
-  if (job.ref !== null) return { kind: 'ref', label: job.repo ? `${job.repo}@${job.ref}` : job.ref }
-  return { kind: 'title', label: job.title }
-}
-
-// The stages of a job's run title along an Issue's path; route only wakes
-// an Issue and comes before them.
-export const runStages = ['scope', 'shape', 'deliver', 'review', 'finish'] as const
-export type RunStage = (typeof runStages)[number]
-
-export type RunStepState = 'complete' | 'current' | 'upcoming'
-
-export interface RunStep {
-  stage: RunStage
-  label: string
-  state: RunStepState
-}
-
-// RunTrack is a job's place on the stage track: at a stage, waking (route,
-// no stage current yet) or unknown (any other or no stage), which has no
-// track.
-export type RunTrack = { kind: 'stage'; stage: RunStage; steps: RunStep[] } | { kind: 'waking'; steps: RunStep[] } | { kind: 'unknown' }
-
-const runStageLabels: Record<RunStage, string> = { scope: 'Scope', shape: 'Shape', deliver: 'Deliver', review: 'Review', finish: 'Finish' }
-
-// runStageSteps places a job's stage on the track: steps before it
-// complete, it current, later ones upcoming. route is waking with every
-// step upcoming. It is separate from the label-based Issue stage track.
-export function runStageSteps(stage: string | null): RunTrack {
-  const s = (stage ?? '').trim().toLowerCase()
-  const steps = (at: number): RunStep[] =>
-    runStages.map((st, i) => ({ stage: st, label: runStageLabels[st], state: i < at ? 'complete' : i === at ? 'current' : 'upcoming' }))
-  if (s === 'route') return { kind: 'waking', steps: steps(-1) }
-  const at = runStages.indexOf(s as RunStage)
-  if (at < 0) return { kind: 'unknown' }
-  return { kind: 'stage', stage: runStages[at], steps: steps(at) }
 }

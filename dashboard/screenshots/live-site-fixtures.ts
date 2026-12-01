@@ -87,6 +87,8 @@ export function withoutDays(data: LiveData): LiveData {
   return { ...data, summary }
 }
 
+// runnerName is a fictional host or Runner name: the Live data never
+// carries one, and the page must never show one.
 const runnerName = (n: number) => `fictional-host-${n}-runner`
 
 export function liveData(created = 128, delivered = 57, second = false): LiveData {
@@ -99,35 +101,17 @@ export function liveData(created = 128, delivered = 57, second = false): LiveDat
       { repo: `github.com/${full('nibfin-e2e')}`, issues: [] },
     ],
     summary: { since: '2026-11-21T00:00:00+08:00', created, delivered, days: trendDays },
-    runners: [
-      {
-        repo: core,
-        // The name is the Worker's old field: the page must never show it.
-        runners: [
-          {
-            id: 11,
-            name: runnerName(1),
-            status: 'online',
-            busy: true,
-            job: { title: `Nibfin · ${core}#14 · deliver`, repo: core, issue: 14, ref: null, stage: 'deliver', url: `${gh}/${core}/actions/runs/7001/job/1` },
-          },
-          {
-            id: 12,
-            name: runnerName(2),
-            status: 'online',
-            busy: true,
-            job: { title: `Nibfin · ${cli}@nibfin/issue-354 · route`, repo: cli, issue: null, ref: 'nibfin/issue-354', stage: 'route', url: `${gh}/${core}/actions/runs/7002/job/2` },
-          },
-          { id: 13, name: runnerName(3), status: 'online', busy: true, job: null },
-          second
-            ? { id: 14, name: runnerName(4), status: 'online', busy: true, job: { title: `Nibfin · ${core}#41 · shape`, repo: core, issue: 41, ref: null, stage: 'shape', url: `${gh}/${core}/actions/runs/7003/job/3` } }
-            : { id: 14, name: runnerName(4), status: 'online', busy: false, job: null },
-          { id: 15, name: runnerName(5), status: 'offline', busy: false, job: null },
-        ] satisfies object[] as unknown as LiveData['runners'][number]['runners'],
-      },
-      { repo: cli, runners: [], error: { code: 'github_api_failed', message: `GET repos/${cli}/actions/runners: HTTP 502` } },
-      { repo: full('nibfin-e2e'), runners: [] },
-    ],
+    // The Owner's Worker counts: two of three hosts online, four slots.
+    runners: {
+      online: 2,
+      total: 3,
+      slots: [
+        { provider: 'claude', total: 3, busy: second ? 3 : 2 },
+        { provider: 'codex', total: 1, busy: 1 },
+      ],
+      queued: 5,
+      running: second ? 4 : 3,
+    },
   }
 }
 

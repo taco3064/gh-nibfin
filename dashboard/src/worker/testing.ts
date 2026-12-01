@@ -46,9 +46,6 @@ export function runJSON(title: string, createdAt: string, extra: Record<string, 
 
 export const issuesPath = (repo: string, page = 1) => `repos/${repo}/issues?state=open&per_page=100&page=${page}`
 export const runsPath = (repo: string, wf: string) => `repos/${repo}/actions/workflows/${wf}/runs?per_page=100`
-export const runnersPath = (repo: string) => `repos/${repo}/actions/runners?per_page=100`
-export const inProgressPath = (repo: string) => `repos/${repo}/actions/runs?status=in_progress&per_page=100`
-export const jobsPath = (repo: string, id: number) => `repos/${repo}/actions/runs/${id}/jobs?filter=latest&per_page=100`
 export const searchPathOf = (q: string) => `search/issues?${new URLSearchParams({ per_page: '1', q }).toString()}`
 
 export class FakeGitHub {
@@ -68,8 +65,6 @@ export class FakeGitHub {
     for (const repo of repos) {
       this.set(issuesPath(repo), [])
       for (const wf of workflows) this.set(runsPath(repo, wf), { total_count: 0, workflow_runs: [] })
-      this.set(runnersPath(repo), { total_count: 0, runners: [] })
-      this.set(inProgressPath(repo), { total_count: 0, workflow_runs: [] })
     }
     this.set(searchPathOf(createdQuery), { total_count: 50, items: [] }, null)
     this.set(searchPathOf(deliveredQuery), { total_count: 42, items: [] }, null)

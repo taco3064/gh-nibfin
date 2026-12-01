@@ -11,7 +11,7 @@ const data: LiveData = {
     { repo: 'github.com/acme/e2e', issues: [] },
   ],
   summary: { since: '2026-11-21T00:00:00+08:00', created: 0, delivered: 0 },
-  runners: [],
+  runners: { online: 0, total: 0, slots: [], queued: 0, running: 0 },
 }
 
 describe('liveRepoSource', () => {

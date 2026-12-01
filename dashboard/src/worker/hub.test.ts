@@ -58,6 +58,13 @@ class FakeStore implements Store {
   }
 }
 
+// ownerOK is an Owner's Worker with one online host and one idle slot; it
+// answers extra fields, which are never sent.
+const ownerOK = async () => ({
+  ok: true as const,
+  runners: { online: 1, total: 1, slots: [{ provider: 'claude', total: 1, busy: 0, host: 'box' }], queued: 0, running: 0, build: 'x' },
+})
+
 function setup(opts: { token?: string } = {}) {
   const fake = new FakeGitHub()
   const store = new FakeStore()
@@ -66,6 +73,7 @@ function setup(opts: { token?: string } = {}) {
   const hub = createHub({
     store,
     now: () => now,
+    owner: ownerOK,
     github: () =>
       createGitHub({
         ...quick,
@@ -170,6 +178,7 @@ describe('hub', () => {
     const hub = createHub({
       store,
       now: () => t0,
+      owner: ownerOK,
       github: () => {
         throw new Error('boom')
       },
@@ -193,26 +202,30 @@ describe('hub', () => {
     expect(store.state?.sentSeq).toBe(store.state?.seq)
   })
 
-  it('never sends a runner name kept in a snapshot stored before names were dropped', async () => {
+  it("never sends the GitHub runners kept in a snapshot stored before the counts came from the Owner's Worker", async () => {
     const { store, hub } = setup()
     const a = new FakeSocket()
     store.clients.push(a)
     await hub.alarm()
     const s = store.state as State
     const data = structuredClone(s.data) as NonNullable<State['data']>
-    data.runners[0].runners = [{ id: 7, name: 'host-1', status: 'online', busy: false, job: null } as (typeof data.runners)[0]['runners'][0]]
+    ;(data as unknown as { runners: unknown }).runners = [{ repo: 'acme/core', runners: [{ id: 7, name: 'host-1', status: 'online', busy: false, job: null }] }]
     store.state = { ...s, data, seq: s.seq + 1 }
 
     const b = new FakeSocket()
     await hub.connect(b)
-    const c = new FakeSocket()
-    store.clients.push(c)
+    const snap = b.events().find((e) => e.event === 'snapshot')
+    expect(snap?.event === 'snapshot' && snap.result.runners).toMatchObject({ online: 0, total: 0, slots: [], error: { code: 'github_api_failed' } })
+    expect(b.sent.join('')).not.toContain('host-1')
+  })
+
+  it("sends only the public counts of the Owner's Worker", async () => {
+    const { store, hub } = setup()
+    const a = new FakeSocket()
+    store.clients.push(a)
     await hub.alarm()
-    for (const sock of [b, c]) {
-      const snap = sock.events().find((e) => e.event === 'snapshot')
-      expect(snap?.event === 'snapshot' && snap.result.runners[0].runners).toEqual([{ id: 7, status: 'online', busy: false, job: null }])
-      expect(sock.sent.join('')).not.toContain('host-1')
-    }
+    const snap = a.events().find((e) => e.event === 'snapshot')
+    expect(snap?.event === 'snapshot' && snap.result.runners).toEqual({ online: 1, total: 1, slots: [{ provider: 'claude', total: 1, busy: 0 }], queued: 0, running: 0 })
   })
 
   it('closes a page whose send throws and still reaches the others', async () => {
@@ -226,13 +239,16 @@ describe('hub', () => {
     expect(kinds(good)).toEqual(['snapshot', 'checked'])
   })
 
-  it('sends auth_unavailable without a token and makes no request', async () => {
+  it('sends auth_unavailable without a token and makes no GitHub request', async () => {
     const { store, hub, fetches } = setup({ token: '' })
     const a = new FakeSocket()
     store.clients.push(a)
     await hub.alarm()
     expect(fetches).toEqual([])
-    expect(a.events()).toEqual([{ event: 'error', source: 'github', error: { code: 'auth_unavailable', message: 'the Worker has no GITHUB_TOKEN secret' } }])
+    // The Owner's Worker needs no token, so its counts are still sent.
+    const events = a.events()
+    expect(events.map((e) => e.event)).toEqual(['snapshot', 'error'])
+    expect(events[1]).toEqual({ event: 'error', source: 'github', error: { code: 'auth_unavailable', message: 'the Worker has no GITHUB_TOKEN secret' } })
     expect(store.alarm).toBe(t0 + minInterval)
   })
 

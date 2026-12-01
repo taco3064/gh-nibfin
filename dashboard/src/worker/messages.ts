@@ -19,7 +19,7 @@ export type LiveEvent =
 export interface LiveData {
   repos: RepoData[] // the three repositories, in a fixed order
   summary: Summary
-  runners: RepoRunners[]
+  runners: LiveRunners
 }
 
 // RepoData holds the status.RepoView keys about a repository's Issues.
@@ -50,35 +50,26 @@ export interface TrendDay {
   delivered: number
 }
 
-// RepoRunners lists one repository's self-hosted runners. repo is
-// OWNER/REPO.
-export interface RepoRunners {
-  repo: string
-  runners: Runner[]
+// LiveRunners is the Runner capacity of the Owner's Nibfin Worker, from
+// its read-only GET /live (Proposal R9.57): counts only, never a host,
+// Runner, repository or Issue name (R9.11). online and total count the
+// hosts; slots are the online hosts' slots per provider; queued and
+// running are the Worker's queue. error says why the counts are not
+// current: config_missing when the Worker URL is not configured.
+export interface LiveRunners {
+  online: number
+  total: number
+  slots: SlotCount[]
+  queued: number
+  running: number
   error?: ApiError
 }
 
-// Runner carries GitHub's status and busy as they are, and for a busy
-// runner its running Nibfin job, or null when none matched. It carries no
-// runner name: names include host names, and the runner list is not
-// otherwise public.
-export interface Runner {
-  id: number
-  status: string
-  busy: boolean
-  job: Job | null
-}
-
-// Job is a running job, read from its run title "Nibfin · OWNER/REPO#N ·
-// STAGE" or "Nibfin · OWNER/REPO@REF · STAGE". A title of another form
-// keeps title with null parts.
-export interface Job {
-  title: string
-  repo: string | null
-  issue: number | null
-  ref: string | null
-  stage: string | null
-  url: string
+// SlotCount is one provider's slots on the online hosts.
+export interface SlotCount {
+  provider: string
+  total: number
+  busy: number
 }
 
 // Issue, Blocker and Run are the schema's status.Issue, status.Blocker and

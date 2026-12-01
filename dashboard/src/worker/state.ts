@@ -2,7 +2,7 @@
 // time and last error, and the LiveData last built from them. It is plain
 // JSON, kept under one Durable Object storage key.
 
-import type { ApiError, Blocker, LiveData, Run, TrendDay } from './messages'
+import type { ApiError, Blocker, LiveData, LiveRunners, Run, TrendDay } from './messages'
 
 export const repos = ['taco3064/nibfin-core', 'taco3064/gh-nibfin', 'taco3064/nibfin-e2e'] as const
 
@@ -78,20 +78,6 @@ export interface RunsResult {
   full: boolean // the page held 100 runs, so older runs were not read
 }
 
-export interface RunnerBase {
-  id: number
-  name: string
-  status: string
-  busy: boolean
-}
-
-export interface JobBase {
-  runnerId: number | null
-  status: string
-  workflowName: string
-  url: string
-}
-
 // TrendResult holds the delivered count of each of the trendDays Taipei
 // dates from start, oldest first, each read as one search total.
 export interface TrendResult {
@@ -107,16 +93,20 @@ export interface BlockersEntry {
 export interface RepoState {
   issues: Probe<IssuesResult>
   runs: Record<Workflow, Probe<RunsResult>>
-  runners: Probe<{ runners: RunnerBase[] }>
-  inProgress: Probe<{ ids: number[] }>
-  jobs: Source & { result: JobBase[] }
 }
+
+// OwnerRead is the last read of the Owner's Worker GET /live: the counts
+// without an error, null before the first good read. A failed read keeps
+// the last good counts with its error. It is not one of the GitHub
+// sources: its failure shows on the Runner counts, not as a GitHub error.
+export type OwnerRead = Source & { result: Omit<LiveRunners, 'error'> | null }
 
 export interface State {
   version: 1
   repos: Record<string, RepoState>
   search: { created: Probe<{ total: number }>; delivered: Probe<{ total: number }>; trend: Probe<TrendResult> }
   blockers: Source & { byIssue: Record<string, BlockersEntry> }
+  owner: OwnerRead
   fatal: ApiError | null // a failure no probe could start past, the missing token
   okAt: number | null // the last check every source passed
   data: LiveData | null
@@ -135,9 +125,6 @@ export function initialState(): State {
     r[repo] = {
       issues: probe(),
       runs: { 'nibfin-issue.yml': probe(), 'nibfin-shared-runner.yml': probe() },
-      runners: probe(),
-      inProgress: probe(),
-      jobs: { result: [], lastError: null, errorAt: null },
     }
   }
   return {
@@ -145,6 +132,7 @@ export function initialState(): State {
     repos: r,
     search: { created: probe(), delivered: probe(), trend: probe() },
     blockers: { byIssue: {}, lastError: null, errorAt: null },
+    owner: { result: null, lastError: null, errorAt: null },
     fatal: null,
     okAt: null,
     data: null,
@@ -157,10 +145,18 @@ export function initialState(): State {
 // loadedState fills in what a state stored by an older Worker lacks, so a
 // Worker deployed over old storage reads it: the trend probe, added later,
 // and a trend stored as close times rather than day counts, which is
-// simply read again.
+// simply read again; the Owner's Worker read, which replaced the GitHub
+// runner and job probes, whose stored answers are dropped.
 export function loadedState(state: State): State {
   const trend = state.search.trend as Probe<Partial<TrendResult>> | undefined
   if (!trend || (trend.result !== null && !Array.isArray(trend.result.days))) state.search.trend = probe()
+  state.owner ??= { result: null, lastError: null, errorAt: null }
+  for (const repo of repos) {
+    const r = state.repos[repo] as RepoState & Partial<Record<'runners' | 'inProgress' | 'jobs', unknown>>
+    delete r.runners
+    delete r.inProgress
+    delete r.jobs
+  }
   return state
 }
 
@@ -169,7 +165,7 @@ export function sources(state: State): Source[] {
   const out: Source[] = []
   for (const repo of repos) {
     const r = state.repos[repo]
-    out.push(r.issues, ...workflows.map((wf) => r.runs[wf]), r.runners, r.inProgress, r.jobs)
+    out.push(r.issues, ...workflows.map((wf) => r.runs[wf]))
   }
   out.push(state.search.created, state.search.delivered, state.blockers, state.search.trend)
   return out

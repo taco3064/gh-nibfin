@@ -343,11 +343,11 @@ for (const theme of themes) {
       await expect(page.locator('[data-slot=live-connection]')).toHaveText('Live')
       await expect(page.locator('[data-slot=freshness]')).toContainText('Current')
       await expect(page.locator('[data-slot=summary-created] [data-slot=rolling-number]')).toHaveAttribute('data-value', '128')
-      await expect(page.locator('[data-slot=runner-card]')).toHaveCount(5)
-      await expect(page.locator('[data-slot=capacity-counts]')).toHaveText('5 runners · 3 busy · 1 idle · 1 offline')
-      await expect(page.locator('[data-note=runners-error]')).toContainText('Runners of taco3064/gh-nibfin could not be read')
-      await expect(page.locator('[data-slot=runner-issue]').first()).toHaveAttribute('href', 'https://github.com/taco3064/nibfin-core/issues/14')
-      await expect(page.getByText('Busy; its job could not be matched.')).toBeVisible()
+      await expect(page.locator('[data-slot=runner-card]')).toHaveCount(4)
+      await expect(page.locator('[data-slot=capacity-counts]')).toHaveText('4 runners · 3 busy · 1 idle')
+      await expect(page.locator('[data-slot=offline-hosts]')).toContainText('1 host is offline')
+      await expect(page.locator('[data-slot=queue]')).toHaveText('5 queued · 3 running')
+      await expect(page.locator('[data-note=runners-error]')).toHaveCount(0)
       await expect(repoView(page).locator('[data-slot=repo-link]')).toHaveAttribute('href', 'https://github.com/taco3064/nibfin-core')
       await expect(repoView(page).locator('[data-slot=dependency-graph]')).toContainText('Showing 54 of 54 open Issues')
       // The same node graph, read-only: closed blockers are markers and the
@@ -365,20 +365,8 @@ for (const theme of themes) {
   })
 }
 
-// The stage track of the busy card of runner n (1-based), by its place.
-const track = (page: Page, n: number) => page.locator('[data-slot=runner-card]').nth(n - 1).locator('[data-slot=runner-stage]')
-
-async function expectTrack(page: Page, n: number, states: string, current: string | null) {
-  const steps = track(page, n).locator('[data-slot=run-stage-track] li')
-  await expect(steps).toHaveText([/^Scope/, /^Shape/, /^Deliver/, /^Review/, /^Finish/])
-  expect((await steps.evaluateAll((lis) => lis.map((li) => li.getAttribute('data-state')?.[0]))).join('')).toBe(states)
-  const cur = track(page, n).locator('[aria-current=step]')
-  if (current === null) await expect(cur).toHaveCount(0)
-  else await expect(cur).toHaveAttribute('data-step', current)
-}
-
 for (const theme of themes) {
-  test(`live page delivered trend and runner stage tracks ${theme}`, async ({ page }) => {
+  test(`live page delivered trend and capacity ${theme}`, async ({ page }) => {
     const worker = await mockWorker(page)
     worker.greeting = [event({ event: 'snapshot', at: '2026-11-25T08:00:00Z', result: liveData(128, 57, true) }), event({ event: 'checked', at: new Date().toISOString() })]
     for (const width of widths) {
@@ -403,12 +391,7 @@ for (const theme of themes) {
       await expect(days.nth(2).locator('[data-slot=trend-bar]')).toHaveCount(0)
       await expect(days.nth(4).locator('[data-slot=trend-bar]')).toHaveAttribute('style', 'height: 100%;')
 
-      await expectTrack(page, 1, 'cccuu', 'deliver')
-      await expect(track(page, 2).locator('[data-slot=runner-waking]')).toHaveText(/^Waking/)
-      await expectTrack(page, 2, 'uuuuu', null)
-      await expectTrack(page, 4, 'ccuuu', 'shape')
-      // Idle and offline cards have no track.
-      await expect(page.locator('[data-slot=runner-card][data-runner-state=idle], [data-slot=runner-card][data-runner-state=offline]').locator('[data-slot=run-stage-track]')).toHaveCount(0)
+      await expect(page.locator('[data-slot=runner-card][data-runner-state=busy]')).toHaveCount(4)
       await expectNoPageScroll(page)
       await expectNoRunnerName(page)
       await page.locator('[data-slot=summary]').screenshot({ path: `${outDir}site-live-trend-${theme}-${width}.png` })
@@ -418,19 +401,15 @@ for (const theme of themes) {
   })
 }
 
-test('live page without a trend shows no chart and an unknown stage as text', async ({ page }) => {
+test('live page without a trend shows no chart', async ({ page }) => {
   const worker = await mockWorker(page)
   const data = withoutDays(liveData())
-  const [first] = data.runners[0].runners
-  first.job = first.job && { ...first.job, title: 'Nibfin · taco3064/nibfin-core#14 · accept', stage: 'accept' }
   worker.greeting = [event({ event: 'snapshot', at: '2026-11-25T08:00:00Z', result: data }), event({ event: 'checked', at: new Date().toISOString() })]
   for (const theme of themes) {
     for (const width of widths) {
       const errors = await open(page, 'live/', theme, width, worker)
       await expect(page.locator('[data-slot=summary-delivered] [data-slot=rolling-number]')).toHaveAttribute('data-value', '57')
       await expect(page.locator('[data-slot=delivered-trend]')).toHaveCount(0)
-      await expect(track(page, 1)).toHaveText('accept')
-      await expect(track(page, 1).locator('[data-slot=run-stage-track]')).toHaveCount(0)
       await expectNoPageScroll(page)
       await page.locator('[data-slot=summary]').screenshot({ path: `${outDir}site-live-no-trend-${theme}-${width}.png` })
       expect(errors).toEqual([])
@@ -518,8 +497,7 @@ test('live page updates without a reload, shows errors and reconnects', async ({
   worker.send(event({ event: 'snapshot', at: '2026-11-25T08:05:00Z', result: liveData(131, 1059, true) }))
   await expect(page.locator('[data-slot=summary-created] [data-slot=rolling-number]')).toHaveAttribute('data-value', '131')
   await expect(page.locator('[data-slot=summary-delivered] [data-slot=rolling-number]')).toHaveAttribute('data-value', '1059')
-  await expect(page.locator('[data-slot=capacity-counts]')).toHaveText('5 runners · 4 busy · 0 idle · 1 offline')
-  await expect(page.locator('[data-slot=runner-issue]').nth(1)).toHaveText(/taco3064\/nibfin-core#41/)
+  await expect(page.locator('[data-slot=capacity-counts]')).toHaveText('4 runners · 4 busy · 0 idle')
   // The chosen repository stays through a new snapshot.
   await expect(repoView(page).locator('[data-slot=repo-link]')).toHaveAttribute('href', 'https://github.com/taco3064/nibfin-e2e')
   await page.waitForTimeout(800)
@@ -532,7 +510,7 @@ test('live page updates without a reload, shows errors and reconnects', async ({
   worker.close()
   await expect(page.locator('[data-slot=live-connection]')).toHaveText('Disconnected: reconnecting')
   await expect(page.locator('[data-note=kept]')).toBeVisible()
-  await expect(page.locator('[data-slot=runner-card]')).toHaveCount(5)
+  await expect(page.locator('[data-slot=runner-card]')).toHaveCount(4)
   await page.screenshot({ path: `${outDir}site-live-disconnected-dark-1280.png` })
   await expect(page.locator('[data-slot=live-connection]')).toHaveText('Live', { timeout: 10_000 })
   await expect(page.locator('[data-note=kept]')).toHaveCount(0)
@@ -560,7 +538,7 @@ for (const width of [375, 1280]) {
     await expect(node(17)).toHaveCount(1)
     await expect.poll(() => graph.locator('[data-slot=edges] path[data-edge]').count()).toBeLessThan(edges)
     await expect(page.locator('[data-slot=summary-created] [data-slot=rolling-number]')).toHaveAttribute('data-value', '131')
-    await expect(page.locator('[data-slot=runner-card]')).toHaveCount(5)
+    await expect(page.locator('[data-slot=runner-card]')).toHaveCount(4)
     await expect(view.locator('[data-action=change-repo]')).toBeVisible()
     await expect(page.locator('[data-note=graph-error]')).toHaveCount(0)
     await page.screenshot({ path: `${outDir}site-live-removed-dark-${width}.png`, fullPage: true })
@@ -630,10 +608,8 @@ test('live page respects reduced motion', async ({ page }) => {
   await expect(page.locator('[data-slot=runner-card][data-runner-state=busy]')).toHaveCount(3)
   worker.send(event({ event: 'snapshot', at: '2026-11-25T08:05:00Z', result: liveData(131, 58, true) }))
   await expect(page.locator('[data-slot=summary-created] [data-slot=rolling-number]')).toHaveAttribute('data-value', '131')
-  // The trend bars and the stage tracks, with their pulse marks, are there.
+  // The trend bars are there.
   await expect(page.locator('[data-slot=trend-bar]')).toHaveCount(6)
-  await expect(page.locator('[data-slot=run-stage-pulse]')).toHaveCount(2)
-  await expect(page.locator('[data-slot=runner-waking]')).toHaveCount(1)
   await page.locator('[data-slot=summary]').screenshot({ path: `${outDir}site-live-trend-reduced-light-1280.png` })
   // Nothing moves: no keyframe animation and no transform transition. The
   // shared badges keep their short color transitions.
