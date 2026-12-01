@@ -2,6 +2,7 @@ package setup
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -11,8 +12,8 @@ import (
 
 // This file lets other commands use the Nibfin App and Worker setup made
 // (Proposal R5.36, R5.89): they recognise a setup account, find its Worker
-// by a Cloudflare sign-in in the image container on every run, and call the
-// Worker's owner endpoints. Nothing about the Worker or the App is stored.
+// in the record setup wrote into the caller's secret gist, and call the
+// Worker's owner endpoints. No Cloudflare sign-in is needed for that.
 
 // GitHubHost is the only host with a Nibfin App and Worker.
 const GitHubHost = ghHost
@@ -74,107 +75,61 @@ func prepareImage(ctx context.Context, what, command string) (podmanHost, string
 	return h, ref, st, nil
 }
 
-// Finder finds the account's Nibfin Worker for a command other than setup.
-// It never creates a subdomain or deploys anything. Exactly one of Terminal
-// and Interact is set, as for setup.
+// Finder finds the account's Nibfin Worker for a command other than setup,
+// from the Worker record setup wrote into the caller's secret gist (R5.89).
+// It reads GitHub with the gh login only: no image, container or
+// Cloudflare sign-in (R5.36), and it never creates or deploys anything.
 type Finder struct {
-	Account  Account
-	Terminal *op.Terminal
-	Interact op.Interactor
-	// Command is the command that looks the Worker up, used in messages.
-	Command string
-
-	host podmanHost
-	ref  string
+	Account Account
 }
 
-// Prepare resolves the image and the host and returns the image item: pull
-// when the image is not in local storage.
-func (f *Finder) Prepare(ctx context.Context) (op.Step, error) {
-	if f.Terminal == nil && f.Interact == nil {
-		return op.Step{}, op.Errorf(op.CodeInvalidArgument, "%s needs a terminal or an interactor for the Cloudflare sign-in", f.Command)
-	}
-	h, ref, st, err := prepareImage(ctx, "gh nibfin "+f.Command+" signs in to Cloudflare", f.Command)
+// Step is the Worker item.
+func (f *Finder) Step() op.Step {
+	return op.Step{ID: idWorker, Action: "find", Target: "Nibfin Worker " + f.Account.WorkerName(), Detail: "from your secret gist record; never created here", Next: "found"}
+}
+
+// Find reads the record for the account from the caller's record gist and
+// returns its Worker. A missing gist or file, or a record that cannot be
+// used, is worker_missing; a gh login without the gist scope is
+// scope_missing.
+func (f *Finder) Find(ctx context.Context, gh RESTClient) (Worker, error) {
+	o := f.Account.o
+	callerID, err := gistScope(ctx, gh)
 	if err != nil {
-		return op.Step{}, err
+		return Worker{}, err
 	}
-	f.host, f.ref = h, ref
-	return st, nil
-}
-
-// Pull pulls the image of the image item st.
-func (f *Finder) Pull(ctx context.Context, st op.Step) error {
-	return op.Track(ctx, st, func() error {
-		return op.PullImage(ctx, f.host.Podman, f.ref, "for gh nibfin "+f.Command, op.PullMissing)
-	})
-}
-
-// ImagePresent reports whether the image is in local storage.
-func (f *Finder) ImagePresent(ctx context.Context) bool { return imagePresent(ctx, f.host, f.ref) }
-
-// Steps are the sign-in item and the Worker item; both are known only
-// after the sign-in, in Apply.
-func (f *Finder) Steps() []op.Step {
-	return []op.Step{
-		{ID: idLogin, Action: "sign in to", Target: "Cloudflare", Detail: "device approval in the Nibfin image container, every run; signed in for this run only, nothing stored", Next: "signed in for this run"},
-		{ID: idWorker, Action: "find", Target: "Nibfin Worker " + f.Account.WorkerName(), Detail: "found after the Cloudflare sign-in by your user id; never created here", Next: "found", AfterStart: true},
-	}
-}
-
-// Find starts the container name, signs in to Cloudflare (the sign-in
-// item) and finds the Worker on the account's workers.dev subdomain (the
-// Worker item). The container is removed before Find returns, so the
-// Cloudflare login ends with it. A missing subdomain or Worker, or a Worker
-// without an App, is worker_missing.
-func (f *Finder) Find(ctx context.Context, name string) (Worker, error) {
-	steps := f.Steps()
 	token, err := ghToken()
 	if err != nil {
 		return Worker{}, err
 	}
-	b, err := startBox(ctx, f.host, f.ref, name)
+	g, err := findRecordGist(ctx, gh, callerID)
 	if err != nil {
 		return Worker{}, err
 	}
-	defer b.remove(ctx)
-	var cf *cloudflare
-	if err := op.Track(ctx, steps[0], func() error {
-		var err error
-		cf, err = signIn(ctx, b, f.Terminal, f.Interact)
-		return err
-	}); err != nil {
-		return Worker{}, err
+	var r *record
+	if g != nil {
+		if r, err = readRecord(ctx, gh, g, o); err != nil {
+			var bad *invalidRecord
+			if errors.As(err, &bad) {
+				return Worker{}, op.Errorf(op.CodeWorkerMissing, "%v; run gh nibfin setup again to rewrite it", bad)
+			}
+			return Worker{}, err
+		}
 	}
-	var w Worker
-	err = op.Track(ctx, steps[1], func() error {
-		var err error
-		w, err = f.read(ctx, cf, token)
-		return err
-	})
-	return w, err
+	if r == nil {
+		return Worker{}, recordMissing(o)
+	}
+	return Worker{w: worker{base: r.WorkerURL, token: token}}, nil
 }
 
-func (f *Finder) read(ctx context.Context, cf *cloudflare, token string) (Worker, error) {
-	name := f.Account.WorkerName()
-	missing := op.Errorf(op.CodeWorkerMissing, "the current account has no Nibfin Worker %s in this Cloudflare account; run gh nibfin setup first (or set %s)", name, accountEnv)
-	sub, err := cf.subdomain(ctx)
-	if err != nil {
-		return Worker{}, err
+// recordMissing is worker_missing for an owner without a record in the
+// caller's gists. An organization's record is written by the admin who ran
+// setup --org, into that admin's own gist.
+func recordMissing(o owner) error {
+	if o.org() {
+		return op.Errorf(op.CodeWorkerMissing, "no Nibfin Worker record for the organization %s in your gists; ask an admin of %s for the Nibfin Worker URL", o.Login, o.Login)
 	}
-	if sub == "" {
-		return Worker{}, missing
-	}
-	if !subdomainPattern.MatchString(sub) {
-		return Worker{}, op.Errorf(op.CodeCloudflareAPIFailed, "Cloudflare returned the workers.dev subdomain %q", sub)
-	}
-	sc, err := cf.readScript(ctx, name)
-	if err != nil {
-		return Worker{}, err
-	}
-	if !sc.exists || sc.vars[varClientID] == "" {
-		return Worker{}, missing
-	}
-	return Worker{w: worker{base: workerURL(name, sub), token: token}}, nil
+	return op.Errorf(op.CodeWorkerMissing, "no Nibfin Worker record for %s in your gists; run gh nibfin setup first", o.Login)
 }
 
 // Worker is one found Nibfin Worker. It calls the owner endpoints with the

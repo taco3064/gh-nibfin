@@ -3,7 +3,6 @@ package initrepo
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -16,48 +15,24 @@ import (
 
 const workerURL = "https://nibfin-7.octo.workers.dev"
 
-// fakeFinder is setup's lookup: the image, the Cloudflare sign-in and the
-// Worker. It records its calls in the fake GitHub's calls, so their order
-// against GitHub's writes can be checked.
+// fakeFinder is setup's lookup of the Worker record in the caller's gist.
+// It records its reads in the fake GitHub's calls as "GET FIND", so their
+// order against GitHub's writes can be checked.
 type fakeFinder struct {
 	gh      *fakeGitHub
 	account setup.Account
-	present bool
-	prepErr error
 	findErr error
-	names   []string
+	finds   int
 	w       *fakeWorker
 }
 
-func (f *fakeFinder) Prepare(context.Context) (op.Step, error) {
-	if f.prepErr != nil {
-		return op.Step{}, f.prepErr
-	}
-	s := op.Step{ID: "image", Action: "pull image", Target: imageRef, Current: "absent", Next: "present"}
-	if f.present {
-		s.Current, s.NoChange = "present", true
-	}
-	return s, nil
+func (f *fakeFinder) Step() op.Step {
+	return op.Step{ID: "worker", Action: "find", Target: "Nibfin Worker " + f.account.WorkerName(), Next: "found"}
 }
 
-func (f *fakeFinder) Steps() []op.Step {
-	return []op.Step{
-		{ID: "login:cloudflare", Action: "sign in to", Target: "Cloudflare", Next: "signed in for this run"},
-		{ID: "worker", Action: "find", Target: "Nibfin Worker " + f.account.WorkerName(), Next: "found", AfterStart: true},
-	}
-}
-
-func (f *fakeFinder) Pull(context.Context, op.Step) error {
-	f.gh.calls = append(f.gh.calls, "PULL")
-	f.present = true
-	return nil
-}
-
-func (f *fakeFinder) ImagePresent(context.Context) bool { return f.present }
-
-func (f *fakeFinder) Find(_ context.Context, name string) (worker, error) {
-	f.gh.calls = append(f.gh.calls, "FIND "+name)
-	f.names = append(f.names, name)
+func (f *fakeFinder) Find(context.Context) (worker, error) {
+	f.gh.calls = append(f.gh.calls, "GET FIND")
+	f.finds++
 	if f.findErr != nil {
 		return nil, f.findErr
 	}
@@ -105,13 +80,13 @@ func stubWorker(t *testing.T, f *fakeGitHub) *workerFixture {
 	f.appOwner = userID
 	wf := &workerFixture{fixture: stub(t, f, &fakeRunners{})}
 	wf.worker = &fakeWorker{gh: f, slug: "nibfin-o"}
-	wf.finder = &fakeFinder{gh: f, present: true, w: wf.worker}
+	wf.finder = &fakeFinder{gh: f, w: wf.worker}
 	old := newFinder
 	t.Cleanup(func() { newFinder = old })
-	newFinder = func(a setup.Account, term *op.Terminal, ia op.Interactor) finder {
+	newFinder = func(a setup.Account, gh setup.RESTClient) finder {
 		wf.finders++
-		if a.ID() != userID || !strings.EqualFold(a.Login(), f.login()) || term != nil || ia == nil {
-			t.Errorf("finder for %s %d, %v %v", a.Login(), a.ID(), term, ia)
+		if a.ID() != userID || !strings.EqualFold(a.Login(), f.login()) || gh != setup.RESTClient(f) {
+			t.Errorf("finder for %s %d on %v", a.Login(), a.ID(), gh)
 		}
 		wf.finder.account = a
 		return wf.finder
@@ -182,7 +157,7 @@ func TestInitRoute(t *testing.T) {
 			tc.set(f)
 			old := newFinder
 			t.Cleanup(func() { newFinder = old })
-			newFinder = func(setup.Account, *op.Terminal, op.Interactor) finder {
+			newFinder = func(setup.Account, setup.RESTClient) finder {
 				t.Error("lookup on the earlier path")
 				return nil
 			}
@@ -214,13 +189,12 @@ func TestInitRoute(t *testing.T) {
 func TestInitWorkerFirstRun(t *testing.T) {
 	f := newFake("app")
 	wf := stubWorker(t, f)
-	wf.finder.present = false
 	p, r, err := runWorker("app")
 	if err != nil {
 		t.Fatalf("init: %v\n%v", err, r)
 	}
 	steps := byID(p.Steps)
-	for _, id := range []string{"image", "login:cloudflare", "worker", registerItem, labelItem("scope"), settingItem("merge_method"), oldItem} {
+	for _, id := range []string{"worker", registerItem, labelItem("scope"), settingItem("merge_method"), oldItem} {
 		if _, ok := steps[id]; !ok {
 			t.Errorf("no item %s in %v", id, allActions(p))
 		}
@@ -233,14 +207,26 @@ func TestInitWorkerFirstRun(t *testing.T) {
 	if !p.Confirm || !steps[oldItem].NoChange || !steps[registerItem].AfterStart {
 		t.Errorf("plan %+v", p)
 	}
-	if !slices.ContainsFunc(p.Notes, func(n string) bool { return strings.Contains(n, "Cloudflare device approval") }) {
-		t.Errorf("notes %q", p.Notes)
+	// The Worker is found in Plan, read-only, from the gist record: no image,
+	// no sign-in and nothing Cloudflare.
+	if w := steps["worker"]; !w.NoChange || w.Current != "found: "+workerURL || w.AfterStart {
+		t.Errorf("worker item %+v", w)
+	}
+	for _, s := range p.Steps {
+		if s.ID == "image" || strings.HasPrefix(s.ID, "login:") {
+			t.Errorf("item %+v", s)
+		}
+	}
+	for _, n := range p.Notes {
+		if strings.Contains(n, "Cloudflare") || strings.Contains(n, "sign-in") {
+			t.Errorf("note %q", n)
+		}
+	}
+	if wf.finder.finds != 1 {
+		t.Errorf("finds %d", wf.finder.finds)
 	}
 	// The Worker comes first: nothing is written before it is found.
-	if wf.finder.names[0] != fmt.Sprintf("nibfin-init-%d-%d", userID, repoID) {
-		t.Errorf("container %q", wf.finder.names)
-	}
-	order := []string{"PULL", "FIND nibfin-init-7-99", "REGISTER o/app", "POST repos/o/app/labels", "PATCH repos/o/app", "POST repos/o/app/rulesets"}
+	order := []string{"GET FIND", "REGISTER o/app", "POST repos/o/app/labels", "PATCH repos/o/app", "POST repos/o/app/rulesets"}
 	var got []string
 	for _, c := range f.calls {
 		if slices.Contains(order, c) && !slices.Contains(got, c) {
@@ -268,20 +254,20 @@ func TestInitWorkerFirstRun(t *testing.T) {
 			t.Errorf("item %s not confirmed: %+v", id, c)
 		}
 	}
-	if checks[registerItem].State != stateRegister || checks["login:cloudflare"].State != stateSignedIn || checks[oldItem].State != "none on main" {
+	if checks[registerItem].State != stateRegister || checks["worker"].State != "found: "+workerURL || checks[oldItem].State != "none on main" {
 		t.Errorf("states %+v", checks)
 	}
 	if b, _ := json.Marshal(r); strings.Contains(string(b), token) {
 		t.Error("token in the result")
 	}
 
-	// A run again changes nothing but signs in again.
+	// A run again changes nothing.
 	f.calls = nil
 	p, r, err = runWorker("app")
 	if err != nil {
 		t.Fatalf("again: %v", err)
 	}
-	if w := f.writes(); len(w) != 1 || w[0] != "FIND nibfin-init-7-99" {
+	if w := f.writes(); len(w) != 0 {
 		t.Errorf("writes again %q", w)
 	}
 	if len(wf.worker.puts) != 1 {
@@ -291,7 +277,7 @@ func TestInitWorkerFirstRun(t *testing.T) {
 	for _, s := range p.Changes() {
 		changing = append(changing, s.ID)
 	}
-	if !reflect.DeepEqual(changing, []string{"login:cloudflare", "worker", registerItem}) {
+	if !reflect.DeepEqual(changing, []string{registerItem}) {
 		t.Errorf("changing again %q", changing)
 	}
 	if itemChecks(t, r)[registerItem].State != stateNoChange {
@@ -346,7 +332,7 @@ func TestInitWorkerDeletesOldWorkflows(t *testing.T) {
 	if err != nil {
 		t.Fatalf("again: %v", err)
 	}
-	if w := f.writes(); len(w) != 1 {
+	if w := f.writes(); len(w) != 0 {
 		t.Errorf("writes again %q", w)
 	}
 	for _, s := range p.Steps {
@@ -358,12 +344,12 @@ func TestInitWorkerDeletesOldWorkflows(t *testing.T) {
 	}
 
 	// Deleting the files needs the workflow scope; without it nothing is
-	// written and the Worker is not looked up.
+	// written.
 	f = newFake("app")
 	f.commits["c0"] = map[string]string{"README.md": "hi", requestP: "old"}
 	f.scopes = strp("repo")
 	wf = stubWorker(t, f)
-	if _, _, err := runWorker("app"); op.Code(err) != op.CodeScopeMissing || len(f.writes()) != 0 || len(wf.finder.names) != 0 {
+	if _, _, err := runWorker("app"); op.Code(err) != op.CodeScopeMissing || len(f.writes()) != 0 {
 		t.Errorf("scope: %v, %q", err, f.writes())
 	}
 }
@@ -380,7 +366,7 @@ func TestInitWorkerNotAdmin(t *testing.T) {
 	for _, s := range p.Steps {
 		ids = append(ids, s.ID)
 	}
-	if !reflect.DeepEqual(ids, []string{"image", "login:cloudflare", "worker", registerItem}) {
+	if !reflect.DeepEqual(ids, []string{"worker", registerItem}) {
 		t.Errorf("items %q", ids)
 	}
 	if !strings.Contains(p.Notes[0], noAdminSetting) {
@@ -391,7 +377,7 @@ func TestInitWorkerNotAdmin(t *testing.T) {
 			t.Errorf("read on a non-admin repository: %q", c)
 		}
 	}
-	if w := f.writes(); !reflect.DeepEqual(w, []string{"FIND nibfin-init-7-99", "REGISTER o/app"}) {
+	if w := f.writes(); !reflect.DeepEqual(w, []string{"REGISTER o/app"}) {
 		t.Errorf("writes %q", w)
 	}
 	link := "https://github.com/apps/nibfin-o/installations/new"
@@ -429,7 +415,7 @@ func TestInitWorkerOtherOwner(t *testing.T) {
 	if err != nil {
 		t.Fatalf("init: %v", err)
 	}
-	if !slices.ContainsFunc(p.Notes, func(n string) bool { return strings.Contains(n, "follows after the sign-in") }) {
+	if !slices.ContainsFunc(p.Notes, func(n string) bool { return strings.Contains(n, "follows once init is applied") }) {
 		t.Errorf("plan notes %q", p.Notes)
 	}
 	notes := r[op.ResultNotes].([]string)
@@ -439,26 +425,25 @@ func TestInitWorkerOtherOwner(t *testing.T) {
 }
 
 func TestInitWorkerFailures(t *testing.T) {
-	// No Worker: nothing in the repository is written.
+	// No Worker record, or a gh login without the gist scope: init stops in
+	// Plan, before confirmation, and nothing is written.
+	for _, code := range []string{op.CodeWorkerMissing, op.CodeScopeMissing} {
+		f := newFake("app")
+		wf := stubWorker(t, f)
+		wf.finder.findErr = op.Errorf(code, "no Worker record")
+		if _, err := New(Params{Repo: "github.com/o/app", Interact: ia{}}).Plan(context.Background()); op.Code(err) != code {
+			t.Errorf("plan: %v", err)
+		}
+		if _, _, err := runWorker("app"); op.Code(err) != code || len(f.writes()) != 0 || len(wf.worker.puts) != 0 {
+			t.Errorf("missing: %v, %q", err, f.writes())
+		}
+	}
+
 	f := newFake("app")
 	wf := stubWorker(t, f)
-	wf.finder.findErr = op.Errorf(op.CodeWorkerMissing, "no Worker")
-	if _, _, err := runWorker("app"); op.Code(err) != op.CodeWorkerMissing || len(f.writes()) != 1 {
-		t.Errorf("missing: %v, %q", err, f.writes())
-	}
-
-	f = newFake("app")
-	wf = stubWorker(t, f)
 	wf.worker.statusErr = op.Errorf(op.CodeWorkerError, "NOT_OWNER")
-	if _, _, err := runWorker("app"); op.Code(err) != op.CodeWorkerError || len(f.writes()) != 1 {
+	if _, _, err := runWorker("app"); op.Code(err) != op.CodeWorkerError || len(f.writes()) != 0 {
 		t.Errorf("status: %v, %q", err, f.writes())
-	}
-
-	f = newFake("app")
-	wf = stubWorker(t, f)
-	wf.finder.prepErr = op.Errorf(op.CodeMachineStopped, "stopped")
-	if _, _, err := runWorker("app"); op.Code(err) != op.CodeMachineStopped || len(f.writes()) != 0 {
-		t.Errorf("stopped: %v", err)
 	}
 
 	// A registration that does not stay is not applied.

@@ -99,15 +99,24 @@ type fakeGH struct {
 	e      *env
 	routes map[string]ghAnswer
 	calls  []string
+	// scopes is the X-OAuth-Scopes header of GET user; nil sends none.
+	scopes *string
+	// gists are the caller's gists; truncated marks their content as cut.
+	gists      []*fakeGist
+	truncated  bool
+	gistWrites []string
 }
 
-func (f *fakeGH) DoWithContext(ctx context.Context, method, path string, _ io.Reader, out any) error {
+func (f *fakeGH) DoWithContext(ctx context.Context, method, path string, body io.Reader, out any) error {
 	key := method + " " + path
 	f.calls = append(f.calls, key)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
 	a, ok := f.routes[key]
+	if !ok {
+		a, ok = f.gist(method, path, body)
+	}
 	if !ok && method == http.MethodGet && strings.HasPrefix(path, "apps/") {
 		app := f.e.app
 		if app.exists && path == "apps/"+app.slug {
@@ -476,11 +485,13 @@ func newEnv(t *testing.T) *env {
 		latestImage func(context.Context) (string, error)
 		sleep       func(context.Context, time.Duration) error
 		log         io.Writer
-	}{newGitHub, ghToken, cfBase, cfHTTP, getenv, workerHTTP, workerURL, detectHost, startBox, openBrowser, latestImage, ghretry.Sleep, ghretry.Log}
+		urlOK       func(string, owner) bool
+	}{newGitHub, ghToken, cfBase, cfHTTP, getenv, workerHTTP, workerURL, detectHost, startBox, openBrowser, latestImage, ghretry.Sleep, ghretry.Log, workerURLOK}
 	t.Cleanup(func() {
 		newGitHub, ghToken, cfBase, cfHTTP, getenv = saved.newGitHub, saved.ghToken, saved.cfBase, saved.cfHTTP, saved.getenv
 		workerHTTP, workerURL, detectHost, startBox = saved.workerHTTP, saved.workerURL, saved.detectHost, saved.startBox
 		openBrowser, latestImage, ghretry.Sleep, ghretry.Log = saved.openBrowser, saved.latestImage, saved.sleep, saved.log
+		workerURLOK = saved.urlOK
 	})
 	newGitHub = func() (restClient, error) { return e.gh, nil }
 	ghToken = func() (string, error) { return ghTok, nil }
@@ -488,6 +499,9 @@ func newEnv(t *testing.T) *env {
 	getenv = func(k string) string { return e.env[k] }
 	workerHTTP = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	workerURL = func(name, sub string) string { return e.workerSrv.URL }
+	// The record holds the local Worker's URL; any other must pass the
+	// real check.
+	workerURLOK = func(raw string, o owner) bool { return raw == e.workerSrv.URL || isWorkerURL(raw, o) }
 	detectHost = func(context.Context) (podmanHost, error) { return e.host, nil }
 	startBox = func(_ context.Context, _ podmanHost, ref, name string) (box, error) {
 		e.boxes++
@@ -540,6 +554,7 @@ func (e *env) installed() {
 	e.cf.vars = map[string]string{varOwner: "Octo", varOwnerID: "42", varOwnerType: typeUser, varClientID: "Iv23old", varSlug: "nibfin-octo"}
 	e.cf.secrets = map[string]string{secretKey: testPEM, secretWebhook: "worker-secret"}
 	*e.app = fakeApp{exists: true, slug: "nibfin-octo", clientID: "Iv23old", ownerID: userID, hookURL: e.workerSrv.URL + "/webhook", hookSecret: "worker-secret", installed: true, selection: "all"}
+	e.recorded()
 }
 
 func items(t *testing.T, r op.Result) map[string]op.Check {
@@ -575,4 +590,126 @@ func exited(t *testing.T, code int) error {
 		t.Fatalf("helper exited with %v", err)
 	}
 	return err
+}
+
+// fakeGist is one gist in the fake GitHub.
+type fakeGist struct {
+	id      string
+	desc    string
+	public  bool
+	ownerID int64
+	created string
+	files   map[string]string
+}
+
+// RequestWithContext answers GET user with the login and the scopes.
+func (f *fakeGH) RequestWithContext(ctx context.Context, method, path string, _ io.Reader) (*http.Response, error) {
+	key := method + " " + path
+	f.calls = append(f.calls, key)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	a := f.routes[key]
+	if key != "GET user" || a.status >= 400 {
+		return nil, &api.HTTPError{StatusCode: 404, Message: "fake " + key}
+	}
+	h := http.Header{}
+	if f.scopes != nil {
+		h.Set("X-OAuth-Scopes", *f.scopes)
+	}
+	b, _ := json.Marshal(a.body)
+	return &http.Response{StatusCode: 200, Header: h, Body: io.NopCloser(strings.NewReader(string(b)))}, nil
+}
+
+// gist answers the Gists API from f.gists. ok is false for other paths.
+func (f *fakeGH) gist(method, path string, body io.Reader) (ghAnswer, bool) {
+	u, _ := url.Parse(path)
+	switch {
+	case method == http.MethodGet && u.Path == "gists":
+		var page int
+		fmt.Sscan(u.Query().Get("page"), &page)
+		if u.Query().Get("per_page") != "100" || page < 1 {
+			f.e.t.Errorf("gist listing %s", path)
+		}
+		list := []map[string]any{}
+		for i := (page - 1) * 100; i < len(f.gists) && i < page*100; i++ {
+			g := f.gists[i]
+			files := map[string]any{}
+			for n := range g.files {
+				files[n] = map[string]any{"filename": n}
+			}
+			list = append(list, map[string]any{"id": g.id, "html_url": "https://gist.github.com/" + g.id, "description": g.desc, "public": g.public, "created_at": g.created, "owner": map[string]any{"login": "Octo", "id": g.ownerID}, "files": files})
+		}
+		return ghAnswer{body: list}, true
+	case method == http.MethodGet && strings.HasPrefix(u.Path, "gists/"):
+		g := f.findGist(strings.TrimPrefix(u.Path, "gists/"))
+		if g == nil {
+			return ghAnswer{status: 404}, true
+		}
+		files := map[string]any{}
+		for n, c := range g.files {
+			files[n] = map[string]any{"filename": n, "content": c, "truncated": f.truncated}
+		}
+		return ghAnswer{body: map[string]any{"id": g.id, "files": files}}, true
+	case method == http.MethodPost && u.Path == "gists" || method == http.MethodPatch && strings.HasPrefix(u.Path, "gists/"):
+		raw, _ := io.ReadAll(body)
+		f.gistWrites = append(f.gistWrites, method+" "+path+" "+string(raw))
+		var in struct {
+			Description *string `json:"description"`
+			Public      *bool   `json:"public"`
+			Files       map[string]struct {
+				Content string `json:"content"`
+			} `json:"files"`
+		}
+		if err := json.Unmarshal(raw, &in); err != nil {
+			f.e.t.Errorf("gist body %s: %v", raw, err)
+		}
+		var g *fakeGist
+		if method == http.MethodPost {
+			if in.Description == nil || in.Public == nil || *in.Public {
+				f.e.t.Errorf("new gist %s", raw)
+				return ghAnswer{status: 422}, true
+			}
+			g = &fakeGist{id: fmt.Sprintf("g%d", len(f.gists)+1), desc: *in.Description, ownerID: userID, created: fmt.Sprintf("2026-12-01T00:00:%02dZ", len(f.gists)), files: map[string]string{}}
+			f.gists = append(f.gists, g)
+		} else if g = f.findGist(strings.TrimPrefix(u.Path, "gists/")); g == nil {
+			return ghAnswer{status: 404}, true
+		}
+		for n, c := range in.Files {
+			g.files[n] = c.Content
+		}
+		return ghAnswer{body: map[string]any{"id": g.id, "html_url": "https://gist.github.com/" + g.id}}, true
+	}
+	return ghAnswer{}, false
+}
+
+func (f *fakeGH) findGist(id string) *fakeGist {
+	for _, g := range f.gists {
+		if g.id == id {
+			return g
+		}
+	}
+	return nil
+}
+
+// recordGists are the caller's gists with the record description.
+func (f *fakeGH) recordGists() []*fakeGist {
+	var out []*fakeGist
+	for _, g := range f.gists {
+		if g.desc == recordDescription {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+// testRecord is the record of the installed setup for the owner o.
+func (e *env) testRecord(o owner) record {
+	return newRecord(o, e.workerSrv.URL, recordApp{Slug: "nibfin-octo", ID: 9, ClientID: "Iv23old"})
+}
+
+// recorded puts the record gist of an earlier setup run.
+func (e *env) recorded() {
+	o := owner{Login: "Octo", ID: userID, Type: typeUser}
+	e.gh.gists = append(e.gh.gists, &fakeGist{id: "rec1", desc: recordDescription, ownerID: userID, created: "2026-11-30T00:00:00Z", files: map[string]string{recordFile(userID): e.testRecord(o).encode()}})
 }

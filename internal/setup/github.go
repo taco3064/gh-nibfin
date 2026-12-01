@@ -21,9 +21,11 @@ import (
 const ghHost = "github.com"
 
 // restClient is the part of go-gh's api.RESTClient setup uses. It carries the
-// current gh login; the token never leaves it.
+// current gh login; the token never leaves it. RequestWithContext is used
+// where the response headers matter (the login's scopes).
 type restClient interface {
 	DoWithContext(ctx context.Context, method, path string, body io.Reader, response any) error
+	RequestWithContext(ctx context.Context, method, path string, body io.Reader) (*http.Response, error)
 }
 
 // Tests replace these.
