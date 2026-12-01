@@ -150,7 +150,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			"members: an admin who ran setup --org finds it in their gist; a member gives its URL once\n" +
 			"with --worker https://nibfin-<organization id>.<subdomain>.workers.dev, which is kept in\n" +
 			"this host's settings and reused. Another Worker than the one this host's nibfin-host is\n" +
-			"registered with is refused: remove its Runners first.\n\n" +
+			"registered with is refused while it has Runners: remove them first, then add again.\n\n" +
 			"Without setup, --org or nibfin-host, runner add adds GitHub Actions runners as below.\n\n" +
 			"The first Runner on the host registers to the current directory's repository; later\n" +
 			"Runners reuse the repository the existing Runners use. Each Runner carries the label\n" +

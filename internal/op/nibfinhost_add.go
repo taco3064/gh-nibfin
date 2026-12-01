@@ -128,7 +128,11 @@ func (a *hostAdd) planRunning(ctx context.Context) ([]Step, []string, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	if saved != "" && saved != w.URL() {
+	// A nibfin-host that runner remove took to 0 slots has revoked and
+	// deleted its key; only its settings are left, so it may move to
+	// another Worker.
+	in, _ := n.inst()
+	if saved != "" && saved != w.URL() && (a.cur.Total() > 0 || in.Key) {
 		return nil, nil, Errorf(CodeInvalidArgument, "this host's nibfin-host for %s is registered with the Nibfin Worker %s, not %s; remove this host's Runners first (gh nibfin runner remove <provider>), then add them again", a.caller.Login, saved, w.URL())
 	}
 	a.worker = w
@@ -182,7 +186,6 @@ func (a *hostAdd) planRunning(ctx context.Context) ([]Step, []string, error) {
 	if a.cur != nil && a.cur.Name != "" {
 		name = a.cur.Name
 	}
-	in, _ := n.inst()
 	key := Step{ID: idHostKey, Action: "register host", Target: name, Detail: "with the Nibfin Worker " + w.URL() + "; the key is kept in " + n.dir() + "/host-key (mode 0600) only", Current: "absent", Next: "registered"}
 	if in.Key {
 		Checking(ctx, "host key")
