@@ -288,3 +288,11 @@ func hostJob(fields map[string]string) runners.HostJob {
 	_ = json.Unmarshal(b, &j)
 	return j
 }
+
+func TestValidRepo(t *testing.T) {
+	for s, want := range map[string]bool{"o/r": true, "my-org/re.po_1": true, "o/..": false, "../x": false, "o/r/x": false, "-o/r": false, "o/": false} {
+		if ValidRepo(s) != want {
+			t.Errorf("%q = %v", s, !want)
+		}
+	}
+}

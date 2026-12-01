@@ -100,13 +100,23 @@ type HostJobReport struct {
 // or a script argument.
 var (
 	jobIDPattern   = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-	jobRepoPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 	jobSHAPattern  = regexp.MustCompile(`^[0-9a-f]{40}$`)
 	jobCodePattern = regexp.MustCompile(`^[A-Za-z0-9_]{1,64}$`)
 	// JobStages are the stages a Nibfin job runs (nibfin-core
 	// src/worker/queue.ts); route and finish run no agent.
 	JobStages = map[string]bool{"route": true, "scope": true, "shape": true, "deliver": true, "review": true, "finish": true, "repair": true}
 )
+
+// repoPattern is OWNER/REPO as GitHub allows the names; ValidRepo also
+// refuses a name of dots only.
+var repoPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$`)
+
+// ValidRepo reports whether s is OWNER/REPO that may form a link or a
+// request path.
+func ValidRepo(s string) bool {
+	_, name, _ := strings.Cut(s, "/")
+	return repoPattern.MatchString(s) && strings.Trim(name, ".") != ""
+}
 
 // ValidJobID reports whether id is a job id: a UUID.
 func ValidJobID(id string) bool { return jobIDPattern.MatchString(id) }
@@ -118,7 +128,7 @@ func jobReport(j runners.HostJob) (HostJobReport, bool) {
 		Provider: j.Provider, State: j.State, Code: j.Code}
 	t, err := time.Parse(time.RFC3339, j.StartedAt)
 	switch {
-	case j.Malformed, err != nil, !jobIDPattern.MatchString(j.ID), !jobRepoPattern.MatchString(j.Repo),
+	case j.Malformed, err != nil, !jobIDPattern.MatchString(j.ID), !ValidRepo(j.Repo),
 		j.Issue < 0, j.SHA != "" && !jobSHAPattern.MatchString(j.SHA), !JobStages[j.Stage],
 		j.State != "running" && j.State != "held", j.Code != "" && !jobCodePattern.MatchString(j.Code),
 		j.Provider != "" && !providerPattern.MatchString(j.Provider):
