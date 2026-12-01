@@ -468,7 +468,7 @@ func newEnv(t *testing.T) *env {
 	e.workerSrv = httptest.NewServer(e.wk)
 	t.Cleanup(e.cfSrv.Close)
 	t.Cleanup(e.workerSrv.Close)
-	e.box = &fakeBox{e: e, tokenOut: `{"type":"oauth","token":"` + cfTok + `"}`, loginOut: "Open \x1b[1mhttps://dash.cloudflare.com/oauth2/device?code=ABCD-EFGH\x1b[0m\nand enter ABCD-EFGH\n"}
+	e.box = &fakeBox{e: e, tokenOut: `{"type":"oauth","token":"` + cfTok + `"}`, loginOut: wrangler4Login}
 	e.host = &fakeHost{present: true}
 
 	saved := struct {
