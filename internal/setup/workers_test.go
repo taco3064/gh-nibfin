@@ -13,7 +13,7 @@ const commitA = "0123456789abcdef0123456789abcdef01234567"
 func TestListRecords(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)
-	if r, err := ListRecords(ctx, e.gh); err != nil || r.Found() {
+	if r, err := ListRecords(ctx, e.gh); err != nil || len(r.Workers)+len(r.Invalid) > 0 {
 		t.Errorf("no gist: %+v, %v", r, err)
 	}
 	e.installed()
@@ -23,7 +23,7 @@ func TestListRecords(t *testing.T) {
 	g.files["nibfin-worker-6.json"] = `{"owner":{"type":"Bot"}}`
 	g.files["notes.txt"] = "kept"
 	r, err := ListRecords(ctx, e.gh)
-	if err != nil || !r.Found() || len(r.Workers) != 2 || len(r.Invalid) != 2 {
+	if err != nil || len(r.Workers) != 2 || len(r.Invalid) != 2 {
 		t.Fatalf("records = %+v, %v", r, err)
 	}
 	// The file names sort the records: 5, 6, 42, 77.
@@ -45,7 +45,7 @@ func TestListRecords(t *testing.T) {
 		t.Errorf("failing gist read: %v", err)
 	}
 	e.gh.routes["GET gists/rec1"] = ghAnswer{status: 404}
-	if r, err := ListRecords(ctx, e.gh); err != nil || r.Found() {
+	if r, err := ListRecords(ctx, e.gh); err != nil || len(r.Workers)+len(r.Invalid) > 0 {
 		t.Errorf("gone gist: %+v %v", r, err)
 	}
 	delete(e.gh.routes, "GET gists/rec1")
