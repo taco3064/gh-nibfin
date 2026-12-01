@@ -4,7 +4,6 @@ import (
 	"context"
 	"strings"
 
-	"github.com/taco3064/gh-nibfin/internal/host"
 	"github.com/taco3064/gh-nibfin/internal/runners"
 )
 
@@ -16,6 +15,9 @@ type HostReport struct {
 	Runners   RunnersReport    `json:"runners"`
 	Providers []ProviderReport `json:"providers"`
 	Autostart AutostartReport  `json:"autostart"`
+	// NibfinHost is the gh user's nibfin-host on this host, read on status's
+	// Worker path only.
+	NibfinHost *NibfinHostReport `json:"nibfinHost,omitempty"`
 }
 
 // AutostartReport is the entry that starts the podman machine at logon (a
@@ -74,41 +76,12 @@ type ProviderReport struct {
 // machine is reported, not started; the login check runs the Jobs' image
 // by digest and never pulls it; no volume is created.
 func ReadHost(ctx context.Context) HostReport {
-	rep := HostReport{Runners: RunnersReport{Runners: []RunnerState{}}, Providers: []ProviderReport{}}
 	h, err := detectHost(ctx)
-	if err != nil {
-		e := AsError(err)
-		rep.Host.Error, rep.Memory.Error, rep.Runners.Error, rep.Autostart.Error = e, e, e, e
-		for _, p := range providerTable {
-			rep.Providers = append(rep.Providers, ProviderReport{Provider: p.name, Error: e})
-		}
+	rep, running := hostBase(ctx, h, err)
+	if !running {
+		// Without a running host the Runners cannot be read either.
+		rep.Runners.Error = rep.Memory.Error
 		return rep
-	}
-	rep.Host.Describe = h.Describe()
-	rep.Host.Running = !h.NeedsStart()
-	if hh, ok := h.(*host.Host); ok {
-		rep.Host.Machine, rep.Host.VMType = hh.Machine, hh.VMType
-	}
-	// The entry is read from the host scheduler or launchd, also on a
-	// stopped machine.
-	if as, err := h.Autostart(ctx); err != nil {
-		rep.Autostart = AutostartReport{Kind: as.Kind, Name: as.Name, Error: AsError(autostartError(ctx, err))}
-	} else {
-		rep.Autostart = AutostartReport{Kind: as.Kind, Name: as.Name, Present: as.Present, Current: as.Current}
-	}
-	if !rep.Host.Running {
-		e := AsError(Errorf(CodeMachineStopped, "%s is stopped; status does not start it", h.Describe()))
-		rep.Memory.Error, rep.Runners.Error = e, e
-		for _, p := range providerTable {
-			rep.Providers = append(rep.Providers, ProviderReport{Provider: p.name, Error: e})
-		}
-		return rep
-	}
-
-	if pr, err := probeHost(ctx, h, CodeRunnerInstallFailed); err != nil {
-		rep.Memory.Error = AsError(err)
-	} else {
-		rep.Memory.TotalKB, rep.Memory.AvailableKB = pr.memKB, pr.memAvailKB
 	}
 	rep.Runners = readRunners(ctx, h)
 	// The check runs the image of the Jobs of the Runners' repository,

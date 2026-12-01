@@ -470,19 +470,68 @@ func Quadlet(q QuadletSpec) (string, error) {
 		"WantedBy=default.target\n", nil
 }
 
-// HostStatus is nibfin-host's status.json as nibfin host status prints it.
+// HostStatus is nibfin-host's status.json as nibfin host status prints it
+// (nibfin-core src/host/README.md). Every documented field but each job's
+// log path is decoded.
 type HostStatus struct {
+	// Name is the host name the Worker knows this host by; User the GitHub
+	// user id it runs for.
+	Name   string `json:"name"`
+	User   int64  `json:"user"`
 	Worker struct {
+		// State is connecting, connected or key-refused; Since is when it
+		// became so.
 		State string `json:"state"`
+		Since string `json:"since"`
 	} `json:"worker"`
-	Slots map[string]struct {
-		Total int `json:"total"`
-		Busy  int `json:"busy"`
-	} `json:"slots"`
-	Jobs []struct {
-		Provider string `json:"provider,omitempty"`
-		State    string `json:"state"`
-	} `json:"jobs"`
+	Slots     map[string]SlotCount `json:"slots"`
+	Jobs      []HostJob            `json:"jobs"`
+	UpdatedAt string               `json:"updatedAt"`
+}
+
+// SlotCount is one provider's slots and how many of them run a job.
+type SlotCount struct {
+	Total int `json:"total"`
+	Busy  int `json:"busy"`
+}
+
+// HostJob is one running or held job of status.json. A field whose JSON
+// type is not the documented one is left empty and the job is marked
+// Malformed, so one bad job never hides the rest of the status.
+type HostJob struct {
+	ID        string
+	Repo      string
+	Issue     int
+	SHA       string
+	Stage     string
+	Provider  string
+	State     string
+	Code      string
+	StartedAt string
+	Malformed bool
+}
+
+// UnmarshalJSON reads a job field by field.
+func (j *HostJob) UnmarshalJSON(raw []byte) error {
+	*j = HostJob{}
+	var f map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &f); err != nil {
+		j.Malformed = true
+		return nil
+	}
+	for k, dst := range map[string]any{
+		"id": &j.ID, "repo": &j.Repo, "issue": &j.Issue, "sha": &j.SHA, "stage": &j.Stage,
+		"provider": &j.Provider, "state": &j.State, "code": &j.Code, "startedAt": &j.StartedAt,
+	} {
+		v, ok := f[k]
+		if !ok || string(v) == "null" {
+			continue
+		}
+		if json.Unmarshal(v, dst) != nil {
+			j.Malformed = true
+		}
+	}
+	return nil
 }
 
 // Running counts the running jobs, of provider only when it is not "".

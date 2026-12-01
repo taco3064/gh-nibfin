@@ -198,3 +198,20 @@ func TestStatus(t *testing.T) {
 		t.Errorf("bad feed = %v", err)
 	}
 }
+
+func TestDecodeStatusJobs(t *testing.T) {
+	s, err := DecodeStatus([]byte(`{"name":"box","user":42,"worker":{"state":"connected","since":"t"},
+"slots":{"claude":{"total":2,"busy":1}},"updatedAt":"u",
+"jobs":[{"id":"a","repo":"o/r","issue":7,"sha":null,"stage":"deliver","provider":"claude","state":"running","code":"C","startedAt":"s","log":"/l"},
+{"id":"b","issue":"seven","state":"held"},"not an object"]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Name != "box" || s.User != 42 || s.Worker.Since != "t" || s.UpdatedAt != "u" || s.Busy("claude") != 1 || s.Running("") != 1 {
+		t.Errorf("status = %+v", s)
+	}
+	want := HostJob{ID: "a", Repo: "o/r", Issue: 7, Stage: "deliver", Provider: "claude", State: "running", Code: "C", StartedAt: "s"}
+	if len(s.Jobs) != 3 || s.Jobs[0] != want || !s.Jobs[1].Malformed || s.Jobs[1].ID != "b" || s.Jobs[1].State != "held" || !s.Jobs[2].Malformed {
+		t.Errorf("jobs = %+v", s.Jobs)
+	}
+}
