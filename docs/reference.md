@@ -737,7 +737,8 @@ once: the Worker sends no new job beyond the new count, and running job
 containers keep running and finish. When no slot of any provider (`scripted`
 included) remains, it waits until nibfin-host runs no job (it reads `nibfin
 host status --follow`; no timer; cancelling ends the wait and a rerun goes
-on), stops the service, removes the unit, revokes the host key with
+on); a feed that ends or fails first stops it with `podman_failed`
+before anything is stopped or revoked, stops the service, removes the unit, revokes the host key with
 `DELETE /hosts/self` (the Worker requeues the host's unfinished jobs; a key it
 no longer knows counts as revoked), removes the user's job containers that
 are left and deletes `host-key`. `settings.json` stays with 0 slots, so a

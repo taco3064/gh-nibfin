@@ -1,6 +1,7 @@
 package op
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -166,8 +167,11 @@ func (n *nfHost) status(ctx context.Context) (runners.HostStatus, bool) {
 
 // waitIdle waits until nibfin-host runs no job of provider ("" for any).
 // It reads nibfin-host's own push feed (nibfin host status --follow); there
-// is no timer. A service that is not running, or whose feed ends, runs no
-// job through nibfin-host. Cancellation ends the wait.
+// is no timer. A service that is not running at the start runs no job
+// through nibfin-host. Only a status with no such job ends the wait: a feed
+// that ends first, or fails, is podman_failed, so nothing that follows (a
+// stop, the removal of job containers or of a login volume) runs while a
+// job may still run. Cancellation ends the wait.
 func (n *nfHost) waitIdle(ctx context.Context, step Step, provider string) error {
 	if in, ok := n.inst(); !ok || !in.Running() {
 		return nil
@@ -181,7 +185,8 @@ func (n *nfHost) waitIdle(ctx context.Context, step Step, provider string) error
 	if err != nil {
 		return Errorf(CodePodmanFailed, "read nibfin-host status: %v", err)
 	}
-	c.Stderr = io.Discard
+	var stderr bytes.Buffer
+	c.Stderr = &limitedWriter{w: &stderr, n: 4096}
 	if err := c.Start(); err != nil {
 		return Errorf(CodePodmanFailed, "read nibfin-host status: %v", err)
 	}
@@ -204,8 +209,23 @@ func (n *nfHost) waitIdle(ctx context.Context, step Step, provider string) error
 	switch {
 	case ctx.Err() != nil:
 		return Errorf(CodeCancelled, "cancelled while waiting for %s", what)
-	case werr == nil, errors.Is(werr, io.EOF):
+	case werr == nil:
 		return nil
+	case errors.Is(werr, io.EOF):
+		return Errorf(CodePodmanFailed, "nibfin host status --follow of %s ended before %s ended: %s; run the command again", runners.HostName(n.user), what, stderrText(werr, &stderr))
 	}
 	return Wrap(CodePodmanFailed, werr)
+}
+
+// limitedWriter keeps the first n bytes written to w and drops the rest.
+type limitedWriter struct {
+	w *bytes.Buffer
+	n int
+}
+
+func (l *limitedWriter) Write(p []byte) (int, error) {
+	if room := l.n - l.w.Len(); room > 0 {
+		l.w.Write(p[:min(len(p), room)])
+	}
+	return len(p), nil
 }
