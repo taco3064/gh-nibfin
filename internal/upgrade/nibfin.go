@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/taco3064/gh-nibfin/internal/op"
 	"github.com/taco3064/gh-nibfin/internal/setup"
@@ -497,6 +498,41 @@ func (u *hosted) Apply(ctx context.Context, plan op.Plan) error {
 	return nil
 }
 
+// How often and how long the read-back reads redeployed Workers again until
+// they report the new build. Tests shorten them.
+var (
+	buildPoll = 5 * time.Second
+	buildWait = 3 * time.Minute
+)
+
+// waitBuild reads the build of the redeployed Worker w until it is the image's
+// commit, because Cloudflare can answer with the old build for a while after a
+// deploy. When limited ends first, it returns the last build read. limited is a
+// child of ctx that all redeployed Workers of one read-back share; the first
+// read uses ctx, so each Worker is read at least once. A failed read ends the
+// wait with its error.
+func (u *hosted) waitBuild(ctx, limited context.Context, w workerRef) (string, error) {
+	build, err := w.Build(ctx)
+	for err == nil && build != u.commit {
+		select {
+		case <-limited.Done():
+		case <-time.After(buildPoll):
+			var b string
+			if b, err = w.Build(limited); err == nil {
+				build = b
+			}
+		}
+		if ctx.Err() != nil {
+			return "", op.Errorf(op.CodeCancelled, "upgrade cancelled while waiting for the new build of the Nibfin Worker %s", w.URL())
+		}
+		if limited.Err() != nil {
+			// The limit cut off the pause or the read; that is no error.
+			return build, nil
+		}
+	}
+	return build, err
+}
+
 // ReadBack reads the image, nibfin-host, each Worker's build and the
 // permission items again. The items read so far are returned also with an
 // error.
@@ -535,10 +571,16 @@ func (u *hosted) ReadBack(ctx context.Context, plan op.Plan) (op.Result, error) 
 		checks.Set(s, u.signedIn, map[bool]string{true: "signed in for this run; nothing stored", false: "not signed in"}[u.signedIn], "upgrade did not sign in to Cloudflare")
 	}
 	var workers []map[string]any
+	var limited context.Context // set at the first redeployed Worker
 	for _, wp := range u.workers {
 		build := wp.build
 		if s, ok := findStep(plan.Steps, workerStepID(wp.w)); ok {
-			b, err := wp.w.Build(ctx)
+			if limited == nil {
+				var stop context.CancelFunc
+				limited, stop = context.WithTimeout(ctx, buildWait)
+				defer stop()
+			}
+			b, err := u.waitBuild(ctx, limited, wp.w)
 			if err != nil {
 				return fail(err)
 			}

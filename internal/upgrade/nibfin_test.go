@@ -3,8 +3,10 @@ package upgrade
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/taco3064/gh-nibfin/internal/op"
 	"github.com/taco3064/gh-nibfin/internal/setup"
@@ -25,13 +27,25 @@ type fakeWorker struct {
 	builds []string // later answers of /live, in order
 	access setup.Access
 	err    error
+	// late is how many reads after a deploy still answer the old build.
+	late int
+	// reads counts the reads of /live; reported is the last build it gave.
+	reads    int
+	reported string
+	// onRead, when set, answers the read with this number instead.
+	onRead func(ctx context.Context, n int) (string, error)
 }
 
 func (w *fakeWorker) URL() string        { return w.url }
 func (w *fakeWorker) OwnerID() int64     { return w.id }
 func (w *fakeWorker) OwnerLogin() string { return w.login }
-func (w *fakeWorker) Build(context.Context) (string, error) {
+func (w *fakeWorker) Build(ctx context.Context) (string, error) {
+	w.reads++
+	if w.onRead != nil {
+		return w.onRead(ctx, w.reads)
+	}
 	b := w.build
+	w.reported = b
 	if len(w.builds) > 0 {
 		w.build, w.builds = w.builds[0], w.builds[1:]
 	}
@@ -89,7 +103,9 @@ func (r *fakeRedeployer) Pull(context.Context) error            { r.pulls++; r.p
 func (r *fakeRedeployer) SignIn(context.Context) error          { r.signIns++; return nil }
 func (r *fakeRedeployer) Deploy(_ context.Context, w workerRef) error {
 	r.deploys = append(r.deploys, w.URL())
-	w.(*fakeWorker).build = latestCommit
+	f := w.(*fakeWorker)
+	answers := append(slices.Repeat([]string{f.build}, f.late), latestCommit)
+	f.build, f.builds = answers[0], answers[1:]
 	return nil
 }
 func (r *fakeRedeployer) Close(context.Context) { r.closed++ }
@@ -142,10 +158,11 @@ func useSide(t *testing.T, s *fakeSide) {
 	if s.rd == nil {
 		s.rd = &fakeRedeployer{present: true}
 	}
-	oldSide, oldLatest := newSide, latestImage
+	oldSide, oldLatest, oldPoll, oldWait := newSide, latestImage, buildPoll, buildWait
+	buildPoll, buildWait = time.Millisecond, 100*time.Millisecond
 	newSide = func() (side, error) { return s, nil }
 	latestImage = func(context.Context) (string, string, error) { return newRef, latestCommit, nil }
-	t.Cleanup(func() { newSide, latestImage = oldSide, oldLatest })
+	t.Cleanup(func() { newSide, latestImage, buildPoll, buildWait = oldSide, oldLatest, oldPoll, oldWait })
 }
 
 func ownerAccess() setup.Access {
@@ -174,6 +191,9 @@ func TestHostedUpToDateWritesNothing(t *testing.T) {
 	ws := r["workers"].([]map[string]any)
 	if len(ws) != 1 || ws[0]["current"] != true || ws[0]["owner"] != true {
 		t.Errorf("workers %v", ws)
+	}
+	if w.reads != 1 {
+		t.Errorf("current Worker read %d times", w.reads)
 	}
 }
 
@@ -391,43 +411,140 @@ func TestHostedRemovedHostIsNotInstalledAgain(t *testing.T) {
 	}
 }
 
-// gapsAfter answers the permission comparison: before the redeploy the
-// older Worker reports nothing, after it the installation lacks one.
-type gapsAfter struct {
-	*fakeSide
-	calls int
-}
+// gapsAfter answers the permission comparison: while the Worker answers with
+// its older build it reports nothing, with the new one the installation lacks
+// one permission.
+type gapsAfter struct{ *fakeSide }
 
-func (s *gapsAfter) Gaps(context.Context, workerRef, setup.Access) (setup.Gaps, error) {
-	s.calls++
-	if s.calls == 1 {
+func (s *gapsAfter) Gaps(_ context.Context, w workerRef, _ setup.Access) (setup.Gaps, error) {
+	if w.(*fakeWorker).reported != latestCommit {
 		return setup.Gaps{Unknown: "the Nibfin Worker does not report the installation's permissions", Approve: "https://github.com/settings/installations"}, nil
 	}
 	return setup.Gaps{Install: []string{"issues: write"}, Approve: "https://github.com/settings/installations"}, nil
 }
 
 func TestHostedApprovalAfterRedeploy(t *testing.T) {
-	w := &fakeWorker{url: "https://w", id: 42, login: "Octo", build: behindCommit, access: ownerAccess()}
+	for name, late := range map[string]int{"new build at once": 0, "late build": 3} {
+		t.Run(name, func(t *testing.T) {
+			w := &fakeWorker{url: "https://w", id: 42, login: "Octo", build: behindCommit, access: ownerAccess(), late: late}
+			s := &fakeSide{setUp: true, records: []workerRef{w}}
+			useSide(t, s)
+			buildWait = time.Minute
+			g := &gapsAfter{s}
+			newSide = func() (side, error) { return g, nil }
+			_, p, r, err := runHosted(t, Params{})
+			if op.Code(err) != op.CodeNotApplied || !strings.Contains(err.Error(), "installation's approval") {
+				t.Fatalf("after redeploy: %v", err)
+			}
+			if _, ok := findStep(p.Steps, "approve:42"); ok {
+				t.Error("approval planned before the Worker reported it")
+			}
+			links, _ := r["links"].([]string)
+			if len(links) != 1 || links[0] != "https://github.com/settings/installations" {
+				t.Errorf("links %v", r["links"])
+			}
+			found := false
+			for _, c := range r[op.ResultItems].([]op.Check) {
+				found = found || c.ID == "approve:42" && !c.Confirmed
+			}
+			if !found {
+				t.Errorf("items %v", r[op.ResultItems])
+			}
+		})
+	}
+}
+
+func TestHostedLateBuild(t *testing.T) {
+	w := &fakeWorker{url: "https://w", id: 42, login: "Octo", build: behindCommit, access: ownerAccess(), late: 3}
 	s := &fakeSide{setUp: true, records: []workerRef{w}}
 	useSide(t, s)
-	g := &gapsAfter{fakeSide: s}
-	newSide = func() (side, error) { return g, nil }
-	_, p, r, err := runHosted(t, Params{})
-	if op.Code(err) != op.CodeNotApplied || !strings.Contains(err.Error(), "installation's approval") {
-		t.Fatalf("after redeploy: %v", err)
+	buildWait = time.Minute
+	_, _, r, err := runHosted(t, Params{})
+	if err != nil || len(s.rd.deploys) != 1 {
+		t.Fatalf("late build: %v, deploys %v", err, s.rd.deploys)
 	}
-	if _, ok := findStep(p.Steps, "approve:42"); ok {
-		t.Error("approval planned before the Worker reported it")
+	if it := workerItem(t, r, "worker:42"); !it.Confirmed || it.State != latestCommit {
+		t.Errorf("item %+v", it)
 	}
-	links, _ := r["links"].([]string)
-	if len(links) != 1 || links[0] != "https://github.com/settings/installations" {
-		t.Errorf("links %v", r["links"])
+	// Once in the plan, then until the new build and no further.
+	if w.reads != 5 {
+		t.Errorf("read %d times", w.reads)
 	}
-	found := false
-	for _, c := range r[op.ResultItems].([]op.Check) {
-		found = found || c.ID == "approve:42" && !c.Confirmed
+}
+
+// Workers that never report the new build share one limit. The second is
+// still read once after the first used it up.
+func TestHostedBuildNeverAppears(t *testing.T) {
+	never := func(context.Context, int) (string, error) { return behindCommit, nil }
+	w := &fakeWorker{url: "https://w", id: 42, login: "Octo", access: ownerAccess(), onRead: never}
+	o := &fakeWorker{url: "https://o", id: 77, login: "acme", access: ownerAccess(), onRead: never}
+	s := &fakeSide{setUp: true, records: []workerRef{w, o}}
+	useSide(t, s)
+	_, _, r, err := runHosted(t, Params{})
+	if op.Code(err) != op.CodeNotApplied || !strings.Contains(err.Error(), "https://w") || !strings.Contains(err.Error(), "https://o") {
+		t.Fatalf("never appears: %v", err)
 	}
-	if !found {
-		t.Errorf("items %v", r[op.ResultItems])
+	for _, id := range []string{"worker:42", "worker:77"} {
+		if it := workerItem(t, r, id); it.Confirmed || it.State != behindCommit {
+			t.Errorf("item %+v", it)
+		}
 	}
+	// One read of each is the plan's. A pause that ends together with the
+	// limit may add one more read of the second.
+	if w.reads < 3 || o.reads < 2 || o.reads > 3 {
+		t.Errorf("reads %d and %d", w.reads, o.reads)
+	}
+}
+
+// How a repeated read ends the wait: cut off by the limit it keeps the last
+// build, while a failure of the Worker and a cancelled command keep their code.
+func TestHostedRepeatedReadEnds(t *testing.T) {
+	for name, tc := range map[string]struct {
+		wait time.Duration
+		read func(ctx context.Context, cancel func()) error
+		code string
+	}{
+		"limit": {100 * time.Millisecond, func(ctx context.Context, _ func()) error {
+			<-ctx.Done()
+			return op.Errorf(op.CodeCancelled, "cancelled")
+		}, op.CodeNotApplied},
+		"Worker error": {time.Minute, func(context.Context, func()) error {
+			return op.Errorf(op.CodeWorkerError, "down")
+		}, op.CodeWorkerError},
+		"cancelled": {time.Minute, func(ctx context.Context, cancel func()) error {
+			cancel()
+			<-ctx.Done()
+			return op.Errorf(op.CodeCancelled, "cancelled")
+		}, op.CodeCancelled},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			w := &fakeWorker{url: "https://w", id: 42, login: "Octo", access: ownerAccess()}
+			w.onRead = func(ctx context.Context, n int) (string, error) {
+				if n < 3 { // the plan's read and the first one after the deploy
+					return behindCommit, nil
+				}
+				return "", tc.read(ctx, cancel)
+			}
+			useSide(t, &fakeSide{setUp: true, records: []workerRef{w}})
+			buildWait = tc.wait
+			_, _, err := op.Run(ctx, New(Params{}), &confirm{})
+			if op.Code(err) != tc.code || w.reads != 3 {
+				t.Errorf("got %v after %d reads, want %s", err, w.reads, tc.code)
+			}
+		})
+	}
+}
+
+func workerItem(t *testing.T, r op.Result, id string) op.Check {
+	t.Helper()
+	items, _ := r[op.ResultItems].([]op.Check)
+	for _, it := range items {
+		if it.ID == id {
+			return it
+		}
+	}
+	t.Fatalf("no item %s in %v", id, items)
+	return op.Check{}
 }
