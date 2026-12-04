@@ -1243,15 +1243,16 @@ The first rule that holds picks the path and the source:
 
 1. `present`: the Worker path, **source `host`**. The Worker this host's
    nibfin-host settings name is read with its host key (`GET /status`: the
-   hosts, the queue and the job records of the last 24 hours) and with your gh
-   token (`GET /repos`: the registered repositories). The host key is read
+   hosts, the queue with its jobs, the job records of the last 24 hours and the
+   diagnostics) and with your gh token (`GET /repos`: the registered repositories). The host key is read
    into memory only, sent only to that Worker's URL and never printed.
 2. `setup` has run for you, or your record gist holds a record file: the
    Worker path, **source `gist`**. Every Worker in your record gist is read
    without a host key: `GET /live` for the queue and the hosts online, and
-   `GET /repos`. Job records are not read; `nibfin.note` says why: "this
-   machine has no nibfin-host yet; run gh nibfin runner add" for an absent
-   host, or that this machine's nibfin-host could not be read, with the
+   `GET /repos`. Job records, the queued and running jobs and the diagnostics
+   are not read; `nibfin.note` says why: "this machine has no nibfin-host yet;
+   run gh nibfin runner add to see the job records, the queued and running jobs
+   and the Worker's diagnostics" for an absent host, or that this machine's nibfin-host could not be read, with the
    error, for an unknown one.
 3. Otherwise the earlier path above, with its reads unchanged. A gh login
    without the `gist` scope, or another GitHub error while reading the gist,
@@ -1274,7 +1275,10 @@ On the Worker path:
   running, hosts online and in total), on the host source `hosts` and
   `records` (repository, Issue or commit, stage, host name, start, end,
   result), and `repos` (each registration with who registered it and when),
-  each with its own error (`queueError`, `statusError`, `reposError`);
+  each with its own error (`queueError`, `statusError`, `reposError`), and on
+  the host source `jobs`, `diagnostics` and `jobsError` (see
+  [Queued and running jobs](#queued-and-running-jobs) and
+  [The offline limit](#the-offline-limit));
 - each Issue has `jobs`, newest first: this host's running and held jobs
   of the Issue (with their job id, whose log the Dashboard opens) and the
   Worker's records of the Issue (`done`, with the result and host).
@@ -1294,8 +1298,81 @@ only the jobs nibfin-host lists open a log.
 
 The text output shows nibfin-host (service, image, link, slots and jobs; for
 an unknown host `nibfin-host: unknown: <code>: <message>`), each Worker with
-its queue and registrations, the note, each Issue's jobs and, in the
-repository view, the registration and the last job.
+its queue, the queue's jobs, its diagnostics and registrations, the note,
+each Issue's jobs and, in the repository view, the registration and the last
+job.
+
+#### Queued and running jobs
+
+On the host source, `jobs` of a Worker lists every job in its queue
+(Proposal R5.43), queued and running together in the Worker's order,
+including those on an offline host. Each has `repo`, `issue` or `sha`,
+`stage` and `state` (`queued` or `running`); a running job adds `host` (the
+host's name) and `online`. `waiting` is the code of why the job waits: every
+queued job has one, and so does a running job whose host is offline.
+
+| `waiting` | In the text and the Dashboard |
+| --- | --- |
+| `EARLIER_JOB` | waits for an earlier job of the same Issue or commit |
+| `NO_HOST` | waits for a host that may run it to connect |
+| `NO_FREE_SLOT` | waits for a free slot on a connected host |
+| `HOST_OFFLINE` | waits for this host to come back, or to be taken back after the offline limit |
+| `NEXT_EVENT` | starts with the next event the Worker handles |
+
+A later Worker may add codes; an unknown one is shown as the code. `--json`
+holds only the code. The text lists the jobs below the Worker's `queue:` line:
+
+```text
+Worker https://nibfin-42.octo.workers.dev (octo)
+  queue: 2 queued, 2 running; hosts: 1 of 2 online
+  job acme/app#5  deliver  running on laptop (offline): waits for this host to come back, or to be taken back after the offline limit
+  job acme/app#5  route  queued: waits for an earlier job of the same Issue or commit
+  job acme/app#6  shape  running on desktop (online)
+  job acme/app@0123456789ab  route  queued: waits for a host that may run it to connect
+  diagnostic acme/app: offlineRequeueMinutes in .nibfin.json must be a whole number of minutes, 1 or more. The default of 60 minutes applies. (OFFLINE_REQUEUE_INVALID)
+```
+
+`jobs` is `[]` for an empty queue. It is absent on the gist source, after a
+failed `GET /status` (`queueError` and `statusError` say why) and from a Worker
+built before the list, which `gh nibfin upgrade` redeploys; the counts are then
+shown without an error and nothing says that the queue is empty. A job or
+diagnostic with a field that is not valid is left out and counted in
+`jobsError` (`worker_error`); the job records and each Issue's jobs are not
+affected. status only reports the queue and offers no action on its jobs.
+
+#### The offline limit
+
+A job whose host goes offline while running it waits for that host. A host
+that stays offline past the limit loses the job: it returns to its place in
+the queue and goes to another connected host of the same member, never to
+someone else, and the old host is told to stop its run when it reconnects
+(Proposal R4.23, R4.62). The limit is `offlineRequeueMinutes` at the top level
+of the repository's `.nibfin.json` (Proposal R7.14):
+
+```json
+{ "offlineRequeueMinutes": 90 }
+```
+
+- It is a whole number of minutes, 1 or more, and 60 by default. The Worker
+  reads it from the repository's default branch.
+- An invalid value, or a file that cannot be used, means 60 minutes, and the
+  Worker reports a diagnostic. An invalid value alone stops no Job.
+- The limit is checked when the Worker handles another event (it has no
+  timer, Proposal R4.63), so taking a job back can take longer.
+- With a value below 60 minutes, another host can get the job while the old
+  host still holds a valid token.
+- An earlier Nibfin image rejects the setting as an unknown key, so everyone
+  whose hosts work on the repository runs `gh nibfin upgrade` before it is
+  added.
+
+On the host source, `diagnostics` of a Worker lists what it found wrong in
+registered repositories' settings, whether or not a job is in the queue: each
+with `repo`, `code` and `message`, which says what is wrong and that the
+default of 60 minutes applies. The text prints one
+`diagnostic <repo>: <message> (<code>)` line each. Like `jobs`, it is `[]` when
+there is nothing to report and absent when it was not read. The Worker reads
+the settings in the background, so right after its upgrade the list can still
+be empty.
 
 Both paths add `schemaVersion` (`2`; the output before it was versioned
 counts as 1) and `nibfin`: `path`, `source`, `host`, `hostError`, `note`,
@@ -1356,7 +1433,10 @@ On status's Worker path (see [Status](#after-setup-nibfin-host-and-the-nibfin-wo
   each provider's login and one card per slot: idle, busy with the Issue,
   stage and time of its job and an Open log action, or offline when the
   service is not active or not connected. It shows each Worker's queue and
-  hosts online, and the busy periods of the last 24 hours from the host
+  hosts online, with the queued and running jobs (repository and Issue or
+  commit, stage, state, host with online or offline, and the waiting reason
+  in words) and a warning per diagnostic, as [status](#queued-and-running-jobs)
+  reads them and with no action on a job, and the busy periods of the last 24 hours from the host
   Worker's records of this host, one lane per job running at the same time
   (`route` and `finish` run no agent and are left out). Without records (the
   gist source, or a failed `GET /status`) it says why and shows the local

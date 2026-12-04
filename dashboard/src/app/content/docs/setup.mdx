@@ -113,6 +113,14 @@ While all your hosts are offline, work for you waits in your Worker's queue. The
 gets no `pending` and the work is not moved to someone else. It runs in order when a
 host connects again. See [An offline Runner](../cli/#an-offline-runner).
 
+A Job whose host goes offline while running it waits for that host. When the host stays
+offline past the limit, 60 minutes unless the repository sets
+[`offlineRequeueMinutes`](#offlinerequeueminutes), your Worker takes the Job back. It
+returns to its place in the queue and goes to another connected host of the same
+member, never to someone else. When the old host reconnects, it is told to stop its
+run. [`gh nibfin status`](../cli/#status) lists every queued and running Job with its
+host and why it waits.
+
 ### Choosing a Runner's model
 
 A Runner and a repository can both name a model. The first of these that is set
@@ -533,8 +541,9 @@ blocks them, and three lights:
 
 The podman machine and its free memory, nibfin-host, then each provider's login and
 Runners: busy with which Issue, idle or offline. **Open log** shows the log of a Job on
-this host. Below are your Worker's queue and the busy periods of the last 24 hours. From
-here you run `setup`, add and remove Runners, log in and `upgrade`.
+this host. Below are your Worker's queue and the busy periods of the last 24 hours. The
+queue lists every queued and running Job with its repository, stage, host and why it
+waits, and warns about a setting your Worker cannot use. From here you run `setup`, add and remove Runners, log in and `upgrade`.
 
 ### Operations
 
@@ -548,18 +557,20 @@ at once.
 
 <Card title="In this section">
 
-The optional file that sets a repository's tool versions, role skill changes and the models of each kind of work, and the paths Nibfin's agents never change. For repositories that need specific tool versions, role skill changes or models.
+The optional file that sets a repository's tool versions, role skill changes, the models of each kind of work and how long a Job waits for an offline host, and the paths Nibfin's agents never change. For repositories that need specific tool versions, role skill changes, models or another offline limit.
 
 </Card>
 
 An optional `.nibfin.json` at a repository's root describes the environment of
-that repository's Jobs and the models of each kind of work. It cannot choose who
-works on an Issue, the provider, credentials or workflows, and it runs no scripts.
-Without the file the defaults apply; an invalid file stops the affected Jobs with a
-readable diagnostic.
+that repository's Jobs, the models of each kind of work and how long a Job waits
+for an offline host. It cannot choose who works on an Issue, the provider,
+credentials or workflows, and it runs no scripts. Without the file the defaults
+apply; an invalid file stops the affected Jobs with a readable diagnostic. An
+invalid [`offlineRequeueMinutes`](#offlinerequeueminutes) alone stops none.
 
 ```json
 {
+  "offlineRequeueMinutes": 90,
   "tools": { "node": "22.15.0", "python": "3.13.7" },
   "skills": {
     "shape": { "mode": "extend", "path": ".nibfin/skills/shape/SKILL.md" },
@@ -620,6 +631,24 @@ Chooses the model for each kind of work, separately for the providers `claude` a
 - A Nibfin image from before this setting rejects `models` as an unknown key. Run
   `gh nibfin upgrade` before you add it; everyone whose Runners work on the
   repository does the same.
+
+### `offlineRequeueMinutes`
+
+How long a host may stay offline before your Worker takes back a Job of this
+repository that it was running. See [Offline Runners](#offline-runners) for what
+happens to the Job.
+
+- It is a whole number of minutes, 1 or more, and 60 by default. Your Worker reads it
+  from the default branch.
+- An invalid value, or a file that cannot be used, means 60 minutes, and
+  [`gh nibfin status`](../cli/#status) and the Dashboard show what to correct. An
+  invalid value alone stops no Job.
+- The limit is checked when your Worker handles another event, so taking a Job back
+  can take longer.
+- With a value below 60 minutes, another host can get the Job while the old host
+  still holds a valid token.
+- A Nibfin image from before this setting rejects it as an unknown key. Everyone
+  whose hosts work on the repository runs `gh nibfin upgrade` before you add it.
 
 ### Protected paths
 
