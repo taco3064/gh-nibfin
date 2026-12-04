@@ -156,10 +156,13 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			"Runners reuse the repository the existing Runners use. Each Runner carries the label\n" +
 			"nibfin-<user id> (and nibfin when you are admin of the repository), names its provider\n" +
 			"as NIBFIN_PROVIDER in its .env, and runs as a systemd user service.\n\n" +
-			"A Runner's .env may also set NIBFIN_MODEL=<model> for that Runner only; without it,\n" +
-			"Core's default for the provider applies. runner add does not write that line, and\n" +
-			"runner add and upgrade keep it. Restart the Runner after changing its .env. An old\n" +
-			"NIBFIN_MODEL repository variable is unused and can be deleted.\n\n" +
+			"A Runner's .env may also set NIBFIN_MODEL=<model> for that Runner only. It\n" +
+			"applies to every kind of work; without it, the repository's models entry in .nibfin.json\n" +
+			"for the Runner's provider and that kind of work applies, and without that entry, Core's\n" +
+			"default for the provider. A provider's model in nibfin-host's settings ranks the same as\n" +
+			"NIBFIN_MODEL. runner add does not write the NIBFIN_MODEL line, and runner add and upgrade\n" +
+			"keep it. Restart the Runner after changing its .env. An old NIBFIN_MODEL repository\n" +
+			"variable is unused and can be deleted.\n\n" +
 			"An admin registers directly. A collaborator with write access gets the registration\n" +
 			"token through a \"Nibfin runner request\" Issue, encrypted to an SSH key of their GitHub\n" +
 			"account that is in ~/.ssh; the command waits up to 10 minutes for the answer. On a\n" +
