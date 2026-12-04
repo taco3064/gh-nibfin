@@ -64,6 +64,8 @@ type fakeNibfinHost struct {
 	failRB  error
 	// removed is a nibfin-host runner remove took to 0 slots.
 	removed bool
+	// runnerReads counts the reads of the Actions runners.
+	runnerReads int
 }
 
 func (h *fakeNibfinHost) Worker() string   { return h.worker }
@@ -87,7 +89,10 @@ func (h *fakeNibfinHost) ReadBack(_ context.Context, checks *op.Checks, r op.Res
 	checks.Set(op.Step{ID: "service", Action: "restart", Target: "nibfin-host-42.service"}, h.image == newRef, h.image, "old image")
 	return h.failRB
 }
-func (h *fakeNibfinHost) ActionsRunners(context.Context) (int, error) { return h.runners, nil }
+func (h *fakeNibfinHost) ActionsRunners(context.Context) (int, error) {
+	h.runnerReads++
+	return h.runners, nil
+}
 
 // fakeRedeployer redeploys by setting the Worker's build.
 type fakeRedeployer struct {

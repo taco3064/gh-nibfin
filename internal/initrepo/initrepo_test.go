@@ -18,6 +18,7 @@ import (
 	"github.com/cli/go-gh/v2/pkg/api"
 
 	"github.com/taco3064/gh-nibfin/internal/op"
+	"github.com/taco3064/gh-nibfin/internal/profile"
 	"github.com/taco3064/gh-nibfin/internal/templates"
 )
 
@@ -190,7 +191,7 @@ func (f *fakeGitHub) serve(method string, u *url.URL, in map[string]any) (any, e
 		if f.appStatus != 0 {
 			return nil, httpErr(f.appStatus, "fake")
 		}
-		slug := "nibfin-" + strings.ToLower(f.login())
+		slug := "nibfin-" + strings.ToLower(f.login()) + profile.Suffix()
 		if f.appOwner == 0 || p != "apps/"+slug {
 			return nil, httpErr(404, "Not Found")
 		}
