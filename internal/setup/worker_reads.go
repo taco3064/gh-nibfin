@@ -56,8 +56,8 @@ type JobRecord struct {
 	Result    string
 }
 
-// WorkerLive is GET /live: counts only, without any host, Runner,
-// repository or Issue name.
+// WorkerLive holds the counts of GET /live. Job details the answer may hold
+// are not read.
 type WorkerLive struct {
 	HostsOnline int
 	HostsTotal  int
