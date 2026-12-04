@@ -9,7 +9,6 @@ describe('labelStates', () => {
       'no-scope',
       'paused',
       'pending',
-      'multiple-assignees',
       'blocked',
       'no-assignee',
       'scope',

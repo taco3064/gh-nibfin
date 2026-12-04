@@ -15,48 +15,54 @@ arguments.
 
 <Card title="In this section">
 
-How Runners are added, kept running, removed and given a model on each host. Read it before your first `runner add`, or when a Runner goes offline.
+How Runners are added, kept running, removed and given a model on each host. Read it before your first `runner add`, or when a host goes offline.
 
 </Card>
 
-A Runner is the official GitHub Actions runner, set up by gh nibfin to run
-Nibfin's Jobs in Podman containers on your machine. On Linux the Runners live on
-the host. On Windows and macOS they live inside the `podman machine` Linux VM.
+A Runner is one agent slot of **nibfin-host**, the service that runs Nibfin's Jobs
+in Podman containers on your machine. Each Runner works on one Job at a time for
+one provider. On Linux nibfin-host is a systemd user service on the host. On
+Windows and macOS it runs inside the `podman machine` Linux VM. It only connects
+out to your Nibfin Worker and opens no inbound port.
 
 ### Adding Runners
 
 [`gh nibfin runner add <claude|codex> [--count N]`](../cli/#runner-add) adds N
-Runners for one provider, two by default.
+Runners for one provider, two by default. Run
+[`gh nibfin setup`](../quick-start/#2-set-up-your-nibfin-app-and-worker) once for
+your account first.
 
 <Steps>
 
-1. **Run `gh nibfin runner add <claude|codex> [--count N]`** in the repository
-   that becomes your execution repository.
+1. **Run `gh nibfin runner add <claude|codex> [--count N]`** on the machine where
+   the agents should run, from any directory.
 
 2. **Log in when asked.** When the provider is not logged in yet, `runner add`
    runs [`login`](../cli/#login) for it.
 
-3. **Run it again if it was interrupted.** An interrupted `runner add` is
-   finished by running it again.
-
 </Steps>
 
-- The first Runner on a host registers to the repository of the current
-  directory. That repository is your **execution repository**: every other
-  repository you prepare with `init` sends its Jobs there. Later Runners reuse
-  it from any directory.
-- Each Runner gets the label `nibfin-<user id>`, your GitHub user id. A stage Job
-  of an Issue assigned to you runs on a Runner with that label.
-- Each Runner's `.env` names its provider as `NIBFIN_PROVIDER`, and the Job
-  takes the provider from the Runner that picks it up. No Issue, repository
-  variable or workflow input chooses it.
+- The first run on a host installs nibfin-host and registers the host with your
+  Nibfin Worker. The Worker gives the host its own key, which stays on that host.
+- The Runners work on Issues whose first Assignee is you, in every repository you
+  registered with [`init`](../cli/#init).
+- The provider comes from the Runner that takes the Job. No Issue or repository
+  setting chooses it.
+- Each GitHub user on a host has their own nibfin-host, with their own Runners.
 
 To use both providers, add Runners for each. To switch a provider, remove its
 Runners and add Runners for the other.
 
+#### Finding the Worker
+
+`setup` records your Worker's URL and your App's public identifiers in a secret
+gist of your own GitHub account. The record holds no key, secret or token. The other
+commands read it with your `gh` login, so they find the Worker without a Cloudflare
+sign-in. If you delete the gist, run `setup` again to write it.
+
 ### Always on
 
-A Runner only takes Jobs while it runs, so `runner add` keeps it running while
+nibfin-host only takes Jobs while it runs, so `runner add` keeps it running while
 the host is on. It never changes power or sleep settings.
 
 <Tabs syncKey="platform">
@@ -80,8 +86,8 @@ When the host's last Runner goes, the LaunchAgent goes with it.
   </TabItem>
   <TabItem label="Linux">
 
-The Runners are systemd user services, and linger keeps them running after
-you log out.
+nibfin-host is a systemd user service, and linger keeps it running after you log
+out and starts it when the host boots.
 
   </TabItem>
 </Tabs>
@@ -91,35 +97,56 @@ you log out.
 [`gh nibfin runner remove <claude|codex> [--count N] [--delete-login]`](../cli/#runner-remove)
 removes N Runners of a provider, all of them without `--count`.
 
-- Runners left unfinished by an interrupted command go first, then idle ones. A busy Runner stops taking new Jobs and is removed
-  after its Job ends; the command waits and never cancels the Job.
-- Each removal deletes the GitHub registration, the service and the Runner's
-  directory, then reads back how many remain.
-- `--delete-login` also deletes the provider's login once no Runner of it
-  remains on the host.
+- The Runners go at once: your Worker sends no new Job beyond the new number, and
+  Jobs already running finish.
+- When no Runner of any provider is left, the command waits for running Jobs to end,
+  stops nibfin-host and revokes the host's key.
+- `--delete-login` also deletes the provider's login, once no Runner of it remains
+  and no Job of it runs.
 
 ### Offline Runners
 
-[`gh nibfin status`](../cli/#status) shows whether the machine runs and each
-Runner's service against GitHub's online, offline and busy state. A Job for an
-Assignee whose Runners are all offline waits in GitHub's queue for one of them;
-it is not moved to someone else. A Job that waits past GitHub's queue limit
-never starts, and the Issue waits until you wake it. See
-[An offline Runner](../cli/#an-offline-runner).
+[`gh nibfin status`](../cli/#status) shows whether the machine runs, nibfin-host's
+service, its connection to your Worker and its Runners.
+
+While all your hosts are offline, work for you waits in your Worker's queue. The Issue
+gets no `pending` and the work is not moved to someone else. It runs in order when a
+host connects again. See [An offline Runner](../cli/#an-offline-runner).
 
 ### Choosing a Runner's model
 
-Each Runner chooses the model its Jobs use, the same way it chooses its
-provider:
+The model is set per provider in nibfin-host's settings, on the Linux host or inside
+the `podman machine`. `<user id>` is your GitHub user id, which
+`gh api user --jq .id` prints.
 
-- Add `NIBFIN_MODEL=<model>` to a Runner's `.env` to set the model for that
-  Runner only. Without it, Core's default for the Runner's provider applies
-  (Claude: Opus; Codex: the Codex CLI's own default). `runner add` does not
-  write this line, and `runner add` and `upgrade` keep it.
-- The runner reads its `.env` when it starts, so restart the Runner after a
-  change.
-- No repository variable chooses the model. An old `NIBFIN_MODEL` repository
-  variable is unused and can be deleted.
+<Steps>
+
+1. **Open the settings.** On Windows and macOS, run `podman machine ssh` first. The
+   file is below `$XDG_DATA_HOME` instead of `~/.local/share` when that is set.
+
+   ```sh
+   vi ~/.local/share/nibfin/host/<user id>/settings.json
+   ```
+
+2. **Add `model` to the provider** and leave everything else as it is:
+
+   ```json
+   "providers": {
+     "claude": { "slots": 2, "model": "<model>" }
+   }
+   ```
+
+3. **Restart nibfin-host**, which reads its settings only when it starts. Running Jobs
+   continue.
+
+   ```sh
+   systemctl --user restart nibfin-host-<user id>.service
+   ```
+
+</Steps>
+
+Without `model`, Nibfin's default for the provider applies (Claude: Opus; Codex: the
+Codex CLI's own default). `runner add` and `upgrade` keep the setting.
 
 ## The Claude login and connectors
 
@@ -284,85 +311,80 @@ policy, and does not affect the Job.
 
 <Card title="In this section">
 
-How team members add Runners of their own to your execution repository, and how those Runners are removed. For Owners adding team members' machines.
+How team members and organization members run Nibfin on their own machines, and how that access is withdrawn. For anyone who works on a repository with others.
 
 </Card>
 
-Team members can add their own Runners to your execution repository, so Issues
-assigned to them run on their machines.
+A collaborator runs Nibfin with their own App, Worker and host. Issues whose first
+Assignee is them then run on their machine.
 
 ### Joining
 
 <Steps>
 
-1. **The Owner invites them.** Making someone a collaborator with write access
-   to the execution repository approves their Runners. There is no other
-   approval step.
-2. **They add an SSH key to their GitHub account.** `runner add` needs a key
-   pair in `~/.ssh` (`ssh-ed25519` or `ssh-rsa`) whose public key is on their
-   account. Without one it stops before any change (`ssh_key_missing`) and
-   names the steps: `ssh-keygen -t ed25519`, then
-   `gh ssh-key add ~/.ssh/id_ed25519.pub` (run
-   `gh auth refresh -s write:public_key` first when `gh` asks for it).
-3. **They run `gh nibfin runner add <claude|codex>` in a clone of the execution
-   repository.** Registering a Runner needs admin, so the command opens a
-   `Nibfin runner request` Issue. The Owner's `nibfin-runner-request.yml`
-   workflow checks the requester's write access, then answers with a
-   registration token encrypted to their SSH key. `runner add` decrypts it on
-   their host, registers, and closes the request. It waits up to 10 minutes for
-   the answer.
+1. **The collaborator gets write access** to the repository, so Issues can be
+   assigned to them.
+
+2. **They set up Nibfin for themselves,** with their own GitHub and Cloudflare
+   accounts and on their own machine:
+
+   ```sh
+   gh nibfin setup
+   gh nibfin runner add claude
+   ```
+
+3. **They register the repository with their own Worker:**
+
+   ```sh
+   gh nibfin init -R OWNER/REPO
+   ```
+
+   Without admin rights on the repository, `init` changes none of its settings. It
+   prints the install link of the collaborator's App.
+
+4. **An admin opens that link and installs the App** on the repository. Installing it
+   is the approval. For an organization's repository, an organization owner may have
+   to do it, because the App asks to read the repository's administration settings
+   ([GitHub's rule](https://docs.github.com/en/apps/using-github-apps/installing-a-github-app-from-a-third-party)).
 
 </Steps>
 
-**Private and public execution repositories.** Only a private execution
-repository gets a deploy key. Before it opens the request, `runner add` creates
-a dedicated read-only key on the collaborator's host and sends its public key.
-The Owner's request workflow adds it to the repository as the deploy key
-`nibfin-runner-<login>`. A public execution repository is read directly with no
-key.
+- The collaborator's App can write only to repositories where it is installed.
+- Neither side gets the other's credentials.
+- Job records and logs stay with the collaborator, on their Worker and host.
 
-### Only official Jobs
+### Withdrawing access
 
-A collaborator's Runners get a job-started hook. It lets a Job run only when it
-comes from the execution repository's `nibfin-shared-runner.yml`, is assigned to
-the Runner's owner, matches the official workflow files, uses a signed official
-Nibfin image, and calls nibfin-core's Action at the commit that image was built
-from. Any other Job fails before its first step. On a private repository the hook
-reads the workflow with the deploy key.
+An admin uninstalls the collaborator's App from the repository to withdraw the
+approval. The collaborator's own `gh nibfin runner remove` affects only their host.
 
-`runner add` renders the official files from the latest image. After the Owner
-upgrades the repository's workflows, run `runner add` again.
+### An organization's Runners
 
-The hook keeps other workflows off the collaborator's host. It does not
-protect against the code an official Job runs inside its container.
+An organization can have its own App and Worker, which its members share. An admin sets
+them up once with `gh nibfin setup --org ORG`; see [Organization](../organization/).
 
-### Removing a collaborator's Runners
+An active member then registers their own host with the organization's Worker:
 
-<Steps>
+```sh
+gh nibfin runner add claude --org ORG --worker URL
+```
 
-1. **The collaborator runs `gh nibfin runner remove`.** It only cleans their
-   own host: GitHub lets only an admin delete registrations.
-
-2. **The Owner deletes the Runner registrations** under
-   **Settings → Actions → Runners**.
-
-3. **On a private execution repository, the Owner deletes the deploy key**
-   `nibfin-runner-<login>` under **Settings → Deploy keys**.
-
-</Steps>
-
-A collaborator's `gh nibfin status` shows their local services only. GitHub's
-online and busy state needs admin, so it shows as `needs admin`.
+- The admin gives the member the Worker's URL, which `setup` shows. It is needed only
+  the first time: the host keeps it. The admin who ran `setup --org` can leave
+  `--worker` out.
+- Members need no Cloudflare account. Their `gh` login needs the `read:org` scope:
+  `gh auth refresh -s read:org`.
+- One nibfin-host serves one Worker. If the host already has Runners on your own
+  Worker, remove them first.
 
 :::caution[Only for teams that trust each other]
-An official Job runs the Owner's repository code with the collaborator's
-provider CLI login, and a collaborator's Jobs carry the Owner's Nibfin token, the
-GitHub credential `init` stored as `NIBFIN_GITHUB_TOKEN`. Add collaborators'
-Runners only within a team whose members trust each other with both.
+A collaborator's host runs the repository's code and uses the collaborator's own
+provider CLI login. Work this way only within a team whose members trust each other
+with that.
 :::
 
 :::note[Windows]
-On Windows the Runners live in a WSL-based VM, and WSL can read and write the
+On Windows nibfin-host runs in a WSL-based VM, and WSL can read and write the
 Windows user folder. gh nibfin does not change that setting.
 :::
 
@@ -370,39 +392,28 @@ Windows user folder. gh nibfin does not change that setting.
 
 <Card title="In this section">
 
-How Nibfin picks one Assignee for each Job, and the consent step before work for someone else starts. For Issues with several Assignees or an Assignee other than the Owner.
+Who runs an Issue, and the consent step before work for someone else starts. For Issues assigned to anyone other than the repository's owner.
 
 </Card>
 
-Nibfin dispatches an Issue to one person, chosen from its Assignees each time
-it dispatches.
+Assign an Issue to one person. Nibfin runs it on that person's hosts.
 
 ### Who gets the Job
 
-In the order GitHub lists the Assignees:
-
-1. The first Assignee with an **online** Runner in the execution repository
-   gets the Job. A busy Runner counts as online, and the Job queues on it.
-2. If every Assignee's Runners are offline, the first Assignee who has **any**
-   Runner gets the Job, and it waits until one of their Runners comes online.
-3. If no Assignee has a Runner, it is an ordinary assignment: Nibfin does
-   nothing and leaves no comment.
-
-Changing the Assignees does not stop a queued or running run. The next dispatch
-uses the new list. All runs of one Issue share a concurrency group, so an Issue
-never has two Writers at once.
-
-**Why one person.** A workflow's `runs-on` labels must
-[all match](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)
-one Runner, so a single Job cannot target several people's labels. Runner
-groups, which could pool them, are an organization and enterprise feature.
-So Nibfin picks the person first and targets their label.
+- Only the **first Assignee** GitHub returns counts. Other Assignees' Workers do
+  nothing.
+- If the first Assignee has not registered the repository with their Worker, it is an
+  ordinary assignment: Nibfin does nothing and leaves no comment.
+- If all their hosts are offline, the work waits in their Worker's queue. It is never
+  moved to someone else.
+- Changing the Assignee does not stop queued or running work. The next dispatch uses
+  the new first Assignee.
+- An Issue has one Job at a time, so it never has two Writers at once.
 
 ### Consent before work starts
 
-When an Issue's Assignees include anyone other than the execution repository's
-Owner, Nibfin adds `pause` once and comments for each such Assignee, mentioning
-them. It dispatches nothing yet. Each of them is asked once per Issue.
+When the first Assignee does not own the Issue's repository, Nibfin adds `pause` and
+asks them in a comment before any work starts. Each person is asked once per Issue.
 
 Removing `pause` is the go-ahead: read the Issue, then remove the label, or run
 `gh nibfin resume <issue>`. This step is about consent, not security.
@@ -460,16 +471,11 @@ the base branch requires approving reviews:
 - The reviewer can review by hand, or first with their own agent on their own
   machine. Either way the approval is their own GitHub account.
 
-Existing repositories get the review trigger with
-[`gh nibfin upgrade`](../cli/#upgrade).
-
-:::caution[An Owner-only repository cannot require approvals]
-Nibfin opens pull requests with the Owner's token, so the Owner is their
-author, and GitHub does not let
-[authors approve their own pull requests](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/approving-a-pull-request-with-required-reviews).
-In a repository where only the Owner can review and approvals are required,
-Nibfin's pull requests can never merge.
-:::
+Nibfin's pull requests are opened by your Nibfin App's bot, `<slug>[bot]`. GitHub does
+not let
+[authors approve their own pull requests](https://docs.github.com/en/pull-requests/how-tos/review-pull-requests/approving-a-pull-request-with-required-reviews),
+but the bot is the author, so you can approve them yourself, also when you are the only
+person in the repository.
 
 ## Dashboard
 
@@ -485,33 +491,37 @@ first page that opens that URL gets the only session, with the same access as
 your `gh` login, so keep the URL private and restart the command for a new
 one.
 
-It has three views. It opens on **Runners** while the host has no Runner yet,
-with a guide to `runner add` and then `init`, and on **Person** otherwise.
+It has three views. It opens on **Runners** while this host has no Runner yet, with a
+guide to `setup`, `runner add` and `init`, and on **Person** otherwise.
 
 ### Person
 
-![The Person view: open Issues with scope assigned to you, grouped by repository, each with its stage, Pause or Resume, and its runs.](../../assets/dashboard/person.png)
+![The Person view: open Issues with scope assigned to you, grouped by repository, each with its stage, Pause or Resume, and its Nibfin Jobs.](../../assets/dashboard/person.png)
 
 Your open Issues with `scope`, grouped by repository. Each Issue shows its stage
-from the labels, `pending` or `pause`, its Nibfin runs, and Pause or Resume. The
+from the labels, `pending` or `pause`, its Nibfin Jobs, and Pause or Resume. The
 view updates live.
 
 ### Repositories
 
-![The Repositories view of a repository: health lights for Nibfin runs, image and workflows, an Upgrade button, and the Issue dependency graph.](../../assets/dashboard/repo.png)
+![The Repositories view of a repository: registered with the Nibfin Worker, health lights for Nibfin runs, image and Worker connection, and the Issue dependency graph.](../../assets/dashboard/repo.png)
 
-Pick one of your repositories that use Nibfin, or enter `OWNER/REPO`. It shows
-whether a Nibfin run succeeded since the workflows last changed, the image the
-workflows use, `init` or `upgrade`, and a graph of the open Issues and what
-blocks them.
+Pick one of your registered repositories, or enter `OWNER/REPO`. It shows whether the
+repository is registered with your Worker, `init`, a graph of the open Issues and what
+blocks them, and three lights:
+
+- **Nibfin runs:** whether the repository's last Job succeeded.
+- **Image:** whether nibfin-host uses the latest image.
+- **Worker connection:** whether nibfin-host is connected to your Worker.
 
 ### Runners
 
-![The Runners view: the podman machine with its free memory, then each provider's login and Runners, busy, idle or offline.](../../assets/dashboard/runner.png)
+![The Runners view: the podman machine with its free memory, nibfin-host and its Worker connection, then each provider's login and Runners, busy or idle.](../../assets/dashboard/runner.png)
 
-The podman machine and its free memory, then each provider's login and Runners:
-busy with which Issue, idle or offline. From here you add and remove Runners and
-log in.
+The podman machine and its free memory, nibfin-host, then each provider's login and
+Runners: busy with which Issue, idle or offline. **Open log** shows the log of a Job on
+this host. Below are your Worker's queue and the busy periods of the last 24 hours. From
+here you run `setup`, add and remove Runners, log in and `upgrade`.
 
 ### Operations
 

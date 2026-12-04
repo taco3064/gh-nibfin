@@ -21,7 +21,9 @@ the original cause and the message says what to do next; see
 [Common failure codes](#common-failure-codes).
 
 The reference below is generated from the commands' own definition, the same
-source the Dashboard builds its forms from, so it always matches the CLI.
+source the Dashboard builds its forms from, so it always matches the CLI. Some help
+texts also describe the earlier behaviour for accounts that have not run `setup`; this
+website describes Nibfin after `setup`.
 
 <CommandIndex commands={commands} />
 
@@ -42,7 +44,8 @@ stopped, an expired login, low memory on the Runner host or a rejected push.
 While `pending` is present, nothing runs for that Issue.
 
 1. Open the Issue, or its pull request, and read Nibfin's comment. It names the
-   cause code, the message and the run, whose log has the full output.
+   cause code, the message and the Job's id. The [Job's log](#reading-a-jobs-log) has the
+   full output.
 2. Fix the cause the comment names. A comment that says the failure _looks
    temporary_ (a network or GitHub error, or a single agent run that went
    wrong) needs no fix.
@@ -51,8 +54,22 @@ While `pending` is present, nothing runs for that Issue.
    reruns the unfinished stage.
 
 There is no retry limit: every stage that stops leaves `pending` with its
-comment. A Job that never started, such as one that waited too long for an
-offline Runner, leaves none; see [An offline Runner](#an-offline-runner).
+comment. Work that waits for an offline host has not stopped and gets no `pending`;
+see [An offline Runner](#an-offline-runner).
+
+### Reading a Job's log
+
+The log is on the host that ran the Job, which keeps it for 7 days.
+
+- **In the Dashboard,** use **Open log** in the Runners view while nibfin-host still
+  lists the Job.
+- **Otherwise,** run this where nibfin-host runs: on the Linux host, or after
+  `podman machine ssh` on Windows and macOS. `<user id>` is your GitHub user id, which
+  `gh api user --jq .id` prints.
+
+  ```sh
+  podman exec nibfin-host-<user id> nibfin host log <job id>
+  ```
 
 ### Common failure codes
 
@@ -63,19 +80,15 @@ offline Runner, leaves none; see [An offline Runner](#an-offline-runner).
 - `machine_missing`: Windows or macOS has no `podman machine`. Run `podman machine init`.
 - `machine_start_failed`: The `podman machine` did not start. Start it with `podman machine start` and read its error.
 - `machine_stopped`: `status` could not read a part because the machine is stopped. `status` never starts it; see [An offline Runner](#an-offline-runner).
-- `no_runners`: The host has no Runner of that provider. Run `gh nibfin runner add <provider>` first.
+- `no_runners`: The host has no nibfin-host of yours, or no Runner of that provider. Run `gh nibfin runner add <provider>` first.
 - `not_logged_in`: The provider CLI is not logged in after `login` or `runner add`. Run `gh nibfin login <provider>` again.
-- `scope_missing`: Your `gh` login lacks a scope the command needs. Run `gh auth refresh -s workflow`.
-- `not_initialized`: `upgrade` found no Nibfin workflows. Run `gh nibfin init` first.
-- `runner_repo_conflict`: The host's Runners serve another repository than the plan expects. All Runners on a host serve one execution repository; plan again from it.
-- `runner_install_failed`: A Runner could not be installed, for example a refused `sudo` in the VM. Run the command the message names inside the VM, then `runner add` again.
+- `scope_missing`: Your `gh` login lacks a scope the command needs. Run the `gh auth refresh` command the message names, for example `gh auth refresh -s gist`.
+- `runner_install_failed`: nibfin-host could not be installed, changed or started. Fix what the message names where nibfin-host runs, then run the command again.
 - `autostart_failed`: The task or LaunchAgent that keeps the machine up could not be set. Read the message; nothing after it was changed.
-- `unsupported_host`: The host lacks something a Runner needs, such as WSL 2 or `git` and `ssh` for a private repository. Install what the message names, for example `wsl --update`.
-- `ssh_key_missing`: A collaborator has no SSH key on their GitHub account. Run `ssh-keygen -t ed25519` and `gh ssh-key add ~/.ssh/id_ed25519.pub`, then `runner add` again.
-- `ssh_key_locked`: The SSH key's passphrase could not be asked or was wrong three times. Run `runner add` in a terminal.
-- `runner_request_refused`: The runner request was refused, for example without write access. Ask the repository's Owner to add you as a collaborator with write access.
-- `runner_request_timeout`: The runner request got no answer within 10 minutes. Run `runner add` again.
-- `runner_request_failed`: The request Issue was closed, or its answer could not be read. Run `runner add` again.
+- `unsupported_host`: The host lacks something nibfin-host needs, such as WSL 2 or a Podman with Quadlet. Install or upgrade what the message names, for example `wsl --update`.
+- `worker_missing`: The command found no usable record of your Nibfin Worker. Run `gh nibfin setup`, which writes it. With `--org`, ask an admin of the organization for the Worker URL and pass it as `--worker URL`.
+- `not_org_member`: You are not an active member of the organization you named with `--org`. Accept the invitation, or ask an admin to add you.
+- `worker_error`: Your Nibfin Worker refused a request or did not answer. The message has the Worker's own code and reason.
 - `listen_failed`: The Dashboard's port is taken. Use another `--port`, or leave it out for any free port.
 - `proof_invalid`: The Dashboard's session URL was wrong or already used. Restart `gh nibfin dashboard` for a new URL.
 
@@ -87,8 +100,11 @@ offline Runner, leaves none; see [An offline Runner](#an-offline-runner).
 - `STAGE_BLOCKED`: The stage stopped and named something only a person can decide or supply. Read the comment, answer or fix it on the Issue, then remove `pending`.
 - `STAGE_PROTECTED_PATH`: The branch changed a [protected path](../setup/#protected-paths). Change that path through your own maintenance route, then remove `pending`.
 - `STAGE_PUSH_REJECTED`: GitHub rejected the push of the branch. Check the branch's rules and its remote head, then remove `pending`.
+- `JOB_FAILED`: The Job's container ended with an error. Read the [Job's log](#reading-a-jobs-log), fix what it names, then remove `pending`.
+- `STAGE_IMAGE_PULL_FAILED`: nibfin-host could not pull the Nibfin image. Check the host's network and disk space, then remove `pending`.
+- `HOST_CONTAINER_START_FAILED`: Podman could not start the Job's container. Fix what Podman's error in the comment names, then remove `pending`.
 - `STAGE_HOST_MEMORY_LOW`: The Runner host had too little free memory to start an agent. Free memory or lower the number of Runners, then remove `pending`.
-- `STAGE_NO_PROGRESS`: The stage ended without progress, and the same stage would run again. Read the comment and the run log, fix what they name, then remove `pending`.
+- `STAGE_NO_PROGRESS`: The stage ended without progress, and the same stage would run again. Read the comment and the [Job's log](#reading-a-jobs-log), fix what they name, then remove `pending`.
 - `AGENT_USAGE_LIMIT`: The provider's usage limit was reached. Remove `pending` after the reset time the comment gives.
 - `GITHUB_READ_FAILED`: A read from GitHub failed. Usually temporary: remove `pending` to retry.
 
@@ -96,31 +112,27 @@ offline Runner, leaves none; see [An offline Runner](#an-offline-runner).
 
 ### An offline Runner
 
-`gh nibfin status` shows the host: whether the `podman machine` runs, each
-Runner's service, and GitHub's online, offline and busy state for it.
+`gh nibfin status` shows whether the `podman machine` runs, nibfin-host's service, its
+connection to your Worker (`connecting`, `connected` or `key-refused`) and its
+Runners.
 
-- **Windows and macOS.** The Runners run inside the `podman machine`, so they
-  are offline whenever it is stopped. Run `podman machine start`. `runner add`
-  set up the Windows task `Nibfin podman machine` or the macOS LaunchAgent that
-  starts it at login (and on Windows, on resume from sleep); `status` reports
-  it as `present`, `outdated` or `absent`. Run `runner add` again to restore
-  it.
-- **Linux.** The Runners are systemd user services with linger, so they run from
-  boot. A stopped service shows as not active in `status`.
-- **A collaborator's Runners.** Reading GitHub's online state needs admin of the
-  execution repository, so `status` shows only the local service, with GitHub
-  as `needs admin`.
+- **Windows and macOS.** nibfin-host runs inside the `podman machine`, so its Runners
+  are offline whenever the machine is stopped. Run `podman machine start`.
+  `runner add` set up the Windows task `Nibfin podman machine` or the macOS LaunchAgent
+  that starts it at login (and on Windows, on resume from sleep); `status` shows
+  whether it is there. Adding a Runner sets it up again.
+- **Linux.** nibfin-host is a systemd user service with linger, so it runs from boot.
+  When `status` shows the service as not active, read its log with
+  `journalctl --user -u nibfin-host-<user id>.service`.
+- **`connecting`.** The service runs but has no connection to your Worker yet. It keeps
+  trying on its own; check the host's network.
+- **`key-refused`.** Your Worker no longer accepts the host's key. Adding a Runner with
+  `gh nibfin runner add <provider> --count 1` registers the host again.
 
-`gh nibfin runner remove` deletes a busy Runner's GitHub registration once its
-Job ends; it waits and never cancels the Job. One Runner's failure does not stop
-the others, and the remaining Runners are read back even after a failure. A
-Runner that GitHub reports offline while its Job still runs fails alone: run
-`runner remove` again once it is back or its Job is resolved.
+While all your hosts are offline, work for you waits in your Worker's queue. The Issue
+gets no `pending`, no event is lost and the work is not moved to someone else. When a
+host connects, it runs in order; you do not need to wake the Issue.
 
-A Job assigned while every Runner of its Assignee is offline waits in GitHub's
-queue for one of them to come online. It is not moved to someone else.
-
-GitHub ends a Job that waits longer than its queue limit for self-hosted
-Runners. That Job never started, so Nibfin adds no `pending` and the Issue
-waits. Once a Runner is online, wake the Issue with a label change, for example
-`gh nibfin pause <issue>` and then `gh nibfin resume <issue>`.
+`gh nibfin runner remove` lowers the number of Runners at once, and running Jobs finish.
+When it removes the host's last Runner, it waits for running Jobs, then stops nibfin-host
+and revokes the host's key. If you stop it while it waits, run it again to finish.

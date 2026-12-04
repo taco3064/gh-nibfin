@@ -57,13 +57,6 @@ export const labelStates: LabelState[] = [
     meaning: 'Nibfin asked a person to act in a marked comment. Removing pending resumes it.',
   },
   {
-    id: 'multiple-assignees',
-    when: 'More than one Assignee',
-    labels: [],
-    outcome: 'waits',
-    meaning: 'Nibfin runs an Issue for exactly one Assignee.',
-  },
-  {
     id: 'blocked',
     when: 'Blocked by an undelivered Issue',
     labels: ['delivered'],
@@ -75,7 +68,7 @@ export const labelStates: LabelState[] = [
     when: 'No Assignee',
     labels: [],
     outcome: 'waits',
-    meaning: 'The Assignee’s Runners do the work, so someone must be assigned.',
+    meaning: 'The first Assignee’s Runners do the work, so assign one person.',
   },
   {
     id: 'scope',

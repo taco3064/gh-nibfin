@@ -43,12 +43,13 @@ describe('architecture', () => {
     expect(crossings('TB')).toEqual([])
   })
 
-  it('has the three groups and puts each part in its group', () => {
-    expect(architecture.groups?.map((g) => g.id)).toEqual(['person', 'host', 'github'])
+  it('has the four groups and puts each part in its group', () => {
+    expect(architecture.groups?.map((g) => g.id)).toEqual(['person', 'github', 'cloudflare', 'host'])
     const groups: Record<string, string[]> = {
       person: ['cli', 'dashboard'],
-      host: ['machine', 'runners', 'job', 'login'],
-      github: ['peer', 'exec', 'hosted', 'image'],
+      github: ['app', 'repo', 'image'],
+      cloudflare: ['worker'],
+      host: ['machine', 'nibfin-host', 'job', 'login'],
     }
     for (const [group, ids] of Object.entries(groups)) {
       for (const id of ids) expect(node(id)?.group, id).toBe(group)
@@ -60,32 +61,46 @@ describe('architecture', () => {
     for (const e of architecture.edges) expect(e.label, `${e.from} -> ${e.to}`).toBeTruthy()
   })
 
-  it('draws the wake, route, dispatch, stage Job and image paths', () => {
-    expect(edge('peer', 'exec')?.label).toMatch(/wakes the Issue/)
-    expect(edge('exec', 'hosted')?.label).toMatch(/route \(public\)/)
-    expect(edge('hosted', 'exec')?.label).toMatch(/dispatches/)
-    expect(edge('exec', 'runners')?.label).toMatch(/stage Jobs/)
-    expect(edge('exec', 'runners')?.label).toMatch(/route \(private\)/)
-    expect(edge('runners', 'job')).toBeDefined()
-    expect(edge('machine', 'runners')).toBeDefined()
+  it('draws the path from a repository event to the job container and back', () => {
+    expect(edge('repo', 'app')?.label).toMatch(/events/)
+    expect(edge('app', 'worker')?.label).toMatch(/signed webhooks/)
+    expect(edge('worker', 'nibfin-host')?.label).toMatch(/Jobs/)
+    expect(edge('nibfin-host', 'job')?.label).toMatch(/starts/)
+    expect(edge('job', 'repo')?.label).toMatch(/pushes and pull requests/)
     expect(edge('image', 'job')?.label).toMatch(/pull by digest/)
     expect(edge('login', 'job')?.label).toMatch(/mounted/)
+  })
+
+  it('shows that the host only connects out', () => {
+    expect(edge('nibfin-host', 'worker')?.label).toMatch(/connects out/)
+    expect(node('nibfin-host')?.detail).toMatch(/no inbound port/)
+    const intoHost = architecture.edges.filter((e) => e.to === 'nibfin-host').map((e) => e.from)
+    expect(intoHost.sort()).toEqual(['cli', 'machine', 'worker'])
+  })
+
+  it('draws what the commands set up', () => {
+    expect(edge('cli', 'app')?.label).toMatch(/^setup/)
+    expect(edge('cli', 'worker')?.label).toMatch(/^setup/)
+    expect(edge('cli', 'nibfin-host')?.label).toMatch(/^runner add/)
+    expect(edge('machine', 'nibfin-host')).toBeDefined()
     expect(node('dashboard')?.detail).toMatch(/gh nibfin dashboard/)
     expect(node('dashboard')?.detail).toMatch(/127\.0\.0\.1 only/)
   })
 
-  it('shows the Secret in both repositories and the token path into the Job', () => {
-    for (const repo of ['peer', 'exec']) {
-      expect(node(repo)?.badges).toContain('NIBFIN_GITHUB_TOKEN')
-      expect(edge('cli', repo)?.label).toMatch(/^init: Secret/)
-    }
-    const intoJob = architecture.edges.filter((e) => e.to === 'job' && /Secret|token/i.test(e.label ?? ''))
-    expect(intoJob).toHaveLength(1)
-    expect(intoJob[0].label).toMatch(/for Nibfin, never the agent/)
+  it('keeps the App key and the webhook secret in the Worker only', () => {
+    const credential = /private key|webhook secret/i
+    const holders = architecture.nodes.filter((n) => [n.title, n.detail ?? '', ...(n.badges ?? [])].some((text) => credential.test(text)))
+    expect(holders.map((n) => n.id)).toEqual(['worker'])
+    expect(node('worker')?.badges).toEqual(['App private key', 'webhook secret'])
+    expect(node('worker')?.detail).toMatch(/as secrets/)
+    for (const e of architecture.edges) expect(e.label).not.toMatch(credential)
+    expect(edge('worker', 'nibfin-host')?.label).toMatch(/short-lived tokens/)
   })
 
-  it('draws pushes and pull requests to both repositories', () => {
-    for (const repo of ['peer', 'exec']) expect(edge('job', repo)?.label).toMatch(/pushes and pull requests/)
+  it('puts no Nibfin file or Secret in the repository', () => {
+    expect(node('repo')?.detail).toMatch(/no Nibfin files/)
+    expect(JSON.stringify(node('repo'))).not.toMatch(/secret|workflow/i)
+    expect(architecture.edges.filter((e) => e.from === 'cli' && e.to === 'repo')).toEqual([])
   })
 
   it('uses only badge terms the page states', () => {
