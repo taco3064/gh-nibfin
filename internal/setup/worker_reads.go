@@ -7,15 +7,17 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/taco3064/gh-nibfin/internal/ghretry"
 	"github.com/taco3064/gh-nibfin/internal/op"
 )
 
 // This file is what status and the Dashboard read from a Nibfin Worker
-// (Proposal R4.58, R5.43, R5.46, R5.50, R5.90; nibfin-core
-// src/worker/README.md): its hosts, queue and 24-hour job records with the
-// host key (GET /status), its counts without a credential (GET /live), and
+// (Proposal R4.58, R5.43, R5.46, R5.50, R5.90, R7.14; nibfin-core
+// src/worker/README.md): its hosts, queue, queued and running jobs,
+// diagnostics and 24-hour job records with the host key (GET /status), its counts without a credential (GET /live), and
 // the registered repositories with the gh token (GET /repos). Each read
 // only reads, and every value is checked before it is returned.
 
@@ -28,6 +30,41 @@ type WorkerStatus struct {
 	// Invalid counts the hosts and records left out because a field is not
 	// what the Worker documents.
 	Invalid int
+	// Jobs are the queued and running jobs in the Worker's order, and
+	// Diagnostics what it found wrong in registered repositories' settings.
+	// Each is nil when the Worker sends none, as one from before the field
+	// does, and empty when it has nothing to list.
+	Jobs        []WorkerJob
+	Diagnostics []WorkerDiagnostic
+	// InvalidItems counts the jobs and diagnostics left out as invalid; a
+	// list that is not an array counts as one.
+	InvalidItems int
+}
+
+// WorkerJob is one queued or running job (R5.43).
+type WorkerJob struct {
+	// Repo is OWNER/REPO; the job is about Issue or, when Issue is 0, the
+	// commit SHA.
+	Repo  string
+	Issue int
+	SHA   string
+	Stage string
+	// State is queued or running.
+	State string
+	// Host and Online name a running job's host and whether it is online;
+	// "" and nil for a queued job.
+	Host   string
+	Online *bool
+	// Waiting is the code of why the job waits, "" when it does not.
+	Waiting string
+}
+
+// WorkerDiagnostic is something the Worker found wrong in a registered
+// repository's settings, such as an invalid offlineRequeueMinutes (R7.14).
+type WorkerDiagnostic struct {
+	Repo    string
+	Code    string
+	Message string
 }
 
 // WorkerHost is one host registered with the Worker.
@@ -117,6 +154,9 @@ func (rw RecordedWorker) HostStatus(ctx context.Context, key string) (WorkerStat
 			EndedAt   float64 `json:"endedAt"`
 			Result    string  `json:"result"`
 		} `json:"records"`
+		// Decoded entry by entry, so a wrong value affects only its entry.
+		Jobs        json.RawMessage `json:"jobs"`
+		Diagnostics json.RawMessage `json:"diagnostics"`
 	}
 	if key == "" {
 		return WorkerStatus{}, op.Errorf(op.CodeWorkerMissing, "no host key to read %s/status with", rw.w.base)
@@ -149,7 +189,98 @@ func (rw RecordedWorker) HostStatus(ctx context.Context, key string) (WorkerStat
 		out.Records = append(out.Records, JobRecord{Repo: rec.Repo, Issue: rec.Issue, SHA: rec.SHA, Stage: rec.Stage, Host: rec.Host,
 			StartedAt: start, EndedAt: end, Result: rec.Result})
 	}
+	var invalidJobs, invalidDiagnostics int
+	out.Jobs, invalidJobs = readList(r.Jobs, readJob)
+	out.Diagnostics, invalidDiagnostics = readList(r.Diagnostics, readDiagnostic)
+	out.InvalidItems = invalidJobs + invalidDiagnostics
 	return out, nil
+}
+
+// readList reads a list of the Worker's answer entry by entry with read,
+// keeping their order, and counts the entries left out. An absent list is
+// nil; a value that is not an array is nil and one invalid entry.
+func readList[T any](raw json.RawMessage, read func(json.RawMessage) (T, bool)) ([]T, int) {
+	if raw == nil {
+		return nil, 0
+	}
+	var entries []json.RawMessage
+	if json.Unmarshal(raw, &entries) != nil || entries == nil {
+		return nil, 1
+	}
+	out, invalid := []T{}, 0
+	for _, e := range entries {
+		if v, ok := read(e); ok {
+			out = append(out, v)
+		} else {
+			invalid++
+		}
+	}
+	return out, invalid
+}
+
+// readJob checks one job: a queued one waits and names no host; a running
+// one names its host and whether it is online, and waits when it is not.
+// Any well-formed waiting code is accepted, as a later Worker may add codes.
+func readJob(raw json.RawMessage) (WorkerJob, bool) {
+	var j struct {
+		Repo    string  `json:"repo"`
+		Issue   *int    `json:"issue"`
+		SHA     *string `json:"sha"`
+		Stage   string  `json:"stage"`
+		State   string  `json:"state"`
+		Host    *string `json:"host"`
+		Online  *bool   `json:"online"`
+		Waiting *string `json:"waiting"`
+	}
+	if json.Unmarshal(raw, &j) != nil || !op.ValidRepo(j.Repo) || !op.JobStages[j.Stage] ||
+		(j.Issue == nil) == (j.SHA == nil) || j.Issue != nil && *j.Issue < 1 || j.SHA != nil && !readSHAPattern.MatchString(*j.SHA) ||
+		j.Waiting != nil && !readResultPattern.MatchString(*j.Waiting) {
+		return WorkerJob{}, false
+	}
+	switch j.State {
+	case "queued":
+		if j.Waiting == nil || j.Host != nil || j.Online != nil {
+			return WorkerJob{}, false
+		}
+	case "running":
+		if j.Host == nil || !readNamePattern.MatchString(*j.Host) || j.Online == nil || !*j.Online && j.Waiting == nil {
+			return WorkerJob{}, false
+		}
+	default:
+		return WorkerJob{}, false
+	}
+	out := WorkerJob{Repo: j.Repo, Stage: j.Stage, State: j.State, Online: j.Online}
+	if j.Issue != nil {
+		out.Issue = *j.Issue
+	}
+	if j.SHA != nil {
+		out.SHA = *j.SHA
+	}
+	if j.Host != nil {
+		out.Host = *j.Host
+	}
+	if j.Waiting != nil {
+		out.Waiting = *j.Waiting
+	}
+	return out, true
+}
+
+// maxMessage is the most characters a diagnostic's message may have.
+const maxMessage = 200
+
+// readDiagnostic checks one diagnostic. Its code may be one this version
+// does not know: the message says what is wrong.
+func readDiagnostic(raw json.RawMessage) (WorkerDiagnostic, bool) {
+	var d struct {
+		Repo    string `json:"repo"`
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(raw, &d) != nil || !op.ValidRepo(d.Repo) || !readResultPattern.MatchString(d.Code) ||
+		strings.TrimSpace(d.Message) == "" || utf8.RuneCountInString(d.Message) > maxMessage || strings.ContainsFunc(d.Message, unicode.IsControl) {
+		return WorkerDiagnostic{}, false
+	}
+	return WorkerDiagnostic{Repo: d.Repo, Code: d.Code, Message: d.Message}, true
 }
 
 // Live reads GET /live, which needs no credential.
