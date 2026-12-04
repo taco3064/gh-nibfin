@@ -64,6 +64,56 @@ describe('WorkerSections', () => {
     expect(html).not.toContain('data-note="records-error"')
   })
 
+  it('lists the Worker jobs in order with their waiting reason, and each diagnostic', () => {
+    const w = hostWorker.workers![0]
+    const sha = '0123456789abcdef0123456789abcdef01234567'
+    const html = render(
+      view(
+        {
+          ...hostWorker,
+          workers: [
+            {
+              ...w,
+              jobs: [
+                { repo: 'acme/web', issue: 43, stage: 'deliver', state: 'running', host: 'laptop', online: false, waiting: 'HOST_OFFLINE' },
+                { repo: 'acme/web', issue: 44, stage: 'shape', state: 'running', host: 'desktop', online: true },
+                { repo: 'acme/web', sha, stage: 'route', state: 'queued', waiting: 'NO_HOST' },
+                { repo: 'acme/web', issue: 45, stage: 'scope', state: 'queued', waiting: 'LATER_CODE' },
+              ],
+              diagnostics: [{ repo: 'acme/web', code: 'OFFLINE_REQUEUE_INVALID', message: 'The default of 60 minutes applies.' }],
+              jobsError: { code: 'worker_error', message: 'listed 1 job(s) or diagnostic(s)' },
+            },
+          ],
+        },
+        nh,
+      ),
+    )
+    expect(html.match(/data-queue-job/g)).toHaveLength(4)
+    expect(html).toContain('href="https://github.com/acme/web/issues/43"')
+    expect(html).toContain('laptop · offline')
+    expect(html).toContain('desktop · online')
+    expect(html).toContain('Waits for this host to come back, or to be taken back after the offline limit')
+    expect(html).toContain('acme/web@0123456789ab<')
+    expect(html).toContain('Waits for a host that may run it to connect')
+    expect(html).toContain('>LATER_CODE<')
+    expect(html.indexOf('issues/43')).toBeLessThan(html.indexOf('issues/44'))
+    expect(html).toContain('data-note="worker-diagnostic"')
+    expect(html).toContain('The default of 60 minutes applies.')
+    expect(html).toContain('OFFLINE_REQUEUE_INVALID')
+    expect(html).toContain('listed 1 job(s) or diagnostic(s)')
+  })
+
+  it('shows only the counts for an earlier Worker or an empty queue, and a diagnostic without jobs', () => {
+    for (const jobs of [undefined, []]) {
+      const html = render(view({ ...hostWorker, workers: [{ ...hostWorker.workers![0], jobs }] }, nh))
+      expect(html).toContain('data-slot="queue"')
+      expect(html).not.toContain('data-slot="queue-jobs"')
+      expect(html).not.toContain('data-note="worker-diagnostic"')
+    }
+    const html = render(view({ ...hostWorker, workers: [{ ...hostWorker.workers![0], jobs: [], diagnostics: [{ repo: 'acme/web', code: 'LATER', message: 'Something is wrong.' }] }] }, nh))
+    expect(html).toContain('Something is wrong.')
+  })
+
   it('shows an unreadable host as unknown, with no card', () => {
     const n: NibfinReport = { path: 'worker', source: 'gist', host: 'unknown', hostError: { code: 'machine_stopped', message: 'm is stopped' }, note: 'could not be read', workers: [{ url: 'u', repos: [], queueError: { code: 'worker_error', message: 'down' } }] }
     const html = render(view(n, { installed: null, slots: [], jobs: [], error: { code: 'machine_stopped', message: 'm is stopped' } }))
@@ -76,7 +126,7 @@ describe('WorkerSections', () => {
   })
 
   it('shows an absent host without Runners and says why the records are missing', () => {
-    const n: NibfinReport = { path: 'worker', source: 'gist', host: 'absent', note: 'this machine has no nibfin-host yet; run gh nibfin runner add', workers: [] }
+    const n: NibfinReport = { path: 'worker', source: 'gist', host: 'absent', note: 'this machine has no nibfin-host yet; run gh nibfin runner add to see the job records, the queued and running jobs and the Worker\'s diagnostics', workers: [] }
     const html = render(view(n, { installed: false, slots: [], jobs: [] }))
     expect(html).toContain('Not on this host')
     expect(html).toContain('No Runners of claude on this host.')

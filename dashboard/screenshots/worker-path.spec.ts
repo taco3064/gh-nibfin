@@ -22,7 +22,7 @@ const gistSource = (host: 'absent' | 'unknown') => ({
   ...(host === 'unknown' ? { hostError: stopped } : {}),
   note:
     host === 'absent'
-      ? 'this machine has no nibfin-host yet; run gh nibfin runner add'
+      ? "this machine has no nibfin-host yet; run gh nibfin runner add to see the job records, the queued and running jobs and the Worker's diagnostics"
       : `this machine's nibfin-host could not be read: ${stopped.message}; the Nibfin job records and queue details need it`,
   workers: [
     {
@@ -64,8 +64,10 @@ async function open(page: Page, width: number, theme: Theme, result: unknown): P
 
 const tab = (page: Page, name: string) => page.getByRole('tablist', { name: 'Views' }).getByRole('tab', { name })
 
+// The host source, with the Worker's job list, is also checked on a 390 px
+// phone.
 for (const theme of themes) {
-  for (const width of widths) {
+  for (const width of [...widths, 390]) {
     test(`Worker path, host source, ${width}px ${theme}`, async ({ page }) => {
       const w = await open(page, width, theme, present())
       // The person view opens: this host has Runners.
@@ -78,6 +80,13 @@ for (const theme of themes) {
       await tab(page, 'Runners').click()
       await expect(page.locator('[data-slot-card="claude-1"]')).toHaveAttribute('data-state', 'busy')
       await expect(page.locator('[data-card=timeline] [data-lane]')).toHaveCount(2)
+      const jobs = page.locator('[data-card=worker] [data-queue-job]')
+      await expect(jobs).toHaveCount(5)
+      await expect(jobs.nth(1)).toContainText('old-workstation-in-the-meeting-room · offline')
+      await expect(jobs.nth(1)).toContainText('Waits for this host to come back')
+      await expect(jobs.nth(4)).toContainText('A_REASON_FROM_A_LATER_WORKER')
+      await expect(page.locator('[data-card=worker] [data-note=worker-diagnostic]')).toContainText('The default of 60 minutes applies.')
+      await expect(page.locator('[data-card=worker] button')).toHaveCount(0)
       await expectGutter(page)
       await shot(page, `worker-runner-${width}-${theme}`)
 
@@ -89,7 +98,9 @@ for (const theme of themes) {
       expect(w.activityReads + w.activityCurrentReads).toBe(0)
       await expectClean(w)
     })
+  }
 
+  for (const width of widths) {
     test(`Worker path, unreadable host, ${width}px ${theme}`, async ({ page }) => {
       const w = await open(page, width, theme, unknown())
       // An unknown host is not "no Runner": the person view opens.

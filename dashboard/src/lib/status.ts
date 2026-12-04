@@ -5,8 +5,8 @@
 // status.RepairBugReport, status.Blocker, status.Run, status.NibfinRepo,
 // status.NibfinRun, status.PullRequest, status.NibfinReport,
 // status.WorkerReport, status.WorkerQueue, status.WorkerHost,
-// status.WorkerRecord, status.Registration, status.IssueJob, op.HostReport,
-// op.HostInfo, op.MemoryReport, op.ProviderReport, op.RunnersReport,
+// status.WorkerRecord, status.WorkerJob, status.WorkerDiagnostic,
+// status.Registration, status.IssueJob, op.HostReport, op.HostInfo, op.MemoryReport, op.ProviderReport, op.RunnersReport,
 // op.RunnerState, op.NibfinHostReport, op.HostLink, op.HostSlot,
 // op.HostJobReport and op.Error); follow that file when it changes.
 
@@ -338,6 +338,28 @@ export interface WorkerRecord {
   result: string
 }
 
+// WorkerJob is one job in a Worker's queue (status.WorkerJob), about an Issue
+// or a commit. host and online come with a running job; waiting is the code
+// of why a job waits, which a later Worker may add to.
+export interface WorkerJob {
+  repo: string
+  issue?: number
+  sha?: string
+  stage: string
+  state: 'queued' | 'running'
+  host?: string
+  online?: boolean
+  waiting?: string
+}
+
+// WorkerDiagnostic is something a Worker found wrong in a registered
+// repository's settings (status.WorkerDiagnostic).
+export interface WorkerDiagnostic {
+  repo: string
+  code: string
+  message: string
+}
+
 // Registration is one repository registered with a Worker
 // (status.Registration).
 export interface Registration {
@@ -347,8 +369,9 @@ export interface Registration {
   worker: string
 }
 
-// WorkerReport is one Worker status read (status.WorkerReport). hosts and
-// records come with the host key, on the host source only.
+// WorkerReport is one Worker status read (status.WorkerReport). hosts,
+// records, jobs and diagnostics come with the host key, on the host source
+// only; an earlier Worker sends no jobs or diagnostics.
 export interface WorkerReport {
   url: string
   owner?: string
@@ -358,6 +381,10 @@ export interface WorkerReport {
   hosts?: WorkerHost[] | null
   records?: WorkerRecord[] | null
   statusError?: ApiError
+  jobs?: WorkerJob[]
+  diagnostics?: WorkerDiagnostic[]
+  // jobsError says that invalid jobs or diagnostics were left out.
+  jobsError?: ApiError
   repos: Registration[] | null
   reposError?: ApiError
 }
