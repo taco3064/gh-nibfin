@@ -17,6 +17,7 @@ import (
 
 	"github.com/taco3064/gh-nibfin/internal/image"
 	"github.com/taco3064/gh-nibfin/internal/op"
+	"github.com/taco3064/gh-nibfin/internal/profile"
 )
 
 // Params are the inputs of setup. Exactly one of Terminal and Interact is
@@ -149,7 +150,7 @@ func (s *setup) Plan(ctx context.Context) (op.Plan, error) {
 		signInNote(),
 		"Items already in place are left as they are and read back as \"No change needed\".",
 		"When the Cloudflare login sees several accounts, set " + accountEnv + " to the one the Worker goes to.",
-		"Once the Worker is ready, its URL and the App's slug, id and client id are recorded in your own secret gist \"" + recordDescription + "\", file " + recordFile(o.ID) + ". It holds no key, secret or token; gh nibfin init and other commands read it with your gh login instead of signing in to Cloudflare.",
+		"Once the Worker is ready, its URL and the App's slug, id and client id are recorded in your own secret gist \"" + recordDescription() + "\", file " + recordFile(o.ID) + ". It holds no key, secret or token; gh nibfin init and other commands read it with your gh login instead of signing in to Cloudflare.",
 	}
 	return plan, nil
 }
@@ -178,7 +179,7 @@ func (s *setup) planRecord(ctx context.Context) (op.Step, error) {
 			current = "present"
 		}
 	}
-	return op.Step{ID: idRecord, Action: "record in your secret gist", Target: "Nibfin Worker record", Detail: "gist \"" + recordDescription + "\", file " + recordFile(s.owner.ID) + ": Worker URL, App slug, id and client id; no key or secret", Current: current, Next: "present", AfterStart: true}, nil
+	return op.Step{ID: idRecord, Action: "record in your secret gist", Target: "Nibfin Worker record", Detail: "gist \"" + recordDescription() + "\", file " + recordFile(s.owner.ID) + ": Worker URL, App slug, id and client id; no key or secret", Current: current, Next: "present", AfterStart: true}, nil
 }
 
 func presence(has bool) string {
@@ -237,7 +238,7 @@ func (s *setup) Apply(ctx context.Context, _ op.Plan) error {
 		return err
 	}
 	s.token = token
-	b, err := startBox(ctx, s.host, s.ref, "nibfin-setup-"+s.owner.id())
+	b, err := startBox(ctx, s.host, s.ref, "nibfin-setup-"+s.owner.id()+profile.Suffix())
 	if err != nil {
 		return err
 	}
@@ -456,7 +457,7 @@ func (s *setup) readBackRecord(ctx context.Context, checks *op.Checks, r op.Resu
 	if g != nil {
 		r["record"] = map[string]string{"gist": g.name()}
 		if len(g.others) > 0 {
-			s.notes = append(s.notes, "More gists carry the description \""+recordDescription+"\": "+strings.Join(g.others, ", ")+". Nibfin reads only the oldest, "+g.name()+"; you can delete the others.")
+			s.notes = append(s.notes, "More gists carry the description \""+recordDescription()+"\": "+strings.Join(g.others, ", ")+". Nibfin reads only the oldest, "+g.name()+"; you can delete the others.")
 		}
 	}
 	ok := cur != nil && *cur == *s.want

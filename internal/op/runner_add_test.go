@@ -49,31 +49,32 @@ const (
 )
 
 var scriptNames = map[string]string{
-	runners.ListScript:   "list",
-	probeScript:          "probe",
-	lingerScript:         "linger",
-	depsScript:           "deps",
-	depsCheckScript:      "depscheck",
-	extractScript:        "extract",
-	configureScript:      "configure",
-	unitScript:           "unit",
-	unitDirScript:        "unitdir",
-	envScript:            "env",
-	envCheckScript:       "envcheck",
-	drainScript:          "drain",
-	stopScript:           "stop",
-	purgeScript:          "purge",
-	slotSpecScript:       "spec",
-	slotUpgradeScript:    "upgrade",
-	deployKeyReadScript:  "deploy-read",
-	deployKeyWriteScript: "deploy-write",
-	deployKeyCheckScript: "deploy-check",
-	hookReadScript:       "hook-read",
-	hookWriteScript:      "hook-write",
-	hookEnvScript:        "hook-env",
-	hookEnvCheckScript:   "hook-envcheck",
-	hookPresentScript:    "hook-present",
-	hookRemoveScript:     "hook-remove",
+	runners.ListScript:     "list",
+	runners.HostReadScript: "hosts",
+	probeScript:            "probe",
+	lingerScript:           "linger",
+	depsScript:             "deps",
+	depsCheckScript:        "depscheck",
+	extractScript:          "extract",
+	configureScript:        "configure",
+	unitScript:             "unit",
+	unitDirScript:          "unitdir",
+	envScript:              "env",
+	envCheckScript:         "envcheck",
+	drainScript:            "drain",
+	stopScript:             "stop",
+	purgeScript:            "purge",
+	slotSpecScript:         "spec",
+	slotUpgradeScript:      "upgrade",
+	deployKeyReadScript:    "deploy-read",
+	deployKeyWriteScript:   "deploy-write",
+	deployKeyCheckScript:   "deploy-check",
+	hookReadScript:         "hook-read",
+	hookWriteScript:        "hook-write",
+	hookEnvScript:          "hook-env",
+	hookEnvCheckScript:     "hook-envcheck",
+	hookPresentScript:      "hook-present",
+	hookRemoveScript:       "hook-remove",
 }
 
 // shellHelper is the child of a fake Shell: it saves its stdin to
@@ -130,6 +131,13 @@ func (f *fakeHost) listing() string {
 	return out
 }
 
+// hostListing is what HostReadScript prints: the layout and the lines of
+// hostLines, none by default.
+func (f *fakeHost) hostListing() string {
+	b := func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
+	return "dirs " + b("/h") + " " + b("/q") + " " + b("/run/user/1000") + " 1 active\n" + strings.Join(f.hostLines, "")
+}
+
 func flag(args []string, name string) string {
 	for i, a := range args {
 		if a == name && i+1 < len(args) {
@@ -156,6 +164,8 @@ func (f *fakeHost) Shell(ctx context.Context, script string, args ...string) *ex
 	switch name {
 	case "list":
 		stdout = f.listing()
+	case "hosts":
+		stdout = f.hostListing()
 	case "probe":
 		stdout = f.probe
 		if stdout == "" {

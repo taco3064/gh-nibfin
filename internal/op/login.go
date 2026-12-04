@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/taco3064/gh-nibfin/internal/host"
+	"github.com/taco3064/gh-nibfin/internal/profile"
 	"github.com/taco3064/gh-nibfin/internal/runners"
 )
 
@@ -642,10 +643,14 @@ func createVolume(ctx context.Context, h runnerHost, volume string) error {
 // imageRef is the image of the Jobs of the Runners' repository, resolved on
 // the first check or login of the operation and reused after it. On a host
 // with the gh user's nibfin-host, and for runner add there, it is set
-// before to that nibfin-host's image.
+// before to that nibfin-host's image. A profile has no Actions runners to
+// ask, so settings without an image leave it unknown.
 func (l *login) imageRef(ctx context.Context) (string, error) {
 	if l.ref != "" {
 		return l.ref, nil
+	}
+	if p := profile.Name(); p != "" {
+		return "", Errorf(CodeImageUnresolved, "the nibfin-host settings of the profile %s on %s name no image; run gh nibfin runner add", p, l.host.Describe())
 	}
 	inv, err := listRunners(ctx, l.host)
 	if err != nil {

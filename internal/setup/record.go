@@ -16,6 +16,7 @@ import (
 
 	"github.com/taco3064/gh-nibfin/internal/ghretry"
 	"github.com/taco3064/gh-nibfin/internal/op"
+	"github.com/taco3064/gh-nibfin/internal/profile"
 )
 
 // The Worker record (Proposal R5.89): setup writes where the owner's Worker
@@ -25,8 +26,15 @@ import (
 // the webhook secret, host keys and tokens never go into it (R1.17).
 
 // recordDescription names the caller's record gist. Lookup goes by this
-// description and the owner's file name, so nothing else is stored.
-const recordDescription = "Nibfin Worker record (gh nibfin setup; no secrets)"
+// description and the owner's file name, so nothing else is stored. A test
+// profile has its own gist, so writing one set's record never patches the
+// other's gist.
+func recordDescription() string {
+	if p := profile.Name(); p != "" {
+		return "Nibfin Worker record " + p + " (gh nibfin setup; no secrets)"
+	}
+	return "Nibfin Worker record (gh nibfin setup; no secrets)"
+}
 
 // recordVersion is the record format this code writes and reads.
 const recordVersion = 1
@@ -42,7 +50,7 @@ const maxGistPages = 1000
 // lets an update for one owner leave the other owners' files untouched,
 // since a gist PATCH keeps the files it does not name.
 func recordFile(ownerID int64) string {
-	return "nibfin-worker-" + strconv.FormatInt(ownerID, 10) + ".json"
+	return "nibfin-worker-" + strconv.FormatInt(ownerID, 10) + profile.Suffix() + ".json"
 }
 
 // record is the content of one owner's file.
@@ -74,8 +82,10 @@ var clientIDPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 // it to accept their local Worker.
 var workerURLOK = isWorkerURL
 
-// isWorkerURL accepts only https://nibfin-<owner id>.<subdomain>.workers.dev
-// with no port, path, query or userinfo, because the gh token is sent to it.
+// isWorkerURL accepts only https://nibfin-<owner id>.<subdomain>.workers.dev,
+// with exactly the selected profile's suffix after the id when there is one,
+// and with no port, path, query or userinfo, because the gh token is sent to
+// it.
 func isWorkerURL(raw string, o owner) bool {
 	rest, ok := strings.CutPrefix(raw, "https://"+o.workerName()+".")
 	if !ok {
@@ -178,6 +188,7 @@ func scopeMissing() error {
 // oldest secret gist of the caller with the record description, or nil.
 func findRecordGist(ctx context.Context, gh restClient, callerID int64) (*recordGist, error) {
 	var found []gistItem
+	description := recordDescription()
 	for page := 1; ; page++ {
 		if page > maxGistPages {
 			return nil, op.Errorf(op.CodeGitHubAPIFailed, "GitHub listed more than %d gists", maxGistPages*gistPage)
@@ -191,7 +202,7 @@ func findRecordGist(ctx context.Context, gh restClient, callerID int64) (*record
 			return nil, ghFailed(ctx, err, "list your gists")
 		}
 		for _, g := range items {
-			if g.Description == recordDescription && !g.Public && g.Owner != nil && g.Owner.ID == callerID && gistIDPattern.MatchString(g.ID) {
+			if g.Description == description && !g.Public && g.Owner != nil && g.Owner.ID == callerID && gistIDPattern.MatchString(g.ID) {
 				found = append(found, g)
 			}
 		}
@@ -296,8 +307,11 @@ func readRecord(ctx context.Context, gh restClient, g *recordGist, o owner) (*re
 	return decodeRecord(g, name, f, o)
 }
 
-// recordFilePattern is an owner's file name; its number is the owner id.
-var recordFilePattern = regexp.MustCompile(`^nibfin-worker-([1-9][0-9]{0,18})\.json$`)
+// recordFilePattern is an owner's file name of the selected set; its number
+// is the owner id. A file of another set does not match.
+func recordFilePattern() *regexp.Regexp {
+	return regexp.MustCompile(`^nibfin-worker-([1-9][0-9]{0,18})` + regexp.QuoteMeta(profile.Suffix()) + `\.json$`)
+}
 
 // readRecords reads every owner's file of the gist g, in file name order:
 // the usable records, and the files that cannot be used. The owner id comes
@@ -309,8 +323,9 @@ func readRecords(ctx context.Context, gh restClient, g *recordGist) ([]record, [
 		return nil, nil, err
 	}
 	names := make([]string, 0, len(files))
+	pattern := recordFilePattern()
 	for n := range files {
-		if recordFilePattern.MatchString(n) && files[n] != nil {
+		if pattern.MatchString(n) && files[n] != nil {
 			names = append(names, n)
 		}
 	}
@@ -318,7 +333,7 @@ func readRecords(ctx context.Context, gh restClient, g *recordGist) ([]record, [
 	var good []record
 	var bad []*invalidRecord
 	for _, n := range names {
-		id, _ := strconv.ParseInt(recordFilePattern.FindStringSubmatch(n)[1], 10, 64)
+		id, _ := strconv.ParseInt(pattern.FindStringSubmatch(n)[1], 10, 64)
 		var head struct {
 			Owner recordOwner `json:"owner"`
 		}
@@ -352,7 +367,7 @@ func writeRecord(ctx context.Context, gh restClient, g *recordGist, o owner, r r
 	body := map[string]any{"files": gistFiles(o, r)}
 	if g == nil {
 		method, path = http.MethodPost, "gists"
-		body["description"], body["public"] = recordDescription, false
+		body["description"], body["public"] = recordDescription(), false
 		ctx = ghretry.Once(ctx)
 	} else {
 		path += g.ID

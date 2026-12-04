@@ -101,6 +101,8 @@ type fakeHost struct {
 	existsErr  string
 	// events records the order of the changing steps.
 	events []string
+	// hostLines are the instance lines HostReadScript prints.
+	hostLines []string
 	// The deploy key (see runner_request_test.go): deployPub is the
 	// content of its .pub, "" when the pair is absent; deployMode the
 	// private key's mode; deployPriv the file the write script's stdin is

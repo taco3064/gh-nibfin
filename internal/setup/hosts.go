@@ -10,6 +10,7 @@ import (
 
 	"github.com/taco3064/gh-nibfin/internal/ghretry"
 	"github.com/taco3064/gh-nibfin/internal/op"
+	"github.com/taco3064/gh-nibfin/internal/profile"
 )
 
 // This file is what runner add and runner remove need from the Worker side
@@ -30,19 +31,30 @@ func (HostSide) Caller(ctx context.Context) (op.Caller, error) {
 	if err != nil {
 		return op.Caller{}, err
 	}
-	return op.Caller{Login: a.Login(), ID: a.ID(), SetupAccount: setUp}, nil
+	return op.Caller{Login: a.Login(), ID: a.ID(), SetupAccount: setUp, AppName: a.AppName()}, nil
 }
 
 // Image is the latest attested image.
 func (HostSide) Image(ctx context.Context) (string, error) { return latestImage(ctx) }
 
-// workerURLPattern is a Nibfin Worker URL: https://nibfin-<owner id>.<subdomain>.workers.dev.
-var workerURLPattern = regexp.MustCompile(`^https://nibfin-([1-9][0-9]{0,18})\.([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\.workers\.dev$`)
+// workerURLPattern is a Nibfin Worker URL of the selected set:
+// https://nibfin-<owner id>.<subdomain>.workers.dev, with exactly the
+// profile's suffix after the id when there is one. A URL of another set does
+// not match, because the gh token is sent to a URL that does.
+func workerURLPattern() *regexp.Regexp {
+	return regexp.MustCompile(`^https://nibfin-([1-9][0-9]{0,18})` + regexp.QuoteMeta(profile.Suffix()) + `\.([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\.workers\.dev$`)
+}
+
+// workerURLForm is the selected set's Worker URL form with id for the owner
+// id, for messages.
+func workerURLForm(id string) string {
+	return "https://nibfin-" + id + profile.Suffix() + ".<subdomain>.workers.dev"
+}
 
 // workerOwnerOf is the owner id a Worker URL names, false when raw is not
 // a Nibfin Worker URL. Tests replace it to accept their local Worker.
 var workerOwnerOf = func(raw string) (int64, bool) {
-	m := workerURLPattern.FindStringSubmatch(raw)
+	m := workerURLPattern().FindStringSubmatch(raw)
 	if m == nil {
 		return 0, false
 	}
@@ -55,11 +67,11 @@ var workerOwnerOf = func(raw string) (int64, bool) {
 // With Org it is the organization's, which the caller must be an active
 // member of: from the caller's own record for it, else the URL --worker
 // gives, else the one this host's settings name. The gh token goes only to
-// a URL of the form https://nibfin-<owner id>.<subdomain>.workers.dev.
+// a Worker URL of the selected set (workerURLPattern).
 func (HostSide) Worker(ctx context.Context, q op.WorkerQuery) (op.HostWorker, error) {
 	if q.URL != "" {
 		if _, ok := workerOwnerOf(q.URL); !ok || q.Org == "" {
-			return nil, op.Errorf(op.CodeInvalidArgument, "--worker %q is not a Nibfin Worker URL (https://nibfin-<organization id>.<subdomain>.workers.dev) given with --org", q.URL)
+			return nil, op.Errorf(op.CodeInvalidArgument, "--worker %q is not a Nibfin Worker URL (%s) given with --org", q.URL, workerURLForm("<organization id>"))
 		}
 	}
 	token, err := ghToken()

@@ -161,8 +161,8 @@ func TestProbeNibfinHostUnreadable(t *testing.T) {
 	})
 	t.Run("read fails", func(t *testing.T) {
 		f := &fakeHost{volumes: map[string]bool{"claude": true}}
-		f.shellErr = map[string]string{"unknown": "permission denied"}
-		f.shellExit = map[string]int{"unknown": 2}
+		f.shellErr = map[string]string{"hosts": "permission denied"}
+		f.shellExit = map[string]int{"hosts": 2}
 		useHost(t, f)
 		p := ProbeNibfinHost(context.Background(), nfUser)
 		if p.State != HostUnknown || Code(p.Error) != CodePodmanFailed {

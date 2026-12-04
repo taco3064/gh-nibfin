@@ -14,6 +14,10 @@ package runners
 //     gives the systemd user service nibfin-host-U.service, whose container
 //     is nibfin-host-U.
 //
+// A test profile (internal/profile) has a second instance of the same user
+// beside it: every U above, except in the user id the settings name, is then
+// the instance key U-<profile>.
+//
 // On Windows and macOS all of it lives inside the podman machine VM.
 
 import (
@@ -25,17 +29,21 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"path"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/taco3064/gh-nibfin/internal/profile"
 )
 
 // HostReadScript reports the nibfin-host layout. Its arguments are the paths
 // where a Quadlet generator may be installed. It prints the directories,
 // whether a generator exists and the podman.socket state, then one line per
-// instance directory: the user id, settings.json (base64), whether host-key
+// instance directory (<user id> or <user id>-<profile>): its name,
+// settings.json (base64), whether host-key
 // exists (never its content), the quadlet file (base64), the service's
 // is-active and the image of the running container (base64).
 const HostReadScript = `d="${XDG_DATA_HOME:-$HOME/.local/share}/nibfin/host"
@@ -51,7 +59,8 @@ printf 'dirs %s %s %s %s %s\n' "$(b "$d")" "$(b "$q")" "$(b "$r")" "$g" "${s:-un
 for h in "$d"/*; do
   [ -d "$h" ] || continue
   n=${h##*/}
-  case $n in ''|*[!0-9]*) continue ;; esac
+  case ${n%%-*} in ''|*[!0-9]*) continue ;; esac
+  case $n in *-*) case ${n#*-} in ''|*[!a-z0-9]*) continue ;; esac ;; esac
   k=0
   [ -f "$h/host-key" ] && k=1
   a=$(systemctl --user is-active "nibfin-host-$n.service" 2>/dev/null | head -n 1 | tr -cd 'a-z-')
@@ -83,9 +92,12 @@ type HostInventory struct {
 	Hosts  []HostInstance
 }
 
-// HostInstance is one user's nibfin-host on this host.
+// HostInstance is one nibfin-host on this host: a user's, or the one of a
+// test profile of that user.
 type HostInstance struct {
 	User int64
+	// Profile is the profile the instance belongs to, "" without one.
+	Profile string
 	// Settings is settings.json, nil when absent; SettingsErr says why a
 	// present file could not be used.
 	Settings    *HostSettings
@@ -107,19 +119,25 @@ func (h HostInstance) Running() bool {
 	return h.Active == "active" || h.Active == "activating" || h.Active == "reloading"
 }
 
-// Find returns user's instance.
+// NeedsAutostart reports whether the instance needs the host's autostart
+// entry: it has its unit or slots.
+func (h HostInstance) NeedsAutostart() bool {
+	return h.HasUnit || h.Settings != nil && h.Settings.Total() > 0
+}
+
+// Find returns user's instance of the selected profile.
 func (inv *HostInventory) Find(user int64) (HostInstance, bool) {
 	for _, h := range inv.Hosts {
-		if h.User == user {
+		if h.User == user && h.Profile == profile.Name() {
 			return h, true
 		}
 	}
 	return HostInstance{}, false
 }
 
-// HostDir is user's NIBFIN_HOST_DIR.
+// HostDir is the NIBFIN_HOST_DIR of user's instance.
 func (inv *HostInventory) HostDir(user int64) string {
-	return path.Join(inv.Dir, strconv.FormatInt(user, 10))
+	return path.Join(inv.Dir, HostKey(user))
 }
 
 // SocketPath is the user's Podman API socket, which nibfin-host starts the
@@ -128,12 +146,29 @@ func (inv *HostInventory) SocketPath() string {
 	return path.Join(inv.RuntimeDir, "podman", "podman.sock")
 }
 
+// HostKey names user's instance of the selected profile: the user id, with
+// the profile's suffix when there is one. The instance's directory, unit,
+// service and container carry it.
+func HostKey(user int64) string { return strconv.FormatInt(user, 10) + profile.Suffix() }
+
 // HostName is the container name and the service name's stem of user's
 // instance.
-func HostName(user int64) string { return "nibfin-host-" + strconv.FormatInt(user, 10) }
+func HostName(user int64) string { return "nibfin-host-" + HostKey(user) }
 
-// HostService is user's systemd user service.
+// HostService is the systemd user service of user's instance.
 func HostService(user int64) string { return HostName(user) + ".service" }
+
+// JobLabel is the container label that selects the job containers of user's
+// instance and no other's (nibfin-core src/host/README.md): by user without
+// a profile, by "<user>.<profile>" with one, whose containers carry no user
+// label.
+func JobLabel(user int64) string {
+	id := strconv.FormatInt(user, 10)
+	if p := profile.Name(); p != "" {
+		return "io.github.taco3064.nibfin.instance=" + id + "." + p
+	}
+	return "io.github.taco3064.nibfin.user=" + id
+}
 
 // ReadHosts runs HostReadScript.
 func ReadHosts(ctx context.Context, sh Shell) (*HostInventory, error) {
@@ -169,6 +204,9 @@ func ParseHosts(out string) (*HostInventory, error) {
 			}
 			inv.Quadlet, inv.Socket, sawDirs = f[4] == "1", f[5], true
 		case f[0] == "host" && len(f) == 7 && sawDirs:
+			if unrelatedDir(f[1]) {
+				continue
+			}
 			h, err := parseInstance(f)
 			if err != nil {
 				return nil, err
@@ -184,16 +222,32 @@ func ParseHosts(out string) (*HostInventory, error) {
 	if !sawDirs {
 		return nil, errors.New("no layout line")
 	}
-	sort.Slice(inv.Hosts, func(i, j int) bool { return inv.Hosts[i].User < inv.Hosts[j].User })
+	sort.Slice(inv.Hosts, func(i, j int) bool {
+		a, b := inv.Hosts[i], inv.Hosts[j]
+		return a.User < b.User || a.User == b.User && a.Profile < b.Profile
+	})
 	return inv, nil
 }
 
+// unrelatedDir reports whether the directory name has a dash but is not
+// <user id>-<profile>. Such a directory is not a nibfin-host's and is
+// skipped, so it never fails the read.
+func unrelatedDir(name string) bool {
+	id, p, dashed := strings.Cut(name, "-")
+	if !dashed {
+		return false
+	}
+	u, err := strconv.ParseInt(id, 10, 64)
+	return err != nil || u <= 0 || !profile.Valid(p)
+}
+
 func parseInstance(f []string) (HostInstance, error) {
-	u, err := strconv.ParseInt(f[1], 10, 64)
+	id, p, _ := strings.Cut(f[1], "-")
+	u, err := strconv.ParseInt(id, 10, 64)
 	if err != nil || u <= 0 {
 		return HostInstance{}, fmt.Errorf("bad nibfin-host user %q", f[1])
 	}
-	h := HostInstance{User: u, Key: f[3] == "1", Active: f[5]}
+	h := HostInstance{User: u, Profile: p, Key: f[3] == "1", Active: f[5]}
 	settings, has, err := fileField(f[2])
 	if err != nil {
 		return h, fmt.Errorf("nibfin-host %d: bad settings field", u)
@@ -327,7 +381,32 @@ func (s *HostSettings) Clone() *HostSettings {
 	c := *s
 	c.Providers = make([]Provider, len(s.Providers))
 	copy(c.Providers, s.Providers)
+	c.extra = maps.Clone(s.extra)
 	return &c
+}
+
+// instanceField is the settings field that tells apart the job containers of
+// two instances of one user (nibfin-core src/host/README.md).
+const instanceField = "instance"
+
+// SelectInstance sets the instance field to the selected profile. Without a
+// profile the field is neither added nor changed.
+func (s *HostSettings) SelectInstance() {
+	if p := profile.Name(); p != "" {
+		raw, _ := json.Marshal(p)
+		s.Set(instanceField, raw)
+	}
+}
+
+// InstanceSelected reports whether the instance field is what the selected
+// profile needs; without a profile any value is.
+func (s *HostSettings) InstanceSelected() bool {
+	p := profile.Name()
+	if p == "" {
+		return true
+	}
+	var v string
+	return json.Unmarshal(s.extra[instanceField], &v) == nil && v == p
 }
 
 // Slots is provider's slot count, 0 when absent.
@@ -453,7 +532,7 @@ func Quadlet(q QuadletSpec) (string, error) {
 	}
 	name := HostName(q.User)
 	return "[Unit]\n" +
-		"Description=Nibfin host for GitHub user " + strconv.FormatInt(q.User, 10) + "\n" +
+		"Description=Nibfin host for GitHub user " + HostKey(q.User) + "\n" +
 		"After=podman.socket\n" +
 		"Requires=podman.socket\n\n" +
 		"[Container]\n" +

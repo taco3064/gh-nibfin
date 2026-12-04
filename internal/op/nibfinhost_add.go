@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/taco3064/gh-nibfin/internal/profile"
 	"github.com/taco3064/gh-nibfin/internal/runners"
 )
 
@@ -209,6 +210,7 @@ func (a *hostAdd) planRunning(ctx context.Context) ([]Step, []string, error) {
 		next = a.cur.Clone()
 	}
 	next.Worker, next.User, next.Name, next.Image = w.URL(), a.caller.ID, name, a.ref
+	next.SelectInstance()
 	cur := next.Slots(a.prov.name)
 	if cur+a.p.Count > runners.MaxSlots {
 		return nil, nil, Errorf(CodeInvalidArgument, "%s has %d slots on this host; nibfin-host runs at most %d per provider", a.prov.name, cur, runners.MaxSlots)
@@ -418,7 +420,12 @@ func (a *hostAdd) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 	}
 	want := a.next.Slots(a.prov.name)
 	setStep := Step{ID: idSettings, Action: "set slots", Target: a.prov.name}
-	checks.Set(setStep, in.Settings != nil && slots >= want && in.Settings.Worker == a.next.Worker, fmt.Sprint(slots), fmt.Sprintf("%s has %d slots in settings.json, not %d", a.prov.name, slots, want))
+	why := fmt.Sprintf("%s has %d slots in settings.json, not %d", a.prov.name, slots, want)
+	instanceOK := in.Settings == nil || in.Settings.InstanceSelected()
+	if !instanceOK {
+		why = "settings.json does not name the instance " + profile.Name()
+	}
+	checks.Set(setStep, in.Settings != nil && slots >= want && in.Settings.Worker == a.next.Worker && instanceOK, fmt.Sprint(slots), why)
 	unitOK := in.HasUnit && in.Unit == a.unit
 	checks.Set(Step{ID: idUnit, Action: "install unit", Target: n.unitPath()}, unitOK, map[bool]string{true: "current", false: "absent or different"}[unitOK], "the quadlet unit is absent or different")
 	svcStep := Step{ID: idService, Action: "restart", Target: n.service()}
@@ -448,7 +455,7 @@ func (a *hostAdd) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 	switch {
 	case !in2:
 		return r, Errorf(CodeNotLoggedIn, "%s is not logged in after runner add", a.prov.name)
-	case !in.Running() || !unitOK || !keyOK || slots < want:
+	case !in.Running() || !unitOK || !keyOK || slots < want || !instanceOK:
 		return r, Errorf(CodeRunnerMissing, "nibfin-host is not running with %d %s slots registered with %s after runner add", want, a.prov.name, a.next.Worker)
 	}
 	return r, nil

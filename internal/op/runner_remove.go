@@ -499,6 +499,13 @@ func (r *runnerRemove) steps(ctx context.Context, env *removeEnv, as host.Autost
 		n = k
 	}
 	lastGoes := as.Present && len(env.all)-n == 0
+	if lastGoes {
+		needed, err := r.profileNeedsEntry(ctx)
+		if err != nil {
+			return "", nil, err
+		}
+		lastGoes = !needed
+	}
 	// The job-started hook goes with the last runner too, on every host:
 	// unlike the autostart entry, it exists on a local Linux host.
 	hookGoes := env.hook && len(env.all)-n == 0
@@ -796,8 +803,25 @@ func (r *runnerRemove) removeHookDir(ctx context.Context) error {
 	return err
 }
 
+// profileNeedsEntry reports whether a test profile's nibfin-host, of any
+// user, needs the autostart entry. Removing the Actions runners, which no
+// profile has, must not take the entry from it (Proposal R5.16).
+// Instances without a profile do not count on this path.
+func (r *runnerRemove) profileNeedsEntry(ctx context.Context) (bool, error) {
+	inv, err := readHosts(ctx, r.host)
+	if err != nil {
+		return false, err
+	}
+	for _, h := range inv.Hosts {
+		if h.Profile != "" && h.NeedsAutostart() {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // removeAutostart removes the autostart entry when no runner of any
-// provider remains on the host.
+// provider remains on the host and no profile's nibfin-host needs it.
 func (r *runnerRemove) removeAutostart(ctx context.Context) error {
 	inv, err := listRunners(ctx, r.host)
 	if err != nil {
@@ -805,6 +829,9 @@ func (r *runnerRemove) removeAutostart(ctx context.Context) error {
 	}
 	if len(inv.Runners) > 0 {
 		return nil
+	}
+	if needed, err := r.profileNeedsEntry(ctx); err != nil || needed {
+		return err
 	}
 	if err := r.host.RemoveAutostart(ctx); err != nil {
 		return autostartError(ctx, err)
@@ -1170,8 +1197,16 @@ func (r *runnerRemove) ReadBack(ctx context.Context, plan Plan) (Result, error) 
 		case len(env.all) > 0:
 			checks.Set(es, true, fmt.Sprintf("present: %d runners remain on the host", len(env.all)), "")
 		default:
-			checks.Set(es, false, "present", "still present after runner remove")
-			fail(Errorf(CodeNotApplied, "the autostart %s is still present after runner remove", entryName(as)))
+			switch needed, err := r.profileNeedsEntry(ctx); {
+			case err != nil:
+				checks.Set(es, false, "present", "present, and the nibfin-hosts on the host "+unread(err))
+				fail(err)
+			case needed:
+				checks.Set(es, true, "present: a nibfin-host remains on the host", "")
+			default:
+				checks.Set(es, false, "present", "still present after runner remove")
+				fail(Errorf(CodeNotApplied, "the autostart %s is still present after runner remove", entryName(as)))
+			}
 		}
 		if r.host.WSL() {
 			// Nothing is read: .wslconfig stays as it is.

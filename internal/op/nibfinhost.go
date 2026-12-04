@@ -5,15 +5,15 @@ import (
 	"context"
 	"errors"
 	"io"
-	"strconv"
 	"strings"
 
 	"github.com/taco3064/gh-nibfin/internal/runners"
 )
 
 // The nibfin-host scripts (see internal/runners for the layout). They are
-// constants; only data travels as their arguments, and $1 is always the
-// GitHub user id of the instance, digits only.
+// constants; only data travels as their arguments, and $1 is always the key
+// of the instance (runners.HostKey): the GitHub user id, digits only, with
+// "-<profile>" after it for a test profile.
 const (
 	// nfWriteScript writes stdin as the instance file $2 (settings.json or
 	// host-key), readable by the user only, atomically.
@@ -58,9 +58,10 @@ systemctl --user daemon-reload
 shift
 exec podman exec "nibfin-host-$u" nibfin host status "$@"
 `
-	// nfLeftoverScript removes the job containers of the user that are
-	// left once nibfin-host has stopped and the host key is revoked.
-	nfLeftoverScript = `podman ps -aq --filter "label=io.github.taco3064.nibfin.user=$1" | while read -r c; do
+	// nfLeftoverScript removes the job containers of the instance that are
+	// left once nibfin-host has stopped and the host key is revoked. $2 is
+	// the label that selects them (runners.JobLabel).
+	nfLeftoverScript = `podman ps -aq --filter "label=$2" | while read -r c; do
   podman rm -f "$c" >/dev/null || exit 1
 done
 `
@@ -111,7 +112,7 @@ func (n *nfHost) settings() (*runners.HostSettings, error) {
 	return in.Settings, nil
 }
 
-func (n *nfHost) uid() string     { return strconv.FormatInt(n.user, 10) }
+func (n *nfHost) uid() string     { return runners.HostKey(n.user) }
 func (n *nfHost) dir() string     { return n.inv.HostDir(n.user) }
 func (n *nfHost) service() string { return runners.HostService(n.user) }
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/taco3064/gh-nibfin/internal/profile"
 	"github.com/taco3064/gh-nibfin/internal/runners"
 )
 
@@ -68,6 +69,7 @@ func (u *HostUpgradeNibfin) Plan(ctx context.Context, ref string) ([]Step, error
 	in, _ := n.inst()
 	u.next = u.cur.Clone()
 	u.next.Image = ref
+	u.next.SelectInstance()
 	unit, err := n.quadlet(ref)
 	if err != nil {
 		return nil, Errorf(CodeRunnerInstallFailed, "%v", err)
@@ -84,6 +86,9 @@ func (u *HostUpgradeNibfin) Plan(ctx context.Context, ref string) ([]Step, error
 		{ID: idSettings, Action: "set image", Target: n.dir() + "/settings.json", Detail: "providers, slots, models and limits are kept", Current: current, Next: ref, NoChange: setOK},
 		{ID: idUnit, Action: "update unit", Target: n.unitPath(), Current: map[bool]string{true: "current", false: "outdated"}[unitOK], Next: "current", NoChange: unitOK},
 		{ID: idService, Action: "restart", Target: n.service(), Detail: "waits until no job is running; running jobs keep their image", Current: orUnknown(in.Active) + ", image " + orUnknown(in.Image), Next: "active, image " + ref, NoChange: !u.restart},
+	}
+	if !u.cur.InstanceSelected() {
+		u.steps[0].Detail += "; sets the instance " + profile.Name()
 	}
 	Checked(ctx, u.steps...)
 	return u.steps, nil
@@ -140,12 +145,17 @@ func (u *HostUpgradeNibfin) ReadBack(ctx context.Context, checks *Checks, r Resu
 		img = in.Settings.Image
 	}
 	r["nibfinHost"] = map[string]any{"service": n.service(), "active": in.Active, "image": in.Image}
-	checks.Set(u.steps[0], img == u.ref, orUnknown(img), "settings.json names the image "+orUnknown(img))
+	instanceOK := in.Settings == nil || in.Settings.InstanceSelected()
+	why := "settings.json names the image " + orUnknown(img)
+	if !instanceOK {
+		why = "settings.json does not name the instance " + profile.Name()
+	}
+	checks.Set(u.steps[0], img == u.ref && instanceOK, orUnknown(img), why)
 	unitOK := in.HasUnit && in.Unit == u.unit
 	checks.Set(u.steps[1], unitOK, map[bool]string{true: "current", false: "absent or different"}[unitOK], "the quadlet unit is absent or different")
 	ok := in.Running() && in.Image == u.ref
 	checks.Set(u.steps[2], ok, fmt.Sprintf("%s, image %s", orUnknown(in.Active), orUnknown(in.Image)), n.service()+" does not run "+u.ref)
-	if img != u.ref || !unitOK || !ok {
+	if img != u.ref || !instanceOK || !unitOK || !ok {
 		return Errorf(CodeNotApplied, "nibfin-host does not run %s after upgrade", u.ref)
 	}
 	return nil

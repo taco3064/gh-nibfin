@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/taco3064/gh-nibfin/internal/op"
+	"github.com/taco3064/gh-nibfin/internal/profile"
 	ws "github.com/taco3064/gh-nibfin/internal/setup"
 )
 
@@ -14,6 +15,9 @@ import (
 // runs, nibfin-issue.yml) and the Nibfin Worker route (Proposal R5.43–R5.50,
 // R5.89, R5.90), and reads the Worker side of the latter. Accounts without
 // setup and without nibfin-host on this host keep the earlier sources.
+// With a test profile status always takes the Worker route: the earlier
+// sources belong to no profile.
+//
 // status never signs in to Cloudflare: with the gh user's nibfin-host here
 // it reads the Worker its settings name with its host key; without it, the
 // Workers of the gh user's record gist, only what needs no host key.
@@ -205,6 +209,8 @@ func (rt *routing) worker() bool { return rt.report.Path == PathWorker }
 // record gist, and decides the path. The first rule that holds decides:
 // the user's nibfin-host here (source host); setup has run for the user,
 // or their gist holds a record file (source gist); else the earlier path.
+// With a profile the last case is the gist source too, with an error that
+// says what the profile needs.
 func route(ctx context.Context) *routing {
 	rt := &routing{report: NibfinReport{Path: PathEarlier, Host: op.HostUnknown}}
 	c, err := readCaller(ctx)
@@ -212,6 +218,11 @@ func route(ctx context.Context) *routing {
 		e := op.AsError(err)
 		rt.report.Error = e
 		rt.report.HostError = op.AsError(op.Errorf(e.Code, "the gh user could not be read, so their nibfin-host on this host is unknown: %v", e))
+		if profile.Name() != "" {
+			rt.report.Path, rt.report.Source = PathWorker, SourceGist
+			rt.probe = realProbe{op.UnreadNibfinHost(rt.report.HostError)}
+			rt.report.Note = gistNote(rt.report.Host, rt.report.HostError)
+		}
 		return rt
 	}
 	rt.caller, rt.callerOK = c, true
@@ -223,11 +234,12 @@ func route(ctx context.Context) *routing {
 		return rt
 	}
 	workers, invalid, err := listWorkers(ctx)
-	if err != nil && !c.SetupAccount {
+	prof := profile.Name()
+	if err != nil && !c.SetupAccount && prof == "" {
 		rt.report.Error = op.AsError(err)
 		return rt
 	}
-	if !c.SetupAccount && len(workers)+len(invalid) == 0 {
+	if !c.SetupAccount && len(workers)+len(invalid) == 0 && prof == "" {
 		return rt
 	}
 	rt.report.Path, rt.report.Source = PathWorker, SourceGist
@@ -238,6 +250,8 @@ func route(ctx context.Context) *routing {
 		rt.report.Error = op.AsError(err)
 	case len(invalid) > 0:
 		rt.report.Error = op.AsError(op.Errorf(op.CodeWorkerMissing, "%s; run gh nibfin setup again to rewrite them", strings.Join(invalid, "; ")))
+	case len(workers) == 0 && prof != "" && !c.SetupAccount:
+		rt.report.Error = op.AsError(op.Errorf(op.CodeWorkerMissing, "the profile %s has no Nibfin App and no Worker record; run gh nibfin setup or gh nibfin runner add first", prof))
 	case len(workers) == 0:
 		rt.report.Error = op.AsError(op.Errorf(op.CodeWorkerMissing, "no Nibfin Worker record in your gists; run gh nibfin setup"))
 	}
