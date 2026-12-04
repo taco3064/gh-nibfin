@@ -134,11 +134,13 @@ its organization that limits which actions may run must allow
 - The stage Job takes the model from the same Runner: its `.env` may set
   `NIBFIN_MODEL=<model>`, which applies to that Runner only and is read when
   the runner starts, so restart the Runner after changing it. The Job passes
-  `--model` only when the value is set; without it, Core's default for the
-  provider applies (Claude: Opus; Codex: the Codex CLI's own default). No
-  repository variable or input chooses the model, so Claude and Codex Runners
-  can serve one execution repository side by side; an old `NIBFIN_MODEL`
-  repository variable is unused and can be deleted.
+  `--model` only when the value is set, and that model then applies to every
+  kind of work. Without it, the repository's `models` entry in `.nibfin.json`
+  for the Runner's provider and that kind of work applies, and without that
+  entry, Core's default for the provider (Claude: Opus; Codex: the Codex CLI's
+  own default). No repository variable or input chooses the model, so Claude
+  and Codex Runners can serve one execution repository side by side; an old
+  `NIBFIN_MODEL` repository variable is unused and can be deleted.
 - Event text, inputs and repository variables reach every script only as
   quoted environment variables, never as `${{ }}` inside a `run:` script.
 - `nibfin-issue.yml` also runs when a review is submitted on a pull request.
@@ -703,7 +705,9 @@ different users never replace each other:
   `NIBFIN_HOST_DIR`: `settings.json` (`worker`, `user`, `name`, `image` and
   `providers.<p>.slots`, which gh writes; every other field, such as a
   provider's `model`, a `scripted` provider or `limits`, is kept) and
-  `host-key` (mode 0600).
+  `host-key` (mode 0600). A provider's `model` ranks as the Runner's
+  `NIBFIN_MODEL`: it goes before the repository's `models` in `.nibfin.json`
+  (see [Workflow templates](#workflow-templates)).
 - `~/.config/containers/systemd/nibfin-host-U.container` (under
   `XDG_CONFIG_HOME` when set) is its rootless Podman quadlet: container
   `nibfin-host-U`, the image by digest, `nibfin host run`,
