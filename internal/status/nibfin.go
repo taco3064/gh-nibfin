@@ -74,6 +74,14 @@ type WorkerReport struct {
 	Hosts       []WorkerHost   `json:"hosts,omitempty"`
 	Records     []WorkerRecord `json:"records,omitempty"`
 	StatusError *op.Error      `json:"statusError,omitempty"`
+	// Jobs are the queued and running jobs in the Worker's order and
+	// Diagnostics what it found wrong in registered repositories' settings,
+	// both from GET /status on the host source only. Each is absent when it
+	// was not read, as from an earlier Worker, and empty when there is
+	// nothing to list. JobsError says that invalid ones were left out.
+	Jobs        []WorkerJob        `json:"jobs,omitzero"`
+	Diagnostics []WorkerDiagnostic `json:"diagnostics,omitzero"`
+	JobsError   *op.Error          `json:"jobsError,omitempty"`
 	// Repos are the registered repositories (GET /repos).
 	Repos      []Registration `json:"repos"`
 	ReposError *op.Error      `json:"reposError,omitempty"`
@@ -110,6 +118,33 @@ type WorkerRecord struct {
 	EndedAt   string `json:"endedAt"`
 	// Result is success or the failure's code.
 	Result string `json:"result"`
+}
+
+// WorkerJob is one job in a Worker's queue (Proposal R5.43). A job is about
+// Issue or, when Issue is 0, a commit.
+type WorkerJob struct {
+	Repo  string `json:"repo"`
+	Issue int    `json:"issue,omitempty"`
+	SHA   string `json:"sha,omitempty"`
+	Stage string `json:"stage"`
+	// State is queued or running.
+	State string `json:"state"`
+	// Host and Online name a running job's host and whether it is online;
+	// both are absent for a queued job.
+	Host   string `json:"host,omitempty"`
+	Online *bool  `json:"online,omitempty"`
+	// Waiting is the Worker's stable code of why the job waits, absent for
+	// a running job that does not. Later Workers may add codes.
+	Waiting string `json:"waiting,omitempty"`
+}
+
+// WorkerDiagnostic is something a Worker found wrong in a registered
+// repository's settings, such as an invalid offlineRequeueMinutes
+// (Proposal R7.14); Message says what is wrong and what applies instead.
+type WorkerDiagnostic struct {
+	Repo    string `json:"repo"`
+	Code    string `json:"code"`
+	Message string `json:"message"`
 }
 
 // Registration is one repository registered with a Worker.
@@ -262,7 +297,7 @@ func route(ctx context.Context) *routing {
 // nibfin-host for the gh user, or it could not be read.
 func gistNote(state string, herr *op.Error) string {
 	if state == op.HostAbsent {
-		return "this machine has no nibfin-host yet; run gh nibfin runner add"
+		return "this machine has no nibfin-host yet; run gh nibfin runner add to see the job records, the queued and running jobs and the Worker's diagnostics"
 	}
 	return "this machine's nibfin-host could not be read: " + herr.Error() + "; the Nibfin job records and queue details need it"
 }
@@ -340,10 +375,29 @@ func (rt *routing) hostWorker(ctx context.Context) WorkerReport {
 		wr.Records = append(wr.Records, WorkerRecord(r))
 	}
 	sort.SliceStable(wr.Records, func(i, j int) bool { return wr.Records[i].EndedAt > wr.Records[j].EndedAt })
+	wr.Jobs = converted(st.Jobs, func(j ws.WorkerJob) WorkerJob { return WorkerJob(j) })
+	wr.Diagnostics = converted(st.Diagnostics, func(d ws.WorkerDiagnostic) WorkerDiagnostic { return WorkerDiagnostic(d) })
+	// Not StatusError, which would also mark the job records as incomplete.
+	if st.InvalidItems > 0 {
+		wr.JobsError = op.AsError(op.Errorf(op.CodeWorkerError, "Nibfin Worker %s/status listed %d job(s) or diagnostic(s) with fields that are not valid; they are left out", url, st.InvalidItems))
+	}
 	if st.Invalid > 0 {
 		wr.StatusError = op.AsError(op.Errorf(op.CodeWorkerError, "Nibfin Worker %s/status listed %d host(s) or record(s) with fields that are not valid; they are left out", url, st.Invalid))
 	}
 	return wr
+}
+
+// converted is in with each item converted; nil stays nil and empty stays
+// empty, which the JSON output tells apart.
+func converted[A, B any](in []A, as func(A) B) []B {
+	if in == nil {
+		return nil
+	}
+	out := make([]B, len(in))
+	for i, v := range in {
+		out[i] = as(v)
+	}
+	return out
 }
 
 func registrations(ctx context.Context, w nibfinWorker) ([]Registration, *op.Error) {

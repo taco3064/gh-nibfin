@@ -10,8 +10,9 @@ import (
 )
 
 // The text of status on the Worker path (Proposal R5.43, R5.44, R5.49,
-// R5.90): this host's nibfin-host, each Worker read, the note of the gist
-// source, each Issue's jobs, and in the repository view the registration
+// R5.90, R7.14): this host's nibfin-host, each Worker read with its queued
+// and running jobs and diagnostics, the note of the gist source, each
+// Issue's jobs, and in the repository view the registration
 // and the last job.
 
 // nibfinOf is the routing of a status Result; ok is false on the earlier
@@ -91,6 +92,7 @@ func writeWorkers(w io.Writer, n status.NibfinReport) {
 		if q := wr.Queue; q != nil {
 			fmt.Fprintf(w, "  queue: %d queued, %d running; hosts: %d of %d online\n", q.Queued, q.Running, q.HostsOnline, q.HostsTotal)
 		}
+		writeQueue(w, wr)
 		writeErr(w, "  queue", wr.QueueError)
 		if wr.QueueError == nil || wr.StatusError == nil || wr.StatusError.Code != wr.QueueError.Code {
 			writeErr(w, "  job records", wr.StatusError)
@@ -105,6 +107,44 @@ func writeWorkers(w io.Writer, n status.NibfinReport) {
 	}
 	if n.Note != "" {
 		fmt.Fprintf(w, "note: %s\n", clean(n.Note))
+	}
+}
+
+// waitingText is a Worker's waiting codes in words; the Dashboard uses the
+// same ones (dashboard/src/lib/nibfin.ts).
+var waitingText = map[string]string{
+	"EARLIER_JOB":  "waits for an earlier job of the same Issue or commit",
+	"NO_HOST":      "waits for a host that may run it to connect",
+	"NO_FREE_SLOT": "waits for a free slot on a connected host",
+	"HOST_OFFLINE": "waits for this host to come back, or to be taken back after the offline limit",
+	"NEXT_EVENT":   "starts with the next event the Worker handles",
+}
+
+// writeQueue prints a Worker's queued and running jobs in its order, why
+// any were left out, and its diagnostics. An empty or unread list prints
+// nothing: the counts above already say how many jobs there are.
+func writeQueue(w io.Writer, wr status.WorkerReport) {
+	for _, j := range wr.Jobs {
+		state := clean(j.State)
+		if j.Host != "" && j.Online != nil {
+			link := "offline"
+			if *j.Online {
+				link = "online"
+			}
+			state += fmt.Sprintf(" on %s (%s)", clean(j.Host), link)
+		}
+		if j.Waiting != "" {
+			why, known := waitingText[j.Waiting]
+			if !known {
+				why = clean(j.Waiting)
+			}
+			state += ": " + why
+		}
+		fmt.Fprintf(w, "  job %s  %s  %s\n", jobSubject(j.Repo, j.Issue, j.SHA), clean(j.Stage), state)
+	}
+	writeErr(w, "  jobs", wr.JobsError)
+	for _, d := range wr.Diagnostics {
+		fmt.Fprintf(w, "  diagnostic %s: %s (%s)\n", clean(d.Repo), clean(d.Message), clean(d.Code))
 	}
 }
 

@@ -1049,6 +1049,26 @@
       ],
       "additionalProperties": false
     },
+    "status.WorkerDiagnostic": {
+      "type": "object",
+      "properties": {
+        "repo": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "code",
+        "message"
+      ],
+      "additionalProperties": false
+    },
     "status.WorkerHost": {
       "type": "object",
       "properties": {
@@ -1079,6 +1099,41 @@
         "online",
         "slots",
         "busy"
+      ],
+      "additionalProperties": false
+    },
+    "status.WorkerJob": {
+      "type": "object",
+      "properties": {
+        "repo": {
+          "type": "string"
+        },
+        "issue": {
+          "type": "integer"
+        },
+        "sha": {
+          "type": "string"
+        },
+        "stage": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "host": {
+          "type": "string"
+        },
+        "online": {
+          "type": "boolean"
+        },
+        "waiting": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo",
+        "stage",
+        "state"
       ],
       "additionalProperties": false
     },
@@ -1175,6 +1230,21 @@
           }
         },
         "statusError": {
+          "$ref": "#/$defs/op.Error"
+        },
+        "jobs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/status.WorkerJob"
+          }
+        },
+        "diagnostics": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/status.WorkerDiagnostic"
+          }
+        },
+        "jobsError": {
           "$ref": "#/$defs/op.Error"
         },
         "repos": {

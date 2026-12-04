@@ -57,6 +57,51 @@ func TestStatusWorkerPersonText(t *testing.T) {
 	}
 }
 
+func TestStatusWorkerJobsText(t *testing.T) {
+	yes, no := true, false
+	wr := status.WorkerReport{
+		URL: "https://nibfin-42.octo.workers.dev", Owner: "octo", Queue: &status.WorkerQueue{Queued: 3, Running: 2, HostsOnline: 1, HostsTotal: 2},
+		Jobs: []status.WorkerJob{
+			{Repo: "acme/app", Issue: 5, Stage: "deliver", State: "running", Host: "laptop", Online: &no, Waiting: "HOST_OFFLINE"},
+			{Repo: "acme/app", Issue: 5, Stage: "route", State: "queued", Waiting: "EARLIER_JOB"},
+			{Repo: "acme/app", Issue: 6, Stage: "shape", State: "running", Host: "desktop", Online: &yes},
+			{Repo: "acme/app", SHA: "0123456789abcdef0123456789abcdef01234567", Stage: "route", State: "queued", Waiting: "NO_HOST"},
+			{Repo: "acme/app", Issue: 8, Stage: "scope", State: "queued", Waiting: "NO_FREE_SLOT"},
+			{Repo: "acme/app", Issue: 9, Stage: "scope", State: "queued", Waiting: "NEXT_EVENT"},
+			{Repo: "acme/app", Issue: 10, Stage: "scope", State: "queued", Waiting: "LATER_CODE"},
+		},
+		JobsError:   &op.Error{Code: op.CodeWorkerError, Err: errStop},
+		Diagnostics: []status.WorkerDiagnostic{{Repo: "acme/app", Code: "OFFLINE_REQUEUE_INVALID", Message: "offlineRequeueMinutes is wrong. The default of 60 minutes applies."}},
+	}
+	var b strings.Builder
+	writeWorkers(&b, status.NibfinReport{Workers: []status.WorkerReport{wr}})
+	want := "Worker https://nibfin-42.octo.workers.dev (octo)\n" +
+		"  queue: 3 queued, 2 running; hosts: 1 of 2 online\n" +
+		"  job acme/app#5  deliver  running on laptop (offline): waits for this host to come back, or to be taken back after the offline limit\n" +
+		"  job acme/app#5  route  queued: waits for an earlier job of the same Issue or commit\n" +
+		"  job acme/app#6  shape  running on desktop (online)\n" +
+		"  job acme/app@0123456789ab  route  queued: waits for a host that may run it to connect\n" +
+		"  job acme/app#8  scope  queued: waits for a free slot on a connected host\n" +
+		"  job acme/app#9  scope  queued: starts with the next event the Worker handles\n" +
+		"  job acme/app#10  scope  queued: LATER_CODE\n" +
+		"  jobs: worker_error: stop\n" +
+		"  diagnostic acme/app: offlineRequeueMinutes is wrong. The default of 60 minutes applies. (OFFLINE_REQUEUE_INVALID)\n" +
+		"  registered: none (gh nibfin init registers a repository)\n"
+	if b.String() != want {
+		t.Errorf("text:\n%s\nwant:\n%s", b.String(), want)
+	}
+	// An earlier Worker and an empty queue print the counts only.
+	for _, jobs := range [][]status.WorkerJob{nil, {}} {
+		wr.Jobs, wr.JobsError, wr.Diagnostics = jobs, nil, nil
+		b.Reset()
+		writeWorkers(&b, status.NibfinReport{Workers: []status.WorkerReport{wr}})
+		want = "Worker https://nibfin-42.octo.workers.dev (octo)\n  queue: 3 queued, 2 running; hosts: 1 of 2 online\n  registered: none (gh nibfin init registers a repository)\n"
+		if b.String() != want {
+			t.Errorf("text without items:\n%s", b.String())
+		}
+	}
+}
+
 func TestStatusWorkerRepoAndGistText(t *testing.T) {
 	no := false
 	e := &op.Error{Code: op.CodeMachineStopped, Err: errStop}
@@ -67,7 +112,7 @@ func TestStatusWorkerRepoAndGistText(t *testing.T) {
 		want []string
 	}{
 		{op.HostUnknown, []string{"nibfin-host: unknown: machine_stopped: stop\n", "note: this machine's nibfin-host could not be read"}},
-		{op.HostAbsent, []string{"nibfin-host: none on this machine (gh nibfin runner add sets it up)\n", "note: this machine has no nibfin-host yet; run gh nibfin runner add\n"}},
+		{op.HostAbsent, []string{"nibfin-host: none on this machine (gh nibfin runner add sets it up)\n", "note: this machine has no nibfin-host yet; run gh nibfin runner add to see the job records, the queued and running jobs and the Worker's diagnostics\n"}},
 	} {
 		n := status.NibfinReport{Path: status.PathWorker, Source: status.SourceGist, Host: tc.host,
 			Error: &op.Error{Code: op.CodeWorkerMissing, Err: errStop},
@@ -77,7 +122,7 @@ func TestStatusWorkerRepoAndGistText(t *testing.T) {
 			n.HostError = e
 			n.Note = "this machine's nibfin-host could not be read: stop; the Nibfin job records and queue details need it"
 		} else {
-			n.Note = "this machine has no nibfin-host yet; run gh nibfin runner add"
+			n.Note = "this machine has no nibfin-host yet; run gh nibfin runner add to see the job records, the queued and running jobs and the Worker's diagnostics"
 		}
 		r := op.Result{"nibfin": n, "host": h, "latestImage": status.LatestImage{Ref: digestA}, "repo": "github.com/o/r",
 			"registered": no, "lastJobError": &op.Error{Code: op.CodeHostMissing, Err: errStop},

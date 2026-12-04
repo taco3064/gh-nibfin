@@ -313,6 +313,66 @@ func TestWorkerPathGistSource(t *testing.T) {
 	}
 }
 
+// The host source lists the Worker's jobs and diagnostics. An empty list is
+// kept apart from the list an earlier Worker does not send, and invalid
+// items leave the records and Issue jobs as they are.
+func TestWorkerPathJobs(t *testing.T) {
+	jobs := []ws.WorkerJob{
+		{Repo: "o/r", Issue: 7, Stage: "deliver", State: "running", Host: "old", Online: boolp(false), Waiting: "HOST_OFFLINE"},
+		{Repo: "o/r", SHA: "0123456789abcdef0123456789abcdef01234567", Stage: "route", State: "queued", Waiting: "NO_HOST"},
+	}
+	diags := []ws.WorkerDiagnostic{{Repo: "o/r", Code: "OFFLINE_REQUEUE_INVALID", Message: "The default of 60 minutes applies."}}
+	for _, tc := range []struct {
+		name    string
+		jobs    []ws.WorkerJob
+		diags   []ws.WorkerDiagnostic
+		invalid int
+		want    []string
+		lacks   []string
+	}{
+		{"listed", jobs, diags, 0, []string{
+			`"jobs":[{"repo":"o/r","issue":7,"stage":"deliver","state":"running","host":"old","online":false,"waiting":"HOST_OFFLINE"},{"repo":"o/r","sha":"0123456789abcdef0123456789abcdef01234567","stage":"route","state":"queued","waiting":"NO_HOST"}]`,
+			`"diagnostics":[{"repo":"o/r","code":"OFFLINE_REQUEUE_INVALID","message":"The default of 60 minutes applies."}]`}, []string{`"jobsError":{"code":"worker_error"`}},
+		{"empty", []ws.WorkerJob{}, []ws.WorkerDiagnostic{}, 0, []string{`"jobs":[],"diagnostics":[],"repos"`}, nil},
+		{"earlier Worker", nil, nil, 0, nil, []string{`"diagnostics"`, `"jobs":[],"diagnostics"`, `"statusError"`}},
+		{"invalid items", []ws.WorkerJob{}, nil, 2, []string{`"jobsError":{"code":"worker_error"`, "listed 2 job(s) or diagnostic(s)"}, []string{`"statusError"`}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setup(t, workerRoutes())
+			w := hostWorker()
+			w.status.Jobs, w.status.Diagnostics, w.status.InvalidItems = tc.jobs, tc.diags, tc.invalid
+			probe := &fakeProbe{state: op.HostPresent, worker: hostWorkerURL, report: presentHost(), key: "hk"}
+			useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42}, probe: probe, at: map[string]*fakeWorker{hostWorkerURL: w}})
+			res := run(t, "")
+			n := res["nibfin"].(NibfinReport)
+			b, err := json.Marshal(n.Workers[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, s := range tc.want {
+				if !strings.Contains(string(b), s) {
+					t.Errorf("worker lacks %s: %s", s, b)
+				}
+			}
+			for _, s := range tc.lacks {
+				if strings.Contains(string(b), s) {
+					t.Errorf("worker holds %s: %s", s, b)
+				}
+			}
+			if tc.jobs == nil && (n.Workers[0].Jobs != nil || n.Workers[0].JobsError != nil) {
+				t.Errorf("earlier Worker = %s", b)
+			}
+			is := res["repos"].([]RepoIssues)[0].Issues[0]
+			if len(n.Workers[0].Records) != 3 || is.JobsError != nil || len(is.Jobs) != 2 {
+				t.Errorf("records %d, Issue = %+v", len(n.Workers[0].Records), is)
+			}
+			if err := validate(compileSchema(t), outputOf(t, res)); err != nil {
+				t.Errorf("schema: %v", err)
+			}
+		})
+	}
+}
+
 func TestRouteEarlier(t *testing.T) {
 	for _, tc := range []struct {
 		name string
