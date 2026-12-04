@@ -21,6 +21,7 @@ import (
 
 	"github.com/taco3064/gh-nibfin/internal/ghretry"
 	"github.com/taco3064/gh-nibfin/internal/op"
+	"github.com/taco3064/gh-nibfin/internal/profile"
 )
 
 const (
@@ -154,6 +155,7 @@ type fakeCF struct {
 	secrets   map[string]string
 	auth      []string
 	failPath  string
+	paths     []string
 }
 
 func cfWrite(w http.ResponseWriter, status int, result any, errs ...cfMessage) {
@@ -166,6 +168,7 @@ func (f *fakeCF) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	f.auth = append(f.auth, r.Header.Get("Authorization"))
 	p := r.URL.Path
+	f.paths = append(f.paths, r.Method+" "+p)
 	if f.failPath != "" && strings.HasSuffix(p, f.failPath) {
 		cfWrite(w, 500, nil, cfMessage{Code: 10013, Message: "internal"})
 		return
@@ -567,7 +570,7 @@ func newEnv(t *testing.T) *env {
 	detectHost = func(context.Context) (podmanHost, error) { return e.host, nil }
 	startBox = func(_ context.Context, _ podmanHost, ref, name string) (box, error) {
 		e.boxes++
-		if ref != testRef || name != "nibfin-setup-"+fmt.Sprint(e.ownerID()) {
+		if ref != testRef || name != "nibfin-setup-"+fmt.Sprint(e.ownerID())+profile.Suffix() {
 			t.Errorf("startBox(%s, %s)", ref, name)
 		}
 		return e.box, nil
