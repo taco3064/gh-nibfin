@@ -2,7 +2,7 @@
 // TypeScript ports of the status rules in internal/status (toIssue,
 // IssueOfTitle and the run order), which cannot run in a Worker.
 
-import type { ApiError, Issue, LiveData, LiveRunners, RepoData, Run, Summary } from './messages'
+import type { ApiError, Issue, LiveData, LiveRunners, RepoData, Run, RunnerJob, Summary } from './messages'
 import type { BlockersEntry, IssueBase, RunsResult, State } from './state'
 import { repos, since, workflows } from './state'
 
@@ -124,10 +124,12 @@ function repoData(state: State, repo: string, runs: RunsView): RepoData {
 }
 
 // liveRunners is the Runner capacity of the Owner's Worker as last read;
-// before a good read every count is 0 and the error says why.
+// before a good read every count is 0, there are no job details and the
+// error says why.
 function liveRunners(state: State): LiveRunners {
   const o = state.owner
   const out: LiveRunners = o.result ? { ...o.result, slots: o.result.slots.map((x) => ({ ...x })) } : { online: 0, total: 0, slots: [], queued: 0, running: 0 }
+  if (o.result?.jobs) out.jobs = o.result.jobs.map((x) => ({ ...x }))
   const error = o.lastError ?? (o.result ? null : notRead('the Runner capacity of the Nibfin Worker'))
   if (error) out.error = error
   return out
@@ -145,7 +147,13 @@ function summary(state: State): Summary {
   return out
 }
 
-// publicData keeps exactly the public counts of the Runner capacity
+// publicJob picks the public fields of one job, so a host or Runner name
+// held beside them is never sent.
+function publicJob({ provider, repo, issue, title, stage }: RunnerJob): RunnerJob {
+  return title === undefined ? { provider, repo, issue, stage } : { provider, repo, issue, title, stage }
+}
+
+// publicData keeps exactly the public fields of the Runner capacity
 // (Proposal R9.11, R9.57). The hub sends each snapshot through it, so data
 // stored before the Runners came from the Owner's Worker, which listed
 // GitHub runners, is never sent: it becomes zero counts with an error.
@@ -154,8 +162,9 @@ export function publicData(data: LiveData): LiveData {
   if (Array.isArray(r) || r === null || typeof r !== 'object') {
     return { ...data, runners: { online: 0, total: 0, slots: [], queued: 0, running: 0, error: notRead('the Runner capacity of the Nibfin Worker') } }
   }
-  const { online, total, slots, queued, running, error } = r
+  const { online, total, slots, queued, running, jobs, error } = r
   const out: LiveRunners = { online, total, slots: slots.map(({ provider, total: t, busy }) => ({ provider, total: t, busy })), queued, running }
+  if (Array.isArray(jobs)) out.jobs = jobs.map(publicJob)
   if (error) out.error = { code: error.code, message: error.message }
   return { ...data, runners: out }
 }

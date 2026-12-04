@@ -5,7 +5,7 @@ import { Note } from '@/components/shell/note'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 
-import type { LiveRunners } from '@/worker/messages'
+import type { LiveRunners, RunnerJob } from '@/worker/messages'
 import { capacityCounts, runnerCards, type RunnerCard, type RunnerState } from '@/app/lib/runners'
 
 const looks: Record<RunnerState, { tone: Tone; icon: LucideIcon; label: string; text: string }> = {
@@ -26,6 +26,31 @@ function Dot({ state }: { state: RunnerState }) {
     )
   }
   return <span aria-hidden="true" className="size-3 shrink-0 rounded-full border-2 border-muted-foreground" />
+}
+
+// Job is what a busy Runner works on. Every value, the untrusted Issue
+// title among them, is plain text and wraps inside the card in full.
+function Job({ job, provider }: { job: RunnerJob; provider: string }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-2 text-sm wrap-anywhere" data-slot="runner-job">
+      <p className="m-0 font-mono text-xs text-muted-foreground" data-slot="job-issue">
+        {job.repo}#{job.issue}
+      </p>
+      {job.title !== undefined && (
+        <p className="m-0 font-medium" data-slot="job-title">
+          {job.title}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge variant="outline" className={cn(tones.neutral, 'h-auto max-w-full whitespace-normal')} data-slot="job-stage">
+          Stage: {job.stage}
+        </Badge>
+        <span className="text-xs text-muted-foreground" data-slot="job-provider">
+          ({provider})
+        </span>
+      </div>
+    </div>
+  )
 }
 
 function Card({ card }: { card: RunnerCard }) {
@@ -53,16 +78,21 @@ function Card({ card }: { card: RunnerCard }) {
           <div className="h-full w-full bg-[linear-gradient(90deg,transparent,var(--nf-accent),transparent)] bg-size-[50%_100%] bg-center bg-no-repeat motion-safe:animate-flow" />
         </div>
       )}
-      <p className="m-0 text-sm text-muted-foreground">
-        {look.text} <span className="text-xs">({card.provider})</span>
-      </p>
+      {card.job ? (
+        <Job job={card.job} provider={card.provider} />
+      ) : (
+        <p className="m-0 text-sm text-muted-foreground" data-slot="runner-text">
+          {look.text} <span className="text-xs">({card.provider})</span>
+        </p>
+      )}
     </li>
   )
 }
 
 // Capacity shows one card per Runner slot of the Owner's online Nibfin
 // hosts, busy or idle, with the counts, the hosts not connected and the
-// queue. Host and Runner names are never shown: the data has none.
+// queue. A busy card shows its repository, Issue and stage when the data has
+// them. Host and Runner names are never shown: the data has none.
 export function Capacity({ runners }: { runners?: LiveRunners }) {
   if (!runners) return <p className="m-0 text-sm text-muted-foreground">Waiting for live data…</p>
   const cards = runnerCards(runners)

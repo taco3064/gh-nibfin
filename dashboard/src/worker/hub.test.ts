@@ -58,8 +58,8 @@ class FakeStore implements Store {
   }
 }
 
-// ownerOK is an Owner's Worker with one online host and one idle slot; it
-// answers extra fields, which are never sent.
+// ownerOK is an Owner's Worker with one online host and one idle slot,
+// without job details; it answers extra fields, which are never sent.
 const ownerOK = async () => ({
   ok: true as const,
   runners: { online: 1, total: 1, slots: [{ provider: 'claude', total: 1, busy: 0, host: 'box' }], queued: 0, running: 0, build: 'x' },
@@ -217,6 +217,26 @@ describe('hub', () => {
     const snap = b.events().find((e) => e.event === 'snapshot')
     expect(snap?.event === 'snapshot' && snap.result.runners).toMatchObject({ online: 0, total: 0, slots: [], error: { code: 'github_api_failed' } })
     expect(b.sent.join('')).not.toContain('host-1')
+  })
+
+  it('sends only the public fields of each job, also from stored data', async () => {
+    const { store, hub } = setup()
+    const a = new FakeSocket()
+    store.clients.push(a)
+    await hub.alarm()
+    const s = store.state as State
+    const data = structuredClone(s.data) as NonNullable<State['data']>
+    const job = { provider: 'claude', repo: 'acme/core', issue: 7, stage: 'deliver' }
+    const titled = { ...job, issue: 8, title: 'One' }
+    const extra = [{ ...job, host: 'host-1', id: 'job-9' }, { ...titled, runner: 'runner-2' }]
+    data.runners.jobs = extra
+    store.state = { ...s, data, seq: s.seq + 1 }
+
+    const b = new FakeSocket()
+    await hub.connect(b)
+    const snap = b.events().find((e) => e.event === 'snapshot')
+    expect(snap?.event === 'snapshot' && snap.result.runners.jobs).toStrictEqual([job, titled])
+    expect(b.sent.join('')).not.toMatch(/host-1|job-9|runner-2/)
   })
 
   it("sends only the public counts of the Owner's Worker", async () => {

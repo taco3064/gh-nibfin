@@ -96,9 +96,10 @@ export interface RepoState {
 }
 
 // OwnerRead is the last read of the Owner's Worker GET /live: the counts
-// without an error, null before the first good read. A failed read keeps
-// the last good counts with its error. It is not one of the GitHub
-// sources: its failure shows on the Runner counts, not as a GitHub error.
+// and any job details, without an error, null before the first good read.
+// A failed read keeps the last good result with its error. It is not one of
+// the GitHub sources: its failure shows on the Runner capacity, not as a
+// GitHub error.
 export type OwnerRead = Source & { result: Omit<LiveRunners, 'error'> | null }
 
 export interface State {

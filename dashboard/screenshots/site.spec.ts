@@ -5,7 +5,7 @@ import { expect, test, type Page, type WebSocketRoute } from '@playwright/test'
 
 import { borderScanExceptions, unevenRoundedBorders } from './border-scan'
 import { expectDiagramFits, measureDiagram } from './diagram-fit'
-import { event, liveData, liveUrl, runnerNames, trendCounts, withoutDays, withoutIssues } from './live-site-fixtures'
+import { event, liveData, liveUrl, longRepo, longTitle, runnerNames, trendCounts, withoutDays, withoutIssues, withoutJobs } from './live-site-fixtures'
 
 // Screenshots and checks of the public site (#362) and its Live page and
 // Home summary (#365), served from dist-site/ under its base path by vite
@@ -349,6 +349,18 @@ for (const theme of themes) {
       await expect(page.locator('[data-slot=offline-hosts]')).toContainText('1 host is offline')
       await expect(page.locator('[data-slot=queue]')).toHaveText('5 queued · 3 running')
       await expect(page.locator('[data-note=runners-error]')).toHaveCount(0)
+      const jobs = page.locator('[data-slot=runner-job]')
+      await expect(jobs).toHaveCount(3)
+      await expect(jobs.first().locator('[data-slot=job-issue]')).toHaveText(`${longRepo}#12345`)
+      await expect(jobs.first().locator('[data-slot=job-title]')).toHaveText(longTitle)
+      await expect(jobs.first().locator('[data-slot=job-stage]')).toHaveText('Stage: deliver')
+      await expect(jobs.first().locator('[data-slot=job-provider]')).toHaveText('(claude)')
+      // The job without a title shows the rest, with no title line.
+      await expect(jobs.nth(1).locator('[data-slot=job-issue]')).toHaveText('taco3064/gh-nibfin#7')
+      await expect(jobs.nth(1).locator('[data-slot=job-title]')).toHaveCount(0)
+      // Long values wrap inside their card instead of being clipped.
+      expect(await jobs.evaluateAll((els) => els.flatMap((el) => [el, ...el.querySelectorAll('*')]).filter((el) => el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1).length)).toBe(0)
+      await page.locator('[data-slot=capacity]').screenshot({ path: `${outDir}site-live-jobs-${theme}-${width}.png` })
       await expect(repoView(page).locator('[data-slot=repo-link]')).toHaveAttribute('href', 'https://github.com/taco3064/nibfin-core')
       await expect(repoView(page).locator('[data-slot=dependency-graph]')).toContainText('Showing 54 of 54 open Issues')
       // The same node graph, read-only: closed blockers are markers and the
@@ -401,6 +413,25 @@ for (const theme of themes) {
     }
   })
 }
+
+test('live page without job details keeps the busy text', async ({ page }) => {
+  const worker = await mockWorker(page)
+  worker.greeting = [event({ event: 'snapshot', at: '2026-11-25T08:00:00Z', result: withoutJobs(liveData()) }), event({ event: 'checked', at: new Date().toISOString() })]
+  for (const theme of themes) {
+    for (const width of widths) {
+      const errors = await open(page, 'live/', theme, width, worker)
+      const busy = page.locator('[data-slot=runner-card][data-runner-state=busy]')
+      await expect(busy).toHaveCount(3)
+      await expect(busy.first().locator('[data-slot=runner-text]')).toHaveText('Working on an Issue. (claude)')
+      await expect(page.locator('[data-slot=runner-job]')).toHaveCount(0)
+      await expect(page.locator('[data-note=runners-error]')).toHaveCount(0)
+      await expectNoRunnerName(page)
+      await expectNoPageScroll(page)
+      await page.locator('[data-slot=capacity]').screenshot({ path: `${outDir}site-live-no-jobs-${theme}-${width}.png` })
+      expect(errors).toEqual([])
+    }
+  }
+})
 
 test('live page without a trend shows no chart', async ({ page }) => {
   const worker = await mockWorker(page)

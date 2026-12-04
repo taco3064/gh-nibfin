@@ -1593,8 +1593,8 @@ following a redirect, where `<url>` is the Worker secret `NIBFIN_WORKER_URL`
 (`https://nibfin-<owner id>.<subdomain>.workers.dev`). The Owner sets it once
 with `wrangler secret put NIBFIN_WORKER_URL`; it is not kept in the
 repository. Without it, or with another URL, no request is made and
-`runners.error` is `config_missing`; a failed read keeps the last counts with
-`runners.error`. The read takes one request of the check's budget. The
+`runners.error` is `config_missing`; a failed read keeps the last counts and
+job details with `runners.error`. The read takes one request of the check's budget. The
 token only needs Issues and Actions read; a token that still has
 Administration read keeps working.
 
@@ -1620,11 +1620,17 @@ Before the secret is set, pages get `auth_unavailable` and no request is made.
 - `summary`: `created`, the Issues created since 2026-11-21 (Asia/Taipei),
   and `delivered`, the Issues closed since then with `delivered` whenever they
   were created, summed over the three repositories from search totals;
-- `runners`: the Owner's Worker counts only: `online` and `total` hosts,
-  `slots` per provider (`total` and `busy`, online hosts only), `queued`,
-  `running` and `error`. No host, Runner, repository or Issue name is sent.
-  The page shows one card per online slot, busy or idle, and the number of
-  hosts offline.
+- `runners`: from the Owner's Worker: `online` and `total` hosts, `slots`
+  per provider (`total` and `busy`, online hosts only), `queued`, `running`,
+  `jobs` and `error`. `jobs` holds the work of the busy slots, each
+  `{provider, repo, issue, title, stage}` with `repo` as `OWNER/REPO`. It is
+  absent when the Owner's Worker reports no details (an older build, or the
+  details turned off there); `title` is absent when the Worker has none. Only
+  these fields are kept, an invalid entry is dropped, and no host or Runner
+  name is sent. The page shows one card per online slot, busy or idle, and the
+  number of hosts offline. A busy card shows its provider, the repository, the
+  Issue number and title and the stage; without details it only says that the
+  Runner is working on an Issue.
 
 ### Building the Dashboard UI
 

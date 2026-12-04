@@ -51,17 +51,19 @@ export interface TrendDay {
 }
 
 // LiveRunners is the Runner capacity of the Owner's Nibfin Worker, from
-// its read-only GET /live (Proposal R9.57): counts only, never a host,
-// Runner, repository or Issue name (R9.11). online and total count the
-// hosts; slots are the online hosts' slots per provider; queued and
-// running are the Worker's queue. error says why the counts are not
-// current: config_missing when the Worker URL is not configured.
+// its read-only GET /live (Proposal R9.57): counts and the work of the
+// busy slots, never a host or Runner name (R9.11). online and total count
+// the hosts; slots are the online hosts' slots per provider; queued and
+// running are the Worker's queue. jobs is absent when the Worker reports
+// no details. error says why the data is not current: config_missing when
+// the Worker URL is not configured.
 export interface LiveRunners {
   online: number
   total: number
   slots: SlotCount[]
   queued: number
   running: number
+  jobs?: RunnerJob[]
   error?: ApiError
 }
 
@@ -70,6 +72,16 @@ export interface SlotCount {
   provider: string
   total: number
   busy: number
+}
+
+// RunnerJob is the work of one busy slot. repo is OWNER/REPO. title is the
+// Issue's title as untrusted plain text, absent when the Worker has none.
+export interface RunnerJob {
+  provider: string
+  repo: string
+  issue: number
+  title?: string
+  stage: string
 }
 
 // Issue, Blocker and Run are the schema's status.Issue, status.Blocker and

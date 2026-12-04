@@ -331,6 +331,25 @@ describe("the Owner's Worker", () => {
     expect(three.state.data?.runners.error).toBeUndefined()
   })
 
+  it('keeps the last job details on a failed read and drops them once the Worker reports none', async () => {
+    const jobs = [{ provider: 'claude', repo: 'acme/core', issue: 7, title: 'One', stage: 'deliver' }]
+    const detailed = (list: typeof jobs): OwnerReader => async () => ({ ok: true, runners: { online: 1, total: 1, slots: [{ provider: 'claude', total: 1, busy: 1 }], queued: 0, running: 1, jobs: list } })
+    const fake = new FakeGitHub()
+    const one = await run(fake, initialState(), t0, undefined, detailed(jobs))
+    expect(one.state.data?.runners.jobs).toEqual(jobs)
+    const same = await run(fake, one.state, t0 + minInterval, undefined, detailed(structuredClone(jobs)))
+    expect(same.changed).toBe(false)
+    const moved = await run(fake, same.state, t0 + 2 * minInterval, undefined, detailed([{ ...jobs[0], stage: 'review' }]))
+    expect(moved.changed).toBe(true)
+    const down: OwnerReader = async () => ({ ok: false, error: { code: 'worker_error', message: 'GET u/live: HTTP 503' } })
+    const failed = await run(fake, moved.state, t0 + 3 * minInterval, undefined, down)
+    expect(failed.state.data?.runners).toMatchObject({ jobs: [{ stage: 'review' }], error: { code: 'worker_error' } })
+    // ownerOK reports no details, as a Worker with them turned off does.
+    const off = await run(fake, failed.state, t0 + 4 * minInterval)
+    expect(off.state.owner.result).not.toHaveProperty('jobs')
+    expect(off.state.data?.runners).not.toHaveProperty('jobs')
+  })
+
   it('reports zero counts with the error before a good read', async () => {
     const fake = new FakeGitHub()
     const missing: OwnerReader = async () => ({ ok: false, error: { code: 'config_missing', message: 'NIBFIN_WORKER_URL is not set' } })

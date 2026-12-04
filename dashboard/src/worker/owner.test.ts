@@ -58,4 +58,33 @@ describe('parseLive', () => {
     expect(parseLive(null)).toEqual({ online: 0, total: 0, slots: [], queued: 0, running: 0 })
     expect(parseLive({ slots: [] })).toMatchObject({ slots: [] })
   })
+
+  it('keeps the known fields of each valid job, in order', () => {
+    const job = { provider: 'claude', repo: 'acme/core', issue: 7, title: 'Fix <b>it</b>', stage: 'deliver' }
+    const untitled = { provider: 'codex', repo: 'a-b/.github', issue: 1, stage: 'new-stage' }
+    const bad = [
+      null,
+      'job',
+      { ...job, provider: 'Bad Name' },
+      { ...job, repo: 'core' },
+      { ...job, repo: 'acme/..' },
+      { ...job, repo: '-acme/core' },
+      { ...job, repo: 'acme/core/x' },
+      { ...job, repo: `acme/${'a'.repeat(101)}` },
+      { ...job, repo: 5 },
+      { ...job, issue: 0 },
+      { ...job, issue: 1.5 },
+      { ...job, issue: '7' },
+      { ...job, stage: 'Deliver now' },
+      { ...job, stage: undefined },
+    ]
+    const jobs = [{ ...job, host: 'box', runner: 'r1', id: 'job-1' }, ...bad, { ...untitled, title: '  ' }, { ...untitled, title: 5 }]
+    expect(parseLive({ jobs }).jobs).toStrictEqual([job, untitled, untitled])
+  })
+
+  it('leaves jobs out without a jobs list', () => {
+    expect(parseLive({})).not.toHaveProperty('jobs')
+    expect(parseLive({ jobs: { provider: 'claude' } })).not.toHaveProperty('jobs')
+    expect(parseLive({ jobs: [] }).jobs).toEqual([])
+  })
 })

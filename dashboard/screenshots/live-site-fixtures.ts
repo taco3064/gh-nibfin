@@ -1,6 +1,7 @@
 // Fictional live data for the site's Live page and Home summary (#365): the
 // Worker's three repository names with made-up Issues, runs and runners.
-// Every runner carries a fictional name, which the page must never show.
+// Fictional host and Runner names are listed for the checks: the page must
+// never show one.
 
 import type { LiveData, LiveEvent } from '../src/worker/messages'
 
@@ -91,6 +92,24 @@ export function withoutDays(data: LiveData): LiveData {
 // carries one, and the page must never show one.
 const runnerName = (n: number) => `fictional-host-${n}-runner`
 
+// jobs are the busy slots' work: a repository name without a break
+// opportunity, a long title and a job without a title.
+export const longRepo = `${owner}/anextremelylongfictionalrepositorynamewithoutanybreakopportunityatall`
+export const longTitle =
+  'Keep the whole of a very long Issue title readable on a narrow phone, including <b>markup</b> shown as text and averyveryveryveryveryveryveryveryveryveryverylongwordwithoutspaces'
+const jobs: NonNullable<LiveData['runners']['jobs']> = [
+  { provider: 'claude', repo: longRepo, issue: 12345, title: longTitle, stage: 'deliver' },
+  { provider: 'claude', repo: full('gh-nibfin'), issue: 7, stage: 'scope' },
+  { provider: 'codex', repo: full('nibfin-core'), issue: 23, title: 'Show the queue on the Live page', stage: 'shape' },
+]
+
+// withoutJobs is the data of a Worker that reports no job details.
+export function withoutJobs(data: LiveData): LiveData {
+  const runners = { ...data.runners }
+  delete runners.jobs
+  return { ...data, runners }
+}
+
 export function liveData(created = 128, delivered = 57, second = false): LiveData {
   const core = full('nibfin-core')
   const cli = full('gh-nibfin')
@@ -101,7 +120,8 @@ export function liveData(created = 128, delivered = 57, second = false): LiveDat
       { repo: `github.com/${full('nibfin-e2e')}`, issues: [] },
     ],
     summary: { since: '2026-11-21T00:00:00+08:00', created, delivered, days: trendDays },
-    // The Owner's Worker counts: two of three hosts online, four slots.
+    // The Owner's Worker state: two of three hosts online, four slots, and
+    // the details of the busy ones.
     runners: {
       online: 2,
       total: 3,
@@ -111,6 +131,7 @@ export function liveData(created = 128, delivered = 57, second = false): LiveDat
       ],
       queued: 5,
       running: second ? 4 : 3,
+      jobs: second ? [...jobs, { provider: 'claude', repo: core, issue: 41, title: 'Retry a failed read', stage: 'review' }] : jobs,
     },
   }
 }

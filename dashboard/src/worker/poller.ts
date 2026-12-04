@@ -354,7 +354,7 @@ export async function readBlockers(gh: GitHub, listed: { repo: string; issues: n
 }
 
 // readOwner reads the Owner's Worker into state.owner: a failed read keeps
-// the last good counts with its error.
+// the last good counts and any job details with its error.
 async function readOwner(state: State, owner: OwnerReader, now: number): Promise<void> {
   const a = await owner()
   if (a.ok) {
@@ -369,7 +369,7 @@ async function readOwner(state: State, owner: OwnerReader, now: number): Promise
 // check runs one check at now. It returns the new state (the input is not
 // changed), whether the built LiveData changed, and the current GitHub
 // errors. The Owner's Worker is read on every check, also without a
-// GitHub token; its error shows on the Runner counts.
+// GitHub token; its error shows on the Runner capacity.
 export async function check(input: State, gh: GitHub, now: number, owner: OwnerReader): Promise<CheckResult> {
   const state = structuredClone(input)
   await readOwner(state, owner, now)
