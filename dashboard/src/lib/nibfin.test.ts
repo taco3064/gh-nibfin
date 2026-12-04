@@ -13,6 +13,7 @@ import {
   recordsNote,
   runnerCards,
   runsLight,
+  waitingWords,
   withNibfinHost,
   workerLight,
 } from '@/lib/nibfin'
@@ -60,6 +61,21 @@ const record = (over: Partial<WorkerRecord> = {}): WorkerRecord => ({
   endedAt: '2026-12-01T02:00:00Z',
   result: 'success',
   ...over,
+})
+
+describe('waitingWords', () => {
+  it('says each reason in words', () => {
+    expect(waitingWords('EARLIER_JOB')).toBe('waits for an earlier job of the same Issue or commit')
+    expect(waitingWords('NO_HOST')).toBe('waits for a host that may run it to connect')
+    expect(waitingWords('NO_FREE_SLOT')).toBe('waits for a free slot on a connected host')
+    expect(waitingWords('HOST_OFFLINE')).toBe('waits for this host to come back, or to be taken back after the offline limit')
+    expect(waitingWords('NEXT_EVENT')).toBe('starts with the next event the Worker handles')
+  })
+
+  it('shows an unknown code as it is, also one named like an object member', () => {
+    expect(waitingWords('LATER_CODE')).toBe('LATER_CODE')
+    expect(waitingWords('constructor')).toBe('constructor')
+  })
 })
 
 describe('runnerCards', () => {

@@ -1,5 +1,6 @@
 // Pure logic of status's Worker path (Proposal R5.43–R5.50, R5.90, R9.1–R9.5,
-// R9.17, R9.18): this host's nibfin-host slots as Runner cards, the 24-hour
+// R9.17, R9.18): the words of a queued or running job's waiting reason,
+// this host's nibfin-host slots as Runner cards, the 24-hour
 // busy lanes from the Worker's records, the repository view's three health
 // lights, the local Runner counts and the onboarding choice. On the earlier
 // path none of it applies; callers check onWorkerPath first.
@@ -27,6 +28,22 @@ export function withNibfinHost<T extends { host: HostReport }>(view: T, nibfinHo
 // onWorkerPath reports whether status read its data on the Worker path.
 export function onWorkerPath(view: { nibfin?: NibfinReport }): boolean {
   return view.nibfin?.path === 'worker'
+}
+
+// waitingTexts is a Worker's waiting codes in words; the CLI uses the same
+// ones (internal/cmd/status_worker.go).
+const waitingTexts: Record<string, string> = {
+  EARLIER_JOB: 'waits for an earlier job of the same Issue or commit',
+  NO_HOST: 'waits for a host that may run it to connect',
+  NO_FREE_SLOT: 'waits for a free slot on a connected host',
+  HOST_OFFLINE: 'waits for this host to come back, or to be taken back after the offline limit',
+  NEXT_EVENT: 'starts with the next event the Worker handles',
+}
+
+// waitingWords says why a job waits; a code without words, as a later Worker
+// may send, is shown as it is.
+export function waitingWords(code: string): string {
+  return Object.hasOwn(waitingTexts, code) ? waitingTexts[code] : code
 }
 
 // lightStages are the stages that run no agent and use no slot.

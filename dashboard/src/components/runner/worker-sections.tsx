@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react'
-import { ArrowUpCircle, CloudCog, ExternalLink, History, KeyRound, LogIn, Minus, Plus, type LucideIcon } from 'lucide-react'
+import { ArrowUpCircle, Clock, CloudCog, ExternalLink, History, KeyRound, LoaderCircle, LogIn, Minus, Plus, Server, ServerOff, type LucideIcon } from 'lucide-react'
 
 import { Note } from '@/components/shell/note'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { providerTitle } from '@/lib/login'
-import { busyLanes, hostWorker, localRunners, recordsNote, runnerCards, type Lane, type LaneBar, type RunnerCard } from '@/lib/nibfin'
+import { busyLanes, hostWorker, localRunners, recordsNote, runnerCards, waitingWords, type Lane, type LaneBar, type RunnerCard } from '@/lib/nibfin'
 import { clock, elapsed, hourTicks, type Label } from '@/lib/runner'
-import type { NibfinHostReport, NibfinReport, PersonView, ProviderReport, WorkerReport } from '@/lib/status'
+import type { NibfinHostReport, NibfinReport, PersonView, ProviderReport, WorkerJob, WorkerReport } from '@/lib/status'
 import { cn, formatTime } from '@/lib/utils'
 
 import { ErrorText, HostCard, Tag } from './host-card'
@@ -198,6 +198,17 @@ function issueURL(repo: string, issue: number): string {
   return `https://github.com/${repo}/issues/${issue}`
 }
 
+// IssueLink links a job's Issue on GitHub.
+function IssueLink({ repo, issue }: { repo: string; issue: number }) {
+  return (
+    <a href={issueURL(repo, issue)} target="_blank" rel="noreferrer" className={linkClass}>
+      {`${repo}#${issue}`}
+      <ExternalLink aria-hidden="true" className="ms-1 inline size-3.5 align-[-0.125em]" />
+      <span className="sr-only"> (opens GitHub)</span>
+    </a>
+  )
+}
+
 // SlotCard is one slot: its state ring and name and, while busy, the
 // Issue, stage and time of its job, whose local log it opens.
 function SlotCard({ card, now }: { card: RunnerCard; now: number }) {
@@ -216,15 +227,7 @@ function SlotCard({ card, now }: { card: RunnerCard; now: number }) {
       {j && (
         <div className="flex min-w-0 flex-col gap-2 text-sm">
           <p className="break-words">
-            {j.issue ? (
-              <a href={issueURL(j.repo, j.issue)} target="_blank" rel="noreferrer" className={linkClass}>
-                {`${j.repo}#${j.issue}`}
-                <ExternalLink aria-hidden="true" className="ms-1 inline size-3.5 align-[-0.125em]" />
-                <span className="sr-only"> (opens GitHub)</span>
-              </a>
-            ) : (
-              <span className="font-medium break-all">{j.repo}</span>
-            )}
+            {j.issue ? <IssueLink repo={j.repo} issue={j.issue} /> : <span className="font-medium break-all">{j.repo}</span>}
             <span className="text-muted-foreground">
               {' '}
               · {j.stage}
@@ -240,8 +243,8 @@ function SlotCard({ card, now }: { card: RunnerCard; now: number }) {
   )
 }
 
-// WorkerCard is one Worker status read: its connection, queue and
-// registered repositories, each with its own error.
+// WorkerCard is one Worker status read: its connection, queue with the jobs
+// in it, diagnostics and registered repositories, each with its own error.
 function WorkerCard({ worker: w, n }: { worker: WorkerReport; n?: NibfinReport }) {
   const q = w.queue
   const regs = w.repos ?? []
@@ -267,6 +270,13 @@ function WorkerCard({ worker: w, n }: { worker: WorkerReport; n?: NibfinReport }
         ) : (
           w.queueError && <ErrorText error={w.queueError} />
         )}
+        <QueueJobs jobs={w.jobs ?? []} id={`jobs-${w.url}`} />
+        {w.jobsError && <ErrorText error={w.jobsError} />}
+        {(w.diagnostics ?? []).map((d) => (
+          <Note key={`${d.repo} ${d.code}`} tone="warning" data-note="worker-diagnostic">
+            <span className="font-medium">{d.repo}</span>: {d.message} (<code>{d.code}</code>)
+          </Note>
+        ))}
         {w.reposError && <ErrorText error={w.reposError} />}
         {n?.note && (
           <Note tone="info" data-note="gist-source">
@@ -276,6 +286,60 @@ function WorkerCard({ worker: w, n }: { worker: WorkerReport; n?: NibfinReport }
       </CardContent>
     </Card>
   )
+}
+
+// QueueJobs lists a Worker's queued and running jobs in its order. Without
+// any it shows nothing: the counts above say how many there are, and an
+// earlier Worker sends no list. It is read-only.
+function QueueJobs({ jobs, id }: { jobs: WorkerJob[]; id: string }) {
+  if (jobs.length === 0) return null
+  return (
+    <div className="flex flex-col gap-2" data-slot="queue-jobs">
+      <h3 id={id} className="text-sm font-medium">
+        Queued and running jobs
+      </h3>
+      <ul aria-labelledby={id} className="flex flex-col divide-y divide-border-subtle rounded-lg border border-border-subtle bg-background">
+        {jobs.map((j, i) => (
+          <QueueJob key={i} job={j} />
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+// QueueJob is one job: what it is about, its stage and state, a running
+// job's host and, while it waits, why.
+function QueueJob({ job: j }: { job: WorkerJob }) {
+  return (
+    <li data-queue-job data-state={j.state} className="flex min-w-0 flex-col gap-1.5 p-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+        <p className="min-w-0 break-words">
+          {j.issue ? <IssueLink repo={j.repo} issue={j.issue} /> : <span className="font-medium">{`${j.repo}@${(j.sha ?? '').slice(0, 12)}`}</span>}
+          <span className="text-muted-foreground"> · {j.stage}</span>
+        </p>
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <Tag slot="job-state" icon={j.state === 'running' ? LoaderCircle : Clock} label={j.state === 'running' ? { text: 'Running', tone: 'info' } : { text: 'Queued', tone: 'neutral' }} />
+          {j.host && (
+            <Tag
+              slot="job-host"
+              icon={j.online ? Server : ServerOff}
+              label={j.online ? { text: `${j.host} · online`, tone: 'success' } : { text: `${j.host} · offline`, tone: 'warning' }}
+            />
+          )}
+        </div>
+      </div>
+      {j.waiting && (
+        <p data-slot="waiting" className="break-words text-muted-foreground">
+          {sentence(waitingWords(j.waiting), j.waiting)}
+        </p>
+      )}
+    </li>
+  )
+}
+
+// sentence starts a reason in words with a capital; a code stays as it is.
+function sentence(words: string, code: string): string {
+  return words === code ? code : words.charAt(0).toUpperCase() + words.slice(1)
 }
 
 function Stat({ label, value }: { label: string; value: ReactNode }) {
