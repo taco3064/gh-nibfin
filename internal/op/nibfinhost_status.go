@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"regexp"
 	"strings"
@@ -182,6 +181,13 @@ func ProbeNibfinHost(ctx context.Context, user int64) *NibfinHostProbe {
 	return p
 }
 
+// UnreadNibfinHost is the probe of a host whose nibfin-host cannot be told
+// because err kept the gh user unread. Its State is unknown and its Report
+// reads nothing, with err in the host's parts.
+func UnreadNibfinHost(err error) *NibfinHostProbe {
+	return &NibfinHostProbe{State: HostUnknown, Error: AsError(err), detectErr: err}
+}
+
 // Report reads the host report for status's Worker path from the probe:
 // the host, memory, autostart, the provider logins and nibfinHost. The
 // Actions runners are not read. The login check runs the image of the
@@ -337,7 +343,7 @@ func JobLog(ctx context.Context, user int64, id string) (text string, cut bool, 
 	}
 	out := &tailWriter{max: MaxJobLog}
 	var stderr bytes.Buffer
-	c := h.Shell(ctx, nfLogScript, fmt.Sprint(user), strings.ToLower(id))
+	c := h.Shell(ctx, nfLogScript, runners.HostKey(user), strings.ToLower(id))
 	c.Stdout, c.Stderr = out, &limitedWriter{w: &stderr, n: 4096}
 	if err := c.Run(); err != nil {
 		if ctx.Err() != nil {

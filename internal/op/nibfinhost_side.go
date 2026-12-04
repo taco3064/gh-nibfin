@@ -26,6 +26,9 @@ type Caller struct {
 	ID    int64
 	// SetupAccount is true when setup has run for the user.
 	SetupAccount bool
+	// AppName is the default name of the user's App, which SetupAccount
+	// is told by.
+	AppName string
 }
 
 // WorkerQuery says which Worker a host uses.

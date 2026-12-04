@@ -760,7 +760,7 @@ func (f *fakeGH) findGist(id string) *fakeGist {
 func (f *fakeGH) recordGists() []*fakeGist {
 	var out []*fakeGist
 	for _, g := range f.gists {
-		if g.desc == recordDescription {
+		if g.desc == recordDescription() {
 			out = append(out, g)
 		}
 	}
@@ -775,7 +775,7 @@ func (e *env) testRecord(o owner) record {
 // recorded puts the record gist of an earlier setup run.
 func (e *env) recorded() {
 	o := owner{Login: "Octo", ID: userID, Type: typeUser}
-	e.gh.gists = append(e.gh.gists, &fakeGist{id: "rec1", desc: recordDescription, ownerID: userID, created: "2026-11-30T00:00:00Z", files: map[string]string{recordFile(userID): e.testRecord(o).encode()}})
+	e.gh.gists = append(e.gh.gists, &fakeGist{id: "rec1", desc: recordDescription(), ownerID: userID, created: "2026-11-30T00:00:00Z", files: map[string]string{recordFile(userID): e.testRecord(o).encode()}})
 }
 
 // nextDeployErr is the error of the next deploy in mode, "keep" or

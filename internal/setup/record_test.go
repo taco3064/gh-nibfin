@@ -190,7 +190,7 @@ func TestRecordAppDataIsVerified(t *testing.T) {
 func TestDuplicateRecordGistsUseTheOldest(t *testing.T) {
 	e := newEnv(t)
 	e.installed()
-	e.gh.gists = append([]*fakeGist{{id: "rec9", desc: recordDescription, ownerID: userID, created: "2026-12-01T00:00:00Z", files: map[string]string{}}}, e.gh.gists...)
+	e.gh.gists = append([]*fakeGist{{id: "rec9", desc: recordDescription(), ownerID: userID, created: "2026-12-01T00:00:00Z", files: map[string]string{}}}, e.gh.gists...)
 	_, r, err := e.run(Params{})
 	if err != nil {
 		t.Fatalf("run: %v", err)

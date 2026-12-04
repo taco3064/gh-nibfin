@@ -191,7 +191,7 @@ func TestFinderPagesAndPicksTheOldest(t *testing.T) {
 	}
 	// A newer record gist with another URL comes first in the listing; the
 	// oldest one is used.
-	newer := &fakeGist{id: "rec2", desc: recordDescription, ownerID: userID, created: "2026-12-01T00:00:00Z", files: map[string]string{recordFile(userID): strings.Replace(rec.files[recordFile(userID)], e.workerSrv.URL, "https://nibfin-42.other.workers.dev", 1)}}
+	newer := &fakeGist{id: "rec2", desc: recordDescription(), ownerID: userID, created: "2026-12-01T00:00:00Z", files: map[string]string{recordFile(userID): strings.Replace(rec.files[recordFile(userID)], e.workerSrv.URL, "https://nibfin-42.other.workers.dev", 1)}}
 	e.gh.gists = append(e.gh.gists, newer, rec)
 	w, err := e.finder().Find(ctx, e.gh)
 	if err != nil || w.URL() != e.workerSrv.URL {

@@ -23,6 +23,7 @@ import (
 	"github.com/taco3064/gh-nibfin/internal/jobimage"
 	"github.com/taco3064/gh-nibfin/internal/live"
 	"github.com/taco3064/gh-nibfin/internal/op"
+	"github.com/taco3064/gh-nibfin/internal/profile"
 	"github.com/taco3064/gh-nibfin/internal/setup"
 	"github.com/taco3064/gh-nibfin/internal/status"
 	"github.com/taco3064/gh-nibfin/internal/upgrade"
@@ -96,6 +97,15 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			"answer, not an error, and is not retried.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
+	}
+	// Every command checks the profile of the environment before it reads or
+	// writes anything (internal/profile). --help and argument errors come
+	// first and read nothing.
+	root.PersistentPreRunE = func(*cobra.Command, []string) error {
+		if err := profile.Check(); err != nil {
+			return op.Wrap(op.CodeInvalidArgument, err)
+		}
+		return nil
 	}
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
 		return op.Wrap(op.CodeInvalidArgument, err)
@@ -579,7 +589,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 				SessionOpened: func() { fmt.Fprintln(out, "session opened") },
 				Commands:      commandSchema(c.Root()),
 				Watch:         watchPerson,
-				Activity:      readActivity(),
+				Activity:      dashboardActivity(),
 				JobLog:        readJobLog,
 			})
 		},
@@ -704,6 +714,17 @@ func (s syncWriter) Write(p []byte) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.w.Write(p)
+}
+
+// dashboardActivity is the Dashboard's Runner activity read. It reads the
+// Actions runners, which belong to no profile, so with a profile there is
+// none; the page asks for it only on status's earlier path, which a profile
+// never takes.
+func dashboardActivity() func(context.Context, string) (any, error) {
+	if profile.Name() != "" {
+		return nil
+	}
+	return readActivity()
 }
 
 // readActivity returns the Runner activity read of one dashboard command:

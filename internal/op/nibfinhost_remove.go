@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/taco3064/gh-nibfin/internal/host"
+	"github.com/taco3064/gh-nibfin/internal/profile"
 	"github.com/taco3064/gh-nibfin/internal/runners"
 )
 
@@ -133,11 +134,13 @@ func (r *hostRemove) zeroSteps(ctx context.Context, in runners.HostInstance) []S
 	}
 }
 
-// autostartSteps remove the autostart entry when no other user's
-// nibfin-host and no Actions runner remain on the host (Proposal R5.16).
+// autostartSteps remove the autostart entry when no other nibfin-host, of
+// another user or another profile, and no Actions runner remain on the host
+// (Proposal R5.16).
 func (r *hostRemove) autostartSteps(ctx context.Context) ([]Step, error) {
 	for _, h := range r.n.inv.Hosts {
-		if h.User != r.caller.ID && (h.HasUnit || h.Settings != nil && h.Settings.Total() > 0) {
+		own := h.User == r.caller.ID && h.Profile == profile.Name()
+		if !own && h.NeedsAutostart() {
 			return nil, nil
 		}
 	}
@@ -238,7 +241,7 @@ func (r *hostRemove) revoke(ctx context.Context) error {
 		}
 		r.key = key
 	}
-	if _, err := n.script(ctx, CodeRunnerRemoveFailed, "remove the jobs left by "+runners.HostName(r.caller.ID), nfLeftoverScript, nil, ""); err != nil {
+	if _, err := n.script(ctx, CodeRunnerRemoveFailed, "remove the jobs left by "+runners.HostName(r.caller.ID), nfLeftoverScript, nil, "", runners.JobLabel(r.caller.ID)); err != nil {
 		return err
 	}
 	_, err = n.script(ctx, CodeRunnerRemoveFailed, "delete the host key", nfKeyDeleteScript, nil, "")

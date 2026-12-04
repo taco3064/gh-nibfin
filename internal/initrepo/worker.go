@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/taco3064/gh-nibfin/internal/op"
+	"github.com/taco3064/gh-nibfin/internal/profile"
 	"github.com/taco3064/gh-nibfin/internal/setup"
 	"github.com/taco3064/gh-nibfin/internal/templates"
 	"github.com/taco3064/gh-nibfin/internal/workflowpr"
@@ -97,13 +98,22 @@ type workerPath struct {
 
 // route reads whether the current gh user has run setup: only then does
 // init take the Worker path. The App and the Worker exist only for
-// github.com.
+// github.com. With a test profile there is no other path, since the earlier
+// one writes workflow files, which belong to no profile: init stops instead.
 func (i *initRepo) route(ctx context.Context) (setup.Account, bool, error) {
+	p := profile.Name()
 	if !strings.EqualFold(i.host, setup.GitHubHost) {
+		if p != "" {
+			return setup.Account{}, false, op.Errorf(op.CodeInvalidArgument, "the profile %s works only with repositories on %s, not on %s", p, setup.GitHubHost, i.host)
+		}
 		return setup.Account{}, false, nil
 	}
 	op.Checking(ctx, "Nibfin App of the gh account")
-	return setup.SetupAccount(ctx, i.client)
+	a, setUp, err := setup.SetupAccount(ctx, i.client)
+	if err == nil && !setUp && p != "" {
+		return a, false, op.Errorf(op.CodeWorkerMissing, "the profile %s has no Nibfin App %q of %s; run gh nibfin setup first", p, a.AppName(), a.Login())
+	}
+	return a, setUp, err
 }
 
 func (i *initRepo) ownerName() (string, string) {
@@ -139,19 +149,25 @@ func (i *initRepo) planWorker(ctx context.Context, plan op.Plan, a setup.Account
 		if err := i.planRepoSettings(ctx, add); err != nil {
 			return plan, err
 		}
-		if err := i.planCleanup(ctx, w, add); err != nil {
-			return plan, err
+		// The old workflow files belong to no profile: with one they are
+		// neither read nor deleted, and an earlier init PR is not asked for.
+		if profile.Name() == "" {
+			if err := i.planCleanup(ctx, w, add); err != nil {
+				return plan, err
+			}
 		}
 		w.notes = i.notes()
 		if w.otherOwner {
 			w.notes = append(w.notes, "your Nibfin App reaches only repositories where it is installed; the install link for "+i.info.FullName+" follows once init is applied")
 		}
-		note, err := i.oldInitPR(ctx)
-		if err != nil {
-			return plan, err
-		}
-		if note != "" {
-			w.notes = append(w.notes, note)
+		if profile.Name() == "" {
+			note, err := i.oldInitPR(ctx)
+			if err != nil {
+				return plan, err
+			}
+			if note != "" {
+				w.notes = append(w.notes, note)
+			}
 		}
 	}
 	w.items = slices.Clone(plan.Steps)
@@ -357,7 +373,7 @@ func (i *initRepo) readBackWorker(ctx context.Context) (op.Result, error) {
 				r["cleanupPr"] = pr.HTMLURL
 			}
 			prErr = err
-		} else {
+		} else if profile.Name() == "" {
 			present, err := i.oldFiles(ctx)
 			if err != nil {
 				return fail(err)

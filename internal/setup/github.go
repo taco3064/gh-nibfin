@@ -14,6 +14,7 @@ import (
 
 	"github.com/taco3064/gh-nibfin/internal/ghretry"
 	"github.com/taco3064/gh-nibfin/internal/op"
+	"github.com/taco3064/gh-nibfin/internal/profile"
 )
 
 // ghHost is the GitHub host setup works on: GitHub Apps from a manifest and
@@ -172,18 +173,24 @@ func (o owner) id() string { return strconv.FormatInt(o.ID, 10) }
 
 // workerName is the Worker's script name. It uses the owner's id, so it
 // stays the same across renames and a user's and an organization's Worker in
-// one Cloudflare account never collide.
-func (o owner) workerName() string { return "nibfin-" + o.id() }
+// one Cloudflare account never collide. A test profile's Worker carries the
+// profile's suffix, beside the owner's other Worker.
+func (o owner) workerName() string { return "nibfin-" + o.id() + profile.Suffix() }
 
 // maxAppName is the longest name GitHub allows for an App.
 const maxAppName = 34
 
-// appName is the App name the manifest proposes.
+// appName is the App name the manifest proposes. A test profile's App ends in
+// " <profile>". A login too long for GitHub's limit gives way to the id.
 func (o owner) appName() string {
-	if n := "Nibfin " + o.Login; len(n) <= maxAppName {
+	end := ""
+	if p := profile.Name(); p != "" {
+		end = " " + p
+	}
+	if n := "Nibfin " + o.Login + end; len(n) <= maxAppName {
 		return n
 	}
-	return "Nibfin " + o.id()
+	return "Nibfin " + o.id() + end
 }
 
 // defaultSlug is the slug GitHub gives an App called appName: lowercase,

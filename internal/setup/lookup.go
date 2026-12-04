@@ -30,8 +30,13 @@ func (a Account) Login() string { return a.o.Login }
 // ID is the account's id.
 func (a Account) ID() int64 { return a.o.ID }
 
-// WorkerName is the account's Worker script name, nibfin-<user id>.
+// WorkerName is the account's Worker script name, nibfin-<user id> with the
+// selected profile's suffix.
 func (a Account) WorkerName() string { return a.o.workerName() }
+
+// AppName is the default name of the account's App, which SetupAccount
+// looks for.
+func (a Account) AppName() string { return a.o.appName() }
 
 // SetupAccount reads the current gh user and reports whether setup has run
 // for them: an App under the default slug (Nibfin <login>) exists and the

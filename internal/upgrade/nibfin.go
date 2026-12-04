@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/taco3064/gh-nibfin/internal/op"
+	"github.com/taco3064/gh-nibfin/internal/profile"
 	"github.com/taco3064/gh-nibfin/internal/setup"
 )
 
@@ -145,7 +146,9 @@ func (r realRedeployer) Deploy(ctx context.Context, w workerRef) error {
 
 // router takes the nibfin-host path when the caller's nibfin-host is on this
 // host, setup has run for them, or their gist holds a Worker record (setup
-// --org writes the organization's there); otherwise the repository path.
+// --org writes the organization's there); otherwise the repository path. With
+// a test profile the repository path is never taken, since its workflow files
+// belong to no profile: upgrade stops instead.
 type router struct {
 	p      Params
 	chosen op.Operation
@@ -173,13 +176,16 @@ func (r *router) Plan(ctx context.Context) (op.Plan, error) {
 	if h == nil && !setUp {
 		op.Checking(ctx, "Nibfin Worker records in your gists")
 		workers, invalid, err := s.Records(ctx)
+		prof := profile.Name()
 		switch {
-		case op.Code(err) == op.CodeScopeMissing:
+		case op.Code(err) == op.CodeScopeMissing && prof == "":
 			return r.old(ctx, gistNote)
 		case err != nil:
 			return plan, err
-		case len(workers)+len(invalid) == 0:
+		case len(workers)+len(invalid) == 0 && prof == "":
 			return r.old(ctx, "")
+		case len(workers)+len(invalid) == 0:
+			return plan, op.Errorf(op.CodeWorkerMissing, "the profile %s has no nibfin-host of %s on this machine, no Nibfin App and no Worker record; run gh nibfin setup or gh nibfin runner add first", prof, a.Login)
 		}
 		n.records, n.invalid, n.read = workers, invalid, true
 	}
@@ -262,6 +268,12 @@ const (
 	idLogin = "login:cloudflare"
 )
 
+// container is the temporary container upgrade redeploys Workers in, one per
+// account and profile.
+func (u *hosted) container() string {
+	return "nibfin-upgrade-" + strconv.FormatInt(u.account.ID, 10) + profile.Suffix()
+}
+
 func workerStepID(w workerRef) string { return "worker:" + strconv.FormatInt(w.OwnerID(), 10) }
 
 func (u *hosted) Plan(ctx context.Context) (op.Plan, error) {
@@ -283,10 +295,14 @@ func (u *hosted) Plan(ctx context.Context) (op.Plan, error) {
 		if u.hostSteps, err = u.run.Plan(ctx, ref); err != nil {
 			return plan, err
 		}
-		if n, err := u.run.ActionsRunners(ctx); err != nil {
-			return plan, err
-		} else if n > 0 {
-			u.notes = append(u.notes, "The "+strconv.Itoa(n)+" GitHub Actions runners on "+u.run.Describe()+" are left as they are.")
+		// With a profile the Actions runners, which belong to none, are not
+		// even read.
+		if profile.Name() == "" {
+			if n, err := u.run.ActionsRunners(ctx); err != nil {
+				return plan, err
+			} else if n > 0 {
+				u.notes = append(u.notes, "The "+strconv.Itoa(n)+" GitHub Actions runners on "+u.run.Describe()+" are left as they are.")
+			}
 		}
 	} else {
 		u.notes = append(u.notes, "This machine has no nibfin-host for "+u.account.Login+"; gh nibfin runner add installs one.")
@@ -306,7 +322,7 @@ func (u *hosted) Plan(ctx context.Context) (op.Plan, error) {
 		if u.run != nil {
 			present, err = u.run.ImagePresent(ctx, ref)
 		} else {
-			u.rd = u.s.Redeployer(ref, "nibfin-upgrade-"+strconv.FormatInt(u.account.ID, 10), u.p)
+			u.rd = u.s.Redeployer(ref, u.container(), u.p)
 			present, err = u.rd.Present(ctx)
 		}
 		if err != nil {
@@ -318,7 +334,7 @@ func (u *hosted) Plan(ctx context.Context) (op.Plan, error) {
 	u.steps = append(u.steps, u.hostSteps...)
 	if len(redeploys) > 0 {
 		if u.rd == nil {
-			u.rd = u.s.Redeployer(ref, "nibfin-upgrade-"+strconv.FormatInt(u.account.ID, 10), u.p)
+			u.rd = u.s.Redeployer(ref, u.container(), u.p)
 		}
 		u.steps = append(u.steps, setup.LoginStep())
 		u.steps = append(u.steps, redeploys...)
