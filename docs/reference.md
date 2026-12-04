@@ -639,9 +639,12 @@ reads the latest image and the nibfin-core commit it was built from, then:
 The image is pulled only when nibfin-host is installed or a Worker is
 redeployed. A plan with nothing to apply writes nothing. The read-back checks
 the image, nibfin-host's settings, unit, service and running image, each
-redeployed Worker's `/live` `build`, and the permissions again. The result
-lists each Worker's URL, build and whether you own it, and the links printed;
-it holds no token or key.
+redeployed Worker's `/live` `build`, and the permissions again. Cloudflare can
+answer with the old build for a while after a deploy, so a redeployed Worker's
+`/live` is repeated until it reports the image's commit, for up to 3 minutes
+shared by all redeployed Workers; only then is it `not_applied`. The
+permissions are compared after that. The result lists each Worker's URL, build
+and whether you own it, and the links printed; it holds no token or key.
 
 ### Without setup
 
