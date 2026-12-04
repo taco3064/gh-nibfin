@@ -96,8 +96,9 @@ for (const { name, path } of pages) {
 // presentation that fits the box it has: the left-to-right drawing, the
 // top-to-bottom one or the stacked layout, whichever comes first among those
 // that fit. Nothing scrolls sideways, and no text leaves its node, pill or
-// block. At the site's widths the stage swimlane and the architecture are too
-// wide for a drawing at 80% and show the stacked layout. The label states
+// block. At the site's widths the stage swimlane is too wide for a drawing at
+// 80% and shows the stacked layout; the architecture fits top to bottom where
+// the content column is wide enough and is stacked elsewhere. The label states
 // show their own rows (#476).
 const siteDiagrams = [
   { page: 'how-it-works/', name: 'stages', caption: 'The stages, by role', items: 10, first: 'Split into Issues', shown: ['stacked'] },
@@ -105,11 +106,11 @@ const siteDiagrams = [
     page: 'how-it-works/',
     name: 'labels',
     caption: 'Label states, checked in order',
-    items: 34,
+    items: 32,
     first: 'The Issue is closed. Lane: Checks, in order. Leads to closed (yes)',
     shown: ['rows'],
   },
-  { page: 'how-it-works/', name: 'architecture', caption: 'Where Nibfin runs', items: 10, first: 'Login volume: The provider CLI', shown: ['stacked'] },
+  { page: 'how-it-works/', name: 'architecture', caption: 'Where Nibfin runs', items: 10, first: 'gh nibfin: setup, runner add, init', shown: ['TB', 'stacked'] },
   { page: './', name: 'home-flow', caption: 'Who acts at each step', items: 8, first: 'Issue: scope or request label', shown: ['LR', 'TB'] },
 ]
 
@@ -194,7 +195,7 @@ for (const theme of themes) {
       for (const summary of await disclosures.locator('> summary').all()) await summary.click()
       for (const d of await disclosures.all()) await expect(d).toHaveAttribute('open')
       await expect(disclosures.nth(0).locator('ol > li')).toHaveCount(5)
-      await expect(disclosures.nth(2).locator('ul > li')).toHaveCount(6)
+      await expect(disclosures.nth(2).locator('ul > li')).toHaveCount(7)
       await expect(page.getByText('Approved requirements are split into ordered Issues')).toBeVisible()
       await expectNoPageScroll(page)
       await page.screenshot({ path: `${outDir}site-how-it-works-open-${theme}-${width}.png`, fullPage: true })
@@ -696,7 +697,7 @@ test('the Setup and CLI sections open with a summary and fold advanced detail', 
     )
   const errors = await open(page, 'setup/', 'dark', 1280)
   const setup = await sectionsOpenWithSummary()
-  expect(setup.map((s) => s.id)).toEqual(['runners', 'the-claude-login-and-connectors', 'collaborators-runners', 'working-with-several-people', 'required-reviews', 'dashboard', 'nibfinjson'])
+  expect(setup.map((s) => s.id)).toEqual(['runners', 'the-claude-login-and-connectors', 'collaborators-runners', 'working-with-several-people', 'default-branch-protection', 'required-reviews', 'dashboard', 'nibfinjson'])
   for (const s of setup) expect(s, s.id).toEqual({ id: s.id, summary: true })
   const folded = page.locator('.sl-markdown-content details')
   await expect(folded.locator('> summary')).toHaveText(['Example rule in .rulesync/rules/', 'Example settings.json', 'How image updates, upgrade and runner remove treat these settings'])

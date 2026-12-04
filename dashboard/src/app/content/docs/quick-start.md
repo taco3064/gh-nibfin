@@ -9,10 +9,11 @@ own Runners.
 ## Requirements
 
 - The [GitHub CLI](https://cli.github.com/), logged in with `gh auth login`.
-  `init` needs the `workflow` scope: `gh auth refresh -s workflow`.
+  The login needs the `gist` scope; when it is missing, add it with
+  `gh auth refresh -s gist`.
 - Admin access to the repository you prepare.
 - [Podman](https://podman.io/docs/installation). On Windows and macOS, also a
-  `podman machine` (`podman machine init`); the Runners live in that machine.
+  `podman machine` (`podman machine init`); your Runners run in that machine.
 - A Claude or Codex account for the agents' provider CLI.
 - A [Cloudflare](https://dash.cloudflare.com/sign-up) account for `setup`, which
   deploys your Nibfin Worker there.
@@ -63,18 +64,21 @@ organization, see [Organization](../organization/).
 
 ## 3. Add Runners
 
-In a clone of the repository whose Runners run the agents:
+On the machine where the agents should run, from any directory:
 
 ```sh
 gh nibfin runner add claude
 ```
 
-Use `codex` for Codex. This adds two Runners (`--count N` for another number)
-on the Linux host, or in the default `podman machine` on Windows and macOS. Each
-is labelled `nibfin-<user id>` for your GitHub user, so the Issues assigned to you
-run on it. It shows its plan and asks before it changes anything. A collaborator
-with write access gets their registration through a request Issue; see the
-[reference](https://github.com/taco3064/gh-nibfin/blob/main/docs/reference.md#runners).
+Use `codex` for Codex. A Runner is one agent slot of **nibfin-host**, the service
+that runs Nibfin's Jobs on your machine; this adds two (`--count N` for another
+number). The first run installs nibfin-host on the Linux host, or in the default
+`podman machine` on Windows and macOS, and registers the host with your Worker. It
+needs no Cloudflare sign-in. It shows its plan and asks before it changes anything.
+
+Issues whose first Assignee is you run on these Runners. Collaborators set up their
+own App, Worker and host; see
+[Collaborators' Runners](../setup/#collaborators-runners).
 
 ## 4. Log in
 
@@ -91,20 +95,19 @@ with Runners that is not logged in yet. gh nibfin stores no token.
 gh nibfin init -R OWNER/REPO
 ```
 
-`init` creates the labels `scope`, `shaped`, `delivered`, `pause` and `pending`,
-sets the repository's Nibfin settings, stores your gh login as the Secret
-`NIBFIN_GITHUB_TOKEN`, and opens one pull request from the branch `nibfin/init`
-with the Nibfin workflows. Then:
+`init` registers the repository with your Worker and applies the settings Nibfin
+needs: its labels, the pull request and merge settings, and a ruleset for the default
+branch. It writes no file, Secret or variable into the repository.
 
-1. Merge the `nibfin/init` pull request.
-2. Open the Settings link `init` prints and set Issues "Creation allowed by" to
-   Collaborators only. GitHub offers this only in the web UI.
+Then open the Settings link `init` prints and set Issues "Creation allowed by" to
+Collaborators only. GitHub offers this only in the web UI.
 
 ## 6. Run the first Issue
 
 1. Create an Issue that states the outcome you want.
 2. Add the `scope` label.
-3. Assign exactly one person whose Runners are registered, for example yourself.
+3. Assign one person who has set up Nibfin and registered the repository, for
+   example yourself. Only the first Assignee counts.
 
 Nibfin then shapes the Issue, delivers it as a pull request, reviews and merges
 it, and closes it with `delivered` once CD passes. Follow it with:

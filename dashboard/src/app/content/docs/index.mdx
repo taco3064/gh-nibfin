@@ -4,7 +4,7 @@ description: Nibfin takes a GitHub Issue from scope to a merged, delivered chang
 tableOfContents: false
 hero:
   title: Issues in, delivered changes out
-  tagline: Nibfin runs AI agents on your own self-hosted Runners to shape, build, review and merge the GitHub Issues you mark for it. Its state lives in Git and GitHub.
+  tagline: Nibfin runs AI agents on your own machines to shape, build, review and merge the GitHub Issues you mark for it. Its delivery state lives in Git and GitHub.
   image:
     file: ../../../../public/apple-touch-icon.png
     alt: The Nibfin "b" mark
@@ -24,17 +24,24 @@ import { LiveSummary } from '@/app/components/LiveSummary'
 
 **Nibfin Core** runs the Scope, Shape, Deliver and Accept roles against a GitHub
 repository. Every decision it makes reads Issues, labels, branches, pull requests
-and checks from GitHub, and every result is written back there. Nothing is kept
-anywhere else.
+and checks from GitHub, and every result is written back there. The delivery state
+lives only in Git and GitHub.
+
+**Your Nibfin App and Nibfin Worker** connect GitHub to your machines. GitHub sends
+events to your account's own GitHub App, and the Worker in your own Cloudflare account
+hands the work to **nibfin-host** on your machine. The Worker holds only the queue,
+recent Job records and which repositories and hosts are registered.
 
 **gh nibfin** is the operator's side: a GitHub CLI extension and a local Dashboard.
-It installs the Runners where the agents work, logs their provider CLI in, prepares
-a repository with `init`, and shows where each Issue stands.
+It sets up your App and Worker, adds the Runners where the agents work, logs their
+provider CLI in, registers repositories with `init`, and shows where each Issue
+stands.
 
 ## From Issue to merge
 
-An Issue with the `scope` label and one Assignee runs on that Assignee's Runners.
-Each stage hands over through GitHub, and a person can stop it at any point.
+An Issue with the `scope` label runs on its first Assignee's Runners, so assign it to
+one person. Each stage hands over through GitHub, and a person can stop it at any
+point.
 
 <IssueFlow />
 
