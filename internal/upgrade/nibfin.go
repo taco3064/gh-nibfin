@@ -523,10 +523,11 @@ var (
 
 // waitBuild reads the build of the redeployed Worker w until it is the image's
 // commit, because Cloudflare can answer with the old build for a while after a
-// deploy. When limited ends first, it returns the last build read. limited is a
-// child of ctx that all redeployed Workers of one read-back share; the first
-// read uses ctx, so each Worker is read at least once. A failed read ends the
-// wait with its error.
+// deploy: the redeploy limits how long the Worker's Durable Object may stay on
+// the old code, so the new build appears within the wait. When limited ends
+// first, it returns the last build read. limited is a child of ctx that all
+// redeployed Workers of one read-back share; the first read uses ctx, so each
+// Worker is read at least once. A failed read ends the wait with its error.
 func (u *hosted) waitBuild(ctx, limited context.Context, w workerRef) (string, error) {
 	build, err := w.Build(ctx)
 	for err == nil && build != u.commit {

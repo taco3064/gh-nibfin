@@ -642,7 +642,9 @@ the image, nibfin-host's settings, unit, service and running image, each
 redeployed Worker's `/live` `build`, and the permissions again. Cloudflare can
 answer with the old build for a while after a deploy, so a redeployed Worker's
 `/live` is repeated until it reports the image's commit, for up to 3 minutes
-shared by all redeployed Workers; only then is it `not_applied`. The
+shared by all redeployed Workers; only then is it `not_applied`. A redeploy
+asks Cloudflare to move the Worker's Durable Object, which answers `/live`, to
+the new code within 30 seconds instead of its 5-minute default. The
 permissions are compared after that. The result lists each Worker's URL, build
 and whether you own it, and the links printed; it holds no token or key.
 

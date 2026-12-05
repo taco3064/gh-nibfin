@@ -318,9 +318,18 @@ func (r *Redeployer) Close(ctx context.Context) {
 	}
 }
 
+// redeployCodeUpdate limits how long Cloudflare may keep the Worker's
+// Durable Object, which answers GET /live, on the old code after a redeploy.
+// By default an active object can keep it for up to 300 seconds, longer than
+// upgrade's read-back waits for the new build. The delay must stay well below
+// that wait (buildWait in package upgrade). wrangler does not carry it over to
+// later deploys.
+const redeployCodeUpdate = "--durable-objects-code-update-mode=deferred 30s"
+
 // Deploy redeploys the Worker of rw from the image with the vars it has, so
-// its secrets and settings are kept. A Worker missing from the Cloudflare
-// account is worker_missing: upgrade never creates one.
+// its secrets and settings are kept, and has its Durable Object move to the
+// new code within the redeployCodeUpdate delay. A Worker missing from the
+// Cloudflare account is worker_missing: upgrade never creates one.
 func (r *Redeployer) Deploy(ctx context.Context, rw RecordedWorker) error {
 	if r.cf == nil {
 		return op.Errorf(op.CodeNotApplied, "upgrade did not sign in to Cloudflare")
@@ -332,5 +341,5 @@ func (r *Redeployer) Deploy(ctx context.Context, rw RecordedWorker) error {
 	if !sc.exists {
 		return op.Errorf(op.CodeWorkerMissing, "the Cloudflare account %s has no Worker %s; sign in to the account that holds it (set %s) and run gh nibfin upgrade again", r.cf.account, rw.o.workerName(), accountEnv)
 	}
-	return deployWorker(ctx, r.box, r.cf, rw.o.workerName(), maps.Clone(sc.vars), nil)
+	return deployWorker(ctx, r.box, r.cf, rw.o.workerName(), maps.Clone(sc.vars), nil, redeployCodeUpdate)
 }
