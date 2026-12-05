@@ -1,9 +1,7 @@
 package op
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -14,8 +12,8 @@ import (
 	"github.com/taco3064/gh-nibfin/internal/ghretry"
 )
 
-// github is the part of the GitHub REST API that status and upgrade use for
-// Actions runners. Repositories are HOST/OWNER/REPO; the client acts with the
+// github is the part of the GitHub REST API that status uses for Actions
+// runners. Repositories are HOST/OWNER/REPO; the client acts with the
 // current gh login of that host, whose token only go-gh handles.
 type github interface {
 	// User returns the id and login of the authenticated user.
@@ -24,9 +22,6 @@ type github interface {
 	// for a repository the login cannot see.
 	RepoPermissions(ctx context.Context, repo string) (repoPerms, error)
 	ListRunners(ctx context.Context, repo string) ([]ghRunner, error)
-	// SetCustomLabels replaces every custom label of the runner id with
-	// labels; it needs admin of repo.
-	SetCustomLabels(ctx context.Context, repo string, id int64, labels []string) error
 }
 
 type ghRunner struct {
@@ -107,18 +102,6 @@ func (g restGitHub) ListRunners(ctx context.Context, repo string) ([]ghRunner, e
 			return all, nil
 		}
 	}
-}
-
-// SetCustomLabels replaces every custom label of the runner id with labels
-// (PUT .../labels); GitHub keeps its read-only labels.
-func (g restGitHub) SetCustomLabels(ctx context.Context, repo string, id int64, labels []string) error {
-	body, err := json.Marshal(map[string][]string{"labels": labels})
-	if err != nil {
-		return Errorf(CodeGitHubAPIFailed, "set the labels of runner %d in %s: %v", id, repo, err)
-	}
-	var out json.RawMessage
-	err = g.c.DoWithContext(ctx, http.MethodPut, fmt.Sprintf("%s/actions/runners/%d/labels", repoPath(repo), id), bytes.NewReader(body), &out)
-	return apiError(fmt.Sprintf("set the labels of runner %d in %s", id, repo), err)
 }
 
 func notFound(err error) bool {

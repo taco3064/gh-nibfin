@@ -101,7 +101,7 @@ func baseActions(checks string) []string {
 func TestInitRulesetCreate(t *testing.T) {
 	f := newFake("app")
 	f.ciChecks.Checks = append(f.ciChecks.Checks, templates.RequiredCheck{Context: "verify (ubuntu-latest)", IntegrationID: 15368})
-	stub(t, f, execRunners())
+	stubWorker(t, f)
 	var events []string
 	ctx := op.WithProgress(context.Background(), func(e op.Event) { events = append(events, e.Phase+" "+e.ID) })
 	p, r, err := op.Run(ctx, New(Params{Repo: "github.com/o/app"}), yes{})
@@ -187,7 +187,7 @@ func TestInitRulesetComplete(t *testing.T) {
 	f.rulesets[9] = clone(map[string]any{"name": "later", "target": "branch", "enforcement": "active", "source_type": sourceRepo, "source": "o/app",
 		"bypass_actors": []any{}, "rules": []any{map[string]any{"type": "creation"}}})
 	f.ciChecks.Checks = append(f.ciChecks.Checks, templates.RequiredCheck{Context: "verify (ubuntu-latest)", IntegrationID: 15368}, templates.RequiredCheck{Context: "lint"})
-	stub(t, f, execRunners())
+	stubWorker(t, f)
 	o := New(Params{Repo: "github.com/o/app"})
 	ctx := context.Background()
 	p, err := o.Plan(ctx)
@@ -254,7 +254,7 @@ func TestInitRulesetCompleteMissingRule(t *testing.T) {
 	f := newFake("app")
 	f.rulesets[4] = clone(map[string]any{"name": "basic", "target": "branch", "enforcement": "active", "source_type": sourceRepo, "source": "o/app",
 		"bypass_actors": []any{}, "rules": []any{map[string]any{"type": ruleNoForce}, map[string]any{"type": ruleDelete}}})
-	stub(t, f, execRunners())
+	stubWorker(t, f)
 	p, r, err := run(t)
 	if err != nil {
 		t.Fatal(err)
@@ -274,7 +274,7 @@ func TestInitRulesetInherited(t *testing.T) {
 	org := protected(repoRuleset(false))
 	org["source_type"], org["source"], org["name"] = "Organization", "o", "org rules"
 	f.rulesets[3] = org
-	stub(t, f, execRunners())
+	stubWorker(t, f)
 	p, r, err := run(t)
 	if err != nil {
 		t.Fatal(err)
@@ -292,7 +292,7 @@ func TestInitRulesetNoChecks(t *testing.T) {
 		{Name: "Docs", Path: ".github/workflows/docs.yml", Reason: templates.SkipFiltered},
 		{Name: "CI", Path: ".github/workflows/ci.yml", Reason: templates.SkipNoRun},
 	}}
-	stub(t, f, execRunners())
+	stubWorker(t, f)
 	p, r, err := run(t)
 	if err != nil {
 		t.Fatal(err)
@@ -347,7 +347,7 @@ func TestInitRulesetNoChecks(t *testing.T) {
 	f = newFake("app")
 	f.ciChecks = templates.CheckNames{}
 	f.rulesets[7] = protected(repoRuleset(false))
-	stub(t, f, execRunners())
+	stubWorker(t, f)
 	p, r, err = run(t)
 	if err != nil || len(p.Notes) != 1 {
 		t.Errorf("own checks: %v, %q", err, p.Notes)
@@ -361,7 +361,7 @@ func TestInitRulesetNoPlan(t *testing.T) {
 	f.private = true
 	f.fail = map[string]error{"GET repos/o/app/rules/branches/main": httpErr(403, "Upgrade to GitHub Pro or make this repository public to enable this feature.")}
 	f.persist = true
-	stub(t, f, execRunners())
+	stubWorker(t, f)
 	p, r, err := run(t)
 	if err != nil {
 		t.Fatal(err)
@@ -401,7 +401,7 @@ func TestInitRulesetIncomplete(t *testing.T) {
 	f.rulesets[7] = repoRuleset(false)
 	delete(f.rulesets[7], "bypass_actors")
 	before := clone(f.rulesets[7])
-	stub(t, f, execRunners())
+	stubWorker(t, f)
 	_, _, err := run(t)
 	if op.Code(err) != op.CodeRepoUnreadable || !strings.Contains(err.Error(), "https://github.com/o/app/settings/rules/7") {
 		t.Errorf("err = %v", err)
@@ -427,7 +427,7 @@ func (c createdThen422) DoWithContext(ctx context.Context, method, p string, bod
 
 func TestInitRulesetCreateConflict(t *testing.T) {
 	f := newFake("app")
-	stub(t, f, execRunners())
+	stubWorker(t, f)
 	newClient = func(string) (Client, error) { return createdThen422{f}, nil }
 	if _, r, err := run(t); err != nil || !ruleChecks(t, r)[rulesetPRItem].Confirmed {
 		t.Errorf("422 then satisfied: %v", err)
@@ -436,14 +436,14 @@ func TestInitRulesetCreateConflict(t *testing.T) {
 	// A 422 with the rules still missing fails.
 	f = newFake("app")
 	f.fail = map[string]error{"POST repos/o/app/rulesets": httpErr(422, "Validation Failed")}
-	stub(t, f, execRunners())
+	stubWorker(t, f)
 	if _, _, err := run(t); op.Code(err) != op.CodeGitHubAPIFailed || !strings.Contains(err.Error(), "https://github.com/o/app/settings/rules") {
 		t.Errorf("422 unsatisfied: %v", err)
 	}
 
 	// Created meanwhile: nothing is written.
 	f = newFake("app")
-	stub(t, f, execRunners())
+	stubWorker(t, f)
 	o := New(Params{Repo: "github.com/o/app"})
 	ctx := context.Background()
 	p, err := o.Plan(ctx)
@@ -461,7 +461,7 @@ func TestInitRulesetCreateConflict(t *testing.T) {
 
 func TestInitRulesetReadBack(t *testing.T) {
 	f := newFake("app")
-	stub(t, f, execRunners())
+	stubWorker(t, f)
 	o := New(Params{Repo: "github.com/o/app"})
 	ctx := context.Background()
 	p, err := o.Plan(ctx)

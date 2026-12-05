@@ -1,9 +1,8 @@
-// Package workflowpr writes a rendered Nibfin workflow set to one fixed
-// branch, or deletes old Nibfin workflow files there, and keeps one PR open
-// from it into the default branch. A rerun finds the branch and the PR it
-// wrote before: a current branch (one commit holding the change on the
-// default branch's head) is not rewritten and an open PR is kept, not
-// duplicated. upgrade and init share it.
+// Package workflowpr deletes old Nibfin workflow files on one fixed branch and
+// keeps one PR open from it into the default branch. A rerun finds the branch
+// and the PR it wrote before: a current branch (one commit deleting the files
+// on the default branch's head) is not rewritten and an open PR is kept, not
+// duplicated.
 package workflowpr
 
 import (
@@ -151,37 +150,29 @@ func (r Repo) WriteOnce(ctx context.Context, method, p string, body, response an
 	return op.Errorf(op.CodeRepoWriteFailed, "%s of %s: %w", what, r.Name, err)
 }
 
-// PR is one fixed-branch PR of a rendered set. Plan fills the inputs and
+// PR is one fixed-branch PR that deletes files. Plan fills the inputs and
 // calls Read; Apply writes; ReadBack checks.
 type PR struct {
 	Repo          Repo
 	DefaultBranch string
 	Branch        string
-	// Files is the rendered set; Paths are the paths compared and written,
-	// in a fixed order. A path without a file is written empty.
-	Files map[string][]byte
+	// Paths are the files the commit deletes, in a fixed order.
 	Paths []string
-	// Delete makes the commit delete every path of Paths instead; Files is
-	// not used. The branch is current when none of Paths exist on it.
-	Delete bool
 	// Message is the commit message; Title and Body are the PR's.
 	Message, Title, Body string
+	// FileDetail is the detail of a file item.
+	FileDetail string
 
 	// BranchSHA is the head of Branch, "" when it does not exist.
 	BranchSHA string
-	// BranchCurrent is true when Branch holds Files as one commit on the
-	// default branch's head. A branch based on an older head is not current:
-	// a rebase merge replays only its own commit and would leave the files
-	// that commit does not change behind.
+	// BranchCurrent is true when Branch has none of Paths, as one commit on
+	// the default branch's head. A branch based on an older head is not
+	// current: a rebase merge replays only its own commit.
 	BranchCurrent bool
 	// Open is the open PR from Branch, or nil.
 	Open *PullRequest
 	// Written is the commit Apply wrote, "" when none.
 	Written string
-	// OnDefault are the files of Paths on the default branch, and FileDetail
-	// the detail of a changed file item; Steps reads both.
-	OnDefault  map[string][]byte
-	FileDetail string
 }
 
 // Read reads Branch, its files, whether it is one commit on the default
@@ -198,16 +189,15 @@ func (w *PR) Read(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		equal := true
+		deleted := true
 		for _, p := range w.Paths {
-			data, present := onBranch[p]
-			if w.Delete && present || !w.Delete && !bytes.Equal(data, w.Files[p]) {
-				equal = false
+			if _, present := onBranch[p]; present {
+				deleted = false
 			}
 		}
-		// A branch whose files differ is rewritten anyway; only an equal one
-		// needs its base checked.
-		if equal {
+		// A branch that still has a file is rewritten anyway; only one
+		// without them needs its base checked.
+		if deleted {
 			head, err := w.defaultHead(ctx)
 			if err != nil {
 				return err
@@ -223,7 +213,7 @@ func (w *PR) Read(ctx context.Context) error {
 	return err
 }
 
-// Done reports whether the branch holds the set as one commit on the
+// Done reports whether the branch deletes the files in one commit on the
 // default branch's head and its PR is open.
 func (w *PR) Done() bool { return w.BranchCurrent && w.Open != nil }
 
@@ -234,37 +224,15 @@ const PRItem = "pr"
 func FileItem(p string) string        { return "file:" + p }
 func BranchItem(branch string) string { return "branch:" + branch }
 
-func fileAction(onDefault []byte) string {
-	if onDefault == nil {
-		return "add"
-	}
-	return "update"
-}
-
 // Steps are the plan items: one per path, the branch and the PR. A file
-// already current on the default branch, or already on a current branch,
-// needs no change; so does a current branch and an open PR.
+// already deleted on a current branch needs no change; so does a current
+// branch and an open PR.
 func (w *PR) Steps() []op.Step {
 	var steps []op.Step
 	for _, p := range w.Paths {
-		if w.Delete {
-			s := op.Step{ID: FileItem(p), Action: "delete", Target: p, Detail: w.FileDetail, Current: "present", Next: "absent"}
-			if w.BranchCurrent {
-				s.NoChange, s.Detail = true, "already deleted on "+w.Branch
-			}
-			steps = append(steps, s)
-			continue
-		}
-		def, ok := w.OnDefault[p]
-		s := op.Step{ID: FileItem(p), Action: fileAction(def), Target: p, Detail: w.FileDetail, Current: "absent", Next: "current"}
-		if ok {
-			s.Current = "differs"
-		}
-		switch {
-		case ok && bytes.Equal(def, w.Files[p]):
-			s.Action, s.Current, s.NoChange, s.Detail = "keep", "current", true, "already current on "+w.DefaultBranch
-		case w.BranchCurrent:
-			s.NoChange, s.Detail = true, "already on "+w.Branch
+		s := op.Step{ID: FileItem(p), Action: "delete", Target: p, Detail: w.FileDetail, Current: "present", Next: "absent"}
+		if w.BranchCurrent {
+			s.NoChange, s.Detail = true, "already deleted on "+w.Branch
 		}
 		steps = append(steps, s)
 	}
@@ -311,55 +279,6 @@ func (w *PR) ReadBackItems(ctx context.Context, c *op.Checks, steps []op.Step) (
 	return pr, nil
 }
 
-// KeptSteps are the items of a set that needs no branch and no PR: each
-// path kept as it is on the default branch, and no branch write or PR, for
-// the reason why.
-func KeptSteps(paths []string, branch, why string) []op.Step {
-	var steps []op.Step
-	for _, p := range paths {
-		steps = append(steps, op.Step{ID: FileItem(p), Action: "keep", Target: p, Detail: why, Current: "current", Next: "current", NoChange: true})
-	}
-	return append(steps,
-		op.Step{ID: BranchItem(branch), Action: "write branch", Target: branch, Detail: "not needed: " + why, NoChange: true},
-		op.Step{ID: PRItem, Action: "open PR", Target: branch, Detail: "not needed: " + why, NoChange: true},
-	)
-}
-
-// ReadBackKept re-reads the kept files on the default branch and records
-// the items of steps (from KeptSteps) in c. A file is confirmed when it is
-// present and, when want holds it, equal to it. The branch and PR items are
-// confirmed as not needed.
-func (r Repo) ReadBackKept(ctx context.Context, c *op.Checks, steps []op.Step, defaultBranch string, want map[string][]byte) error {
-	c.Expect(steps...)
-	var paths []string
-	for _, s := range steps {
-		if s.ID == FileItem(s.Target) {
-			paths = append(paths, s.Target)
-		}
-	}
-	got, err := r.ReadFiles(ctx, paths, "", defaultBranch)
-	if err != nil {
-		return err
-	}
-	for _, s := range steps {
-		if s.ID != FileItem(s.Target) {
-			c.Set(s, true, "not needed", "")
-			continue
-		}
-		data, ok := got[s.Target]
-		w, check := want[s.Target]
-		switch {
-		case !ok:
-			c.Set(s, false, "absent", "absent on "+defaultBranch)
-		case check && !bytes.Equal(data, w):
-			c.Set(s, false, "differs", "differs on "+defaultBranch)
-		default:
-			c.Set(s, true, "current on "+defaultBranch, "")
-		}
-	}
-	return nil
-}
-
 // openPR returns the open PR from Branch, or nil.
 func (w *PR) openPR(ctx context.Context) (*PullRequest, error) {
 	q := url.Values{"head": {w.Repo.Owner + ":" + w.Branch}, "state": {"open"}}
@@ -373,14 +292,13 @@ func (w *PR) openPR(ctx context.Context) (*PullRequest, error) {
 	return &prs[0], nil
 }
 
-// Apply writes one commit on the default branch's head to Branch, unless
-// it is current (holds the set as one commit on that head), and opens the
-// PR, unless one is open.
+// Apply writes one commit deleting the files on the default branch's head to
+// Branch, unless it is current, and opens the PR, unless one is open.
 func (w *PR) Apply(ctx context.Context) error {
 	w.Written = ""
 	steps := w.Steps()
 	if !w.BranchCurrent {
-		// The changed files and the branch are written as one commit.
+		// The deleted files and the branch are written as one commit.
 		var items []op.Step
 		for _, s := range steps {
 			if s.ID != PRItem && !s.NoChange {
@@ -428,7 +346,7 @@ func (w *PR) defaultHead(ctx context.Context) (string, error) {
 	return head, nil
 }
 
-// writeBranch writes one commit with every path on the default branch's
+// writeBranch writes one commit deleting every path on the default branch's
 // head and points Branch to it.
 func (w *PR) writeBranch(ctx context.Context) error {
 	r := w.Repo
@@ -442,17 +360,10 @@ func (w *PR) writeBranch(ctx context.Context) error {
 	}
 
 	// A deleted path is an entry with a null sha and no content, as GitHub's
-	// create-a-tree API defines it; a written one has content and no sha,
-	// since GitHub refuses both together.
+	// create-a-tree API defines it.
 	entries := []map[string]any{}
 	for _, p := range w.Paths {
-		e := map[string]any{"path": p, "mode": "100644", "type": "blob"}
-		if w.Delete {
-			e["sha"] = nil
-		} else {
-			e["content"] = string(w.Files[p])
-		}
-		entries = append(entries, e)
+		entries = append(entries, map[string]any{"path": p, "mode": "100644", "type": "blob", "sha": nil})
 	}
 	var tree struct {
 		SHA string `json:"sha"`

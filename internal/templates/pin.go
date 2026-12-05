@@ -2,8 +2,8 @@ package templates
 
 import "regexp"
 
-// JobFile is the execution set's Job workflow; its IMAGE_REF line is the
-// image the repository's Jobs run.
+// JobFile is the old Nibfin Job workflow; its IMAGE_REF line is the image the
+// repository's Jobs run.
 const JobFile = Dir + "/nibfin-job.yml"
 
 var (

@@ -15,15 +15,15 @@ import (
 	"github.com/taco3064/gh-nibfin/internal/workflowpr"
 )
 
-// The Worker path: an account that has run setup registers the repository
-// with its own Nibfin Worker and gets the repository settings, without any
-// file, Secret or variable (Proposal R5.35–R5.37, R5.87, R5.89).
+// This file registers the repository with the account's own Nibfin Worker,
+// found through the record in its secret gist, and plans the repository
+// settings and the cleanup PR (Proposal R5.35–R5.37, R5.87, R5.89).
 
 // CleanupBranch is the branch of the PR that deletes old Nibfin workflow
 // files.
 const CleanupBranch = "nibfin-maint/remove-workflows"
 
-// Item ids of the Worker path; the Worker item comes from setup's lookup.
+// Item ids; the Worker item comes from setup's lookup.
 const (
 	registerItem = "register"
 	oldItem      = "old-workflows"
@@ -70,7 +70,8 @@ func (f setupFinder) Find(ctx context.Context) (worker, error) {
 	return w, nil
 }
 
-// workerPath is what the Worker path's Plan read for Apply and ReadBack.
+// workerPath is what Plan read about the Worker, the registration and the old
+// workflow files, for Apply and ReadBack.
 type workerPath struct {
 	account setup.Account
 	finder  finder
@@ -96,24 +97,27 @@ type workerPath struct {
 	registered bool // already listed before Apply
 }
 
-// route reads whether the current gh user has run setup: only then does
-// init take the Worker path. The App and the Worker exist only for
-// github.com. With a test profile there is no other path, since the earlier
-// one writes workflow files, which belong to no profile: init stops instead.
-func (i *initRepo) route(ctx context.Context) (setup.Account, bool, error) {
+// route reads the account init works for: the current gh user, who must have
+// run setup. The Nibfin App and Worker exist only through setup on github.com,
+// so a repository on another host and an account without setup stop here,
+// before anything is written.
+func (i *initRepo) route(ctx context.Context) (setup.Account, error) {
 	p := profile.Name()
 	if !strings.EqualFold(i.host, setup.GitHubHost) {
 		if p != "" {
-			return setup.Account{}, false, op.Errorf(op.CodeInvalidArgument, "the profile %s works only with repositories on %s, not on %s", p, setup.GitHubHost, i.host)
+			return setup.Account{}, op.Errorf(op.CodeInvalidArgument, "the profile %s works only with repositories on %s, not on %s", p, setup.GitHubHost, i.host)
 		}
-		return setup.Account{}, false, nil
+		return setup.Account{}, op.Errorf(op.CodeInvalidArgument, "Nibfin works only with repositories on %s, not on %s: the Nibfin App and Worker exist only there", setup.GitHubHost, i.host)
 	}
 	op.Checking(ctx, "Nibfin App of the gh account")
 	a, setUp, err := setup.SetupAccount(ctx, i.client)
-	if err == nil && !setUp && p != "" {
-		return a, false, op.Errorf(op.CodeWorkerMissing, "the profile %s has no Nibfin App %q of %s; run gh nibfin setup first", p, a.AppName(), a.Login())
+	if err != nil || setUp {
+		return a, err
 	}
-	return a, setUp, err
+	if p != "" {
+		return a, op.Errorf(op.CodeWorkerMissing, "the profile %s has no Nibfin App %q of %s; run gh nibfin setup first", p, a.AppName(), a.Login())
+	}
+	return a, op.Errorf(op.CodeWorkerMissing, "the gh account %s has no Nibfin App %q; run gh nibfin setup first", a.Login(), a.AppName())
 }
 
 func (i *initRepo) ownerName() (string, string) {
@@ -179,7 +183,7 @@ func (i *initRepo) planWorker(ctx context.Context, plan op.Plan, a setup.Account
 }
 
 // planRepoSettings plans the labels, the repository settings, the
-// up-to-date requirement and the ruleset, as the earlier path does.
+// up-to-date requirement and the default branch ruleset.
 func (i *initRepo) planRepoSettings(ctx context.Context, add func(...op.Step)) error {
 	op.Checking(ctx, "labels")
 	if err := i.planLabels(ctx); err != nil {
@@ -203,9 +207,9 @@ func (i *initRepo) planRepoSettings(ctx context.Context, add func(...op.Step)) e
 }
 
 // oldFiles are the old Nibfin workflow files present on the default branch,
-// in the template order.
+// in the order of templates.OldWorkflows.
 func (i *initRepo) oldFiles(ctx context.Context) ([]string, error) {
-	all := templates.Files(templates.Execution)
+	all := templates.OldWorkflows()
 	got, err := i.repo.ReadFiles(ctx, all, "", i.info.DefaultBranch)
 	if err != nil {
 		return nil, err
@@ -242,7 +246,6 @@ func (i *initRepo) planCleanup(ctx context.Context, w *workerPath, add func(...o
 		DefaultBranch: i.info.DefaultBranch,
 		Branch:        CleanupBranch,
 		Paths:         present,
-		Delete:        true,
 		Message:       cleanupTitle,
 		Title:         cleanupTitle,
 		Body:          cleanupBody(present),
@@ -267,8 +270,8 @@ func cleanupBody(paths []string) string {
 	return b.String()
 }
 
-// oldInitPR is a note naming an open PR from the earlier init's branch,
-// which would add the Nibfin workflows again.
+// oldInitPR is a note naming an open PR from the branch older versions of init
+// used, which would add the Nibfin workflows again.
 func (i *initRepo) oldInitPR(ctx context.Context) (string, error) {
 	q := url.Values{"head": {i.repo.Owner + ":" + Branch}, "state": {"open"}}
 	var prs []workflowpr.PullRequest
@@ -323,7 +326,7 @@ func (w *workerPath) listed(ctx context.Context, repo string) (bool, error) {
 	return slices.ContainsFunc(repos, func(r string) bool { return strings.EqualFold(r, repo) }), nil
 }
 
-// readBackWorker reads every item of the Worker path again. The items read
+// readBackWorker reads every item of the plan again. The items read
 // so far are returned also with an error.
 func (i *initRepo) readBackWorker(ctx context.Context) (op.Result, error) {
 	w := i.wk

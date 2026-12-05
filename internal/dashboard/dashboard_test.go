@@ -136,7 +136,7 @@ func startFull(t *testing.T, commands []Command, watch func(context.Context, fun
 			}
 			return entry("init:" + p.Repo)
 		},
-		Upgrade: func(p upgrade.Params) op.Operation { r, _ := p.Resolve(p.Repo); return entry("upgrade:" + r) },
+		Upgrade: func(p upgrade.Params) op.Operation { return entry("upgrade:" + p.Repo) },
 		Status:  func(p op.RepoParams) op.Operation { return entry("status:" + p.Repo) },
 		Pause:   func(p op.IssuesParams) op.Operation { return entry(p) },
 		Resume:  func(p op.ResumeParams) op.Operation { return entry(p) },
@@ -546,7 +546,7 @@ func TestEveryCommandReachesItsEntry(t *testing.T) {
 		op.LoginParams{Provider: "claude"},
 		op.LoginParams{},
 		"init:github.com/o/r",
-		"upgrade:github.com/cur/repo",
+		"upgrade:",
 		"status:github.com/x/y",
 		"status:",
 		op.IssuesParams{Repo: "github.com/cur/repo", Issues: []string{"4", "#5"}},

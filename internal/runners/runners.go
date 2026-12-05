@@ -83,21 +83,8 @@ type Inventory struct {
 	Runners      []Runner
 }
 
-// UnitName is the systemd user unit of a slot.
-func UnitName(slot string) string { return "nibfin-runner-" + slot + ".service" }
-
 // SlotDir is the directory of a slot.
 func (inv *Inventory) SlotDir(slot string) string { return path.Join(inv.Dir, slot) }
-
-// Find returns the slot's runner, if it exists.
-func (inv *Inventory) Find(slot string) (Runner, bool) {
-	for _, r := range inv.Runners {
-		if r.Slot == slot {
-			return r, true
-		}
-	}
-	return Runner{}, false
-}
 
 // List discovers the Runners. Only slots named after one of providers count.
 func List(ctx context.Context, sh Shell, providers []string) (*Inventory, error) {

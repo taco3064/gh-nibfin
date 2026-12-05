@@ -173,11 +173,14 @@ func strictOf(rs map[string]any) bool {
 	return false
 }
 
-func stepByID(p op.Plan, id string) (op.Step, bool) { return findStep(p.Steps, id) }
+func stepByID(p op.Plan, id string) (op.Step, bool) {
+	s, ok := byID(p.Steps)[id]
+	return s, ok
+}
 
 func TestInitMergeMethods(t *testing.T) {
 	f := newFake("app")
-	stub(t, f, execRunners())
+	stubWorker(t, f)
 	p, r, err := run(t)
 	if err != nil {
 		t.Fatal(err)
@@ -203,7 +206,7 @@ func TestInitMergeMethods(t *testing.T) {
 	// Unreported fields are written and, still unreported, not confirmed.
 	f = newFake("app")
 	f.dropMerges = true
-	stub(t, f, execRunners())
+	stubWorker(t, f)
 	p, r, err = run(t)
 	if s, _ = stepByID(p, settingItem("merge_method")); s.NoChange || s.Current != "not reported by GitHub" {
 		t.Errorf("unreported item = %+v", s)
@@ -224,7 +227,7 @@ func TestInitUpToDateNone(t *testing.T) {
 			// The plan 403 is GitHub's lasting answer.
 			f.persist = code == 403
 		}
-		stub(t, f, execRunners())
+		stubWorker(t, f)
 		p, r, err := run(t)
 		if err != nil {
 			t.Fatalf("%d: %v", code, err)
@@ -252,7 +255,7 @@ func TestInitUpToDateNone(t *testing.T) {
 	// The protection endpoint's feature-unavailable 403 also means none.
 	f := newFake("app")
 	f.fail = map[string]error{"GET repos/o/app/branches/main/protection/required_status_checks": httpErr(403, "Upgrade to GitHub Pro or make this repository public to enable this feature.")}
-	stub(t, f, execRunners())
+	stubWorker(t, f)
 	if _, _, err := run(t); err != nil {
 		t.Errorf("protection 403 unavailable: %v", err)
 	}
@@ -270,7 +273,7 @@ func TestInitUpToDateNone(t *testing.T) {
 			f := newFake("app")
 			f.rulesets[7] = repoRuleset(true)
 			f.fail = map[string]error{path: e}
-			stub(t, f, execRunners())
+			stubWorker(t, f)
 			if _, _, err := run(t); op.Code(err) != op.CodeGitHubAPIFailed || len(f.writes()) != 0 {
 				t.Errorf("%s %v: %v, %q", path, e, err, f.writes())
 			}
@@ -284,7 +287,7 @@ func TestInitUpToDateRuleset(t *testing.T) {
 	f.rulesets[7] = protected(repoRuleset(true))
 	f.rulesets[8] = repoRuleset(true)
 	f.rulesets[8]["enforcement"] = "disabled" // not applied to the branch
-	stub(t, f, execRunners())
+	stubWorker(t, f)
 	o := New(Params{Repo: "github.com/o/app"})
 	ctx := context.Background()
 	p, err := o.Plan(ctx)
@@ -344,7 +347,7 @@ func TestInitUpToDateRulesetIncomplete(t *testing.T) {
 			delete(f.rulesets[7]["rules"].([]any)[2].(map[string]any)["parameters"].(map[string]any), "required_status_checks")
 		}
 		before := clone(f.rulesets[7])
-		stub(t, f, execRunners())
+		stubWorker(t, f)
 		var failed []string
 		ctx := op.WithProgress(context.Background(), func(e op.Event) {
 			if e.Phase == op.PhaseFailed {
@@ -370,7 +373,7 @@ func TestInitUpToDateInherited(t *testing.T) {
 	off["name"] = "org off"
 	off["rules"].([]any)[2].(map[string]any)["parameters"].(map[string]any)[strictParam] = false
 	f.rulesets[4] = off
-	stub(t, f, execRunners())
+	stubWorker(t, f)
 	p, r, err := run(t)
 	if err != nil {
 		t.Fatal(err)
@@ -402,7 +405,7 @@ func TestInitUpToDateBranchProtection(t *testing.T) {
 			f.protection.checks = []map[string]any{{"context": "CI", "app_id": nil}, {"context": "lint", "app_id": nil}}
 		}
 		wantChecks := clone(map[string]any{"c": f.protection.checks})["c"]
-		stub(t, f, execRunners())
+		stubWorker(t, f)
 		p, r, err := run(t)
 		if err != nil {
 			t.Fatalf("noChecks %v: %v", noChecks, err)
@@ -428,7 +431,7 @@ func TestInitUpToDateBranchProtection(t *testing.T) {
 	// Already off: no change, no write.
 	f := newFake("app")
 	f.protection = &fakeChecks{contexts: []string{"CI"}, checks: []map[string]any{{"context": "CI", "app_id": nil}}}
-	stub(t, f, execRunners())
+	stubWorker(t, f)
 	p, _, err := run(t)
 	if s, _ := stepByID(p, protectionItem); err != nil || !s.NoChange || slices.ContainsFunc(f.writes(), func(w string) bool { return strings.Contains(w, "protection") }) {
 		t.Errorf("off: %v, %+v, %q", err, s, f.writes())
@@ -453,7 +456,7 @@ func TestInitUpToDateReadBack(t *testing.T) {
 		f := newFake("app")
 		f.rulesets[7] = repoRuleset(true)
 		f.protection = &fakeChecks{strict: true, contexts: []string{"CI"}, checks: []map[string]any{{"context": "CI", "app_id": 15368}}}
-		stub(t, f, execRunners())
+		stubWorker(t, f)
 		o := New(Params{Repo: "github.com/o/app"})
 		ctx := context.Background()
 		p, err := o.Plan(ctx)
@@ -483,7 +486,7 @@ func TestInitUpToDateReadBack(t *testing.T) {
 
 	// The none item fails read-back when a protection appears meanwhile.
 	f := newFake("app")
-	stub(t, f, execRunners())
+	stubWorker(t, f)
 	o := New(Params{Repo: "github.com/o/app"})
 	ctx := context.Background()
 	p, err := o.Plan(ctx)

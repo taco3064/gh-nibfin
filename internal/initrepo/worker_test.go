@@ -2,7 +2,6 @@ package initrepo
 
 import (
 	"context"
-	"encoding/json"
 	"reflect"
 	"slices"
 	"strings"
@@ -67,7 +66,6 @@ func (w *fakeWorker) Register(_ context.Context, owner, name string) error {
 }
 
 type workerFixture struct {
-	fixture
 	finder  *fakeFinder
 	worker  *fakeWorker
 	finders int
@@ -78,14 +76,17 @@ type workerFixture struct {
 func stubWorker(t *testing.T, f *fakeGitHub) *workerFixture {
 	t.Helper()
 	f.appOwner = userID
-	wf := &workerFixture{fixture: stub(t, f, &fakeRunners{})}
+	stub(t, f)
+	wf := &workerFixture{}
 	wf.worker = &fakeWorker{gh: f, slug: "nibfin-o"}
 	wf.finder = &fakeFinder{gh: f, w: wf.worker}
 	old := newFinder
 	t.Cleanup(func() { newFinder = old })
 	newFinder = func(a setup.Account, gh setup.RESTClient) finder {
 		wf.finders++
-		if a.ID() != userID || !strings.EqualFold(a.Login(), f.login()) || gh != setup.RESTClient(f) {
+		// The lookup reads with the client init built, which a test may wrap.
+		client, _ := newClient("github.com")
+		if a.ID() != userID || !strings.EqualFold(a.Login(), f.login()) || gh != setup.RESTClient(client) {
 			t.Errorf("finder for %s %d on %v", a.Login(), a.ID(), gh)
 		}
 		wf.finder.account = a
@@ -112,22 +113,19 @@ func byID(steps []op.Step) map[string]op.Step {
 	return out
 }
 
-// noOldWrites fails on any write of the earlier path: a file, a Secret, a
-// variable, fork PR approval or the init PR.
-func noOldWrites(t *testing.T, f *fakeGitHub, fx fixture) {
+// noFileWrites fails on any use of the Actions settings (variables, Secrets,
+// fork PR approval) and on any write of a file through the contents API.
+func noFileWrites(t *testing.T, f *fakeGitHub) {
 	t.Helper()
 	for _, c := range f.calls {
-		if strings.Contains(c, "/actions/") || strings.HasPrefix(c, "GH ") || strings.Contains(c, "/contents/") && !strings.HasPrefix(c, "GET ") {
-			t.Errorf("earlier path write %q", c)
+		if strings.Contains(c, "/actions/") || strings.Contains(c, "/contents/") && !strings.HasPrefix(c, "GET ") {
+			t.Errorf("unexpected call %q", c)
 		}
-	}
-	if len(*fx.secrets) != 0 {
-		t.Errorf("gh secret set %v", *fx.secrets)
 	}
 }
 
 func TestInitRoute(t *testing.T) {
-	// The default-slug App of the user: the Worker path.
+	// The default-slug App of the user: the Worker is looked up.
 	f := newFake("app")
 	wf := stubWorker(t, f)
 	p, err := New(Params{Repo: "github.com/o/app", Interact: ia{}}).Plan(context.Background())
@@ -135,40 +133,39 @@ func TestInitRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	if wf.finders != 1 || !slices.ContainsFunc(p.Steps, func(s op.Step) bool { return s.ID == registerItem }) {
-		t.Errorf("worker path not taken: %v", allActions(p))
+		t.Errorf("not registered: %v", allActions(p))
 	}
 
-	// No App, another owner's App, or a 403: the earlier path, unchanged,
-	// with its refusals; no lookup.
+	// Without setup (no App, another owner's App or a 403) init stops before
+	// any write and looks up no Worker, also for a collaborator.
 	for _, tc := range []struct {
-		name  string
-		set   func(f *fakeGitHub)
-		code  string
-		inErr string
+		name string
+		set  func(f *fakeGitHub)
 	}{
-		{"no App, no Runners", func(f *fakeGitHub) {}, op.CodeNoRunners, "gh nibfin runner add"},
-		{"other owner", func(f *fakeGitHub) { f.appOwner = 12 }, op.CodeNoRunners, "gh nibfin runner add"},
-		{"403", func(f *fakeGitHub) { f.appStatus = 403 }, op.CodeNoRunners, "gh nibfin runner add"},
-		{"no admin", func(f *fakeGitHub) { f.admin = false }, op.CodeRepoWriteFailed, "init needs admin access to github.com/o/app"},
+		{"no App", func(f *fakeGitHub) {}},
+		{"other owner", func(f *fakeGitHub) { f.appOwner = 12 }},
+		{"403", func(f *fakeGitHub) { f.appStatus = 403 }},
+		{"no admin", func(f *fakeGitHub) { f.admin = false }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFake("app")
-			stub(t, f, &fakeRunners{})
+			stub(t, f)
 			tc.set(f)
 			old := newFinder
 			t.Cleanup(func() { newFinder = old })
 			newFinder = func(setup.Account, setup.RESTClient) finder {
-				t.Error("lookup on the earlier path")
+				t.Error("lookup without setup")
 				return nil
 			}
 			_, _, err := run(t)
-			if op.Code(err) != tc.code || !strings.Contains(err.Error(), tc.inErr) || len(f.writes()) != 0 {
+			if op.Code(err) != op.CodeWorkerMissing || !strings.Contains(err.Error(), `"Nibfin o"`) || !strings.Contains(err.Error(), "gh nibfin setup") ||
+				strings.Contains(err.Error(), "profile") || len(f.writes()) != 0 {
 				t.Errorf("%v, writes %q", err, f.writes())
 			}
 		})
 	}
 
-	// Another GitHub error stops before any write.
+	// Another GitHub error keeps its code and stops before any write.
 	f = newFake("app")
 	f.appStatus = 502
 	stubWorker(t, f)
@@ -176,12 +173,13 @@ func TestInitRoute(t *testing.T) {
 		t.Errorf("502: %v, writes %q", err, f.writes())
 	}
 
-	// Another host: the earlier path without reading the App.
+	// Another host stops without reading the App.
 	f = newFake("app")
-	stub(t, f, execRunners())
+	stubWorker(t, f)
 	newClient = func(string) (Client, error) { return f, nil }
 	_, _, err = op.Run(context.Background(), New(Params{Repo: "ghe.example.com/o/app"}), yes{})
-	if op.Code(err) != op.CodeRunnerRepoConflict || slices.ContainsFunc(f.calls, func(c string) bool { return strings.HasPrefix(c, "GET apps/") }) {
+	if op.Code(err) != op.CodeInvalidArgument || !strings.Contains(err.Error(), "github.com") || len(f.writes()) != 0 ||
+		slices.ContainsFunc(f.calls, func(c string) bool { return strings.HasPrefix(c, "GET apps/") }) {
 		t.Errorf("other host: %v, %q", err, f.calls)
 	}
 }
@@ -200,8 +198,8 @@ func TestInitWorkerFirstRun(t *testing.T) {
 		}
 	}
 	for _, s := range p.Steps {
-		if strings.HasPrefix(s.ID, "secret:") || strings.HasPrefix(s.ID, "variable:") || s.ID == forkItem || strings.HasPrefix(s.ID, "file:") {
-			t.Errorf("earlier path item %+v", s)
+		if strings.HasPrefix(s.ID, "secret:") || strings.HasPrefix(s.ID, "variable:") || s.ID == "fork-approval" || strings.HasPrefix(s.ID, "file:") {
+			t.Errorf("item %+v", s)
 		}
 	}
 	if !p.Confirm || !steps[oldItem].NoChange || !steps[registerItem].AfterStart {
@@ -236,7 +234,7 @@ func TestInitWorkerFirstRun(t *testing.T) {
 	if !reflect.DeepEqual(got, order) {
 		t.Errorf("order %q", got)
 	}
-	noOldWrites(t, f, wf.fixture)
+	noFileWrites(t, f)
 	if *f.prPolicy != policyCollab || f.deleteOnMerge || len(f.labels) != len(labels) {
 		t.Errorf("settings %v %v %v", *f.prPolicy, f.deleteOnMerge, f.labels)
 	}
@@ -257,10 +255,6 @@ func TestInitWorkerFirstRun(t *testing.T) {
 	if checks[registerItem].State != stateRegister || checks["worker"].State != "found: "+workerURL || checks[oldItem].State != "none on main" {
 		t.Errorf("states %+v", checks)
 	}
-	if b, _ := json.Marshal(r); strings.Contains(string(b), token) {
-		t.Error("token in the result")
-	}
-
 	// A run again changes nothing.
 	f.calls = nil
 	p, r, err = runWorker("app")
@@ -290,7 +284,7 @@ func TestInitWorkerDeletesOldWorkflows(t *testing.T) {
 	f.commits["c0"] = map[string]string{"README.md": "hi", issueP: "old issue", jobP: "old job"}
 	f.prs = []*fakePR{{number: 3, head: Branch, state: "open"}}
 	f.refs[Branch] = "c0"
-	wf := stubWorker(t, f)
+	stubWorker(t, f)
 	p, r, err := runWorker("app")
 	if err != nil {
 		t.Fatalf("init: %v\n%v", err, r)
@@ -319,7 +313,7 @@ func TestInitWorkerDeletesOldWorkflows(t *testing.T) {
 	if len(f.prs) != 2 || f.prs[1].head != CleanupBranch || r["cleanupPr"] != "https://github.com/o/app/pull/11" {
 		t.Errorf("prs %+v, result %v", f.prs, r)
 	}
-	noOldWrites(t, wf.fixture.gh, wf.fixture)
+	noFileWrites(t, f)
 	for id, c := range itemChecks(t, r) {
 		if !c.Confirmed {
 			t.Errorf("item %s not confirmed: %+v", id, c)
@@ -348,7 +342,7 @@ func TestInitWorkerDeletesOldWorkflows(t *testing.T) {
 	f = newFake("app")
 	f.commits["c0"] = map[string]string{"README.md": "hi", requestP: "old"}
 	f.scopes = strp("repo")
-	wf = stubWorker(t, f)
+	stubWorker(t, f)
 	if _, _, err := runWorker("app"); op.Code(err) != op.CodeScopeMissing || len(f.writes()) != 0 {
 		t.Errorf("scope: %v, %q", err, f.writes())
 	}
@@ -466,25 +460,8 @@ func TestInitWorkerFailures(t *testing.T) {
 	if err := o.Apply(context.Background(), p); err != nil {
 		t.Fatal(err)
 	}
-	f.commits["c0"][templates.Files(templates.Execution)[0]] = "old"
+	f.commits["c0"][templates.OldWorkflows()[0]] = "old"
 	if _, err := o.ReadBack(context.Background(), p); op.Code(err) != op.CodeNotApplied {
 		t.Errorf("appeared: %v", err)
-	}
-}
-
-func TestInitWorkerReportsItsItems(t *testing.T) {
-	stubWorker(t, newFake("app"))
-	var checked []op.Step
-	ctx := op.WithPlanProgress(context.Background(), func(e op.PlanEvent) {
-		if e.Kind != op.PlanChecking {
-			checked = append(checked, e.Steps...)
-		}
-	})
-	p, err := New(Params{Repo: "github.com/o/app", Interact: ia{}}).Plan(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(checked, p.Steps) {
-		t.Errorf("checked items differ from the plan:\nchecked %+v\nplan    %+v", checked, p.Steps)
 	}
 }

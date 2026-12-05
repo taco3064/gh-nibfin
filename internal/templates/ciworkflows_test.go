@@ -81,106 +81,58 @@ func (f *fakeREST) DoWithContext(_ context.Context, method, p string, _ io.Reade
 	return json.Unmarshal(b, response)
 }
 
-func TestCIWorkflows(t *testing.T) {
+func TestListWorkflows(t *testing.T) {
 	f := &fakeREST{
 		workflows: []wf{
 			{"CI", ".github/workflows/ci.yml", "active"},
-			{"Image", ".github/workflows/image.yml", "active"},
 			{"Lint", ".github/workflows/lint.yml", "active"},
-			{"Queue", ".github/workflows/queue.yml", "active"},
-			{"Target", ".github/workflows/target.yml", "active"},
-			{"Nightly", ".github/workflows/nightly.yml", "active"},
-			{"Manual", ".github/workflows/manual.yml", "active"},
 			{"Old", ".github/workflows/old.yml", "disabled_manually"},
 			{"Nibfin · Issue events", ".github/workflows/nibfin-issue.yml", "active"},
-			{"Nibfin · Job", ".github/workflows/nibfin-job.yml", "active"},
 			{"CodeQL", "dynamic/github-code-scanning/codeql", "active"},
 		},
-		files: map[string]string{
-			".github/workflows/ci.yml":      "name: CI\non:\n  pull_request:\n  push:\n    branches: [main]\n",
-			".github/workflows/image.yml":   "name: Image\non: push\n",
-			".github/workflows/lint.yml":    "name: Lint\non: [workflow_dispatch, pull_request]\n",
-			".github/workflows/queue.yml":   "on:\n  merge_group:\n    types: [checks_requested]\n",
-			".github/workflows/target.yml":  "on:\n  pull_request_target:\n",
-			".github/workflows/nightly.yml": "on:\n  schedule:\n    - cron: '0 0 * * *'\n",
-			".github/workflows/manual.yml":  "on: workflow_dispatch\n",
-		},
 	}
-	// Pad the list to three pages of 100; the CI/CD workflows sit on every page.
+	// Pad the list to three pages of 100, with a wanted workflow on the last.
 	for i := len(f.workflows); i < 250; i++ {
 		f.workflows = append(f.workflows, wf{fmt.Sprint("Off ", i), fmt.Sprintf(".github/workflows/off-%d.yml", i), "disabled_inactivity"})
 	}
-	f.workflows[120], f.workflows[3] = f.workflows[3], f.workflows[120]
-	f.workflows[249], f.workflows[4] = f.workflows[4], f.workflows[249]
-	got, err := CIWorkflows(context.Background(), f, "github.com/o/r")
+	f.workflows[249], f.workflows[1] = f.workflows[1], f.workflows[249]
+	got, err := listWorkflows(context.Background(), f, "repos/o/r", "github.com/o/r")
 	if err != nil {
-		t.Fatalf("CIWorkflows: %v", err)
+		t.Fatalf("listWorkflows: %v", err)
 	}
-	if want := []string{"CI", "Image", "Lint", "Queue", "Target"}; !slices.Equal(slices.Sorted(slices.Values(got)), want) {
-		t.Errorf("CIWorkflows = %q, want %q", got, want)
+	var names []string
+	for _, w := range got {
+		names = append(names, w.Name)
 	}
-	for _, r := range f.requests {
-		for _, skipped := range []string{"old.yml", "nibfin-", "dynamic"} {
-			if strings.Contains(r, "contents/") && strings.Contains(r, skipped) {
-				t.Errorf("read an excluded workflow: %s", r)
-			}
-		}
+	if want := []string{"CI", "Lint"}; !slices.Equal(names, want) {
+		t.Errorf("listWorkflows = %q, want %q", names, want)
 	}
-	pages := 0
-	for _, r := range f.requests {
-		if strings.Contains(r, "actions/workflows") {
-			pages++
-		}
-	}
-	if pages != 3 {
-		t.Errorf("listed %d pages, want 3 (250 workflows in pages of 100)", pages)
+	if len(f.requests) != 3 {
+		t.Errorf("listed %d pages, want 3 (250 workflows in pages of 100)", len(f.requests))
 	}
 }
 
-func TestCIWorkflowsNoneAndCore(t *testing.T) {
-	// gh-nibfin today: CI plus the Core-calling caller.
-	f := &fakeREST{
-		workflows: []wf{
-			{"CI", ".github/workflows/ci.yml", "active"},
-			{"Nibfin · Issue events", ".github/workflows/nibfin-issue.yml", "active"},
-		},
-		files: map[string]string{".github/workflows/ci.yml": "name: CI\non:\n  pull_request:\n  push:\n    branches: [main]\n"},
-	}
-	got, err := CIWorkflows(context.Background(), f, "github.com/o/r")
-	if err != nil || !slices.Equal(got, []string{"CI"}) {
-		t.Errorf("CIWorkflows = %q, %v; want [CI]", got, err)
-	}
-	got, err = CIWorkflows(context.Background(), &fakeREST{}, "github.com/o/r")
-	if err != nil || len(got) != 0 {
-		t.Errorf("no workflows: %q, %v", got, err)
-	}
-}
-
-func TestCIWorkflowsErrors(t *testing.T) {
+func TestRequiredChecksWorkflowFiles(t *testing.T) {
+	ctx := context.Background()
 	one := []wf{{"CI", ".github/workflows/ci.yml", "active"}}
-	cases := map[string]struct {
-		f    *fakeREST
-		repo string
-		code string
-	}{
-		"bad repo":   {&fakeREST{}, "o/r", op.CodeInvalidRepo},
-		"list fails": {&fakeREST{failList: errors.New("HTTP 403: Forbidden")}, "github.com/o/r", op.CodeWorkflowsUnreadable},
-		"file fails": {&fakeREST{workflows: one, failFile: map[string]error{".github/workflows/ci.yml": errors.New("HTTP 500")}}, "github.com/o/r", op.CodeWorkflowsUnreadable},
-		"bad yaml":   {&fakeREST{workflows: one, files: map[string]string{".github/workflows/ci.yml": "on: [push\n"}}, "github.com/o/r", op.CodeWorkflowsUnreadable},
-		"bad on":     {&fakeREST{workflows: one, files: map[string]string{".github/workflows/ci.yml": "on: [[push]]\n"}}, "github.com/o/r", op.CodeWorkflowsUnreadable},
-		"not base64": {&fakeREST{workflows: one, files: map[string]string{".github/workflows/ci.yml": "on: push\n"}, encoding: "none"}, "github.com/o/r", op.CodeWorkflowsUnreadable},
-	}
-	for name, c := range cases {
-		_, err := CIWorkflows(context.Background(), c.f, c.repo)
-		if got := op.Code(err); got != c.code {
-			t.Errorf("%s: code %q (%v), want %s", name, got, err, c.code)
+	for name, f := range map[string]*fakeREST{
+		"bad yaml":   {workflows: one, files: map[string]string{".github/workflows/ci.yml": "on: [push\n"}},
+		"bad on":     {workflows: one, files: map[string]string{".github/workflows/ci.yml": "on: [[push]]\n"}},
+		"not base64": {workflows: one, files: map[string]string{".github/workflows/ci.yml": "on: push\n"}, encoding: "none"},
+	} {
+		if _, err := RequiredChecks(ctx, &fakeRuns{fakeREST: f}, "github.com/o/r", "main"); op.Code(err) != op.CodeWorkflowsUnreadable {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
-	// The original cause stays in the chain.
-	cause := errors.New("HTTP 403: Forbidden")
-	_, err := CIWorkflows(context.Background(), &fakeREST{failList: cause}, "github.com/o/r")
-	if !errors.Is(err, cause) {
-		t.Errorf("the cause is lost: %v", err)
+	// GitHub keeps listing a workflow that once ran from a since-deleted
+	// branch; its file is not on the default branch.
+	f := &fakeREST{workflows: []wf{{"Probe", ".github/workflows/probe.yml", "active"}}}
+	got, err := RequiredChecks(ctx, &fakeRuns{fakeREST: f}, "github.com/o/r", "main")
+	if err != nil || len(got.Checks) != 0 || len(got.Skipped) != 0 {
+		t.Errorf("missing workflow file: %+v, %v", got, err)
+	}
+	if !slices.Contains(f.requests, "GET repos/o/r/contents/.github/workflows/probe.yml") {
+		t.Errorf("the missing file was not read: %q", f.requests)
 	}
 }
 
@@ -229,24 +181,20 @@ func TestReadFile(t *testing.T) {
 	}
 }
 
-func TestCIWorkflowsMissingFile(t *testing.T) {
-	// GitHub keeps listing a workflow that once ran from a since-deleted
-	// branch; its file is not on the default branch.
-	f := &fakeREST{
-		workflows: []wf{
-			{"CI", ".github/workflows/ci.yml", "active"},
-			{"Probe", ".github/workflows/probe.yml", "active"},
-		},
-		files: map[string]string{".github/workflows/ci.yml": "on: pull_request\n"},
+// The cleanup PR deletes exactly these, in this order.
+func TestOldWorkflows(t *testing.T) {
+	want := []string{
+		".github/workflows/nibfin-issue.yml", ".github/workflows/nibfin-shared-runner.yml",
+		".github/workflows/nibfin-job.yml", ".github/workflows/nibfin-runner-request.yml",
 	}
-	got, err := CIWorkflows(context.Background(), f, "github.com/o/r")
-	if err != nil {
-		t.Fatalf("missing workflow file: %v", err)
+	if got := OldWorkflows(); !slices.Equal(got, want) {
+		t.Errorf("OldWorkflows = %q", got)
 	}
-	if want := []string{"CI"}; !slices.Equal(got, want) {
-		t.Errorf("CIWorkflows = %q, want %q", got, want)
-	}
-	if !slices.Contains(f.requests, "GET repos/o/r/contents/.github/workflows/probe.yml") {
-		t.Errorf("the missing file was not read: %q", f.requests)
+}
+
+func TestImageRefs(t *testing.T) {
+	job := "env:\n  IMAGE_REF: a\n  OTHER: x\n  IMAGE_REF: b\n"
+	if got := ImageRefs([]byte(job)); !slices.Equal(got, []string{"a", "b"}) {
+		t.Errorf("ImageRefs = %q", got)
 	}
 }

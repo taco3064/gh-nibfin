@@ -684,9 +684,6 @@ func TestHostUpgrade(t *testing.T) {
 	if err := u.Apply(ctx, []Step{{ID: "x"}}); Code(err) != CodeInvalidArgument {
 		t.Errorf("unknown step: %v", err)
 	}
-	if c, err := u.ActionsRunners(ctx); c != 0 || err != nil {
-		t.Errorf("runners %d %v", c, err)
-	}
 	// The read-back sees an image that did not take.
 	os.Remove(filepath.Join(n.stub, "active", "nibfin-host-42.service"))
 	if err := u.ReadBack(ctx, &Checks{}, Result{}); Code(err) != CodeNotApplied {

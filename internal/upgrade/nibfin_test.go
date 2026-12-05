@@ -2,7 +2,7 @@ package upgrade
 
 import (
 	"context"
-	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -60,12 +60,9 @@ type fakeNibfinHost struct {
 	present bool
 	pulls   int
 	applied []string
-	runners int
 	failRB  error
 	// removed is a nibfin-host runner remove took to 0 slots.
 	removed bool
-	// runnerReads counts the reads of the Actions runners.
-	runnerReads int
 }
 
 func (h *fakeNibfinHost) Worker() string   { return h.worker }
@@ -88,10 +85,6 @@ func (h *fakeNibfinHost) Apply(_ context.Context, steps []op.Step) error {
 func (h *fakeNibfinHost) ReadBack(_ context.Context, checks *op.Checks, r op.Result) error {
 	checks.Set(op.Step{ID: "service", Action: "restart", Target: "nibfin-host-42.service"}, h.image == newRef, h.image, "old image")
 	return h.failRB
-}
-func (h *fakeNibfinHost) ActionsRunners(context.Context) (int, error) {
-	h.runnerReads++
-	return h.runners, nil
 }
 
 // fakeRedeployer redeploys by setting the Worker's build.
@@ -116,19 +109,18 @@ func (r *fakeRedeployer) Deploy(_ context.Context, w workerRef) error {
 func (r *fakeRedeployer) Close(context.Context) { r.closed++ }
 
 type fakeSide struct {
-	setUp     bool
-	accErr    error
-	host      *fakeNibfinHost
-	records   []workerRef
-	invalid   []string
-	recErr    error
-	at        map[string]*fakeWorker
-	gaps      map[string]setup.Gaps
-	rd        *fakeRedeployer
-	recReads  int
-	rdNames   []string
-	rdRefs    []string // the image each redeployer deploys from
-	resolveOK bool
+	setUp    bool
+	accErr   error
+	host     *fakeNibfinHost
+	records  []workerRef
+	invalid  []string
+	recErr   error
+	at       map[string]*fakeWorker
+	gaps     map[string]setup.Gaps
+	rd       *fakeRedeployer
+	recReads int
+	rdNames  []string
+	rdRefs   []string // the image each redeployer deploys from
 }
 
 func (s *fakeSide) Account(context.Context) (caller, bool, error) {
@@ -176,12 +168,17 @@ func ownerAccess() setup.Access {
 	return setup.Access{Owner: true, Key: "usable", Slug: "nibfin-octo", Installed: true}
 }
 
+// confirm accepts every plan and records that it was asked.
+type confirm struct {
+	asked bool
+	plan  op.Plan
+}
+
+func (c *confirm) Confirm(p op.Plan) (bool, error) { c.asked, c.plan = true, p; return true, nil }
+
 func runHosted(t *testing.T, p Params) (*confirm, op.Plan, op.Result, error) {
 	t.Helper()
 	c := &confirm{}
-	if p.Resolve == nil {
-		p.Resolve = func(string) (string, error) { return "", errors.New("must not resolve") }
-	}
 	pl, r, err := op.Run(context.Background(), New(p), c)
 	return c, pl, r, err
 }
@@ -207,7 +204,7 @@ func TestHostedUpToDateWritesNothing(t *testing.T) {
 func TestHostedNewImageAndWorkerBehind(t *testing.T) {
 	w := &fakeWorker{url: "https://w", id: 42, login: "Octo", build: behindCommit, access: ownerAccess()}
 	org := &fakeWorker{url: "https://o", id: 77, login: "acme", build: "", access: setup.Access{}}
-	h := &fakeNibfinHost{worker: "https://o", image: "old", runners: 2}
+	h := &fakeNibfinHost{worker: "https://o", image: "old"}
 	s := &fakeSide{setUp: true, host: h, records: []workerRef{w}, at: map[string]*fakeWorker{"https://o": org}}
 	useSide(t, s)
 	c, p, r, err := runHosted(t, Params{Repo: "o/r"})
@@ -222,10 +219,13 @@ func TestHostedNewImageAndWorkerBehind(t *testing.T) {
 		t.Errorf("plan %v", ids)
 	}
 	notes := strings.Join(p.Notes, "\n")
-	for _, want := range []string{"-R o/r is not used", "2 GitHub Actions runners", "https://o is behind (build not reported", "ask its owner acme"} {
+	for _, want := range []string{"-R o/r is not used", "https://o is behind (build not reported", "ask its owner acme"} {
 		if !strings.Contains(notes, want) {
 			t.Errorf("notes lack %q: %s", want, notes)
 		}
+	}
+	if strings.Contains(notes, "Actions runners") {
+		t.Errorf("Actions runner note: %s", notes)
 	}
 	if h.pulls != 1 || len(h.applied) != 1 || s.rd.signIns != 1 || s.rd.closed != 1 || strings.Join(s.rd.deploys, ",") != "https://w" || org.build != "" {
 		t.Errorf("host %+v rd %+v", h, s.rd)
@@ -304,39 +304,38 @@ func TestHostedPermissions(t *testing.T) {
 	}
 }
 
-func TestHostedRouting(t *testing.T) {
+func TestHostedStops(t *testing.T) {
 	ctx := context.Background()
-	// No setup, no host, no record: the repository path.
-	f := newFake(render(t, 0, imageRef))
-	stub(t, f)
 	s := &fakeSide{}
-	oldSide := newSide
-	newSide = func() (side, error) { return s, nil }
-	t.Cleanup(func() { newSide = oldSide })
-	resolved := ""
-	p := Params{Repo: "o/r", Resolve: func(r string) (string, error) { resolved = r; return repo, nil }}
-	pl, err := New(p).Plan(ctx)
-	if err != nil || pl.Repo != repo || resolved != "o/r" {
-		t.Errorf("old path: %v %+v", err, pl)
+	useSide(t, s)
+	p := Params{Repo: "o/r"}
+	// No nibfin-host, setup or record: there is nothing to upgrade.
+	_, err := New(p).Plan(ctx)
+	if op.Code(err) != op.CodeWorkerMissing {
+		t.Fatalf("nothing set up: %v", err)
 	}
-	// A login that cannot read gists: the repository path with a note.
-	s.recErr = op.Errorf(op.CodeScopeMissing, "no gist")
-	pl, err = New(p).Plan(ctx)
-	if err != nil || !pl.Confirm || pl.ReadOnly || pl.Notes[0] != gistNote {
-		t.Errorf("no gist scope: %v %+v", err, pl)
+	for _, want := range []string{"Octo", "gh nibfin setup", "gh nibfin runner add"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("%q lacks %q", err, want)
+		}
 	}
-	// Any other GitHub error stops before anything.
-	s.recErr = op.Errorf(op.CodeGitHubAPIFailed, "down")
-	if _, err := New(p).Plan(ctx); op.Code(err) != op.CodeGitHubAPIFailed {
-		t.Errorf("gist error: %v", err)
+	if strings.Contains(err.Error(), "profile") {
+		t.Errorf("names a profile: %v", err)
+	}
+	// A gist listing error keeps its code.
+	for _, code := range []string{op.CodeScopeMissing, op.CodeGitHubAPIFailed} {
+		s.recErr = op.Errorf(code, "gists; run gh auth refresh -s gist")
+		if _, err := New(p).Plan(ctx); op.Code(err) != code || !strings.Contains(err.Error(), "gh auth refresh -s gist") {
+			t.Errorf("%s: %v", code, err)
+		}
 	}
 	s.recErr = nil
-	if _, err := New(Params{Resolve: func(string) (string, error) { return "", op.Errorf(op.CodeRepoUnresolved, "no repo") }}).Plan(ctx); op.Code(err) != op.CodeRepoUnresolved {
-		t.Errorf("unresolved: %v", err)
-	}
 	s.accErr = op.Errorf(op.CodeAuthUnavailable, "no login")
 	if _, err := New(p).Plan(ctx); op.Code(err) != op.CodeAuthUnavailable {
 		t.Errorf("no login: %v", err)
+	}
+	if s.rd.pulls != 0 || s.rd.signIns != 0 || len(s.rd.deploys) != 0 {
+		t.Errorf("redeployer used: %+v", s.rd)
 	}
 	newSide = func() (side, error) { return nil, op.Errorf(op.CodeAuthUnavailable, "no client") }
 	if _, err := New(p).Plan(ctx); op.Code(err) != op.CodeAuthUnavailable {
@@ -349,9 +348,66 @@ func TestHostedRouting(t *testing.T) {
 	if _, err := o.ReadBack(ctx, op.Plan{}); op.Code(err) != op.CodeInvalidArgument {
 		t.Errorf("read back first: %v", err)
 	}
-	if err := (&hosted{}).Apply(ctx, op.Plan{}); op.Code(err) != op.CodeInvalidArgument {
-		t.Errorf("hosted apply first: %v", err)
+}
+
+// The items upgrade reports while it plans are its plan's items, and every
+// item it changes starts and ends once.
+func TestHostedItemsAndProgress(t *testing.T) {
+	w := &fakeWorker{url: "https://w", id: 42, login: "Octo", build: behindCommit, access: ownerAccess()}
+	h := &fakeNibfinHost{worker: "https://w", image: "old"}
+	useSide(t, &fakeSide{setUp: true, host: h, records: []workerRef{w}})
+	var checks []string
+	var checked []op.Step
+	var events []string
+	ctx := op.WithPlanProgress(context.Background(), func(e op.PlanEvent) {
+		if e.Kind == op.PlanChecking {
+			checks = append(checks, e.Check)
+		} else {
+			checked = append(checked, e.Steps...)
+		}
+	})
+	ctx = op.WithProgress(ctx, func(e op.Event) { events = append(events, e.Phase+" "+e.ID) })
+	p, _, err := op.Run(ctx, New(Params{}), &confirm{})
+	if err != nil {
+		t.Fatal(err)
 	}
+	if !reflect.DeepEqual(checked, p.Steps) {
+		t.Errorf("checked items differ from the plan:\nchecked %+v\nplan    %+v", checked, p.Steps)
+	}
+	if len(checks) == 0 || checks[0] != "gh account" {
+		t.Errorf("checks %q", checks)
+	}
+	for _, id := range []string{idImage, idLogin, "worker:42"} {
+		if !slices.Contains(events, "started "+id) || !slices.Contains(events, "done "+id) {
+			t.Errorf("item %s has no progress: %q", id, events)
+		}
+	}
+}
+
+func TestHostedFailedItem(t *testing.T) {
+	w := &fakeWorker{url: "https://w", id: 42, login: "Octo", build: behindCommit, access: ownerAccess()}
+	s := &fakeSide{setUp: true, records: []workerRef{w}}
+	useSide(t, s)
+	newSide = func() (side, error) {
+		return &rdSide{fakeSide: s, rd: refusedDeploy{&fakeRedeployer{present: true}}}, nil
+	}
+	var failed []string
+	ctx := op.WithProgress(context.Background(), func(e op.Event) {
+		if e.Phase == op.PhaseFailed {
+			failed = append(failed, e.ID+" "+e.Code)
+		}
+	})
+	_, _, err := op.Run(ctx, New(Params{}), &confirm{})
+	if op.Code(err) != op.CodeCloudflareAPIFailed || !slices.Equal(failed, []string{"worker:42 " + op.CodeCloudflareAPIFailed}) {
+		t.Errorf("err %v, failed %q", err, failed)
+	}
+}
+
+// refusedDeploy fails every deploy.
+type refusedDeploy struct{ *fakeRedeployer }
+
+func (refusedDeploy) Deploy(context.Context, workerRef) error {
+	return op.Errorf(op.CodeCloudflareAPIFailed, "refused")
 }
 
 func TestHostedGistScopeWithHost(t *testing.T) {
