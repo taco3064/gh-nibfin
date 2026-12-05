@@ -11,17 +11,11 @@ import (
 // TestInitReportsItsItems checks that the items init reports while it plans
 // are its plan's items, with the same values and in plan order.
 func TestInitReportsItsItems(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		repo    string
-		runners *fakeRunners
-	}{
-		{"execution", "app", execRunners()},
-		{"peer", "lib", execRunners()},
-		{"stopped", "app", &fakeRunners{stopped: true, repo: "github.com/o/app", providers: []string{"codex"}}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			stub(t, newFake(tc.repo), tc.runners)
+	notAdmin := newFake("app")
+	notAdmin.admin = false
+	for name, f := range map[string]*fakeGitHub{"no old files": newFake("app"), "old files": withOldWorkflows(), "not admin": notAdmin} {
+		t.Run(name, func(t *testing.T) {
+			stubWorker(t, f)
 			var checks []string
 			var checked []op.Step
 			ctx := op.WithPlanProgress(context.Background(), func(e op.PlanEvent) {
@@ -31,14 +25,14 @@ func TestInitReportsItsItems(t *testing.T) {
 					checked = append(checked, e.Steps...)
 				}
 			})
-			p, err := New(Params{Repo: "github.com/o/" + tc.repo}).Plan(ctx)
+			p, err := New(Params{Repo: "github.com/o/app"}).Plan(ctx)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if !reflect.DeepEqual(checked, p.Steps) {
 				t.Errorf("checked items differ from the plan:\nchecked %+v\nplan    %+v", checked, p.Steps)
 			}
-			if len(checks) == 0 || checks[0] != "repository github.com/o/"+tc.repo {
+			if len(checks) == 0 || checks[0] != "repository github.com/o/app" {
 				t.Errorf("checks %q", checks)
 			}
 		})

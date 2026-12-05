@@ -17,19 +17,10 @@ import (
 	"github.com/taco3064/gh-nibfin/internal/op"
 )
 
-// RESTClient is the part of go-gh's api.RESTClient CIWorkflows uses. The client
+// RESTClient is the part of go-gh's api.RESTClient this package uses. The client
 // carries the current gh login; the token never leaves it.
 type RESTClient interface {
 	DoWithContext(ctx context.Context, method string, path string, body io.Reader, response any) error
-}
-
-// ciEvents are the triggers of a workflow that runs on push or can produce a
-// required check.
-var ciEvents = map[string]bool{
-	"push":                true,
-	"pull_request":        true,
-	"pull_request_target": true,
-	"merge_group":         true,
 }
 
 const perPage = 100
@@ -49,35 +40,6 @@ type workflow struct {
 type fileContent struct {
 	Encoding string `json:"encoding"`
 	Content  string `json:"content"`
-}
-
-// CIWorkflows returns the names of repo's CI/CD workflows: the active
-// workflows under .github/workflows/, other than Nibfin's own nibfin-* files,
-// whose default-branch file is triggered by push, pull_request,
-// pull_request_target or merge_group. A listed workflow whose file is not on
-// the default branch (for example one that only ever ran from a since-deleted
-// branch) is not a CI/CD workflow and is skipped. repo is HOST/OWNER/REPO;
-// client must be a client for HOST.
-func CIWorkflows(ctx context.Context, client RESTClient, repo string) ([]string, error) {
-	base, err := repoBase(repo)
-	if err != nil {
-		return nil, err
-	}
-	workflows, err := listWorkflows(ctx, client, base, repo)
-	if err != nil {
-		return nil, err
-	}
-	var names []string
-	for _, w := range workflows {
-		ok, err := triggersCI(ctx, client, base, w.Path)
-		if err != nil {
-			return nil, op.Wrap(op.CodeWorkflowsUnreadable, fmt.Errorf("read %s of %s: %w", w.Path, repo, err))
-		}
-		if ok {
-			names = append(names, w.Name)
-		}
-	}
-	return names, nil
 }
 
 // listWorkflows lists repo's active workflows under .github/workflows/ other
@@ -109,29 +71,6 @@ func listWorkflows(ctx context.Context, client RESTClient, base, repo string) ([
 func candidate(p string) bool {
 	dir, name := path.Split(p)
 	return dir == Dir+"/" && name != "" && !strings.HasPrefix(name, "nibfin-")
-}
-
-// triggersCI reads the workflow file from the default branch and reports
-// whether its on: has one of ciEvents. A file missing from the default branch
-// gives false and no error; any other read or parse failure is returned.
-func triggersCI(ctx context.Context, client RESTClient, base, p string) (bool, error) {
-	raw, found, err := readFile(ctx, client, base, p, "")
-	if err != nil {
-		return false, err
-	}
-	if !found {
-		return false, nil
-	}
-	events, err := triggers(raw)
-	if err != nil {
-		return false, err
-	}
-	for _, e := range events {
-		if ciEvents[e] {
-			return true, nil
-		}
-	}
-	return false, nil
 }
 
 // ReadFile reads the file at path p of repo through the contents API. ref

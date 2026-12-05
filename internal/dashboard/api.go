@@ -82,10 +82,9 @@ func (s *server) build(command string, r *http.Request, ia *interactor) (op.Oper
 		if err := decode(r, &p); err != nil {
 			return nil, http.StatusBadRequest, err
 		}
-		// The repository is resolved only on the path that uses it, so an
-		// account set up with gh nibfin setup upgrades from a server that
-		// started outside a repository.
-		p.Resolve, p.Interact = resolve, ia
+		// upgrade uses no repository, so it works from a server that started
+		// outside one.
+		p.Interact = ia
 		return ops.Upgrade(p), 0, nil
 	case "status":
 		var p op.RepoParams

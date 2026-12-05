@@ -10,14 +10,14 @@ import (
 	"github.com/taco3064/gh-nibfin/internal/profile"
 )
 
-// With a test profile init only registers with the profile's Worker: the
-// path that writes workflow files belongs to no profile.
+// With a test profile init registers with the profile's Worker and leaves old
+// workflow files, which belong to no profile, alone.
 func TestProfileInit(t *testing.T) {
 	t.Setenv(profile.Env, "e2e")
 
 	// Not set up: stop, naming the App looked for.
 	f := newFake("app")
-	stub(t, f, &fakeRunners{})
+	stub(t, f)
 	_, _, err := run(t)
 	if op.Code(err) != op.CodeWorkerMissing || !strings.Contains(err.Error(), `"Nibfin o e2e"`) || !strings.Contains(err.Error(), "gh nibfin setup") || len(f.writes()) != 0 {
 		t.Errorf("not set up: %v, writes %q", err, f.writes())
@@ -25,7 +25,7 @@ func TestProfileInit(t *testing.T) {
 
 	// A repository on another host.
 	f = newFake("app")
-	stub(t, f, &fakeRunners{})
+	stub(t, f)
 	newClient = func(string) (Client, error) { return f, nil }
 	_, _, err = op.Run(context.Background(), New(Params{Repo: "ghe.example.com/o/app"}), yes{})
 	if op.Code(err) != op.CodeInvalidArgument || !strings.Contains(err.Error(), "profile e2e") || len(f.writes()) != 0 {
@@ -66,5 +66,5 @@ func TestProfileInit(t *testing.T) {
 			t.Errorf("item %s: %+v", id, c)
 		}
 	}
-	noOldWrites(t, f, wf.fixture)
+	noFileWrites(t, f)
 }

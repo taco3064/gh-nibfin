@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,23 +14,17 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/taco3064/gh-nibfin/internal/runners"
 )
 
 // The fake runner host and GitHub: the host scripts of nibfin-host's host
-// items, and the Actions runners that status and upgrade still read.
+// items, and the Actions runners that status still reads.
 
 // fakeSlot is one Actions runner slot on the fake runner host.
 type fakeSlot struct {
 	configured, unit, enabled, active bool
 	name, url                         string
-	// env is the NIBFIN_PROVIDER value of its .env.
-	env string
-	// oldUnit marks a unit file that differs from unitText; job a running
-	// Runner.Worker (see runner_upgrade_test.go).
-	oldUnit, job bool
 }
 
 type shellCall struct {
@@ -51,9 +44,6 @@ var scriptNames = map[string]string{
 	runners.HostReadScript: "hosts",
 	probeScript:            "probe",
 	lingerScript:           "linger",
-	unitDirScript:          "unitdir",
-	slotSpecScript:         "spec",
-	slotUpgradeScript:      "upgrade",
 }
 
 // shellHelper is the child of a fake Shell: it saves its stdin to
@@ -134,12 +124,8 @@ func (f *fakeHost) Shell(ctx context.Context, script string, args ...string) *ex
 		name = "unknown"
 	}
 	f.shells = append(f.shells, shellCall{name, args})
-	stdout, stdinSHA := "", ""
+	stdout := ""
 	exit := f.shellExit[name]
-	slot := ""
-	if len(args) > 0 {
-		slot = strings.TrimPrefix(args[0], slotDir+"/")
-	}
 	switch name {
 	case "list":
 		stdout = f.listing()
@@ -153,10 +139,6 @@ func (f *fakeHost) Shell(ctx context.Context, script string, args ...string) *ex
 	case "linger":
 		f.events = append(f.events, "linger")
 		f.linger = true
-	case "unitdir":
-		f.events = append(f.events, "unitdir "+args[0])
-	case "spec", "upgrade":
-		stdout, stdinSHA = f.upgradeShell(name, slot, args, exit)
 	}
 	if out, ok := f.shellOut[name]; ok {
 		stdout = out
@@ -164,7 +146,7 @@ func (f *fakeHost) Shell(ctx context.Context, script string, args ...string) *ex
 	c := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestLoginHelper$")
 	c.Env = append(os.Environ(), "GO_WANT_LOGIN_HELPER=1", "HELPER_MODE=shell",
 		"HELPER_STDOUT="+base64.StdEncoding.EncodeToString([]byte(stdout)),
-		"HELPER_STDERR="+f.shellErr[name], "HELPER_EXIT="+strconv.Itoa(exit), "HELPER_STDIN_SHA="+stdinSHA)
+		"HELPER_STDERR="+f.shellErr[name], "HELPER_EXIT="+strconv.Itoa(exit))
 	return c
 }
 
@@ -186,8 +168,6 @@ type fakeRunnerAPI struct {
 	regs []*fakeReg
 	// lists counts ListRunners per repository.
 	lists map[string]int
-	// setErr fails SetCustomLabels (see runner_upgrade_test.go).
-	setErr error
 
 	perms    *repoPerms
 	permsErr error
@@ -268,15 +248,6 @@ type hostErr struct{ kind error }
 func (e *hostErr) Error() string { return e.kind.Error() + ": details" }
 func (e *hostErr) Unwrap() error { return e.kind }
 
-func (g *fakeRunnerAPI) reg(repo string, id int64) *fakeReg {
-	for _, r := range g.regs {
-		if r.repo == repo && r.ID == id {
-			return r
-		}
-	}
-	return nil
-}
-
 // hostName is the name of a slot's Actions runner on the default probe's
 // host, in the form without the GitHub User ID.
 func hostName(slot string) string {
@@ -288,33 +259,8 @@ func newName(slot string) string {
 	return "my-host-01-" + shaHex("gh-nibfin runner\n0123abcd")[:8] + "-u42-" + slot
 }
 
-func labelled(custom ...string) []ghLabel {
-	ls := []ghLabel{{"self-hosted", "read-only"}, {"Linux", "read-only"}, {"X64", "read-only"}}
-	for _, c := range custom {
-		ls = append(ls, ghLabel{c, "custom"})
-	}
-	return ls
-}
-
-func reg(id int64, name, repo string, busy bool) *fakeReg {
-	return &fakeReg{ghRunner{ID: id, Name: name, Status: "online", Busy: busy, Labels: labelled("nibfin", "nibfin-42-claude")}, repo}
-}
-
 func done(name, url string) *fakeSlot {
 	return &fakeSlot{configured: true, unit: true, enabled: true, active: true, name: name, url: url}
-}
-
-func resultJSON(t *testing.T, r Result) map[string]any {
-	t.Helper()
-	b, err := json.Marshal(r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var m map[string]any
-	if err := json.Unmarshal(b, &m); err != nil {
-		t.Fatal(err)
-	}
-	return m
 }
 
 // rewrite sends every request to the test server.
@@ -324,14 +270,4 @@ func (r rewrite) RoundTrip(req *http.Request) (*http.Response, error) {
 	req = req.Clone(req.Context())
 	req.URL.Scheme, req.URL.Host = r.u.Scheme, r.u.Host
 	return http.DefaultTransport.RoundTrip(req)
-}
-
-// TestFakeWorker is the body of the fake Runner.Worker processes of
-// TestUpgradeScriptsUnderSh: a copy of the test binary that sleeps.
-func TestFakeWorker(t *testing.T) {
-	d, err := time.ParseDuration(os.Getenv("GO_WANT_FAKE_WORKER"))
-	if err != nil {
-		t.Skip("not a fake worker")
-	}
-	time.Sleep(d)
 }

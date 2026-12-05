@@ -115,13 +115,3 @@ func TestPlanProgressRunnerRemove(t *testing.T) {
 	}
 	r.reportsPlan(t, p.Steps)
 }
-
-func TestPlanProgressHostUpgrade(t *testing.T) {
-	upgradeHost(t)
-	var r planRecorder
-	steps, _, err := RunnersUpgrade().Plan(r.ctx())
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.reportsPlan(t, steps)
-}

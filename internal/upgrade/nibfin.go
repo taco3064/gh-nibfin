@@ -1,3 +1,9 @@
+// Package upgrade is the upgrade operation of the shared operation layer
+// (Proposal R5.38–R5.40, R5.92, R5.93). It changes no repository: it moves
+// this host's nibfin-host to the latest attested image, redeploys each Worker
+// the caller owns that is behind that image's commit, and prints what the App
+// or its installation still has to approve. It lives outside internal/op
+// because image and setup import op for their error codes.
 package upgrade
 
 import (
@@ -7,34 +13,30 @@ import (
 	"strings"
 	"time"
 
+	"github.com/taco3064/gh-nibfin/internal/image"
 	"github.com/taco3064/gh-nibfin/internal/op"
 	"github.com/taco3064/gh-nibfin/internal/profile"
 	"github.com/taco3064/gh-nibfin/internal/setup"
 )
 
-// This file is upgrade for accounts that have run setup (Proposal R5.38–
-// R5.40, R5.92, R5.93). It changes no repository: it moves this host's
-// nibfin-host to the latest image, redeploys each Worker the caller owns
-// that is behind that image's commit, and prints what the App or its
-// installation still has to approve. Accounts without setup keep the
-// repository upgrade above.
+// latestImage finds the latest attested image and the nibfin-core commit it
+// was built from; tests replace it.
+var latestImage = image.LatestRelease
 
 // Params are the inputs of upgrade. Exactly one of Terminal and Interact is
 // set by the caller; neither is serialised.
 type Params struct {
-	// Repo is -R as given. Only the earlier path uses it, through Resolve.
+	// Repo is -R as given. upgrade changes no repository: it only notes that
+	// the value is not used.
 	Repo string `json:"repo,omitempty"`
-	// Resolve resolves Repo, or the current directory's repository when it
-	// is empty, for the earlier path.
-	Resolve func(repo string) (string, error) `json:"-"`
 	// Terminal attaches a Cloudflare device login to this TTY.
 	Terminal *op.Terminal `json:"-"`
 	// Interact receives the Cloudflare sign-in as structured steps.
 	Interact op.Interactor `json:"-"`
 }
 
-// New is the entry point of upgrade. Its Plan decides the path.
-func New(p Params) op.Operation { return &router{p: p} }
+// New is the entry point of upgrade.
+func New(p Params) op.Operation { return &hosted{p: p} }
 
 // workerRef is one Worker as upgrade uses it (setup.RecordedWorker).
 type workerRef interface {
@@ -56,7 +58,6 @@ type nibfinHost interface {
 	Plan(ctx context.Context, ref string) ([]op.Step, error)
 	Apply(ctx context.Context, steps []op.Step) error
 	ReadBack(ctx context.Context, checks *op.Checks, r op.Result) error
-	ActionsRunners(ctx context.Context) (int, error)
 }
 
 // redeployer redeploys Workers (setup.Redeployer).
@@ -144,89 +145,6 @@ func (r realRedeployer) Deploy(ctx context.Context, w workerRef) error {
 	return r.Redeployer.Deploy(ctx, w.(setup.RecordedWorker))
 }
 
-// router takes the nibfin-host path when the caller's nibfin-host is on this
-// host, setup has run for them, or their gist holds a Worker record (setup
-// --org writes the organization's there); otherwise the repository path. With
-// a test profile the repository path is never taken, since its workflow files
-// belong to no profile: upgrade stops instead.
-type router struct {
-	p      Params
-	chosen op.Operation
-}
-
-// gistNote is the plan note of a gh login that cannot read gists.
-const gistNote = "The gh login cannot read your gists, where gh nibfin setup records its Workers; if you ran gh nibfin setup or setup --org, stop here, run gh auth refresh -s gist and run gh nibfin upgrade again."
-
-func (r *router) Plan(ctx context.Context) (op.Plan, error) {
-	plan := op.Plan{Operation: "upgrade", Steps: []op.Step{}}
-	op.Checking(ctx, "gh account")
-	s, err := newSide()
-	if err != nil {
-		return plan, err
-	}
-	a, setUp, err := s.Account(ctx)
-	if err != nil {
-		return plan, err
-	}
-	h, err := s.Host(ctx, a.ID)
-	if err != nil {
-		return plan, err
-	}
-	n := &hosted{p: r.p, s: s, account: a, host: h}
-	if h == nil && !setUp {
-		op.Checking(ctx, "Nibfin Worker records in your gists")
-		workers, invalid, err := s.Records(ctx)
-		prof := profile.Name()
-		switch {
-		case op.Code(err) == op.CodeScopeMissing && prof == "":
-			return r.old(ctx, gistNote)
-		case err != nil:
-			return plan, err
-		case len(workers)+len(invalid) == 0 && prof == "":
-			return r.old(ctx, "")
-		case len(workers)+len(invalid) == 0:
-			return plan, op.Errorf(op.CodeWorkerMissing, "the profile %s has no nibfin-host of %s on this machine, no Nibfin App and no Worker record; run gh nibfin setup or gh nibfin runner add first", prof, a.Login)
-		}
-		n.records, n.invalid, n.read = workers, invalid, true
-	}
-	r.chosen = n
-	return n.Plan(ctx)
-}
-
-// old plans the repository path, with note first when it is set.
-func (r *router) old(ctx context.Context, note string) (op.Plan, error) {
-	repo := r.p.Repo
-	if r.p.Resolve != nil {
-		var err error
-		if repo, err = r.p.Resolve(r.p.Repo); err != nil {
-			return op.Plan{Operation: "upgrade", Steps: []op.Step{}}, err
-		}
-	}
-	o := newRepo(op.RepoParams{Repo: repo})
-	r.chosen = o
-	plan, err := o.Plan(ctx)
-	if note != "" {
-		plan.Notes = append([]string{note}, plan.Notes...)
-		plan.Confirm = true
-		plan.ReadOnly = false
-	}
-	return plan, err
-}
-
-func (r *router) Apply(ctx context.Context, p op.Plan) error {
-	if r.chosen == nil {
-		return op.Errorf(op.CodeInvalidArgument, "upgrade: Apply needs a Plan on the same operation")
-	}
-	return r.chosen.Apply(ctx, p)
-}
-
-func (r *router) ReadBack(ctx context.Context, p op.Plan) (op.Result, error) {
-	if r.chosen == nil {
-		return nil, op.Errorf(op.CodeInvalidArgument, "upgrade: ReadBack needs a Plan on the same operation")
-	}
-	return r.chosen.ReadBack(ctx, p)
-}
-
 // workerPlan is one Worker as Plan found it.
 type workerPlan struct {
 	w        workerRef
@@ -236,7 +154,7 @@ type workerPlan struct {
 	redeploy bool
 }
 
-// hosted is the nibfin-host path.
+// hosted is upgrade; it keeps what Plan read for Apply and ReadBack.
 type hosted struct {
 	p       Params
 	s       side
@@ -276,8 +194,50 @@ func (u *hosted) container() string {
 
 func workerStepID(w workerRef) string { return "worker:" + strconv.FormatInt(w.OwnerID(), 10) }
 
+// find reads whom upgrade works for: the gh user, this host's nibfin-host and,
+// without either that or setup, the Worker records in the user's gists (setup
+// --org writes the organization's there). With none of the three there is
+// nothing to upgrade.
+func (u *hosted) find(ctx context.Context) error {
+	op.Checking(ctx, "gh account")
+	s, err := newSide()
+	if err != nil {
+		return err
+	}
+	a, setUp, err := s.Account(ctx)
+	if err != nil {
+		return err
+	}
+	h, err := s.Host(ctx, a.ID)
+	if err != nil {
+		return err
+	}
+	u.s, u.account, u.host = s, a, h
+	if h != nil || setUp {
+		return nil
+	}
+	op.Checking(ctx, "Nibfin Worker records in your gists")
+	workers, invalid, err := s.Records(ctx)
+	if err != nil {
+		return err
+	}
+	if len(workers)+len(invalid) == 0 {
+		who := "there is"
+		if p := profile.Name(); p != "" {
+			who = "the profile " + p + " has"
+		}
+		return op.Errorf(op.CodeWorkerMissing, "%s no nibfin-host of %s on this machine, no Nibfin App and no Worker record; run gh nibfin setup or gh nibfin runner add first", who, a.Login)
+	}
+	u.records, u.invalid, u.read = workers, invalid, true
+	return nil
+}
+
 func (u *hosted) Plan(ctx context.Context) (op.Plan, error) {
 	plan := op.Plan{Operation: "upgrade", Steps: []op.Step{}}
+	*u = hosted{p: u.p}
+	if err := u.find(ctx); err != nil {
+		return plan, err
+	}
 	op.Checking(ctx, "latest image")
 	ref, commit, err := latestImage(ctx)
 	if err != nil {
@@ -289,20 +249,11 @@ func (u *hosted) Plan(ctx context.Context) (op.Plan, error) {
 	}
 	u.manual = map[string]bool{}
 	if u.p.Repo != "" {
-		u.notes = append(u.notes, "upgrade no longer changes repositories for accounts set up with gh nibfin setup; -R "+u.p.Repo+" is not used.")
+		u.notes = append(u.notes, "upgrade changes no repository; -R "+u.p.Repo+" is not used.")
 	}
 	if u.run != nil {
 		if u.hostSteps, err = u.run.Plan(ctx, ref); err != nil {
 			return plan, err
-		}
-		// With a profile the Actions runners, which belong to none, are not
-		// even read.
-		if profile.Name() == "" {
-			if n, err := u.run.ActionsRunners(ctx); err != nil {
-				return plan, err
-			} else if n > 0 {
-				u.notes = append(u.notes, "The "+strconv.Itoa(n)+" GitHub Actions runners on "+u.run.Describe()+" are left as they are.")
-			}
 		}
 	} else {
 		u.notes = append(u.notes, "This machine has no nibfin-host for "+u.account.Login+"; gh nibfin runner add installs one.")
@@ -554,6 +505,9 @@ func (u *hosted) waitBuild(ctx, limited context.Context, w workerRef) (string, e
 // permission items again. The items read so far are returned also with an
 // error.
 func (u *hosted) ReadBack(ctx context.Context, plan op.Plan) (op.Result, error) {
+	if u.manual == nil {
+		return nil, op.Errorf(op.CodeInvalidArgument, "upgrade: ReadBack needs a Plan on the same operation")
+	}
 	var checks op.Checks
 	checks.Expect(plan.Steps...)
 	r := op.Result{"image": u.ref, "commit": u.commit}

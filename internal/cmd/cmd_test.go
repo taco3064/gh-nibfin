@@ -178,7 +178,7 @@ func TestHandlersPassArguments(t *testing.T) {
 		}
 		return rec("init:" + p.Repo)
 	}
-	ops.Upgrade = func(p upgrade.Params) op.Operation { r, _ := p.Resolve(p.Repo); return rec("upgrade:" + r) }
+	ops.Upgrade = func(p upgrade.Params) op.Operation { return rec("upgrade:" + p.Repo) }
 	ops.Status = func(p op.RepoParams) op.Operation { return rec("status:" + p.Repo) }
 	ops.Pause = func(p op.IssuesParams) op.Operation { return rec(p) }
 	ops.Resume = func(p op.ResumeParams) op.Operation { return rec(p) }
@@ -213,7 +213,7 @@ func TestHandlersPassArguments(t *testing.T) {
 		op.LoginParams{Provider: "claude"},
 		op.LoginParams{},
 		"init:github.com/o/r",
-		"upgrade:github.com/cur/repo",
+		"upgrade:",
 		"status:github.com/x/y",
 		"status:",
 		op.IssuesParams{Repo: "github.com/cur/repo", Issues: []string{"4", "#5"}},
@@ -226,7 +226,7 @@ func TestHandlersPassArguments(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("params = %#v\nwant %#v", got, want)
 	}
-	if !reflect.DeepEqual(*seenRepo, []string{"o/r", "", "x/y", "", "o/r", "x/y", "", ""}) {
+	if !reflect.DeepEqual(*seenRepo, []string{"o/r", "x/y", "", "o/r", "x/y", "", ""}) {
 		// URL-only pause without -R never resolves a repository.
 		t.Errorf("resolver saw %q", *seenRepo)
 	}

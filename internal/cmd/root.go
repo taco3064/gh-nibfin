@@ -314,57 +314,42 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 		return ops.Init(p)
 	})
 	initCmd.Long = "Set up Nibfin in a repository.\n\n" +
-		"After gh nibfin setup (your Nibfin App exists under its default name \"Nibfin <login>\"),\n" +
 		"init registers the repository with your own Nibfin Worker and writes no file, Secret or\n" +
-		"variable. It finds the Worker nibfin-<user id> in the record setup wrote into your own\n" +
-		"secret gist, read with your gh login, so it starts no container and signs in to Cloudflare\n" +
-		"nowhere. Without a usable record it stops with worker_missing before any write: run gh\n" +
-		"nibfin setup, which writes it. A gh login without the gist scope stops with scope_missing:\n" +
-		"run gh auth refresh -s gist. As an admin it then applies the labels, pull\n" +
-		"request creation, head-branch auto-delete, merge methods, up-to-date and ruleset settings\n" +
-		"described below, and, when old Nibfin workflow files are on the default branch, opens one\n" +
-		"PR from nibfin-maint/remove-workflows that only deletes them (deleting them needs the\n" +
-		"workflow scope). Without admin rights init changes no repository setting: it only registers\n" +
-		"the repository with your Worker and prints your App's install link for an admin. For an\n" +
-		"admin of another account's repository it prints the link too. An App that was renamed is\n" +
-		"not recognised, and init then behaves as below.\n\n" +
-		"Without setup init keeps its earlier behaviour: it sets up the repository and opens one PR\n" +
-		"that imports Nibfin's workflows.\n\n" +
-		"It sets the labels request, scope, shaped, delivered, pause and pending; pull request\n" +
-		"creation limited to collaborators; approval required for fork PR workflows (all\n" +
-		"external contributors on a public repository, \"Require approval for fork pull\n" +
-		"request workflows\" on a private one); \"Automatically delete head branches\" off; only\n" +
-		"rebase merge allowed; \"Require branches to be up to date before merging\" off in\n" +
-		"the repository rulesets and the branch protection on the default branch, with\n" +
-		"every other rule kept (it lists inherited organization or enterprise rulesets as a\n" +
-		"note with their link); a repository ruleset on the default branch that requires a\n" +
-		"pull request (0 approvals, stale approvals dismissed on push, conversations\n" +
-		"resolved), the CI jobs that ran on the latest pull request as required status\n" +
-		"checks (without up to date), and blocks force pushes and deletion: it creates one\n" +
-		"when none applies and otherwise adds only what is missing to the repository\n" +
-		"ruleset, keeping everything else (with no CI job found it requires no checks and\n" +
-		"says so; on a private repository whose plan has no rulesets it writes nothing and\n" +
-		"says so); the\n" +
-		"variable NIBFIN_EXECUTION_REPO; and the Secret NIBFIN_GITHUB_TOKEN from the current\n" +
-		"gh login, which needs the workflow scope (gh auth refresh -s workflow). It neither\n" +
-		"writes nor reads NIBFIN_PROVIDER: each Runner names its provider in its .env.\n\n" +
-		"The PR on branch nibfin/init holds the execution set when this host's Runners serve\n" +
-		"the repository, the peer set otherwise. Without Runners it stops and points to\n" +
-		"gh nibfin runner add. For the peer set the gh login must be admin of the Runners'\n" +
-		"repository too; otherwise init stops before any write. An initialized repository\n" +
-		"gets no PR; use gh nibfin upgrade.\n\n" +
-		"The workflow files are rendered by nibfin render-workflows in the latest attested\n" +
-		"Nibfin image, run with this host's Podman; they pin that image by digest and call\n" +
-		"nibfin-core's Action at the commit the image was built from.\n\n" +
+		"variable; it installs no Runner. It works only with repositories on github.com (on another\n" +
+		"host it stops with invalid_argument), and needs gh nibfin setup first: without your Nibfin\n" +
+		"App under its default name \"Nibfin <login>\" it stops with worker_missing before any write\n" +
+		"(an App that was renamed is not recognised). It finds the Worker nibfin-<user id> in the\n" +
+		"record setup wrote into your own secret gist, read with your gh login, so it starts no\n" +
+		"container and signs in to Cloudflare nowhere. Without a usable record it stops with\n" +
+		"worker_missing before any write: run gh nibfin setup, which writes it. A gh login without\n" +
+		"the gist scope stops with scope_missing: run gh auth refresh -s gist. Without admin rights\n" +
+		"init changes no repository setting: it only registers the repository with your Worker and\n" +
+		"prints your App's install link for an admin. For an admin of another account's repository\n" +
+		"it prints the link too.\n\n" +
+		"As an admin it then sets the labels request, scope, shaped, delivered, pause and\n" +
+		"pending; pull request creation limited to collaborators; \"Automatically delete head\n" +
+		"branches\" off; only rebase merge allowed; \"Require branches to be up to date before\n" +
+		"merging\" off in the repository rulesets and the branch protection on the default branch,\n" +
+		"with every other rule kept (it lists inherited organization or enterprise rulesets as a\n" +
+		"note with their link); and a repository ruleset on the default branch that requires a\n" +
+		"pull request (0 approvals, stale approvals dismissed on push, conversations resolved),\n" +
+		"the CI jobs that ran on the latest pull request as required status checks (without up\n" +
+		"to date), and blocks force pushes and deletion: it creates one when none applies and\n" +
+		"otherwise adds only what is missing to the repository ruleset, keeping everything else\n" +
+		"(with no CI job found it requires no checks and says so; on a private repository whose\n" +
+		"plan has no rulesets it writes nothing and says so).\n\n" +
+		"When old Nibfin workflow files are on the default branch, init opens one PR from\n" +
+		"nibfin-maint/remove-workflows that only deletes them (deleting them needs the workflow\n" +
+		"scope: gh auth refresh -s workflow).\n\n" +
 		"GitHub offers Issues \"Creation allowed by: Collaborators only\" only in the web UI;\n" +
 		"init prints the Settings link to set it there."
 	var upgradeRepo string
 	var upgradeYes bool
 	upgradeCmd := &cobra.Command{
 		Use:   "upgrade",
-		Short: "Upgrade Nibfin on this host, your Workers, or a repository",
+		Short: "Upgrade Nibfin on this host and your Workers",
 		RunE: func(c *cobra.Command, _ []string) error {
-			p := upgrade.Params{Repo: upgradeRepo, Resolve: repoResolver}
+			p := upgrade.Params{Repo: upgradeRepo}
 			p.Terminal, p.Interact = loginIO(stdin, stdout, stderr)
 			return run(c, ops.Upgrade(p), upgradeYes)
 		},
@@ -374,10 +359,13 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	addRepoFlag(upgradeCmd, &upgradeRepo)
 	addYesFlag(upgradeCmd, &upgradeYes)
 	upgradeCmd.Long = "Upgrade Nibfin. It takes no version: it moves to the latest attested image.\n\n" +
-		"For an account set up with gh nibfin setup it changes no repository and ignores -R. It\n" +
-		"takes this path when this host runs nibfin-host for your gh user, when your own Nibfin\n" +
-		"App exists, or when your secret gist holds a Nibfin Worker record (setup and setup --org\n" +
-		"write one; an organization admin without a personal setup gets this path too). Then:\n\n" +
+		"It changes no repository; -R is ignored. It works when this host runs nibfin-host for\n" +
+		"your gh user, when your own Nibfin App exists, or when your secret gist holds a Nibfin\n" +
+		"Worker record (setup and setup --org write one, so an organization admin without a\n" +
+		"personal setup can upgrade too). With none of them it stops with worker_missing before\n" +
+		"any write: run gh nibfin setup or gh nibfin runner add first. A gh login without the\n" +
+		"gist scope that needs the gists to decide this stops with scope_missing: run gh auth\n" +
+		"refresh -s gist. Then:\n\n" +
 		"- nibfin-host on this host gets the latest image and the current quadlet unit; its\n" +
 		"  providers, slots, models, scripted slots and limits are kept. It is restarted only\n" +
 		"  once no job runs (upgrade waits on nibfin-host's status feed); running jobs keep their\n" +
@@ -392,22 +380,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 		"- When this version's App needs a permission or event the App lacks, upgrade prints the\n" +
 		"  App's settings page (GitHub has no API for it): tick them under Permissions & events.\n" +
 		"  When only the installation has not approved them, it prints the installations page.\n" +
-		"  Both read back as not confirmed until done.\n\n" +
-		"An account without setup, a Worker record or nibfin-host keeps the repository upgrade\n" +
-		"below. When the gh login cannot read gists, upgrade says so before it asks to confirm: if\n" +
-		"you ran setup, stop, run gh auth refresh -s gist and run upgrade again.\n\n" +
-		"The repository upgrade brings this host's Runners to the current spec too. Its\n" +
-		"repository part renders the workflows with nibfin render-workflows in the latest\n" +
-		"attested image, run with this host's Podman (a stopped podman machine stops upgrade\n" +
-		"before any write: start it and run upgrade again), and opens one PR on branch\n" +
-		"nibfin/upgrade when they differ from the default branch.\n\n" +
-		"The host part runs whether or not the workflows are current. Each configured\n" +
-		"Runner on this host gets what runner add sets up today: NIBFIN_PROVIDER in its\n" +
-		".env (other lines, such as NIBFIN_MODEL, are kept), the current systemd user unit, enabled and active, and, when the gh login\n" +
-		"is admin of the Runners' repository, the labels nibfin and nibfin-<user id>.\n" +
-		"Without admin the labels are left as they are. Runners are changed one at a\n" +
-		"time; a Runner running a Job is restarted only after the Job ends, so the\n" +
-		"others keep taking work. A stopped podman machine is not started."
+		"  Both read back as not confirmed until done."
 
 	var statusRepo string
 	statusCmd := &cobra.Command{

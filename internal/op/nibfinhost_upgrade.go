@@ -161,16 +161,6 @@ func (u *HostUpgradeNibfin) ReadBack(ctx context.Context, checks *Checks, r Resu
 	return nil
 }
 
-// ActionsRunners counts the Actions runners on the nibfin-host's host,
-// which the nibfin-host path of upgrade leaves as they are.
-func (u *HostUpgradeNibfin) ActionsRunners(ctx context.Context) (int, error) {
-	inv, err := listRunners(ctx, u.host)
-	if err != nil {
-		return 0, err
-	}
-	return len(inv.Runners), nil
-}
-
 // Installed reports whether nibfin-host is installed here: it has slots, its
 // unit or a running service. A nibfin-host that runner remove took to 0
 // slots keeps only its settings, which upgrade does not install again.
