@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from 'react'
-import { FolderGit2, FolderOpen, LoaderCircle, Search, Server } from 'lucide-react'
+import { FolderGit2, FolderOpen, LoaderCircle, Search } from 'lucide-react'
 
 import { tones } from '@/components/issue/tones'
 import { Note } from '@/components/shell/note'
@@ -162,12 +162,6 @@ function RepoList({
                     {r.visibility.toLowerCase()}
                   </Badge>
                   {!readOnly && <span className="text-muted-foreground">{r.permission ? r.permission.toLowerCase() : 'no permission reported'}</span>}
-                  {r.execution === true && (
-                    <Badge variant="outline" className={tones.info}>
-                      <Server aria-hidden="true" />
-                      Runs here
-                    </Badge>
-                  )}
                 </span>
               </Button>
             </li>

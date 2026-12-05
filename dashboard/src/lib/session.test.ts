@@ -291,8 +291,8 @@ describe('readStatus', () => {
   it('posts the repository to the status read route and hands each partial to onPartial', async () => {
     await openSession('P', reply(200, { session: 'S1' }))
     const lines = [
-      '{"event":"partial","result":{"repo":"github.com/o/r","issues":[]},"loading":["image","runs"]}',
-      '{"event":"partial","result":{"repo":"github.com/o/r","issues":[],"image":{"set":"none"}},"loading":["runs"]}',
+      '{"event":"partial","result":{"repo":"github.com/o/r","issues":[]},"loading":["permission","jobs"]}',
+      '{"event":"partial","result":{"repo":"github.com/o/r","issues":[],"permission":"WRITE"},"loading":["jobs"]}',
       '{"event":"result","result":{"repo":"github.com/o/r","done":true}}',
     ]
     const f = vi.fn(async () => new Response(`${lines.join('\n')}\n`, { status: 200 }))
@@ -300,8 +300,8 @@ describe('readStatus', () => {
     const r = await readStatus('o/r', (result, loading) => seen.push([result, loading]), f)
     expect(r).toEqual({ ok: true, value: { repo: 'github.com/o/r', done: true } })
     expect(seen).toEqual([
-      [{ repo: 'github.com/o/r', issues: [] }, ['image', 'runs']],
-      [{ repo: 'github.com/o/r', issues: [], image: { set: 'none' } }, ['runs']],
+      [{ repo: 'github.com/o/r', issues: [] }, ['permission', 'jobs']],
+      [{ repo: 'github.com/o/r', issues: [], permission: 'WRITE' }, ['jobs']],
     ])
     const [path, init] = f.mock.calls[0] as unknown as [string, RequestInit]
     expect(path).toBe('/api/commands/status/read')

@@ -2,7 +2,8 @@
 // screenshots (#353). None of it names a real repository, account or run.
 // They follow status.RepoView in schema/status.schema.json.
 
-import { hosts, nibfinRepos } from './person-fixtures'
+import { hosts, nibfinRepos, workerRepos } from './person-fixtures'
+import { ago, gistSource, hostSource, nibfinHost, records, workerURL } from './worker-fixtures'
 
 const gh = 'https://github.com'
 const ghe = 'https://ghe.example.test'
@@ -64,56 +65,43 @@ function issue(repo: string, number: number, title: string, blockedBy: Blocker[]
     createdAt: '2026-11-02T09:00:00Z',
     ...(blockedBy !== undefined ? { blockedBy } : {}),
     runs: [],
+    jobs: [],
     ...over,
   }
 }
 
-const image = {
-  latest: { set: 'execution', ref: 'ghcr.io/acme/nibfin:v1.4.0', latest: true },
-  notLatest: { set: 'execution', ref: 'ghcr.io/acme/nibfin:v1.2.0', latest: false },
-  peer: { set: 'peer', ref: null, latest: null },
-  none: { set: 'none', ref: null, latest: null },
-  error: { ref: null, latest: null, error: error('github_error', 'reading .github/workflows of acme/infra: HTTP 502') },
-}
+const registration = { repo: 'acme/app', by: 'octo-dev', at: ago(10_000), worker: workerURL }
 
-const runs = {
-  succeeded: {
-    usesNibfin: true,
-    commit: '4f2a9c1d8e7b6a5f4e3d2c1b0a9f8e7d6c5b4a39',
-    pr: { number: 42, url: `${gh}/acme/app/pull/42` },
-    changedAt: '2026-10-01T12:00:00Z',
-    succeeded: true,
-    run: `${gh}/acme/app/actions/runs/8801`,
-    at: '2026-10-02T08:30:00Z',
-  },
-  notSucceeded: {
-    usesNibfin: true,
-    commit: '9b8a7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b',
-    pr: { number: 3, url: `${gh}/acme/docs/pull/3` },
-    changedAt: '2026-11-20T16:45:00Z',
-    succeeded: false,
-  },
-  commitOnly: { usesNibfin: true, commit: 'c0ffee1234567890abcdef1234567890abcdef12', changedAt: '2026-09-12T10:00:00Z', succeeded: false },
-  none: { usesNibfin: false, succeeded: false },
-  error: {
-    usesNibfin: true,
-    succeeded: false,
-    error: error('github_api_failed', 'list the commits of .github/workflows/nibfin-issue.yml of acme/infra: HTTP 502'),
-  },
-}
-
+// repoView is a registered repository whose last job succeeded, on a host
+// that runs the latest image.
 function repoView(repo: string, over: Record<string, unknown>) {
   return {
+    schemaVersion: 3,
+    nibfin: hostSource,
     host: hosts.complete,
-    latestImage: { ref: 'ghcr.io/acme/nibfin:v1.4.0' },
+    latestImage: { ref: nibfinHost.image },
     repo,
-    image: image.latest,
     issues: [],
-    nibfinRun: runs.succeeded,
     permission: 'WRITE',
+    registered: true,
+    registration,
+    lastJob: records[0],
     nibfinRepos,
     ...over,
   }
+}
+
+// workerRepoView is the repository view's status of acme/app, registered with
+// the Worker; its last job failed and nibfin-host's image is not the latest.
+export function workerRepoView(over: Record<string, unknown> = {}) {
+  return repoView('github.com/acme/app', {
+    host: hosts.busy,
+    latestImage: { ref: 'ghcr.io/acme/nibfin@sha256:ffff' },
+    issues: workerRepos[0].issues,
+    lastJob: records[1],
+    nibfinRepos: [{ repo: 'acme/app', url: 'https://github.com/acme/app', visibility: 'PRIVATE', permission: 'WRITE' }],
+    ...over,
+  })
 }
 
 // longRepo is an OWNER/REPO without a break opportunity on a phone.
@@ -193,8 +181,8 @@ const appIssues = [
 ]
 
 export const corpRepos = [
-  { repo: 'corp/api', url: `${ghe}/corp/api`, visibility: 'INTERNAL', permission: 'ADMIN', execution: true },
-  { repo: 'corp/web', url: `${ghe}/corp/web`, visibility: 'PRIVATE', permission: 'WRITE', execution: false },
+  { repo: 'corp/api', url: `${ghe}/corp/api`, visibility: 'INTERNAL', permission: 'ADMIN' },
+  { repo: 'corp/web', url: `${ghe}/corp/web`, visibility: 'PRIVATE', permission: 'WRITE' },
 ]
 
 // repoStatus answers the repository reads by the repo the page sends.
@@ -203,8 +191,8 @@ export const repoStatus: Record<string, { result: unknown }> = {
   'github.com/acme/app': { result: repoView('github.com/acme/app', { issues: appIssues, permission: 'ADMIN' }) },
   'github.com/acme/docs': {
     result: repoView('github.com/acme/docs', {
-      image: image.notLatest,
-      nibfinRun: runs.notSucceeded,
+      latestImage: { ref: 'ghcr.io/acme/nibfin@sha256:ffff' },
+      lastJob: records[1],
       permission: 'READ',
       issues: [issue('acme/docs', 7, 'Rewrite the getting started guide', [])],
       nibfinRepos: null,
@@ -213,16 +201,24 @@ export const repoStatus: Record<string, { result: unknown }> = {
   },
   'github.com/acme/infra': {
     result: repoView('github.com/acme/infra', {
-      image: image.error,
-      nibfinRun: runs.error,
+      registered: undefined,
+      registration: undefined,
+      registeredError: error('worker_error', 'reading the registrations of the Nibfin Worker: HTTP 502'),
+      lastJob: undefined,
+      lastJobError: error('worker_error', 'reading the status of the Nibfin Worker: HTTP 502'),
       permission: null,
       permissionError: error('github_error', 'repository acme/infra: timeout after 10s'),
       issues: null,
       issuesError: error('github_error', 'listing the Issues of acme/infra: HTTP 502'),
     }),
   },
-  'github.com/acme/site': { result: repoView('github.com/acme/site', { image: image.peer, nibfinRun: runs.commitOnly, permission: 'READ', issues: [] }) },
-  'acme/new': { result: repoView('github.com/acme/new', { image: image.none, nibfinRun: runs.none, permission: 'ADMIN', issues: [] }) },
+  // Its host's nibfin-host could not be read.
+  'github.com/acme/site': {
+    result: repoView('github.com/acme/site', { nibfin: gistSource('unknown'), host: hosts.machineStopped, lastJob: undefined, permission: 'READ', issues: [] }),
+  },
+  'acme/new': {
+    result: repoView('github.com/acme/new', { registered: false, registration: undefined, lastJob: undefined, permission: 'ADMIN', issues: [] }),
+  },
   'ghe.example.test/corp/api': {
     result: repoView('ghe.example.test/corp/api', {
       nibfinRepos: corpRepos,

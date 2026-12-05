@@ -1,21 +1,14 @@
 import { ExternalLink } from 'lucide-react'
 
 import { IssueItem, RunLegend } from '@/components/issue'
-import { tones } from '@/components/issue/tones'
-import { SectionLoading } from '@/components/shell/section-loading'
-import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { accessOf, type Change } from '@/lib/issue'
 import { useLoading } from '@/lib/loading-context'
-import { imageState } from '@/lib/person'
-import type { LatestImage, RepoIssues } from '@/lib/status'
-
-import { imageIcons } from './image-icons'
+import type { RepoIssues } from '@/lib/status'
 
 export interface RepoGroupProps {
   group: RepoIssues
   githubHost: string
-  latestImage: LatestImage
   selected: ReadonlySet<string>
   onSelect: (url: string, on: boolean) => void
   onChanged: (changes: Change[]) => void
@@ -24,16 +17,10 @@ export interface RepoGroupProps {
   legend?: boolean
 }
 
-// RepoGroup is one repository of the person view: its link, Issue count and
-// image state, then its Issues as the shared Issue element. On the Worker
-// path repositories pin no image, so none is shown.
-export function RepoGroup({ group, githubHost, latestImage, selected, onSelect, onChanged, legend = false }: RepoGroupProps) {
+// RepoGroup is one repository of the person view: its link and Issue count,
+// then its Issues as the shared Issue element.
+export function RepoGroup({ group, githubHost, selected, onSelect, onChanged, legend = false }: RepoGroupProps) {
   const loading = useLoading()
-  const pin = group.image
-  const image = pin ? imageState(pin, latestImage) : undefined
-  const ImageIcon = image ? imageIcons[image.kind] : undefined
-  // A pin is compared with the latest image once that is read.
-  const comparing = loading.has('latestImage') && pin?.set === 'execution' && pin.ref !== null && pin.latest === null
   const issues = group.issues ?? []
   const access = accessOf(group, loading)
   return (
@@ -56,19 +43,6 @@ export function RepoGroup({ group, githubHost, latestImage, selected, onSelect, 
             {issues.length === 1 ? '1 Issue' : `${issues.length} Issues`}
           </span>
         </div>
-        {loading.has('image') ? (
-          <SectionLoading label="Reading the image pin…" data-loading="image" />
-        ) : comparing ? (
-          <SectionLoading label="Comparing with the latest image…" data-loading="latestImage" />
-        ) : image && ImageIcon ? (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm" data-image={image.kind}>
-            <Badge variant="outline" className={tones[image.tone]}>
-              <ImageIcon aria-hidden="true" />
-              {image.label}
-            </Badge>
-            {image.detail && <span className="min-w-0 break-words text-muted-foreground">{image.detail}</span>}
-          </div>
-        ) : null}
       </CardHeader>
       <CardContent className="px-4 sm:px-5">
         {issues.length === 0 ? (

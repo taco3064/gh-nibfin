@@ -1,14 +1,14 @@
 // Status data types: the parts of `gh nibfin status --json` the Dashboard
 // reads. They mirror schema/status.schema.json ($defs status.PersonView,
-// status.RepoView, status.RepoIssues, status.RepoImage, status.LatestImage,
-// status.Issue, status.Repair, status.RepairOption, status.RepairStep,
+// status.RepoView, status.RepoIssues, status.LatestImage, status.Issue,
+// status.Repair, status.RepairOption, status.RepairStep,
 // status.RepairBugReport, status.Blocker, status.Run, status.NibfinRepo,
-// status.NibfinRun, status.PullRequest, status.NibfinReport,
-// status.WorkerReport, status.WorkerQueue, status.WorkerHost,
-// status.WorkerRecord, status.WorkerJob, status.WorkerDiagnostic,
-// status.Registration, status.IssueJob, op.HostReport, op.HostInfo, op.MemoryReport, op.ProviderReport, op.RunnersReport,
-// op.RunnerState, op.NibfinHostReport, op.HostLink, op.HostSlot,
-// op.HostJobReport and op.Error); follow that file when it changes.
+// status.NibfinReport, status.WorkerReport, status.WorkerQueue,
+// status.WorkerHost, status.WorkerRecord, status.WorkerJob,
+// status.WorkerDiagnostic, status.Registration, status.IssueJob,
+// op.HostReport, op.HostInfo, op.MemoryReport, op.ProviderReport,
+// op.NibfinHostReport, op.HostLink, op.HostSlot, op.HostJobReport and
+// op.Error); follow that file when it changes.
 
 import type { ApiError } from '@/lib/session'
 
@@ -126,8 +126,8 @@ export interface StatusIssue {
   runs?: Run[] | null
   runsError?: ApiError
   runsTruncated?: boolean
-  // jobs are, on the Worker path only, the Issue's Nibfin jobs, newest
-  // first; jobsError says why records may be missing.
+  // jobs are the Issue's Nibfin jobs, newest first; jobsError says why
+  // records may be missing.
   jobs?: IssueJob[] | null
   jobsError?: ApiError
 }
@@ -164,50 +164,11 @@ export interface LatestImage {
   error?: ApiError
 }
 
-// RepoImage is the image a repository's Nibfin workflows pin
-// (status.RepoImage). set is execution, peer or none; it is omitted with an
-// error. latest is null when it could not be compared.
-export interface RepoImage {
-  set?: string
-  ref: string | null
-  latest: boolean | null
-  error?: ApiError
-}
-
 // RepoIssues is one repository of the person view (status.RepoIssues).
 export interface RepoIssues extends RepoPermission {
   // repo is OWNER/REPO.
   repo: string
-  // image is absent on the Worker path, where repositories pin no image.
-  image?: RepoImage
   issues: StatusIssue[] | null
-}
-
-// RunnerState is one Runner slot on this host (op.RunnerState).
-export interface RunnerState {
-  slot: string
-  provider: string
-  name?: string
-  repo?: string
-  configured: boolean
-  unit: boolean
-  enabled: boolean
-  active: boolean
-  listed: boolean
-  status?: string
-  busy: boolean
-}
-
-// RunnersReport is the Runner slots of this host (op.RunnersReport).
-export interface RunnersReport {
-  // repo is the OWNER/REPO the Runners serve, when one is read.
-  repo?: string
-  runners: RunnerState[] | null
-  error?: ApiError
-  githubError?: ApiError
-  // githubNeedsAdmin is set when GitHub's Runner list was not read
-  // because the gh login is not admin of repo.
-  githubNeedsAdmin?: boolean
 }
 
 // HostInfo is the runner host (op.HostInfo). machine and vmType are empty
@@ -239,9 +200,8 @@ export interface ProviderReport {
 export interface HostReport {
   host: HostInfo
   memory: MemoryReport
-  runners: RunnersReport
   providers: ProviderReport[] | null
-  // nibfinHost is this host's nibfin-host, read on the Worker path only.
+  // nibfinHost is this host's nibfin-host.
   nibfinHost?: NibfinHostReport
 }
 
@@ -294,11 +254,10 @@ export interface NibfinHostReport {
 // without nibfin-host.
 export type HostState = 'present' | 'absent' | 'unknown'
 
-// NibfinReport is how status found its data (status.NibfinReport): the
-// earlier path (Actions runners and runs) or the Worker path, from this
-// host's nibfin-host (source host) or the record gist (source gist).
+// NibfinReport is how status found its data (status.NibfinReport): from
+// this host's nibfin-host (source host) or the record gist (source gist).
 export interface NibfinReport {
-  path: 'worker' | 'earlier'
+  path: 'worker'
   source?: 'host' | 'gist'
   host: HostState
   hostError?: ApiError
@@ -389,41 +348,14 @@ export interface WorkerReport {
   reposError?: ApiError
 }
 
-// NibfinRepo is one of the account's repositories whose default branch has
-// nibfin-issue.yml (status.NibfinRepo).
+// NibfinRepo is one of the account's repositories that use Nibfin
+// (status.NibfinRepo).
 export interface NibfinRepo {
   // repo is OWNER/REPO, without the host; the host is the read's.
   repo: string
   url: string
   visibility: string
   permission: string | null
-  // execution is true for the repository this host's Runners serve.
-  execution: boolean | null
-}
-
-// PullRequest is a pull request reference (status.PullRequest).
-export interface PullRequest {
-  number: number
-  url: string
-}
-
-// NibfinRun says whether a Nibfin run succeeded after nibfin-issue.yml last
-// changed on the default branch (status.NibfinRun).
-export interface NibfinRun {
-  // usesNibfin is true when the default branch has nibfin-issue.yml,
-  // generated or maintained by hand.
-  usesNibfin: boolean
-  // commit is the newest commit that changed the file on the default
-  // branch, pr its merged PR when there is one, and changedAt the PR's merge
-  // time, or else the commit's committer time.
-  commit?: string
-  pr?: PullRequest
-  changedAt?: string
-  succeeded: boolean
-  // run is the URL of the successful run, at its creation time.
-  run?: string
-  at?: string
-  error?: ApiError
 }
 
 // RepoView is the result of the status read of one repository
@@ -435,12 +367,8 @@ export interface RepoView extends RepoPermission {
   latestImage: LatestImage
   // repo is HOST/OWNER/REPO.
   repo: string
-  // image and nibfinRun are the earlier path's.
-  image?: RepoImage
   issues: StatusIssue[] | null
   issuesError?: ApiError
-  nibfinRun?: NibfinRun
-  // registered, registration and lastJob are the Worker path's (R5.49):
   // registered is absent when it could not be read (registeredError).
   registered?: boolean
   registration?: Registration
@@ -480,68 +408,4 @@ export interface PersonView {
   // nibfinRepos are on githubHost.
   nibfinRepos: NibfinRepo[] | null
   nibfinReposError?: ApiError
-}
-
-// CurrentJob is the Job a Runner runs now (status.CurrentJob). repo, issue
-// and issueUrl are set only for a valid OWNER/REPO and number; stage only
-// when it came from a run title.
-export interface CurrentJob {
-  repo?: string
-  issue?: number
-  issueUrl?: string
-  stage?: string
-  url?: string
-  startedAt?: string
-  source: 'github' | 'container'
-}
-
-// Period is one job's busy time on a Runner, clipped to the window; end is
-// absent while the job runs (status.Period).
-export interface Period {
-  start: string
-  end?: string
-  failed: boolean
-  repo?: string
-  issue?: number
-  issueUrl?: string
-  stage?: string
-  url?: string
-}
-
-// SlotActivity is one Runner slot's current Job and busy periods
-// (status.SlotActivity).
-export interface SlotActivity {
-  slot: string
-  provider: string
-  name?: string
-  current?: CurrentJob
-  periods: Period[]
-}
-
-// ContainerJob is a running Job container matched to no slot
-// (status.ContainerJob).
-export interface ContainerJob {
-  repo?: string
-  issue?: number
-  issueUrl?: string
-  startedAt?: string
-}
-
-// Activity is the Runner view's activity read, GET /api/runner-activity
-// (status.Activity). It is not part of status --json.
-export interface Activity {
-  from: string
-  to: string
-  repo?: string
-  runners: SlotActivity[]
-  slotsError?: ApiError
-  jobsError?: ApiError
-  containersError?: ApiError
-  unattributed: ContainerJob[]
-  // history is true on a full read's answer; the current part
-  // (?part=current) has only the runs in progress.
-  history: boolean
-  // coversFrom is set when the window held more runs than GitHub lists:
-  // the periods reach back only to this time.
-  coversFrom?: string
 }

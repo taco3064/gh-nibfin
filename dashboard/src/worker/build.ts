@@ -1,6 +1,6 @@
-// Building the served LiveData from the stored check results. These are
-// TypeScript ports of the status rules in internal/status (toIssue,
-// IssueOfTitle and the run order), which cannot run in a Worker.
+// Building the served LiveData from the stored check results. toIssue and the
+// run order are TypeScript ports of the status rules in internal/status,
+// which cannot run in a Worker.
 
 import type { ApiError, Issue, LiveData, LiveRunners, RepoData, Run, RunnerJob, Summary } from './messages'
 import type { BlockersEntry, IssueBase, RunsResult, State } from './state'
@@ -10,7 +10,7 @@ const runPrefix = 'nibfin · '
 
 // issueOfTitle returns "owner/repo#n", lower case, from a run title
 // "Nibfin · OWNER/REPO#N · …", or "" for any other title (the @ref route
-// runs among them). It mirrors status.IssueOfTitle.
+// runs among them).
 export function issueOfTitle(title: string): string {
   const t = title.toLowerCase()
   if (!t.startsWith(runPrefix)) return ''

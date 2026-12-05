@@ -22,10 +22,9 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Toggle } from '@/components/ui/toggle'
 import { runBucketLabels } from '@/lib/issue'
 import { useLoading } from '@/lib/loading-context'
-import { needsYouCount, repairingCount, runCounts, runnerCounts, stageCounts } from '@/lib/person'
+import { localRunners } from '@/lib/nibfin'
+import { memoryUse, needsYouCount, repairingCount, runCounts, stageCounts } from '@/lib/person'
 import { gib } from '@/lib/runner'
-import { localRunners, onWorkerPath } from '@/lib/nibfin'
-import { hasNoRunner } from '@/lib/shell'
 import type { ApiError, PersonView } from '@/lib/status'
 
 import { StackedBar } from './stacked-bar'
@@ -202,8 +201,9 @@ function RunsTile({ data }: { data: PersonView }) {
   )
 }
 
-const absentCodes = ['podman_missing', 'machine_missing']
-
+// RunnersTile is this host's nibfin-host slots online and busy (Proposal
+// R9.1). A host that could not be read is unknown with why, never "no
+// Runner".
 function RunnersTile({ data, onShowRunners }: { data: PersonView; onShowRunners?: () => void }) {
   const loading = useLoading()
   if (loading.has('host')) {
@@ -213,81 +213,6 @@ function RunnersTile({ data, onShowRunners }: { data: PersonView; onShowRunners?
       </Tile>
     )
   }
-  const host = data.host
-  if (onWorkerPath(data)) return <WorkerRunnersTile data={data} onShowRunners={onShowRunners} />
-  if (hasNoRunner(host)) {
-    return (
-      <Tile title="Runners" icon={Server} tile="runners">
-        <p className="text-sm" data-state="no-runner">
-          No Runner on this host
-        </p>
-        {onShowRunners && (
-          <Button variant="link" size="sm" className="h-auto justify-start p-0 whitespace-normal" onClick={onShowRunners} data-action="show-runners">
-            Set up in Runners
-          </Button>
-        )}
-      </Tile>
-    )
-  }
-  const c = runnerCounts(host)
-  const r = host.runners
-  return (
-    <Tile title="Runners" icon={Server} tile="runners">
-      {r.error && !absentCodes.includes(r.error.code) ? (
-        <TileError what="Runners" error={r.error} />
-      ) : r.githubError ? (
-        <p className="text-sm break-words text-warning" data-state="github-not-read">
-          Online and busy not read: {errorText(r.githubError)}
-        </p>
-      ) : c.github === 'needs-admin' ? (
-        <p className="text-sm break-words text-muted-foreground" data-state="github-needs-admin">
-          Online and busy not read: GitHub&apos;s Runner list needs admin of {r.repo ?? 'the repository'}.
-        </p>
-      ) : (
-        <p className="flex flex-wrap items-baseline gap-x-1.5 text-sm text-muted-foreground" data-slot="runner-counts">
-          <CircleDot aria-hidden="true" className="size-3.5 self-center text-success" />
-          <span className="font-heading text-2xl font-semibold text-foreground tabular-nums">{c.online}</span> online ·{' '}
-          <span className="font-semibold text-foreground tabular-nums">{c.busy}</span> busy
-        </p>
-      )}
-      <MemoryUsed data={data} />
-    </Tile>
-  )
-}
-
-// MemoryUsed is the podman machine's memory in use, as a meter.
-function MemoryUsed({ data }: { data: PersonView }) {
-  const c = runnerCounts(data.host)
-  const m = data.host.memory
-  const used = c.usedKB !== null && c.totalKB ? Math.round((c.usedKB / c.totalKB) * 100) : null
-  return m.error ? (
-    <TileError what="Memory" error={m.error} />
-  ) : c.usedKB !== null && c.totalKB !== null && used !== null ? (
-    <div className="flex flex-col gap-1.5" data-slot="memory-used">
-      <p className="text-xs text-muted-foreground">
-        Memory <span className="font-semibold text-foreground tabular-nums">{gib(c.usedKB)}</span> of {gib(c.totalKB)} in use
-      </p>
-      <div
-        role="meter"
-        aria-label="Memory in use"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={used}
-        aria-valuetext={`${used}% in use`}
-        className="h-2 w-full overflow-hidden rounded-full border border-border bg-muted"
-      >
-        <div className="h-full rounded-full bg-primary" style={{ width: `${used}%` }} />
-      </div>
-    </div>
-  ) : (
-    <p className="text-xs text-muted-foreground">Memory not read</p>
-  )
-}
-
-// WorkerRunnersTile is the Runners tile on the Worker path: this host's
-// nibfin-host slots online and busy (Proposal R9.1). A host that could not
-// be read is unknown with why, never "no Runner".
-function WorkerRunnersTile({ data, onShowRunners }: { data: PersonView; onShowRunners?: () => void }) {
   const local = localRunners(data)
   return (
     <Tile title="Runners" icon={Server} tile="runners">
@@ -315,5 +240,34 @@ function WorkerRunnersTile({ data, onShowRunners }: { data: PersonView; onShowRu
       )}
       <MemoryUsed data={data} />
     </Tile>
+  )
+}
+
+// MemoryUsed is the podman machine's memory in use, as a meter.
+function MemoryUsed({ data }: { data: PersonView }) {
+  const m = data.host.memory
+  const c = memoryUse(m)
+  const used = c ? Math.round((c.usedKB / c.totalKB) * 100) : null
+  return m.error ? (
+    <TileError what="Memory" error={m.error} />
+  ) : c && used !== null ? (
+    <div className="flex flex-col gap-1.5" data-slot="memory-used">
+      <p className="text-xs text-muted-foreground">
+        Memory <span className="font-semibold text-foreground tabular-nums">{gib(c.usedKB)}</span> of {gib(c.totalKB)} in use
+      </p>
+      <div
+        role="meter"
+        aria-label="Memory in use"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={used}
+        aria-valuetext={`${used}% in use`}
+        className="h-2 w-full overflow-hidden rounded-full border border-border bg-muted"
+      >
+        <div className="h-full rounded-full bg-primary" style={{ width: `${used}%` }} />
+      </div>
+    </div>
+  ) : (
+    <p className="text-xs text-muted-foreground">Memory not read</p>
   )
 }

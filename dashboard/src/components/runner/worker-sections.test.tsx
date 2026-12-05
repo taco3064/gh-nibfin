@@ -36,7 +36,6 @@ function view(n: NibfinReport, host?: NibfinHostReport): PersonView {
     host: {
       host: { describe: 'podman machine m', running: true },
       memory: { totalKB: 16 << 20, availableKB: 9 << 20 },
-      runners: { runners: [] },
       providers: [{ provider: 'claude', loggedIn: true }],
       ...(host ? { nibfinHost: host } : {}),
     },

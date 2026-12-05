@@ -3,10 +3,9 @@ import { Radio, RefreshCw, Unplug } from 'lucide-react'
 import { tones } from '@/components/issue/tones'
 import { Note } from '@/components/shell/note'
 import { Badge } from '@/components/ui/badge'
-import { onWorkerPath } from '@/lib/nibfin'
 import { noRunner } from '@/lib/shell'
 import type { ApiError, PersonView } from '@/lib/status'
-import type { Live, Podman } from '@/lib/use-status'
+import type { HostFeed, Live } from '@/lib/use-status'
 
 const text = (e: ApiError) => `${e.code}: ${e.message}`
 
@@ -44,13 +43,13 @@ export function RefreshOnlyBadge() {
 // LiveNotes name why live updates stopped or are partial.
 export function LiveNotes({
   live,
-  podman,
+  hostFeed,
   checkError,
   liveReadError,
   data,
 }: {
   live: Live
-  podman?: Podman
+  hostFeed?: HostFeed
   checkError?: ApiError
   liveReadError?: ApiError
   data?: PersonView
@@ -72,10 +71,10 @@ export function LiveNotes({
           Live re-read failed: {text(liveReadError)}. The data shown is kept.
         </Note>
       )}
-      {live.state === 'on' && podman && !podman.watching && data && !noRunner(data) && (
-        <p data-note="podman" className="text-sm break-words text-muted-foreground">
-          {onWorkerPath(data) ? 'Local nibfin-host changes are not live' : 'Local Job events are not watched'}
-          {podman.error ? `: ${text(podman.error)}` : ''}; GitHub is still checked.
+      {live.state === 'on' && hostFeed && !hostFeed.watching && data && !noRunner(data) && (
+        <p data-note="host-feed" className="text-sm break-words text-muted-foreground">
+          Local nibfin-host changes are not live
+          {hostFeed.error ? `: ${text(hostFeed.error)}` : ''}; GitHub is still checked.
         </p>
       )}
     </>

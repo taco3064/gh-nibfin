@@ -1,9 +1,9 @@
-// Pure logic of status's Worker path (Proposal R5.43–R5.50, R5.90, R9.1–R9.5,
-// R9.17, R9.18): the words of a queued or running job's waiting reason,
-// this host's nibfin-host slots as Runner cards, the 24-hour
-// busy lanes from the Worker's records, the repository view's three health
-// lights, the local Runner counts and the onboarding choice. On the earlier
-// path none of it applies; callers check onWorkerPath first.
+// Pure logic of what status reads from nibfin-host and the Nibfin Worker
+// (Proposal R5.43–R5.50, R5.90, R9.1–R9.5, R9.17, R9.18): the words of a
+// queued or running job's waiting reason, this host's nibfin-host slots as
+// Runner cards, the 24-hour busy lanes from the Worker's records, the
+// repository view's three health lights, the local Runner counts and the
+// onboarding choice.
 
 import type {
   ApiError,
@@ -23,11 +23,6 @@ import { formatTime } from '@/lib/utils'
 // withNibfinHost is view with the nibfin-host report nibfin-host pushed.
 export function withNibfinHost<T extends { host: HostReport }>(view: T, nibfinHost: NibfinHostReport): T {
   return { ...view, host: { ...view.host, nibfinHost } }
-}
-
-// onWorkerPath reports whether status read its data on the Worker path.
-export function onWorkerPath(view: { nibfin?: NibfinReport }): boolean {
-  return view.nibfin?.path === 'worker'
 }
 
 // waitingTexts is a Worker's waiting codes in words; the CLI uses the same
@@ -94,7 +89,7 @@ export type LocalRunners =
   | { kind: 'unknown'; error?: ApiError }
   | { kind: 'slots'; total: number; online: number; busy: number; error?: ApiError }
 
-// localRunners reads the Worker path's local state. An unknown host is
+// localRunners reads this host's nibfin-host state. An unknown host is
 // never reported as one without Runners.
 export function localRunners(view: { nibfin?: NibfinReport; host: HostReport }): LocalRunners {
   const n = view.nibfin
@@ -112,8 +107,8 @@ export function localRunners(view: { nibfin?: NibfinReport; host: HostReport }):
   }
 }
 
-// noLocalRunner is the onboarding rule on the Worker path (R9.18): no
-// nibfin-host here, or one with no slot. An unknown host is not "no
+// noLocalRunner is whether this host has no Runner (R9.18): no nibfin-host
+// here, or one with no slot. An unknown host is not "no
 // Runner": the guide does not open for it.
 export function noLocalRunner(view: { nibfin?: NibfinReport; host: HostReport }): boolean {
   const l = localRunners(view)

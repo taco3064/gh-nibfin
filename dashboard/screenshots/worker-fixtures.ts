@@ -1,12 +1,10 @@
-import { hosts, personView, repos } from './person-fixtures'
-
-// Fictional status bodies of status's Worker path, for the review screenshots
-// (worker-path.spec.ts) and the website's Dashboard images (docs.spec.ts): a
-// connected nibfin-host with three slots and the Nibfin Worker it serves. None
-// of it names a real account, host, Worker or job.
+// Fictional nibfin-host and Nibfin Worker data of the status bodies: a
+// connected nibfin-host with three slots and the Worker it serves, and what
+// status reads without one. None of it names a real account, host, Worker or
+// job.
 
 export const workerURL = 'https://nibfin-1001.acme-dev.workers.dev'
-const job = '0b8e6c1e-4c1a-4f6e-9a39-2f1b6f0c9d11'
+export const jobID = '0b8e6c1e-4c1a-4f6e-9a39-2f1b6f0c9d11'
 export const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
 
 export const nibfinHost = {
@@ -20,7 +18,7 @@ export const nibfinHost = {
     { provider: 'claude', total: 2, busy: 1 },
     { provider: 'codex', total: 1, busy: 0 },
   ],
-  jobs: [{ id: job, repo: 'acme/app', issue: 101, stage: 'deliver', provider: 'claude', state: 'running', startedAt: ago(42) }],
+  jobs: [{ id: jobID, repo: 'acme/app', issue: 101, stage: 'deliver', provider: 'claude', state: 'running', startedAt: ago(42) }],
 }
 
 export const records = [
@@ -64,42 +62,28 @@ export const hostSource = {
   ],
 }
 
-// workerRepos are the person view's repositories with jobs instead of runs.
-const workerRepos = repos.map((r) => ({
-  ...r,
-  image: undefined,
-  issues: (r.issues ?? []).map((i) => ({
-    ...i,
-    runs: [],
-    jobs:
-      i.number === 101
-        ? [
-            { stage: 'deliver', state: 'running', startedAt: ago(42), id: job },
-            { stage: 'shape', state: 'done', result: 'success', host: 'octo-laptop', startedAt: ago(600), endedAt: ago(560) },
-          ]
-        : [],
-  })),
-}))
+// stopped is why a stopped podman machine's nibfin-host could not be read.
+export const stopped = { code: 'machine_stopped', message: 'podman machine nibfin-dev is stopped; status does not start it; start it (podman machine start) to see nibfin-host' }
 
-export function workerView(nibfin: unknown, host: unknown) {
-  return personView({ schemaVersion: 2, nibfin, host, repos: workerRepos, latestImage: { ref: nibfinHost.image } })
-}
-
-// workerRepoView is the repository view's status of acme/app, registered with
-// the Worker; its last job failed and nibfin-host's image is not the latest.
-export function workerRepoView(over: Record<string, unknown> = {}) {
-  return {
-    schemaVersion: 2,
-    nibfin: hostSource,
-    host: { ...hosts.complete, runners: { runners: [] }, nibfinHost },
-    latestImage: { ref: 'ghcr.io/acme/nibfin@sha256:ffff' },
-    repo: 'github.com/acme/app',
-    issues: workerRepos[0].issues,
-    permission: 'WRITE',
-    registered: true,
-    registration: { repo: 'acme/app', by: 'octo-dev', at: ago(10_000), worker: workerURL },
-    lastJob: records[1],
-    nibfinRepos: [{ repo: 'acme/app', url: 'https://github.com/acme/app', visibility: 'PRIVATE', permission: 'WRITE', execution: null }],
-    ...over,
-  }
-}
+// gistSource is what status reads without this host's nibfin-host: the
+// Workers of the record gist.
+export const gistSource = (host: 'absent' | 'unknown') => ({
+  path: 'worker',
+  source: 'gist',
+  host,
+  ...(host === 'unknown' ? { hostError: stopped } : {}),
+  note:
+    host === 'absent'
+      ? "this machine has no nibfin-host yet; run gh nibfin runner add to see the job records, the queued and running jobs and the Worker's diagnostics"
+      : `this machine's nibfin-host could not be read: ${stopped.message}; the Nibfin job records and queue details need it`,
+  workers: [
+    {
+      url: workerURL,
+      owner: 'acme',
+      ownerType: 'Organization',
+      queue: { queued: 0, running: 0, hostsOnline: 1, hostsTotal: 1 },
+      statusError: { code: host === 'absent' ? 'host_missing' : 'machine_stopped', message: 'the Nibfin job records need this machine’s nibfin-host' },
+      repos: [{ repo: 'acme/app', by: 'octo-dev', at: ago(10_000), worker: workerURL }],
+    },
+  ],
+})

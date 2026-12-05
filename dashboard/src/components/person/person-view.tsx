@@ -119,7 +119,6 @@ export function PersonView({ data, onChanged, onShowRunners }: PersonViewProps) 
           legend={i === legendAt}
           group={r}
           githubHost={data.githubHost}
-          latestImage={data.latestImage}
           selected={selected}
           onSelect={onSelect}
           onChanged={onChanged}

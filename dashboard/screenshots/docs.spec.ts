@@ -3,10 +3,10 @@ import { fileURLToPath } from 'node:url'
 
 import { expect, test, type Page } from '@playwright/test'
 
-import { hosts } from './person-fixtures'
-import { repoStatus } from './repo-fixtures'
+import { hosts, personView, workerRepos } from './person-fixtures'
+import { repoStatus, workerRepoView } from './repo-fixtures'
 import { expectClean, prepare, storageKey, type Watch } from './support'
-import { hostSource, nibfinHost, records, workerRepoView, workerView } from './worker-fixtures'
+import { nibfinHost, records } from './worker-fixtures'
 
 // The website's Dashboard images: the person, repo and Runner views of the
 // Dashboard built from this commit, served by the real Go server with
@@ -18,11 +18,10 @@ import { hostSource, nibfinHost, records, workerRepoView, workerView } from './w
 const assetDir = fileURLToPath(new URL('../src/app/assets/dashboard/', import.meta.url))
 mkdirSync(assetDir, { recursive: true })
 
-// The digest is shortened: the repository view's Image light does not wrap a
-// full one, which would run over the next light in the image.
+// The digest is shortened, so the repository view's Image light stays short.
 const image = 'ghcr.io/acme/nibfin@sha256:4f2a9c0e'
-const host = { ...hosts.mixed, runners: { runners: [] }, nibfinHost: { ...nibfinHost, image } }
-const view = () => workerView(hostSource, host)
+const host = { ...hosts.busy, nibfinHost: { ...nibfinHost, image } }
+const view = () => personView({ host, repos: workerRepos, latestImage: { ref: image } })
 
 const tab = (page: Page, name: string) => page.getByRole('tablist', { name: 'Views' }).getByRole('tab', { name })
 

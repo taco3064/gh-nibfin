@@ -32,7 +32,6 @@ export function liveRepoSource(data: LiveData | undefined, chosen?: string): Liv
       url: `https://${repoHost(x.repo) || host}/${ownerRepo(x.repo)}`,
       visibility: 'PUBLIC',
       permission: null,
-      execution: null,
     })),
   }
   if (!r) return { source }

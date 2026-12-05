@@ -13,10 +13,8 @@ export type LiveEvent =
   | { event: 'snapshot'; at: string; result: PersonView }
   | { event: 'issue'; at: string; repo: string; issue: StatusIssue }
   | { event: 'checked'; at: string }
-  | { event: 'podman'; watching: boolean; error?: ApiError }
-  // nibfinHost is, on status's Worker path, whether nibfin-host's feed is
-  // followed and its new report; nibfin the Workers read again after a job
-  // ended.
+  // nibfinHost is whether nibfin-host's feed is followed and its new report;
+  // nibfin the Workers read again after a job ended.
   | { event: 'nibfinHost'; watching: boolean; nibfinHost?: NibfinHostReport; error?: ApiError }
   | { event: 'nibfin'; nibfin: NibfinReport }
   | { event: 'error'; source: 'github' | 'status'; error: ApiError }
