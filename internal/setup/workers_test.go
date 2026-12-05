@@ -2,6 +2,7 @@ package setup
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -248,7 +249,15 @@ func TestRedeployer(t *testing.T) {
 	}
 	d := e.deploys()
 	if e.box.token != "cf-api-token" || e.box.wrapped != 1 || len(d) != 1 || d[0].argv[4] != "keep" || e.box.removed != 1 || e.boxes != 1 {
-		t.Errorf("token %q wrapped %d deploys %v removed %d", e.box.token, e.box.wrapped, d, e.box.removed)
+		t.Fatalf("token %q wrapped %d deploys %v removed %d", e.box.token, e.box.wrapped, d, e.box.removed)
+	}
+	// The redeploy keeps the bundle and the vars, and has the Durable Object
+	// move to the new code well before upgrade stops reading its build.
+	argv := d[0].argv
+	for _, want := range []string{"--durable-objects-code-update-mode=deferred 30s", "--no-bundle", "--name", varOwner + ":Octo", varSlug + ":nibfin-octo"} {
+		if !slices.Contains(argv, want) {
+			t.Errorf("deploy argv lacks %q: %v", want, argv)
+		}
 	}
 	for k, v := range before {
 		if e.cf.vars[k] != v {

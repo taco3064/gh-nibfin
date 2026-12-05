@@ -95,6 +95,7 @@ func TestFirstRunCreatesEverything(t *testing.T) {
 		d[1].argv[4] != "secrets" || !slices.Contains(d[1].argv, "--no-bundle") || !slices.Contains(d[1].env, accountEnv+"="+testAccount) {
 		t.Errorf("deploys before the create page %d, deploys = %+v", before, d)
 	}
+	defaultCodeUpdate(t, d)
 	if e.wk.syncs != 0 {
 		t.Errorf("a new App was synced %d times", e.wk.syncs)
 	}
@@ -258,6 +259,17 @@ func TestTakenSubdomainTriesTheNext(t *testing.T) {
 	}
 }
 
+// defaultCodeUpdate checks that setup's deploys leave Cloudflare's Durable
+// Object code update mode alone; only upgrade's redeploy sets it.
+func defaultCodeUpdate(t *testing.T, deploys []command) {
+	t.Helper()
+	for _, c := range deploys {
+		if slices.ContainsFunc(c.argv, func(a string) bool { return strings.HasPrefix(a, "--durable-objects-code-update-mode") }) {
+			t.Errorf("setup deploy argv %v", c.argv)
+		}
+	}
+}
+
 func TestStaleOwnerVarsRedeployKeepingSecrets(t *testing.T) {
 	e := newEnv(t)
 	e.installed()
@@ -270,6 +282,7 @@ func TestStaleOwnerVarsRedeployKeepingSecrets(t *testing.T) {
 	if len(d) != 1 || d[0].argv[4] != "keep" || d[0].stdin != nil || e.cf.vars[varOwner] != "Octo" || e.cf.vars[varSlug] != "nibfin-octo" {
 		t.Errorf("deploys %+v, vars %v", d, e.cf.vars)
 	}
+	defaultCodeUpdate(t, d)
 	if c := items(t, r)[idWorker]; !c.Confirmed || c.State != stateUpdated {
 		t.Errorf("worker = %+v", c)
 	}
@@ -539,6 +552,7 @@ func TestDeployAfterCreateIsRetriedOnce(t *testing.T) {
 	if len(d) != 3 || d[1].argv[4] != "secrets" || d[2].argv[4] != "secrets" || e.box.stdins[len(e.box.stdins)-1] == "" {
 		t.Errorf("deploys = %d", len(d))
 	}
+	defaultCodeUpdate(t, d)
 	if e.cf.secrets[secretKey] != testPEM || e.cf.secrets[secretWebhook] != testHookSec || e.cf.vars[varClientID] != "Iv23new" {
 		t.Errorf("secrets %v, vars %v", e.cf.secrets, e.cf.vars)
 	}

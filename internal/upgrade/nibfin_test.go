@@ -127,6 +127,7 @@ type fakeSide struct {
 	rd        *fakeRedeployer
 	recReads  int
 	rdNames   []string
+	rdRefs    []string // the image each redeployer deploys from
 	resolveOK bool
 }
 
@@ -153,7 +154,8 @@ func (s *fakeSide) WorkerAt(_ context.Context, url string) (workerRef, error) {
 func (s *fakeSide) Gaps(_ context.Context, w workerRef, _ setup.Access) (setup.Gaps, error) {
 	return s.gaps[w.URL()], nil
 }
-func (s *fakeSide) Redeployer(_, name string, _ Params) redeployer {
+func (s *fakeSide) Redeployer(ref, name string, _ Params) redeployer {
+	s.rdRefs = append(s.rdRefs, ref)
 	s.rdNames = append(s.rdNames, name)
 	return s.rd
 }
@@ -236,6 +238,11 @@ func TestHostedNewImageAndWorkerBehind(t *testing.T) {
 	if s.rdNames[0] != "nibfin-upgrade-42" {
 		t.Errorf("box %v", s.rdNames)
 	}
+	// With nibfin-host the redeploy still uses the latest image, not the one
+	// the host runs.
+	if !slices.Equal(s.rdRefs, []string{newRef}) {
+		t.Errorf("redeployed from %v", s.rdRefs)
+	}
 }
 
 func TestHostedOrgAdminWithoutHost(t *testing.T) {
@@ -251,6 +258,11 @@ func TestHostedOrgAdminWithoutHost(t *testing.T) {
 	}
 	if st, _ := findStep(p.Steps, idImage); st.NoChange || s.rd.pulls != 1 || len(s.rd.deploys) != 1 {
 		t.Errorf("plan %+v rd %+v", p.Steps, s.rd)
+	}
+	// Without nibfin-host the redeployer that pulls the image is the one
+	// that deploys, from the latest image.
+	if !slices.Equal(s.rdRefs, []string{newRef}) {
+		t.Errorf("redeployed from %v", s.rdRefs)
 	}
 	notes := strings.Join(p.Notes, "\n")
 	if !strings.Contains(notes, "no nibfin-host for Octo") || !strings.Contains(notes, "nibfin-worker-5.json is not usable; that Worker is skipped") {

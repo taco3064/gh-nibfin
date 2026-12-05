@@ -378,8 +378,9 @@ func (s *setup) deploy(ctx context.Context, vars map[string]string, secrets map[
 }
 
 // deployWorker deploys the Worker name from the image in the container b
-// with the session cf (see deploy).
-func deployWorker(ctx context.Context, b box, cf *cloudflare, name string, vars map[string]string, secrets map[string]string) error {
+// with the session cf (see deploy). extra are further wrangler deploy
+// arguments.
+func deployWorker(ctx context.Context, b box, cf *cloudflare, name string, vars map[string]string, secrets map[string]string, extra ...string) error {
 	mode := "keep"
 	var stdin io.Reader
 	if secrets != nil {
@@ -396,6 +397,7 @@ func deployWorker(ctx context.Context, b box, cf *cloudflare, name string, vars 
 			argv = append(argv, "--var", k+":"+vars[k])
 		}
 	}
+	argv = append(argv, extra...)
 	var stderr bytes.Buffer
 	err := b.run(ctx, command{argv: argv, env: cf.env(), stdin: stdin, stdout: io.Discard, stderr: &stderr})
 	if err != nil {
