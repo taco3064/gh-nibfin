@@ -16,11 +16,7 @@
     // Loaded by sentry-integration.ts's injectScript as a string, not an import.
     "src/app/lib/sentry.ts!",
     // Live Worker: "main" of src/worker/wrangler.jsonc.
-    "src/worker/index.ts!",
-    // Sentry relay Worker: "main" of src/sentry-relay/wrangler.jsonc.
-    "src/sentry-relay/worker.ts!",
-    // The filer, run by node from .github/workflows/sentry-issue.yml.
-    "src/sentry-relay/file/main.ts!"
+    "src/worker/index.ts!"
   ],
   "project": [
     "src/**/*.{ts,tsx,astro,mdx}!",
