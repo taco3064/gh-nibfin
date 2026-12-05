@@ -1733,8 +1733,8 @@ no browser) check the project; CI runs them with the build before the Go steps.
 
 `npm run lint` runs ESLint and then `knip --production`, configured in
 `dashboard/knip.jsonc`. knip fails on a file, export or production dependency
-that nothing reachable from the Dashboard, the site, the Live Worker, the
-Sentry relay or the filer uses; code that only tests use counts as unused.
+that nothing reachable from the Dashboard, the site or the Live Worker uses;
+code that only tests use counts as unused.
 Delete what it reports. A test seam that must stay is marked
 `/** @internal <reason> */`, which knip skips in production mode.
 
