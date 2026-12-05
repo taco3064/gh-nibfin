@@ -160,74 +160,7 @@ its organization that limits which actions may run must allow
   as soon as Nibfin stops. Only Nibfin's own `shaped` and `delivered` changes
   are not routed. `nibfin-shared-runner.yml` accepts the `repair` stage, the
   Job Core dispatches for the repair agent. Existing repositories get both
-  with `gh nibfin upgrade`; a Runner whose job-started hook holds older
-  official files refuses Jobs until its owner runs `gh nibfin runner add`
-  again.
-
-### Runner request
-
-`nibfin-runner-request.yml` gives a collaborator of the execution repository
-a runner registration token for it. Making someone a collaborator with write
-access approves their Runners. It runs on a GitHub-hosted runner when an
-Issue is opened and answers only Issues whose body has the request marker.
-
-The request is an Issue opened by the requester with:
-
-- the title `Nibfin runner request`;
-- a body with the line `<!-- nibfin:runner-request -->` and exactly one line
-  `ssh-key-id: <id>`, the id of one of the author's SSH keys in
-  `GET /users/{login}/keys` (`ssh-ed25519` or `ssh-rsa`). Other text is
-  ignored. The requester is always the Issue's author;
-- for a private execution repository, at most one line
-  `deploy-key: ssh-ed25519 <base64>`, the public key of the requesting
-  host's dedicated deploy key.
-
-When the body has a `deploy-key` line and the request is otherwise valid, the
-workflow adds that key, before it creates the registration token, to
-the repository as a read-only deploy key titled `nibfin-runner-<login>` (the
-author's login), with `NIBFIN_GITHUB_TOKEN`. A key that is already a deploy
-key of this repository is accepted. Several `deploy-key` lines, or a line that
-is not an `ssh-ed25519` public key, is a refusal; any other failure to add the
-key is a workflow failure: no token is created, and the Issue gets the failure
-comment and is closed. The Owner removes the deploy key under Settings →
-Deploy keys together with the collaborator's runner registrations.
-
-When the author is a user with write or admin permission, the workflow
-creates a registration token with `NIBFIN_GITHUB_TOKEN`, masks it, encrypts it
-with [age](https://github.com/FiloSottile/age) to that SSH key and comments:
-
-````text
-<!-- nibfin:runner-registration -->
-requester: <login>
-ssh-key-id: <id>
-expires-at: <time>
-
-<a sentence>
-
-```text
------BEGIN AGE ENCRYPTED FILE-----
-…
------END AGE ENCRYPTED FILE-----
-```
-````
-
-Otherwise (another title, zero or several `ssh-key-id` lines, an unknown key
-or another key type, read or no permission, a non-user author) and when the
-workflow fails, it comments
-
-```text
-<!-- nibfin:runner-request-refused -->
-reason: <why>
-
-<what to do next>
-```
-
-and closes the Issue as not planned. Both comments are written by the
-workflow's `GITHUB_TOKEN`; a rerun updates the workflow's earlier comment of
-the same kind instead of adding one, and stops when the Issue is closed. Only
-`opened` starts the workflow, so editing a request does nothing. The token
-expires after an hour. `internal/runnerreq` holds the same
-contract for `gh nibfin runner add`.
+  with `gh nibfin upgrade`.
 
 ## Setup
 
@@ -689,20 +622,26 @@ the runner binary, which updates itself. The result holds the Runners under
 
 `gh nibfin runner add <claude|codex> [--count N]` adds N Runners (default 2)
 where the Runners live: the Linux host, or the default `podman machine` VM on
-Windows and macOS. `runner add` and `runner remove` have two paths:
-nibfin-host (below) and, for accounts without setup, the GitHub Actions
-runners further below.
+Windows and macOS. A Runner is one agent slot of nibfin-host, and
+`runner add`, `runner remove` and `login` act only on the gh user's
+nibfin-host and the Nibfin Worker.
 
 ### nibfin-host
 
-`runner add` manages nibfin-host when `--org` or `--worker` is given, when the
-gh user's own Nibfin App exists (`gh nibfin setup` ran), or when this host
-already has nibfin-host settings for the gh user. `runner remove` manages it
-when this host has those settings. A stopped podman machine cannot be asked,
-so on one `runner remove` takes the Actions-runner path; `runner add` with
-setup starts the machine first.
+`runner add` runs once `gh nibfin setup` ran (the gh user's own Nibfin App
+exists), with `--org`, or when this host already has nibfin-host settings for
+the gh user. Otherwise it stops before any write with `worker_missing`: run
+`gh nibfin setup` first, or give `--org`. Without setup or `--org`, a stopped
+podman machine cannot be asked for the settings, so it stops with
+`machine_stopped`: start the machine (`podman machine start`) or give
+`--org`. With setup or `--org` it starts the machine itself.
 
-A Runner is one agent slot of nibfin-host (nibfin-core `src/host`), counted
+`runner remove` needs nibfin-host settings for the gh user on this host;
+without them it stops with `no_runners` (add Runners first:
+`gh nibfin runner add <provider>`), and on a stopped podman machine with
+`machine_stopped`.
+
+Runner slots (nibfin-core `src/host`) are counted
 per provider. Each GitHub user id `U` has their own instance, so the hosts of
 different users never replace each other:
 
@@ -710,9 +649,9 @@ different users never replace each other:
   `NIBFIN_HOST_DIR`: `settings.json` (`worker`, `user`, `name`, `image` and
   `providers.<p>.slots`, which gh writes; every other field, such as a
   provider's `model`, a `scripted` provider or `limits`, is kept) and
-  `host-key` (mode 0600). A provider's `model` ranks as the Runner's
-  `NIBFIN_MODEL`: it goes before the repository's `models` in `.nibfin.json`
-  (see [Workflow templates](#workflow-templates)).
+  `host-key` (mode 0600). A provider's `model` applies to that provider's
+  Runners on this host and goes before the repository's `models` in
+  `.nibfin.json`; restart nibfin-host after changing it.
 - `~/.config/containers/systemd/nibfin-host-U.container` (under
   `XDG_CONFIG_HOME` when set) is its rootless Podman quadlet: container
   `nibfin-host-U`, the image by digest, `nibfin host run`,
@@ -757,8 +696,14 @@ Runners first (`runner remove` down to 0 revokes and deletes the key), then
 add them with the other Worker. On a first install
 on a WSL podman machine, which cannot apply per-container limits,
 `settings.json` gets `"limits": {"enabled": false}`; an existing `limits` is
-never changed. The notes give the VM memory advice on WSL and, on Linux, how
-to delegate the cgroup controllers or turn the limits off in `settings.json`.
+never changed. The command only advises, and writes nothing, about the
+host: on WSL, to cap `[wsl2] memory=` in `%UserProfile%\.wslconfig`, leaving
+at least 3 GB per Runner, then run `wsl --shutdown`; on Linux, when `cpu`,
+`memory` or `pids` is not delegated to the user, to delegate the cgroup v2
+controllers
+([rootlesscontaine.rs](https://rootlesscontaine.rs/getting-started/common/cgroup2/))
+or to turn the limits off with `"limits": {"enabled": false}` in
+`settings.json`.
 The read-back checks the slots, the unit, an active service, that the Worker
 accepts the host key and the login; the result has the slot count, the Worker
 URL, the host name and the Worker link state from `nibfin host status`.
@@ -774,7 +719,7 @@ no longer knows counts as revoked), removes the user's job containers that
 are left and deletes `host-key`. `settings.json` stays with 0 slots, so a
 later `runner add` reuses its Worker. `--delete-login` deletes
 `nibfin-home-<provider>` once no job of that provider runs. The autostart
-entry goes when no other user's nibfin-host and no Actions runner remain;
+entry goes when no other nibfin-host instance (of another user) needs it;
 `.wslconfig` is kept. The read-back reports the remaining slots per provider
 and, at 0, that the service is stopped, the unit gone and the key refused.
 Cancelling the wait, or a status feed that ends or fails before it reports no
@@ -782,123 +727,8 @@ running job (`podman_failed`), stops `runner remove` before anything is
 stopped or revoked; the slots are already 0, and running `runner remove` for
 any provider again finishes the removal.
 
-### GitHub Actions runners
-
-- The first Runner on the host registers to the current directory's
-  repository. Later Runners reuse the repository the existing Runners use, from
-  any directory; Runners that disagree stop the command
-  (`runner_repo_conflict`).
-- Each Runner is the official GitHub Actions runner, checked against its
-  published SHA-256. It is registered with the custom label `nibfin-<user id>`
-  (the user id of the current gh login), which the stage Job of an Issue
-  assigned to that user runs on, besides GitHub's default labels
-  (`self-hosted` among them). Only an admin's Runners also get `nibfin`, which
-  routing runs on while the execution repository is private, so routing never
-  runs on a collaborator's host. When the execution repository is public,
-  routing runs on a GitHub-hosted runner instead, and so does the finish stage
-  (merging an already reviewed pull request, closing a delivered Issue, waking
-  the Issues it blocked), which otherwise runs on the Assignee's Runners.
-- Each Runner's `.env` holds `NIBFIN_PROVIDER=<provider>` before its service
-  first starts; the stage Job reads the provider from it. The `.env` may also
-  set `NIBFIN_MODEL=<model>` for that Runner only (see
-  [Workflow templates](#workflow-templates)); `runner add` does not write that
-  line, and `runner add` and `upgrade` keep it and every other line besides
-  the provider line. `runner add` leaves
-  Runners that were already complete as they are; `gh nibfin upgrade` brings
-  existing Runners to this.
-- The command takes one of two routes by the gh login's access to the
-  repository:
-  - **Admin**: the runner archive comes from the repository's runner
-    downloads and the registration token from GitHub directly.
-  - **Write collaborator** (the request route): the archive comes from the
-    latest public `actions/runner` release (its asset `digest`), and the token
-    through a request Issue that `nibfin-runner-request.yml` answers. The
-    command needs a local SSH key pair in `~/.ssh` (`ssh-ed25519` or
-    `ssh-rsa`) whose public key is on the user's GitHub account; otherwise it
-    stops before any change (`ssh_key_missing`) and names the steps:
-    `ssh-keygen -t ed25519`, then `gh ssh-key add ~/.ssh/id_ed25519.pub`
-    (`gh auth refresh -s write:public_key` when gh asks), then run
-    `runner add` again. A key with a passphrase is unlocked on the terminal
-    without echo, in at most three tries, before the Issue is opened; without
-    a terminal (the Dashboard, piped input) or after three wrong tries it
-    stops (`ssh_key_locked`). The command then opens the Issue
-    `Nibfin runner request`, waits up to 10 minutes for the workflow's
-    encrypted answer, decrypts it in memory with the key and registers. Only
-    a comment by `github-actions[bot]` for this user, this key and a future
-    expiry counts. Afterwards it comments the registered runner names and
-    closes the Issue as completed. A refusal stops with its reason
-    (`runner_request_refused`); no answer in time closes the Issue as not
-    planned (`runner_request_timeout`, run `runner add` again); an Issue
-    closed by someone, a malformed answer or one that does not decrypt is
-    `runner_request_failed`. Every other failure or a cancel also closes the
-    Issue as not planned. On a private execution repository the request also
-    carries a read-only deploy key, which the collaborator's runner hook uses
-    to read the repository: before the Issue is opened, the command reuses or
-    creates a dedicated ed25519 key without a passphrase at
-    `${XDG_DATA_HOME:-~/.local/share}/nibfin/deploy-keys/<host>/<owner>/<name>/id_ed25519`
-    (mode 0600 in a 0700 directory, with `id_ed25519.pub` beside it) and
-    sends its public key in the `deploy-key` line; the private key never
-    leaves the host. The workflow adds it as the read-only deploy key
-    `nibfin-runner-<login>`. A public repository gets no key. The Owner
-    removes that deploy key under Settings → Deploy keys together with the
-    collaborator's Runners. A rerun that only finishes configured Runners opens
-    no request. GitHub's runner list needs admin, so the read-back confirms a
-    collaborator's Runners from the host only.
-  - Without write access (also when the gh login cannot see the
-    repository) the command stops before any change
-    (`runner_request_refused`): the repository's owner must add the user as
-    a collaborator with write access.
-- A collaborator's Runners (the request route) get a job-started hook, so
-  they run only official Nibfin Jobs for their owner. See
-  [Collaborator job-started hook](#collaborator-job-started-hook). An admin's
-  Runners get none.
-- Each Runner lives in `${XDG_DATA_HOME:-~/.local/share}/nibfin/runners/<provider>-<n>`
-  and runs as the systemd user service
-  `${XDG_CONFIG_HOME:-~/.config}/systemd/user/nibfin-runner-<provider>-<n>.service`.
-  The command enables linger (`loginctl enable-linger`) so the services keep
-  running after logout. On a `podman machine` whose unit directory is
-  root-owned (as podman's WSL provisioning creates it), it gives the VM user
-  ownership of that directory and its `default.target.wants` with
-  `sudo -n chown`, without recursing; a refused `sudo` stops the Runner
-  (`runner_install_failed`) with the `chown` to run inside the VM.
-- On a `podman machine` (Windows and macOS), before any Runner is configured,
-  the command installs the official Runner's system dependencies inside the
-  VM with the Runner's own `bin/installdependencies.sh`. It first checks for
-  libicu the way the Runner's `config.sh` does, and for a libssl the Runner's
-  .NET runtime can load (`libssl.so.3`, or an older `libssl.so.1.1`,
-  `.1.0.2`, `.1.0.0`, `.10`, `.11` or `.111`; OpenSSL 4's `libssl.so.4` does
-  not count). When both are found, as on the default macOS machine image,
-  the plan shows `install runner dependencies` as no change and nothing runs.
-  Otherwise, as on the default Windows (WSL) machine, it takes the script from
-  the Runner archive (downloaded once per run, checked against its sha256 and
-  reused for the Runners), runs it inside the VM with `sudo -n`, and checks
-  again. When `libssl.so.3` is still missing, as on a Fedora 45 based machine
-  whose `openssl-libs` is OpenSSL 4, it installs `openssl3-libs` with
-  `sudo -n dnf install -y openssl3-libs`, or `openssl-libs` where the
-  distribution has no `openssl3-libs`, and checks once more. Without these,
-  the Runner's `config.sh` aborts (for example with
-  `No usable version of libssl was found`). A refused `sudo`, a failed
-  script, a missing `dnf`, a failed install, a library still missing or a
-  failed download stops before any Runner is configured
-  (`runner_install_failed`, or `runner_download_failed`). The error keeps
-  the script's or dnf's output and names what to run inside the VM
-  (`podman machine ssh <machine>`): `sudo ./bin/installdependencies.sh` from
-  an extracted Runner directory, and `sudo dnf install -y openssl3-libs`
-  where libssl.so.3 is still missing. A rerun installs only what is still
-  missing. Nothing is installed on the host itself.
-- On a Linux host the command installs no system software. After it unpacks a
-  new Runner and before `config.sh`, it runs the same checks; when libicu or
-  libssl.so.3 is missing, that Runner stops (`runner_install_failed`) naming
-  the missing library and the command to run,
-  `cd <runner directory> && sudo ./bin/installdependencies.sh`. The Runner
-  stays unpacked but not configured, and the next `runner add` completes it.
-- It creates the `nibfin-tools` Podman volume and runs `login` for the
-  provider when it is not logged in.
-- A rerun after an interruption completes the provider's unfinished slots
-  first; they count toward N.
-
 On Windows and macOS the Runners are online only while the `podman machine`
-VM runs, so the command also sets up the host to keep the machine up while
+VM runs, so `runner add` also sets up the host to keep the machine up while
 the host is on. Each change is listed in the plan, made only when it is
 missing (a rerun changes nothing already set), and read back:
 
@@ -914,7 +744,7 @@ missing (a rerun changes nothing already set), and read back:
   (System log, `Microsoft-Windows-Power-Troubleshooter` event 1). It runs with
   the user's normal privileges and on battery, without repetition, and ignores
   a new start while one runs. It needs no admin rights; a refused registration
-  stops the command (`autostart_failed`) before any Runner step.
+  stops the command (`autostart_failed`) before any later step.
 - macOS: the per-user LaunchAgent
   `~/Library/LaunchAgents/io.github.taco3064.nibfin.podman-machine.plist`
   (`RunAtLoad`), which runs `podman machine start <machine>` at login.
@@ -922,191 +752,30 @@ missing (a rerun changes nothing already set), and read back:
   (`launchctl kickstart`), so the VM does not depend on the terminal or app
   that ran `gh`. The command continues once that start ends.
 
-Linux needs none of this: the Runners are systemd user services with linger.
+Linux needs none of this: nibfin-host is a systemd user service with linger.
 Power and sleep settings are never changed.
-
-The command only advises, and writes nothing, about:
-
-- On a Linux host, cgroup v2 delegation: when `cpu`, `memory` or `pids` is not
-  delegated to the user, delegate them
-  ([rootlesscontaine.rs](https://rootlesscontaine.rs/getting-started/common/cgroup2/))
-  or set the repository variable `NIBFIN_CONTAINER_LIMITS=off`.
-- On a WSL-based machine, which cannot apply per-container limits: set
-  `NIBFIN_CONTAINER_LIMITS=off`, and cap `[wsl2] memory=` in
-  `%UserProfile%\.wslconfig` to leave at least 3 GB (the `NIBFIN_MEMORY`
-  default) per Runner, then run `wsl --shutdown`.
-
-The registration token is fetched for each run and reaches the runner's
-`config.sh` only on its stdin; it is never stored, printed or passed as an
-argument. The SSH private key and its passphrase never leave the gh process.
-
-### Collaborator job-started hook
-
-On the request route `runner add` installs the runner's job-started hook in
-`${XDG_DATA_HOME:-~/.local/share}/nibfin/hook/` (mode 0700, files 0600),
-outside every Runner's directory, one per host. Each Runner it adds or
-finishes gets `ACTIONS_RUNNER_HOOK_JOB_STARTED=<that dir>/job-started.sh` and
-`NIBFIN_RUNNER_DIR=<the Runner's dir>` in its `.env` before its service
-starts. The plan lists it as `install job-started hook` (no change when its
-files are current).
-
-Before any step of a Job, the hook lets the Job run only when all of these
-hold:
-
-- the workflow that started it (`GITHUB_WORKFLOW_REF`) is the execution
-  repository's `nibfin-shared-runner.yml`, by `workflow_dispatch`, and the
-  dispatch input `assignee` is the Runner owner's user id;
-- at `GITHUB_WORKFLOW_SHA`, that file and `nibfin-job.yml` equal the official
-  files byte for byte, except the image digest on the one `IMAGE_REF` line
-  and the commit of the `uses: taco3064/nibfin-core/action@<commit>` lines,
-  which must all name one commit. `runner add` renders the official files
-  with `nibfin render-workflows` in the latest attested image on the host,
-  with a zero digest and a zero commit, and keeps them in `official/`;
-- that digest is a signed official image. The hook reads its attestations
-  from `https://api.github.com/repos/taco3064/nibfin-core/attestations/`
-  without a credential and verifies the Sigstore bundle on the host. It
-  checks the Fulcio certificate chain and the Rekor signed entry timestamp
-  against the Sigstore Public Good trusted root, the DSSE signature, and that
-  the log entry names this signature. The signer must be nibfin-core's
-  `image.yml` on `refs/heads/main`, run on a GitHub-hosted runner. The SLSA
-  provenance must name `ghcr.io/taco3064/nibfin` with that digest. This is the
-  same policy `init` and `upgrade` apply with `gh attestation verify`. The
-  attestation store alone is not trusted: anyone with write access to
-  nibfin-core can upload to it;
-- the Action commit is that image's source commit: the signing certificate's
-  Source Repository Digest (Fulcio extension 1.3.6.1.4.1.57264.1.13). So the
-  Action code a Job runs is the code the signed image was built from.
-
-Otherwise the Job fails before any step, and its **Set up runner** log shows
-`Nibfin hook: refused: <reason>. <next step>`; an accepted Job shows
-`Nibfin hook: accepted <owner>/<repo>@<sha>, image sha256:<digest>`. The hook
-runs with the Node.js the runner ships (`externals/node*`), writes only a
-temporary directory it removes, never reads the Job's workspace and never
-prints a file's content. Each HTTP request is bounded to 30 seconds and a
-git fetch to 120 seconds.
-
-- A public execution repository is read from `raw.githubusercontent.com`
-  without a credential.
-- A private one is read with `git fetch` over SSH using the read-only deploy
-  key described above, with GitHub's SSH host keys (from `GET /meta` at
-  `runner add`) pinned in the hook's `known_hosts`. This needs `git` and the
-  OpenSSH client on the runner host (inside the `podman machine` VM when
-  there is one). Without them `runner add` stops before any change
-  (`unsupported_host`). A missing deploy key, or a repository that became
-  private, is refused with `run gh nibfin runner remove, then gh nibfin
-  runner add`.
-- Only execution repositories on github.com are supported; another host
-  stops `runner add` (`unsupported_host`).
-- The attestation read counts against GitHub's limit of 60 unauthenticated
-  API requests per hour per IP address. A refused read (HTTP 403 or 429)
-  names that limit.
-- The trusted root is the Sigstore Public Good line of
-  `gh attestation trusted-root` (no login needed), taken at `runner add`. A
-  signature from a log or CA the hook does not know is refused with
-  `update gh-nibfin and run gh nibfin runner add again`.
-- After the Owner runs `gh nibfin upgrade` on the execution repository, its
-  files may differ from the official files `runner add` rendered earlier.
-  Jobs are then refused until the collaborator runs `gh nibfin runner add`
-  again, which renders the official files from the latest image. A new
-  image alone changes only the digest and the Action commit, which the hook
-  accepts. `upgrade` does not refresh the hook, and a hook installed by an
-  older gh-nibfin keeps its older official files until `runner add` runs
-  again.
-- Runners added through the request route before the hook existed keep
-  running without it, and the `runner add` plan names them in a note. To
-  give them the hook, run `gh nibfin runner remove` for their provider, then
-  `gh nibfin runner add`.
-- The hook protects the collaborator's host from other workflows routed to
-  their label. It does not protect against code the official Job runs inside
-  its container, which is the documented trust between team members.
-
-`gh nibfin runner remove <claude|codex> [--count N] [--delete-login]` removes
-N of the provider's Runners on this host, all of them without `--count`.
-
-- Unfinished Runners (left by an interrupted `runner add` or `runner remove`)
-  go first, then idle ones, then busy ones.
-- The chosen Runners lose their custom labels first, so they take no new
-  nibfin Job. GitHub can still give them a Job whose `runs-on` uses only the
-  default labels (`self-hosted`, the OS, the architecture) in the same
-  repository; removal waits for such a Job too.
-- A busy Runner is removed after its Job ends: the command waits until no Job
-  runs on it on the host, then asks GitHub to delete its registration. While
-  GitHub refuses because the Runner is running a Job (HTTP 422 "currently
-  running a job"), the command reads the Runner again every 15 seconds and
-  prints `started: remove runner <slot> (waiting for its Job to end: <name> in
-  <repo>)`. Its service keeps running until GitHub accepts the delete, so the
-  running Job is never cancelled; then the service is stopped and the
-  directory deleted. The wait uses GNU coreutils `tail --pid` on the host.
-- Each removal deletes the GitHub registration (this needs admin access to
-  the repository), the systemd user service and the Runner's directory. The
-  command then reads back how many Runners of the provider remain.
-- The command takes the same two routes as `runner add`, by the gh login's
-  admin access to the Runners' repository (a repository the login cannot see
-  counts as no access). For a collaborator (the request route) GitHub's runner
-  list and registrations need admin, so the removal is local only: each
-  chosen Runner (`local` in the plan, after unfinished ones) waits for a
-  running Job to end, then its service and directory are deleted; nothing is
-  read, changed or deleted on GitHub. The plan and the result name the
-  registrations that stay: the repository's owner removes them under
-  **Settings** → **Actions** → **Runners**
-  (`https://<host>/<owner>/<repo>/settings/actions/runners`), and GitHub
-  removes a runner that has been offline for more than 14 days. Without the
-  labels step a Job GitHub gives the Runner just before its service stops
-  may be interrupted.
-- A count above the existing number is refused with that number.
-- `--delete-login` deletes the `nibfin-home-<provider>` volume only when no
-  Runner of the provider remains on this host; otherwise it is kept.
-- When no Runner of any provider remains on the host, the command also
-  removes the task or LaunchAgent that starts the machine. It leaves
-  `%UserProfile%\.wslconfig` as it is, since other WSL users may rely on
-  `vmIdleTimeout`, and says so. A Runner left after a failure keeps the entry.
-- When no Runner of any provider remains on the host, the command also
-  removes the job-started hook directory (`remove job-started hook`), on
-  every host including Linux, after the Runners. When no Runner remains but
-  the directory does, which happens after an interrupted removal,
-  `runner remove <provider>` plans only that removal instead of
-  `no_runners`. The deploy key stays on the host.
-- An interrupted removal is finished by running `runner remove` again. Do that
-  before `runner add`, which would otherwise restart a Runner whose
-  registration is already gone.
-- One Runner's failure does not stop the others, and the remaining Runners
-  are read back even after a failure; the command then exits with the first
-  failure's error. A Runner that GitHub reports offline while its Job still
-  runs fails alone (`github_api_failed`, with GitHub's refusal in the
-  message): it keeps its slot without its nibfin labels. Run `runner remove`
-  again once the Runner is back or its Job is resolved.
 
 ## Login
 
 `gh nibfin login [claude|codex]` logs a provider CLI in where the Runners run.
-When the gh user's nibfin-host on this host has slots, the providers with
-slots there are the ones it offers, and the login runs nibfin-host's image.
-A provider without a slot there, or a nibfin-host without any slot, falls
-back to the Actions runners' providers and their Jobs' image below.
-It needs Runners of that provider on the host (`no_runners` otherwise; add
-them with `runner add`).
+It offers only the providers that have slots in the gh user's nibfin-host on
+this host, and runs that nibfin-host's image. Without a nibfin-host, without
+any slot, or without a slot of the named provider, it stops with `no_runners`
+before it creates a volume or runs a container (add Runners first with
+`runner add`).
 It creates the `nibfin-home-<provider>` Podman volume when it is missing and
 runs the CLI's own login (`claude auth login`, or `codex login --device-auth`)
-in the image the Jobs run, with the Jobs' user namespace and config home. It
+in the image the jobs run, with the jobs' user namespace and config home. It
 then reads the state back with the CLI's own check (`claude auth status`,
 `codex login status`). Without a provider it logs in every provider with
-Runners on the host that is not logged in.
+slots on the host that is not logged in. `runner add` logs its provider in the
+same way, before the slots exist.
 
-The image is `ghcr.io/taco3064/nibfin@sha256:<digest>`, never a tag. The
-digest is the single `IMAGE_REF` of `.github/workflows/nibfin-job.yml` on the
-default branch of the repository the Runners serve (before the first Runner,
-the current directory's repository, as for `runner add`). When that
-repository has no `nibfin-job.yml` yet, it is the digest `init` would pin: the
-latest attested main image. The digest is resolved once per command, and
-`runner add`'s login and its checks use the same one. When it cannot be
-read, the command fails before any pull or container and names the
-repository, the file and the cause: `repo_unreadable` when the file cannot be
-read, `image_unresolved` when it has no `IMAGE_REF`, more than one, or one
-that is not the official image by digest, and `image_unresolved` or
-`image_unverified` when the latest image cannot be resolved or its
-attestation is not accepted. Without a terminal the login reports this as a
-`failed` step. The image is pulled only when it is not in local storage,
-retried as described above.
+The image is the `image` of nibfin-host's `settings.json`, pinned by digest,
+so the login and its checks run what the jobs run. Settings that name no image
+stop the command with `image_unresolved`: run `gh nibfin runner add`. Without
+a terminal the login reports this as a `failed` step. The image is pulled only
+when it is not in local storage, retried as described above.
 
 On a terminal the CLI is attached to it. Otherwise the command prints the URL
 to open and the one-time code, and reads a pasted code from stdin. A
@@ -1794,48 +1463,3 @@ placeholder `NIBFIN_CSP_NONCE` (Vite's `html.cspNonce`); the server replaces it
 in `meta[property=csp-nonce]` and in the policy's `style-src`, and the client
 passes it to the scroll lock of shadcn/ui dialogs, menus and selects through
 `get-nonce`'s `setNonce`.
-
-### Host smoke test
-
-`internal/op/hostsmoke_test.go` runs the host side of `runner add` and
-`runner remove` against a real Windows `podman machine`: the real host layer
-(`podman machine ssh`), slot layout, scripts and systemd units. Only what
-needs GitHub is replaced: the registration token is a fixed test value, the
-runner download is a stand-in archive (`internal/op/testdata/hostsmoke/`)
-served from a local TLS server and checked by its sha256 as usual, and the
-GitHub runner list holds one runner per configured slot. The faked gh login is
-admin of the repository, so `runner add` takes the admin route and opens no
-request Issue. Its `config.sh` writes `.runner`, `.env` and `.path` without
-storing the token, and its `runsvc.sh` keeps running until the unit stops it.
-No GitHub call is made and no gh login is read; the provider login is left
-out, so `runner add`'s read-back may report only `not_logged_in`.
-
-It checks, by reading the VM itself: `runner add claude --count 2` creates both
-slots, their `.runner`, `.env` (holding `NIBFIN_PROVIDER=claude` once) and unit
-files, enables and starts the units,
-leaves the unit directory and `default.target.wants` owned by the VM user and
-podman machine's own `podman-mnt-bindings.service` as it was, and registers the
-autostart task; a rerun after an interrupted add (a configured slot without its
-unit) completes that slot without a new download, registration token or
-configure, and adds no slot; `runner remove claude` stops and removes both units
-and slots and, with the last Runner, the autostart task.
-
-The build tag `hostsmoke` keeps it out of `go test ./...` and `go vet ./...`.
-Run it on Windows with WSL 2 and Podman, after `podman machine init --now`,
-with the machine's name from `podman machine list`:
-
-```powershell
-$env:NIBFIN_HOST_SMOKE = "podman-machine-default"
-go vet -tags hostsmoke ./internal/op
-go test -tags hostsmoke -run TestHostSmoke -count=1 -v -timeout 20m ./internal/op
-```
-
-Without `NIBFIN_HOST_SMOKE`, or on another OS, it is skipped. Before it writes
-anything it fails unless that name is the running default WSL machine, the
-machine has no Runner slot of any provider, and the `Nibfin podman machine`
-task does not exist, so it never touches a host with real Runners. A failed run
-removes the slots it added. Afterwards the host keeps what `runner remove`
-keeps: the `[wsl2] vmIdleTimeout=-1` key in `%UserProfile%\.wslconfig`, linger,
-the official Runner's system dependencies in the VM and the `nibfin-tools`
-volume. A CI job for it (a separate maintenance change) installs WSL 2 and
-Podman, runs `podman machine init --now`, then the two commands above.
