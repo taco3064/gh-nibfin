@@ -168,7 +168,7 @@ export const fixtures: FixtureIssue[] = [
         bugReport: {
           url: `${gh}/acme/nibfin/issues/new`,
           title: 'Runner started a Job without a provider login',
-          body: 'The Job nibfin-job ran on a Runner whose provider login was missing.\nExpected: the Runner is not offered Jobs until it is logged in.',
+          body: 'A deliver job ran on a Runner whose provider login was missing.\nExpected: the Runner is not offered Jobs until it is logged in.',
         },
       },
     },

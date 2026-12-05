@@ -5,8 +5,8 @@ import { edgeCount, outsideCount, platform, repoStatus } from './repo-fixtures'
 import { expectClean, expectGutter, expectNonce, fulfillPlanStream, outDir, prepare, shot, storageKey, widths, type Watch } from './support'
 
 // Screenshots and checks of the repository view (#353): the picker, the
-// summary, the dependency graph with its search and filters, and init and
-// upgrade through the operation dialog. The real Go server serves the page
+// summary, the dependency graph with its search and filters, and init through
+// the operation dialog. The real Go server serves the page
 // with its CSP; every API answer is a fictional mock.
 
 const themes = ['dark', 'light'] as const
@@ -24,7 +24,6 @@ const repoFlag = {
 const yes = { name: 'yes', shorthand: 'y', type: 'bool', default: 'false', usage: 'apply without asking for confirmation', required: false }
 const commands = [
   { path: 'init', api: 'init', short: 'Set up a repository for Nibfin', long: '', flags: [repoFlag, yes], args: [] },
-  { path: 'upgrade', api: 'upgrade', short: 'Upgrade the Nibfin workflows of a repository', long: '', flags: [repoFlag, yes], args: [] },
 ]
 
 interface Ops {
@@ -32,7 +31,7 @@ interface Ops {
   commandLoads: number
 }
 
-// mockOps answers the command schema and the init and upgrade plans and
+// mockOps answers the command schema and the init plans and
 // applies; the status read falls through to prepare's mock.
 async function mockOps(page: Page): Promise<Ops> {
   const ops: Ops = { plans: [], commandLoads: 0 }
@@ -157,7 +156,7 @@ for (const theme of themes) {
       const { w } = await open(page, width, theme)
       await expect(picker(page).locator('[data-slot=picker-host]')).toHaveText('github.com')
       await expect(picker(page).locator('[data-repo-entry]')).toHaveCount(5)
-      await expect(picker(page).locator('[data-repo-entry="acme/app"]')).toContainText('Runs here')
+      await expect(picker(page).locator('[data-repo-entry="acme/app"]')).toContainText('private')
       await shot(page, `repo-picker-${theme}-${width}`)
 
       await picker(page).getByRole('searchbox', { name: 'Search repositories' }).fill('PLAT')
@@ -587,36 +586,27 @@ for (const theme of themes) {
       await shot(page, `repo-invalid-${theme}-${width}`)
 
       const summary = page.locator('[data-slot=repo-summary]')
+      const registered = summary.locator('[data-slot=registered]')
       const run = summary.locator('[data-slot=nibfin-run]')
-      const workflows = summary.locator('[data-slot=workflows]')
+      const image = summary.locator('[data-slot=image]')
+      const worker = summary.locator('[data-slot=worker]')
       await change(page)
       await openManual(page, 'acme/new')
-      await expect(summary.locator('[data-image]')).toHaveText('No Nibfin workflows')
-      await expect(run).toContainText('Does not use Nibfin')
-      await expect(run).toContainText('No nibfin-issue.yml on the default branch')
-      await expect(workflows).toHaveAttribute('data-workflows', 'none')
-      await expect(workflows).toContainText('No Nibfin workflows')
-      await expect(workflows.locator('[data-slot=workflow-files]')).toHaveCount(0)
+      await expect(registered).toHaveAttribute('data-registered', 'no')
+      await expect(run).toContainText('No job in the last 24 hours')
       await expect(summary.locator('[data-action=init]')).toBeEnabled()
-      await expect(summary.locator('[data-action=upgrade]')).toHaveCount(0)
+      await expect(summary.locator('[data-slot=repo-actions] [data-action]')).toHaveCount(1)
       await expect(page.locator('[data-empty=issues]')).toHaveText('This repository has no open Issues.')
       await expectNoPageScroll(page)
       await shot(page, `repo-summary-init-${theme}-${width}`)
 
       await change(page)
       await pick(page, 'acme/app')
-      await expect(summary.locator('[data-image]')).toHaveText('Latest imageghcr.io/acme/nibfin:v1.4.0')
-      await expect(run.locator('[data-state=succeeded]')).toContainText('A Nibfin run succeeded after the last change')
-      await expect(run.locator('[data-slot=change]')).toContainText('nibfin-issue.yml last changed in PR #42(opens on GitHub in a new tab), merged')
-      await expect(run.getByRole('link', { name: /Successful run/ })).toHaveAttribute('href', 'https://github.com/acme/app/actions/runs/8801')
+      await expect(registered).toHaveAttribute('data-registered', 'yes')
       // The three lights, in order, each with its own text label.
-      await expect(summary.locator('[data-slot=health] > section > h3')).toHaveText(['Nibfin runs', 'Image', 'Workflows'])
+      await expect(summary.locator('[data-slot=health] > section > h3')).toHaveText(['Nibfin runs', 'Image', 'Worker connection'])
       await expect(summary.locator('[data-slot=health] > section[data-tone=success]')).toHaveCount(3)
-      await expect(workflows).toHaveAttribute('data-workflows', 'execution')
-      // The execution set confirms only nibfin-job.yml.
-      await expect(workflows.locator('[data-slot=workflow-files]')).toHaveText('nibfin-job.yml found')
-      await expect(summary.locator('[data-action=upgrade]')).toBeEnabled()
-      await expect(summary.locator('[data-action=init]')).toHaveCount(0)
+      await expect(run).toContainText('The latest job succeeded')
       // #101 → #99 and #99 → acme/infra#12; the closed #98 is a marker.
       await edgesDrawn(page, 2)
       // A graph that fits at a readable zoom needs no minimap.
@@ -626,8 +616,8 @@ for (const theme of themes) {
 
       await change(page)
       await pick(page, 'acme/docs')
-      await expect(summary.locator('[data-image]')).toContainText('Not the latest image')
-      await expect(run.locator('[data-state=not-succeeded]')).toContainText('No successful Nibfin run since the last change')
+      await expect(image).toContainText('Not the latest image')
+      await expect(run).toContainText('The latest job failed')
       // The docs read carries its own list error for the picker.
       await change(page)
       await expect(picker(page).locator('[data-note=repos-error]')).toHaveText(
@@ -639,23 +629,20 @@ for (const theme of themes) {
 
       await change(page)
       await openManual(page, 'github.com/acme/infra')
-      await expect(summary.locator('[data-image]')).toContainText('Image could not be read')
-      await expect(run.locator('[data-state=error]')).toContainText('github_api_failed: list the commits of .github/workflows/nibfin-issue.yml of acme/infra: HTTP 502')
-      await expect(workflows).toHaveAttribute('data-workflows', 'error')
-      await expect(workflows).toContainText('github_error: reading .github/workflows of acme/infra: HTTP 502')
-      await expect(workflows).toHaveAttribute('data-tone', 'danger')
+      await expect(registered).toHaveAttribute('data-registered', 'unknown')
+      await expect(registered).toContainText('worker_error: reading the registrations of the Nibfin Worker: HTTP 502')
+      await expect(run).toContainText('worker_error: reading the status of the Nibfin Worker: HTTP 502')
       await expect(summary.locator('[data-action=init]')).toBeEnabled()
-      await expect(summary.locator('[data-action=upgrade]')).toBeEnabled()
       await expect(page.locator('[data-note=issues-error]')).toHaveText('Issues could not be read: github_error: listing the Issues of acme/infra: HTTP 502')
       await expectNoPageScroll(page)
       await shot(page, `repo-summary-infra-${theme}-${width}`)
 
       await change(page)
       await openManual(page, 'github.com/acme/site')
-      await expect(summary.locator('[data-image]')).toHaveText('Peer set: no image pin')
-      await expect(run.locator('[data-slot=change]')).toContainText('nibfin-issue.yml last changed in commit c0ffee1')
-      await expect(workflows).toHaveAttribute('data-workflows', 'peer')
-      await expect(workflows.locator('[data-slot=workflow-files]')).toHaveText('nibfin-issue.yml found')
+      await expect(image).toContainText('machine_stopped')
+      await expect(worker).toContainText('The Worker answered')
+      await expectNoPageScroll(page)
+      await shot(page, `repo-summary-unknown-host-${theme}-${width}`)
       await expectClean(w, ['Failed to load resource: the server responded with a status of 400'])
     })
   }
@@ -671,7 +658,7 @@ test('the pause gate follows the repository permission', async ({ page }) => {
 })
 
 for (const theme of themes) {
-  test(`init and upgrade open the dialog with the repository filled in, ${theme}`, async ({ page }) => {
+  test(`init opens the dialog with the repository filled in, ${theme}`, async ({ page }) => {
     const { w, ops } = await open(page, 375, theme)
     await openManual(page, 'acme/new')
     await page.locator('[data-action=init]').click()
@@ -690,15 +677,6 @@ for (const theme of themes) {
     await expect.poll(() => w.statusReads).toBe(before + 1)
     expect(lastBody(w)).toEqual({ repo: 'acme/new' })
 
-    await change(page)
-    await pick(page, 'acme/app')
-    await page.locator('[data-action=upgrade]').click()
-    await expect(dialog.getByRole('textbox', { name: /repo/ })).toHaveValue('github.com/acme/app')
-    await dialog.getByRole('button', { name: 'Preview' }).click()
-    expect(ops.plans.at(-1)).toEqual({ api: 'upgrade', body: { repo: 'github.com/acme/app' } })
-    await shot(page, `repo-upgrade-preview-${theme}-375`, false)
-    await page.keyboard.press('Escape')
-    await expect(dialog).toBeHidden()
     expect(ops.commandLoads).toBe(1)
     await expectClean(w)
   })

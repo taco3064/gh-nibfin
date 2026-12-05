@@ -12,8 +12,8 @@ import { cn, formatTime } from '@/lib/utils'
 
 import { ErrorText, HostCard, Tag } from './host-card'
 import { JobLogDialog } from './job-log-dialog'
-import { StateRing } from './runner-tiles'
-import { useNow } from './use-activity'
+import { StateRing } from './state-ring'
+import { useNow } from './use-now'
 
 // Opens a command's dialog with the provider preset, as the Runner view does.
 type Opener = (api: string, provider: string) => void
@@ -22,11 +22,11 @@ const stateText: Record<RunnerCard['state'], string> = { idle: 'Idle', busy: 'Bu
 
 const linkClass = 'rounded-sm font-medium text-link underline-offset-2 hover:underline'
 
-// WorkerSections is the Runner view on status's Worker path (Proposal R9.5,
-// R9.17): the host with this host's nibfin-host, one section per provider
-// with a card per slot, the Workers with their connection and queue, and
-// the busy lanes of the last 24 hours from the Worker's job records. A host
-// that could not be read shows why; no card is invented for it.
+// WorkerSections is the Runner view's body (Proposal R9.5, R9.17): the host
+// with this host's nibfin-host, one section per provider with a card per
+// slot, the Workers with their connection and queue, and the busy lanes of
+// the last 24 hours from the Worker's job records. A host that could not be
+// read shows why; no card is invented for it.
 export function WorkerSections({ data, open, has }: { data: PersonView; open?: Opener; has: (api: string) => boolean }) {
   const now = useNow()
   const host = data.host
@@ -40,7 +40,7 @@ export function WorkerSections({ data, open, has }: { data: PersonView; open?: O
   }
   return (
     <>
-      <HostCard host={host} now={now}>
+      <HostCard host={host}>
         <NibfinHostState n={n} nh={nh} />
       </HostCard>
       {local.kind === 'unknown' && (

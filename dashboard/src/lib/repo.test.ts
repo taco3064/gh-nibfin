@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { Sequence, filterRepos, offeredActions, pickerSource, workflowsLook } from './repo'
+import { Sequence, filterRepos, pickerSource } from './repo'
 import { ownerRepo, repoHost, type NibfinRepo, type PersonView, type RepoView } from './status'
 
 // Fictional data.
-const entry = (repo: string): NibfinRepo => ({ repo, url: `https://x/${repo}`, visibility: 'PRIVATE', permission: 'ADMIN', execution: false })
+const entry = (repo: string): NibfinRepo => ({ repo, url: `https://x/${repo}`, visibility: 'PRIVATE', permission: 'ADMIN' })
 
 const person = (over: Partial<PersonView> = {}): PersonView => ({
-  host: { host: {}, memory: { totalKB: 0, availableKB: 0 }, runners: { runners: [] }, providers: [] },
+  host: { host: {}, memory: { totalKB: 0, availableKB: 0 }, providers: [] },
   latestImage: {},
   githubHost: 'github.com',
   repos: [],
@@ -17,12 +17,10 @@ const person = (over: Partial<PersonView> = {}): PersonView => ({
 })
 
 const repoView = (over: Partial<RepoView> = {}): RepoView => ({
-  host: { host: {}, memory: { totalKB: 0, availableKB: 0 }, runners: { runners: [] }, providers: [] },
+  host: { host: {}, memory: { totalKB: 0, availableKB: 0 }, providers: [] },
   latestImage: {},
   repo: 'ghe.example.test/corp/api',
-  image: { set: 'none', ref: null, latest: null },
   issues: [],
-  nibfinRun: { usesNibfin: false, succeeded: false },
   permission: 'ADMIN',
   nibfinRepos: [entry('corp/web')],
   ...over,
@@ -80,37 +78,5 @@ describe('filterRepos', () => {
     const list = [entry('acme/app'), entry('acme/Docs'), entry('corp/web')]
     expect(filterRepos(list, ' DOC').map((r) => r.repo)).toEqual(['acme/Docs'])
     expect(filterRepos(list, '')).toHaveLength(3)
-  })
-})
-
-describe('offeredActions', () => {
-  it('offers init without workflows, upgrade with them, both on an error', () => {
-    expect(offeredActions({ set: 'none', ref: null, latest: null })).toEqual(['init'])
-    expect(offeredActions({ set: 'execution', ref: 'x', latest: true })).toEqual(['upgrade'])
-    expect(offeredActions({ set: 'peer', ref: null, latest: null })).toEqual(['upgrade'])
-    expect(offeredActions({ ref: null, latest: null, error: { code: 'e', message: 'm' } })).toEqual(['init', 'upgrade'])
-  })
-})
-
-describe('workflowsLook', () => {
-  it('names only the files the status read confirmed', () => {
-    expect(workflowsLook({ set: 'execution', ref: 'ghcr.io/x@sha256:1', latest: true })).toEqual({
-      state: 'execution',
-      tone: 'success',
-      label: 'Execution set',
-      files: ['nibfin-job.yml'],
-    })
-    expect(workflowsLook({ set: 'peer', ref: null, latest: null })).toEqual({ state: 'peer', tone: 'success', label: 'Peer set', files: ['nibfin-issue.yml'] })
-  })
-
-  it('shows no files without Nibfin workflows, on an error or an unknown set', () => {
-    expect(workflowsLook({ set: 'none', ref: null, latest: null })).toEqual({ state: 'none', tone: 'neutral', label: 'No Nibfin workflows', files: [] })
-    expect(workflowsLook({ ref: null, latest: null, error: { code: 'github_error', message: 'HTTP 502' } })).toEqual({
-      state: 'error',
-      tone: 'danger',
-      label: 'Could not be read',
-      files: [],
-    })
-    expect(workflowsLook({ set: 'other', ref: null, latest: null })).toEqual({ state: 'unknown', tone: 'neutral', label: 'Unknown workflow set other', files: [] })
   })
 })

@@ -20,36 +20,43 @@ function strip(issues: Obj[], keys: string[]): Obj[] {
   return issues.map((i) => Object.fromEntries(Object.entries(i).filter(([k]) => !keys.includes(k))))
 }
 
-const issueFields = ['pendingComment', 'pendingCommentError', 'blockedBy', 'blockedByError', 'runs', 'runsError', 'runsTruncated']
+const jobFields = ['jobs', 'jobsError']
+const issueFields = ['pendingComment', 'pendingCommentError', 'blockedBy', 'blockedByError', ...jobFields]
 const app = repoStatus['github.com/acme/app'].result as Obj
 
 // repoPartials are two partial reads of acme/app: the Issues first, then
-// the blockers, permission and image.
+// the blockers, permission, registration and host.
 const repoPartials = [
   {
-    result: { repo: app.repo, issues: strip(app.issues as Obj[], issueFields) },
-    loading: ['pendingComment', 'blockedBy', 'permission', 'image', 'nibfinRun', 'nibfinRepos', 'host', 'latestImage', 'runs'],
+    result: { repo: app.repo, schemaVersion: app.schemaVersion, nibfin: app.nibfin, issues: strip(app.issues as Obj[], issueFields) },
+    loading: ['pendingComment', 'blockedBy', 'permission', 'registered', 'lastJob', 'nibfinRepos', 'host', 'latestImage', 'jobs'],
   },
   {
     result: {
       repo: app.repo,
-      issues: strip(app.issues as Obj[], ['runs', 'runsError', 'runsTruncated']),
+      schemaVersion: app.schemaVersion,
+      nibfin: app.nibfin,
+      issues: strip(app.issues as Obj[], jobFields),
       permission: app.permission,
-      image: { ...(app.image as Obj), latest: null },
+      registered: app.registered,
+      registration: app.registration,
+      host: app.host,
     },
-    loading: ['nibfinRun', 'nibfinRepos', 'host', 'latestImage', 'runs'],
+    loading: ['lastJob', 'nibfinRepos', 'latestImage', 'jobs'],
   },
 ]
 
 const person = personView() as Obj
 const personPartial = {
   result: {
+    schemaVersion: person.schemaVersion,
+    nibfin: person.nibfin,
     githubHost: person.githubHost,
     user: person.user,
     truncated: false,
-    repos: (person.repos as Obj[]).map((r) => ({ ...r, image: { ref: null, latest: null }, permission: null, issues: strip(r.issues as Obj[], issueFields) })),
+    repos: (person.repos as Obj[]).map((r) => ({ ...r, permission: null, issues: strip(r.issues as Obj[], issueFields) })),
   },
-  loading: ['host', 'latestImage', 'pendingComment', 'image', 'blockedBy', 'permission', 'nibfinRepos', 'runs'],
+  loading: ['host', 'latestImage', 'pendingComment', 'blockedBy', 'permission', 'nibfinRepos', 'jobs'],
 }
 
 async function setup(page: Page, width: number, theme: Theme): Promise<Watch> {
@@ -84,9 +91,10 @@ for (const theme of themes) {
       await pushRead(page, [{ event: 'partial', ...repoPartials[0] }])
       const summary = page.locator('[data-slot=repo-summary]')
       await expect(summary).toBeVisible()
-      await expect(loadingOf(page, 'image')).toHaveText('Reading the image pin…')
-      await expect(loadingOf(page, 'nibfinRun')).toHaveText('Reading the Nibfin run…')
-      await expect(loadingOf(page, 'workflows')).toHaveText('Reading the workflows…')
+      await expect(loadingOf(page, 'registered')).toHaveText('Reading the registration…')
+      await expect(loadingOf(page, 'lastJob')).toHaveText('Reading the last job…')
+      await expect(loadingOf(page, 'host')).toHaveText('Reading the host…')
+      await expect(loadingOf(page, 'worker')).toHaveText('Reading the Worker…')
       await expect(loadingOf(page, 'summary')).toHaveText('Still reading: permission, host, latest image')
       await expect(loadingOf(page, 'blockedBy').first()).toBeVisible()
       await expect(page.locator('[data-view=repo] article[data-issue]')).toHaveCount(3)
@@ -98,24 +106,24 @@ for (const theme of themes) {
       await expectNoPageScroll(page)
       await shot(page, `partial-repo-issues-${theme}-${width}`)
 
-      // Then the blockers, the permission and the image pin, still to be
-      // compared with the latest image.
+      // Then the blockers, the permission, the registration and the host.
       await pushRead(page, [{ event: 'partial', ...repoPartials[1] }])
-      await expect(loadingOf(page, 'image')).toHaveCount(0)
-      await expect(loadingOf(page, 'latestImage')).toHaveText('Comparing with the latest image…')
-      await expect(loadingOf(page, 'workflows')).toHaveCount(0)
-      await expect(page.locator('[data-slot=workflows]')).toHaveAttribute('data-workflows', 'execution')
+      await expect(loadingOf(page, 'registered')).toHaveCount(0)
+      await expect(loadingOf(page, 'host')).toHaveCount(0)
+      await expect(page.locator('[data-slot=registered]')).toHaveAttribute('data-registered', 'yes')
+      await expect(loadingOf(page, 'lastJob')).toHaveText('Reading the last job…')
+      await expect(loadingOf(page, 'summary')).toHaveText('Still reading: latest image')
       await expect(loadingOf(page, 'blockedBy')).toHaveCount(0)
       // #101 → #99 and #99 → acme/infra#12; the closed #98 is a marker.
       await expect(page.locator('[data-slot=edges] path[data-edge]')).toHaveCount(2)
       await expect(loadingOf(page, 'runs').first()).toHaveText('Reading runs…')
       await expect(page.locator('[data-view=repo] article[data-issue] :is([data-action=pause], [data-action=resume])').first()).toBeEnabled()
       await expectNoPageScroll(page)
-      await shot(page, `partial-repo-image-${theme}-${width}`)
+      await shot(page, `partial-repo-host-${theme}-${width}`)
 
       // The result completes the view: no section is loading any more.
       await pushRead(page, [{ event: 'result', result: app }], true)
-      await expect(page.locator('[data-slot=nibfin-run] [data-state=succeeded]')).toBeVisible()
+      await expect(page.locator('[data-slot=nibfin-run] [data-state=success]')).toBeVisible()
       await expect(page.locator('[data-view=repo] [data-slot=section-loading]')).toHaveCount(0)
       await expect(page.locator('[data-state=repo-reading]')).toHaveCount(0)
       await expect(page.locator('[data-slot=freshness]')).toHaveAttribute('data-state', 'current')
@@ -127,7 +135,7 @@ for (const theme of themes) {
       await pushRead(page, [{ event: 'partial', ...repoPartials[0] }])
       await page.waitForTimeout(100)
       await expect(page.locator('[data-view=repo] [data-slot=section-loading]')).toHaveCount(0)
-      await expect(page.locator('[data-slot=nibfin-run] [data-state=succeeded]')).toBeVisible()
+      await expect(page.locator('[data-slot=nibfin-run] [data-state=success]')).toBeVisible()
       await pushRead(page, [{ event: 'result', result: app }], true)
       await expect(page.getByRole('button', { name: 'Refresh' })).toBeEnabled()
       await expect(page.locator('[data-view=repo] [data-slot=section-loading]')).toHaveCount(0)
@@ -144,7 +152,6 @@ for (const theme of themes) {
       const view = page.locator('[data-view=person]')
       await expect(view).toBeVisible()
       await expect(view.locator('[data-repo]').first()).toBeVisible()
-      await expect(view.locator('[data-loading=image]').first()).toHaveText('Reading the image pin…')
       await expect(view.locator('[data-loading=runs]').first()).toHaveText('Reading runs…')
       await expect(view.locator('[data-loading=blockedBy]').first()).toHaveText('Reading blockers…')
       await expect(view.locator('[data-slot=disabled-reason]')).toHaveCount(0)

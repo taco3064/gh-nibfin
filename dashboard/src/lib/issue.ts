@@ -91,8 +91,9 @@ export interface RunsView {
 }
 
 // runsView is the Issue's Nibfin runs, newest first, and why some may be
-// missing. On the Worker path the runs are its jobs (jobRun): the local
-// jobs and the Worker's records.
+// missing. An Issue with jobs, as status reads it, has them as its runs
+// (jobRun): the local jobs and the Worker's records. Without jobs, as in the
+// public live data, they are its runs.
 export function runsView(issue: StatusIssue, repo = ''): RunsView {
   if (issue.jobs !== undefined || issue.jobsError) {
     const runs = (issue.jobs ?? []).map((j) => jobRun(j, repo)).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))

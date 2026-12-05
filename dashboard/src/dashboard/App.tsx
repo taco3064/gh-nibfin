@@ -102,7 +102,7 @@ function Shell({ status, repoStatus, onShowRunners }: { status: Status; repoStat
     <>
       <LiveNotes
         live={status.live}
-        podman={status.podman}
+        hostFeed={status.hostFeed}
         checkError={status.checkError}
         liveReadError={status.liveReadError}
         data={data}
@@ -161,7 +161,7 @@ function ViewContent({
     case 'runner':
       // The Runners view is the host's; it waits for the host read.
       if (loading.has('host')) return <NoData reading label="Reading the host…" />
-      return <RunnerView data={data} onChanged={onChanged} onFinished={refresh} />
+      return <RunnerView data={data} onFinished={refresh} />
   }
 }
 

@@ -1,57 +1,28 @@
 import { describe, expect, it } from 'vitest'
 
-import { freshness, hasNoRunner, landingView, staleAfterMs } from '@/lib/shell'
-import type { HostReport, PersonView, RunnerState } from '@/lib/status'
+import { freshness, landingView, staleAfterMs } from '@/lib/shell'
+import type { HostState, NibfinHostReport, PersonView } from '@/lib/status'
 
-function slot(over: Partial<RunnerState> = {}): RunnerState {
-  return {
-    slot: 'claude-1',
-    provider: 'claude',
-    configured: true,
-    unit: true,
-    enabled: true,
-    active: true,
-    listed: true,
-    busy: false,
-    ...over,
-  }
-}
+const nibfinHost = (total: number): NibfinHostReport => ({ installed: true, service: 'active', slots: [{ provider: 'claude', total, busy: 0 }], jobs: [] })
 
-const host = (runners: RunnerState[] | null, code?: string): HostReport => ({
-  host: code ? { error: { code, message: 'm' } } : { running: true },
-  memory: { totalKB: 0, availableKB: 0 },
-  runners: code ? { runners, error: { code, message: 'm' } } : { runners },
-  providers: [],
-})
-
-describe('hasNoRunner', () => {
-  it('is true for an empty list', () => expect(hasNoRunner(host([]))).toBe(true))
-  it('is true for a null list', () => expect(hasNoRunner(host(null))).toBe(true))
-  it('is true when only incomplete slots exist', () => {
-    expect(
-      hasNoRunner(host([slot({ configured: false }), slot({ slot: 'claude-2', unit: false }), slot({ slot: 'codex-1', enabled: false })])),
-    ).toBe(true)
-  })
-  it('is false with one complete slot', () => {
-    expect(hasNoRunner(host([slot({ configured: false }), slot({ slot: 'codex-1', active: false })]))).toBe(false)
-  })
-  it('is true without Podman or a machine', () => {
-    expect(hasNoRunner(host([], 'podman_missing'))).toBe(true)
-    expect(hasNoRunner(host([], 'machine_missing'))).toBe(true)
-  })
-  it('is false for other read errors', () => {
-    expect(hasNoRunner(host([], 'machine_stopped'))).toBe(false)
-    expect(hasNoRunner(host(null, 'podman_failed'))).toBe(false)
-    expect(hasNoRunner(host(null, 'unsupported_host'))).toBe(false)
-  })
+const view = (host: HostState, nh?: NibfinHostReport): PersonView => ({
+  nibfin: { path: 'worker', source: host === 'present' ? 'host' : 'gist', host },
+  host: { host: {}, memory: { totalKB: 0, availableKB: 0 }, providers: [], ...(nh ? { nibfinHost: nh } : {}) },
+  latestImage: {},
+  githubHost: 'github.com',
+  repos: [],
+  truncated: false,
+  nibfinRepos: [],
 })
 
 describe('landingView', () => {
-  const view = (h: HostReport): PersonView => ({ host: h, latestImage: {}, githubHost: 'github.com', repos: [], truncated: false, nibfinRepos: [] })
-  it('opens the runner view without a Runner', () => expect(landingView(view(host([])))).toBe('runner'))
-  it('opens the person view otherwise', () => {
-    expect(landingView(view(host([slot()])))).toBe('person')
-    expect(landingView(view(host([], 'machine_stopped')))).toBe('person')
+  it('opens the runner view without nibfin-host or without a slot', () => {
+    expect(landingView(view('absent'))).toBe('runner')
+    expect(landingView(view('present', nibfinHost(0)))).toBe('runner')
+  })
+  it('opens the person view with a slot, or when the host could not be read', () => {
+    expect(landingView(view('present', nibfinHost(1)))).toBe('person')
+    expect(landingView(view('unknown'))).toBe('person')
   })
 })
 

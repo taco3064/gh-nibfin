@@ -9,7 +9,6 @@ import {
   jobRun,
   localRunners,
   noLocalRunner,
-  onWorkerPath,
   recordsNote,
   runnerCards,
   runsLight,
@@ -45,7 +44,6 @@ const nibfinHost = (over: Partial<NibfinHostReport> = {}): NibfinHostReport => (
 const host = (nh?: NibfinHostReport): HostReport => ({
   host: { describe: 'fake', running: true },
   memory: { totalKB: 0, availableKB: 0 },
-  runners: { runners: [] },
   providers: [],
   ...(nh ? { nibfinHost: nh } : {}),
 })
@@ -131,12 +129,6 @@ describe('localRunners and the onboarding choice', () => {
     expect(noRunner(stopped)).toBe(false)
     expect(landingView(stopped)).toBe('person')
     expect(localRunners(view(worker(), nibfinHost({ installed: null, error: { code: 'podman_failed', message: 'x' } })))).toMatchObject({ kind: 'unknown' })
-  })
-
-  it('keeps the earlier rule on the earlier path', () => {
-    const earlier = view({ path: 'earlier', host: 'absent' })
-    expect(onWorkerPath(earlier)).toBe(false)
-    expect(noRunner(earlier)).toBe(true)
   })
 
   it('takes a pushed nibfin-host report', () => {

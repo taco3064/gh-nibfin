@@ -18,9 +18,8 @@ export type Connection =
 // runs, off with the reason once it ended.
 export type Live = { state: 'connecting' } | { state: 'on' } | { state: 'off'; error: ApiError }
 
-// Podman is whether the server follows this host's Job events: podman
-// events on the earlier path, nibfin-host's feed on the Worker path.
-export interface Podman {
+// HostFeed is whether the server follows nibfin-host's feed of this host.
+export interface HostFeed {
   watching: boolean
   error?: ApiError
 }
@@ -38,7 +37,7 @@ export interface Status {
   reading: boolean
   readError?: ApiError
   live: Live
-  podman?: Podman
+  hostFeed?: HostFeed
   // checkError is the last failed GitHub check, until a check succeeds.
   checkError?: ApiError
   // liveReadError is the last failed live re-read, until the next one.
@@ -71,7 +70,7 @@ export function useStatus(): Status {
   const [reading, setReading] = useState(false)
   const [readError, setReadError] = useState<ApiError>()
   const [live, setLive] = useState<Live>({ state: 'connecting' })
-  const [podman, setPodman] = useState<Podman>()
+  const [hostFeed, setHostFeed] = useState<HostFeed>()
   const [checkError, setCheckError] = useState<ApiError>()
   const [liveReadError, setLiveReadError] = useState<ApiError>()
   const busy = useRef(false)
@@ -138,11 +137,8 @@ export function useStatus(): Status {
           setReadAt((t) => Math.max(t ?? 0, time(e.at)))
           setCheckError(undefined)
           break
-        case 'podman':
-          setPodman({ watching: e.watching, ...(e.error ? { error: e.error } : {}) })
-          break
         case 'nibfinHost': {
-          setPodman({ watching: e.watching, ...(e.error ? { error: e.error } : {}) })
+          setHostFeed({ watching: e.watching, ...(e.error ? { error: e.error } : {}) })
           const rep = e.nibfinHost
           if (rep) setData((d) => withNibfinHost(d, rep))
           break
@@ -163,7 +159,7 @@ export function useStatus(): Status {
       setLive({ state: 'off', error: end.error })
       setLiveReadError(undefined)
       setCheckError(undefined)
-      setPodman(undefined)
+      setHostFeed(undefined)
       setReading(false)
       // The page works as without the stream: one read.
       if (!snapshot) read()
@@ -204,5 +200,5 @@ export function useStatus(): Status {
     [refresh, setData],
   )
 
-  return { connection, data: shown.data, loading: shown.loading, readAt, reading, readError, live, podman, checkError, liveReadError, refresh, onChanged }
+  return { connection, data: shown.data, loading: shown.loading, readAt, reading, readError, live, hostFeed, checkError, liveReadError, refresh, onChanged }
 }

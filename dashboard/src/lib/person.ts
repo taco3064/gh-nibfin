@@ -1,45 +1,8 @@
-// Pure logic of the person view: the image state of a repository and the
-// updates of its Issues, and the counts of its summary tiles.
+// Pure logic of the person view: the updates of its Issues and the counts of
+// its summary tiles.
 
 import { applyChanges, runBucket, runsView, stageOf, type Change, type RunBucket } from '@/lib/issue'
-import type { ApiError, HostReport, LatestImage, PersonView, RepoImage, StatusIssue } from '@/lib/status'
-
-export type ImageTone = 'neutral' | 'success' | 'warning' | 'danger'
-
-export type ImageKind = 'error' | 'none' | 'peer' | 'noPin' | 'latest' | 'notLatest' | 'unknown' | 'otherSet'
-
-export interface ImageState {
-  kind: ImageKind
-  tone: ImageTone
-  label: string
-  detail?: string
-}
-
-const text = (e: ApiError) => `${e.code}: ${e.message}`
-
-// imageState describes whether a repository's workflows use the latest
-// image. Every state is text; nothing is diagnosed beyond the data.
-export function imageState(image: RepoImage, latest: LatestImage): ImageState {
-  if (image.error) return { kind: 'error', tone: 'danger', label: 'Image could not be read', detail: text(image.error) }
-  switch (image.set) {
-    case 'none':
-      return { kind: 'none', tone: 'neutral', label: 'No Nibfin workflows' }
-    case 'peer':
-      return { kind: 'peer', tone: 'neutral', label: 'Peer set: no image pin' }
-    case 'execution':
-      if (image.ref === null) return { kind: 'noPin', tone: 'warning', label: 'No valid image pin' }
-      if (image.latest === true) return { kind: 'latest', tone: 'success', label: 'Latest image' }
-      if (image.latest === false) return { kind: 'notLatest', tone: 'warning', label: 'Not the latest image' }
-      return {
-        kind: 'unknown',
-        tone: 'neutral',
-        label: 'Latest image unknown',
-        ...(latest.error ? { detail: text(latest.error) } : {}),
-      }
-    default:
-      return { kind: 'otherSet', tone: 'neutral', label: `Unknown workflow set ${image.set ?? ''}`.trim() }
-  }
-}
+import type { MemoryReport, PersonView, StatusIssue } from '@/lib/status'
 
 // applyPersonChanges returns view with the confirmed changes applied to the
 // Issues of every repository.
@@ -127,7 +90,7 @@ export function runCounts(view: PersonView): RunCounts {
   const out: RunCounts = { total: 0, running: 0, succeeded: 0, failed: 0, skipped: 0, incomplete: false }
   for (const r of view.repos ?? []) {
     for (const i of r.issues ?? []) {
-      // On the Worker path the runs are the Issue's jobs (runsView).
+      // runsView takes the runs from the Issue's jobs.
       const v = runsView(i, r.repo)
       if (v.notes.length > 0) out.incomplete = true
       for (const run of v.runs) {
@@ -139,35 +102,16 @@ export function runCounts(view: PersonView): RunCounts {
   return out
 }
 
-export interface RunnerCounts {
-  // github says whether online and busy come from GitHub's Runner list:
-  // 'error' when it could not be read, 'needs-admin' when the gh login is
-  // not admin of the Runners' repository. Only 'read' counts are measured.
-  github: 'read' | 'error' | 'needs-admin'
-  online: number
-  busy: number
-  // usedKB and totalKB are the host's memory in use and in total; null when
-  // the memory was not read.
-  usedKB: number | null
-  totalKB: number | null
+// MemoryUse is the host's memory in use and in total, in kB.
+export interface MemoryUse {
+  usedKB: number
+  totalKB: number
 }
 
-// runnerCounts counts this host's Runner slots the way the runner view
-// labels them: online when GitHub says online, busy when also busy.
-export function runnerCounts(host: HostReport): RunnerCounts {
-  const r = host.runners
-  const slots = r.runners ?? []
-  const online = slots.filter((s) => s.status === 'online')
-  const m = host.memory
-  const read = !m.error && m.totalKB > 0
-  return {
-    // A read error wins over needs-admin, as in the runner view.
-    github: r.githubError ? 'error' : r.githubNeedsAdmin ? 'needs-admin' : 'read',
-    online: online.length,
-    busy: online.filter((s) => s.busy).length,
-    usedKB: read ? Math.max(0, m.totalKB - m.availableKB) : null,
-    totalKB: read ? m.totalKB : null,
-  }
+// memoryUse is the host's memory in use, or null when it was not read.
+export function memoryUse(m: MemoryReport): MemoryUse | null {
+  if (m.error || !(m.totalKB > 0)) return null
+  return { usedKB: Math.max(0, m.totalKB - m.availableKB), totalKB: m.totalKB }
 }
 
 // filterNeedsYou keeps only the Issues that need a person, and drops the

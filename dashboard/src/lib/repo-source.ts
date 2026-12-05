@@ -11,8 +11,8 @@ import type { ApiError } from '@/lib/session'
 import type { RepoView } from '@/lib/status'
 
 // RepoViewData is what the repository view needs of a repository: repo and
-// issues always; the Dashboard's read adds image, nibfinRun, permission and
-// the rest, which the view shows only when present.
+// issues always; the Dashboard's read adds nibfin, permission and the rest,
+// which the view shows only when present.
 export type RepoViewData = Pick<RepoView, 'repo' | 'issues'> & Partial<Omit<RepoView, 'repo' | 'issues'>>
 
 export interface RepoSource {

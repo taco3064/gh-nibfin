@@ -1,11 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
 
-import { hosts } from './person-fixtures'
+import { hosts, personView, workerRepos, workerView } from './person-fixtures'
+import { workerRepoView } from './repo-fixtures'
 import { expectClean, expectGutter, expectNonce, prepare, shot, storageKey, widths, type Watch } from './support'
-import { ago, hostSource, nibfinHost, workerRepoView, workerURL, workerView } from './worker-fixtures'
 
-// Screenshots and checks of status's Worker path (#560): the Runner view
-// from nibfin-host and the Nibfin Worker, a host that could not be read, a
+// Screenshots and checks of what status reads from nibfin-host and the
+// Nibfin Worker: the Runner view, a host that could not be read, a
 // host without nibfin-host (onboarding), the job log dialog, the person
 // view's Runners tile and the repository view's three lights. Every API
 // answer is a fictional mock.
@@ -13,37 +13,9 @@ import { ago, hostSource, nibfinHost, workerRepoView, workerURL, workerView } fr
 const themes = ['dark', 'light'] as const
 type Theme = (typeof themes)[number]
 
-const stopped = { code: 'machine_stopped', message: 'podman machine nibfin-dev is stopped; status does not start it; start it (podman machine start) to see nibfin-host' }
-
-const gistSource = (host: 'absent' | 'unknown') => ({
-  path: 'worker',
-  source: 'gist',
-  host,
-  ...(host === 'unknown' ? { hostError: stopped } : {}),
-  note:
-    host === 'absent'
-      ? "this machine has no nibfin-host yet; run gh nibfin runner add to see the job records, the queued and running jobs and the Worker's diagnostics"
-      : `this machine's nibfin-host could not be read: ${stopped.message}; the Nibfin job records and queue details need it`,
-  workers: [
-    {
-      url: workerURL,
-      owner: 'acme',
-      ownerType: 'Organization',
-      queue: { queued: 0, running: 0, hostsOnline: 1, hostsTotal: 1 },
-      statusError: { code: host === 'absent' ? 'host_missing' : 'machine_stopped', message: 'the Nibfin job records need this machine’s nibfin-host' },
-      repos: [{ repo: 'acme/app', by: 'octo-dev', at: ago(10_000), worker: workerURL }],
-    },
-  ],
-})
-
-const present = () => workerView(hostSource, { ...hosts.complete, runners: { runners: [] }, nibfinHost })
-const unknown = () =>
-  workerView(gistSource('unknown'), {
-    ...hosts.machineStopped,
-    runners: { runners: [] },
-    nibfinHost: { installed: null, slots: [], jobs: [], error: stopped },
-  })
-const absent = () => workerView(gistSource('absent'), { ...hosts.complete, runners: { runners: [] }, nibfinHost: { installed: false, slots: [], jobs: [] } })
+const present = () => workerView()
+const unknown = () => personView({ host: hosts.machineStopped, repos: workerRepos })
+const absent = () => personView({ host: hosts.absent, repos: workerRepos })
 
 async function open(page: Page, width: number, theme: Theme, result: unknown): Promise<Watch> {
   await page.setViewportSize({ width, height: 900 })
@@ -68,14 +40,13 @@ const tab = (page: Page, name: string) => page.getByRole('tablist', { name: 'Vie
 // phone.
 for (const theme of themes) {
   for (const width of [...widths, 390]) {
-    test(`Worker path, host source, ${width}px ${theme}`, async ({ page }) => {
+    test(`nibfin-host, host source, ${width}px ${theme}`, async ({ page }) => {
       const w = await open(page, width, theme, present())
       // The person view opens: this host has Runners.
       await expect(page.locator('[data-view=person]')).toBeVisible()
       await expect(page.locator('[data-tile=runners] [data-slot=runner-counts]')).toContainText('3 online')
       await expectGutter(page)
       await shot(page, `worker-person-${width}-${theme}`)
-      expect(w.activityReads + w.activityCurrentReads).toBe(0)
 
       await tab(page, 'Runners').click()
       await expect(page.locator('[data-slot-card="claude-1"]')).toHaveAttribute('data-state', 'busy')
@@ -95,13 +66,12 @@ for (const theme of themes) {
       await expect(page.locator('[data-slot=job-log]')).not.toContainText('<b>')
       await shot(page, `worker-log-${width}-${theme}`, false)
       await page.keyboard.press('Escape')
-      expect(w.activityReads + w.activityCurrentReads).toBe(0)
       await expectClean(w)
     })
   }
 
   for (const width of widths) {
-    test(`Worker path, unreadable host, ${width}px ${theme}`, async ({ page }) => {
+    test(`nibfin-host, unreadable host, ${width}px ${theme}`, async ({ page }) => {
       const w = await open(page, width, theme, unknown())
       // An unknown host is not "no Runner": the person view opens.
       await expect(page.locator('[data-view=person]')).toBeVisible()
@@ -115,7 +85,7 @@ for (const theme of themes) {
       await expectClean(w)
     })
 
-    test(`Worker path, no nibfin-host here, ${width}px ${theme}`, async ({ page }) => {
+    test(`nibfin-host, no nibfin-host here, ${width}px ${theme}`, async ({ page }) => {
       const w = await open(page, width, theme, absent())
       // No Runner here: the Runner view opens with setup, runner add, init.
       await expect(page.locator('[data-guide=no-runner]')).toBeVisible()
@@ -126,7 +96,7 @@ for (const theme of themes) {
       await expectClean(w)
     })
 
-    test(`Worker path, repository view, ${width}px ${theme}`, async ({ page }) => {
+    test(`nibfin-host, repository view, ${width}px ${theme}`, async ({ page }) => {
       const w = await open(page, width, theme, present())
       w.repoStatus = {
         'github.com/acme/app': {

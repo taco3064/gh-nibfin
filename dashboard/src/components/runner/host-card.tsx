@@ -4,14 +4,14 @@ import { MemoryStick, Server, type LucideIcon } from 'lucide-react'
 import { tones } from '@/components/issue/tones'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { elapsed, jobLabel, type Label } from '@/lib/runner'
-import type { Activity, ApiError, HostReport } from '@/lib/status'
+import type { Label } from '@/lib/runner'
+import type { ApiError, HostReport } from '@/lib/status'
 import { cn } from '@/lib/utils'
 
 import { MemoryGauge } from './memory-gauge'
 
-// The parts both Runner views share: an error line, a state badge and the
-// host card with the machine and its memory.
+// The Runner view's basic parts: an error line, a state badge and the host
+// card with the machine and its memory.
 
 export function ErrorText({ error, className }: { error: ApiError; className?: string }) {
   return (
@@ -30,45 +30,11 @@ export function Tag({ label, icon: I, slot }: { label: Label; icon?: LucideIcon;
   )
 }
 
-// HostJobs lists the running Job containers no Runner was matched to, and
-// says when the containers could not be read.
-function HostJobs({ activity, now }: { activity?: Activity; now: number }) {
-  if (!activity) return null
-  const { unattributed, containersError, jobsError } = activity
-  return (
-    <>
-      {unattributed.map((j, i) => {
-        const took = elapsed(j.startedAt, now)
-        return (
-          <p key={i} data-slot="host-job" className="text-sm break-words">
-            <span className="text-muted-foreground">Job running on this host: </span>
-            {j.issueUrl ? (
-              <a href={j.issueUrl} target="_blank" rel="noreferrer" className="font-medium text-link underline-offset-2 hover:underline">
-                {jobLabel(j)}
-              </a>
-            ) : (
-              <span className="font-medium">{jobLabel(j)}</span>
-            )}
-            {took && <span className="text-muted-foreground"> for {took}</span>}
-          </p>
-        )
-      })}
-      {containersError && containersError.message !== jobsError?.message && (
-        <p data-slot="containers-error" className="text-sm break-words text-muted-foreground">
-          Job containers could not be read: {containersError.code}: {containersError.message}
-        </p>
-      )}
-    </>
-  )
-}
-
-// HostCard is the host: its machine state and free memory, the repository
-// the Actions runners serve and the Job containers no Runner was matched
-// to (earlier path), and children below them.
-export function HostCard({ host, activity, now, children }: { host: HostReport; activity?: Activity; now: number; children?: ReactNode }) {
+// HostCard is the host: its machine state and free memory, and children below
+// them.
+export function HostCard({ host, children }: { host: HostReport; children?: ReactNode }) {
   const h = host.host
   const m = host.memory
-  const repo = host.runners.repo
   return (
     <Card className="gap-4 border-border-subtle py-4" data-card="host">
       <CardHeader className="px-4 sm:px-6">
@@ -118,13 +84,6 @@ export function HostCard({ host, activity, now, children }: { host: HostReport; 
             </dd>
           </div>
         </dl>
-        {repo && (
-          <p data-slot="repo" className="text-sm break-words">
-            <span className="text-muted-foreground">Runners serve </span>
-            <span className="font-medium">{repo}</span>
-          </p>
-        )}
-        <HostJobs activity={activity} now={now} />
         {children}
       </CardContent>
     </Card>

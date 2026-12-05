@@ -7,9 +7,9 @@
 import type { HostReport, PersonView, RepoView } from '@/lib/status'
 
 // Loading names what a read is still reading: Result keys (host,
-// latestImage, issues, image, nibfinRun, permission, nibfinRepos, user,
-// repos) and Issue fields (pendingComment, blockedBy, runs). It is empty
-// for a complete read.
+// latestImage, nibfin, user, repos, issues, permission, registered, lastJob,
+// nibfinRepos) and Issue fields (pendingComment, blockedBy, jobs, runs). It
+// is empty for a complete read.
 export type Loading = ReadonlySet<string>
 
 export const complete: Loading = new Set()
@@ -39,7 +39,7 @@ export function dropPartial<T>(shown: Shown<T>): Shown<T> {
   return isComplete(shown) ? shown : { loading: complete }
 }
 
-const noHost: HostReport = { host: {}, memory: { totalKB: 0, availableKB: 0 }, runners: { runners: null }, providers: null }
+const noHost: HostReport = { host: {}, memory: { totalKB: 0, availableKB: 0 }, providers: null }
 
 function obj(v: unknown): Record<string, unknown> {
   return v !== null && typeof v === 'object' ? (v as Record<string, unknown>) : {}
@@ -53,9 +53,7 @@ export function fillRepoView(partial: unknown, repo: string): RepoView {
   return {
     host: noHost,
     latestImage: {},
-    image: { ref: null, latest: null },
     issues: [],
-    nibfinRun: { usesNibfin: false, succeeded: false },
     permission: null,
     nibfinRepos: null,
     ...p,
@@ -87,8 +85,6 @@ const labels: [string, string][] = [
   ['pendingComment', 'pending comments'],
   ['blockedBy', 'blockers'],
   ['permission', 'permission'],
-  ['image', 'image'],
-  ['nibfinRun', 'Nibfin run'],
   ['nibfinRepos', 'repository list'],
   ['host', 'host'],
   ['latestImage', 'latest image'],

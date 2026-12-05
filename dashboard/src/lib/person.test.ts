@@ -3,46 +3,19 @@ import { describe, expect, it } from 'vitest'
 import {
   applyPersonChanges,
   filterNeedsYou,
-  imageState,
   keepSelection,
   needsYou,
+  memoryUse,
   needsYouCount,
   repairing,
   repairingCount,
   replaceIssue,
   runCounts,
-  runnerCounts,
   stageCounts,
 } from '@/lib/person'
-import type { HostReport, PersonView, RepairState, RepoIssues, Run, RunnerState, StatusIssue } from '@/lib/status'
+import type { PersonView, RepairState, RepoIssues, Run, StatusIssue } from '@/lib/status'
 
 const err = { code: 'github_error', message: 'HTTP 502' }
-
-describe('imageState', () => {
-  const latest = { ref: 'ghcr.io/x/img:v2' }
-  it('labels every state with text', () => {
-    expect(imageState({ ref: null, latest: null, error: err }, latest)).toEqual({
-      kind: 'error',
-      tone: 'danger',
-      label: 'Image could not be read',
-      detail: 'github_error: HTTP 502',
-    })
-    expect(imageState({ set: 'none', ref: null, latest: null }, latest)).toMatchObject({ tone: 'neutral', label: 'No Nibfin workflows' })
-    expect(imageState({ set: 'peer', ref: null, latest: null }, latest)).toMatchObject({ tone: 'neutral', label: 'Peer set: no image pin' })
-    expect(imageState({ set: 'execution', ref: null, latest: null }, latest)).toMatchObject({ tone: 'warning', label: 'No valid image pin' })
-    expect(imageState({ set: 'execution', ref: 'a', latest: true }, latest)).toMatchObject({ tone: 'success', label: 'Latest image' })
-    expect(imageState({ set: 'execution', ref: 'a', latest: false }, latest)).toMatchObject({ tone: 'warning', label: 'Not the latest image' })
-    expect(imageState({ set: 'odd', ref: null, latest: null }, latest)).toMatchObject({ tone: 'neutral', label: 'Unknown workflow set odd' })
-  })
-  it('gives the latest image error as the unknown detail', () => {
-    expect(imageState({ set: 'execution', ref: 'a', latest: null }, latest)).toEqual({
-      kind: 'unknown',
-      tone: 'neutral',
-      label: 'Latest image unknown',
-    })
-    expect(imageState({ set: 'execution', ref: 'a', latest: null }, { error: err }).detail).toBe('github_error: HTTP 502')
-  })
-})
 
 function issue(url: string, labels: string[]): StatusIssue {
   return {
@@ -58,13 +31,12 @@ function issue(url: string, labels: string[]): StatusIssue {
 
 const repo = (name: string, issues: StatusIssue[] | null): RepoIssues => ({
   repo: name,
-  image: { set: 'none', ref: null, latest: null },
   issues,
   permission: 'WRITE',
 })
 
 const view = (repos: RepoIssues[] | null): PersonView => ({
-  host: { host: {}, memory: { totalKB: 0, availableKB: 0 }, runners: { runners: [] }, providers: [] },
+  host: { host: {}, memory: { totalKB: 0, availableKB: 0 }, providers: [] },
   latestImage: {},
   githubHost: 'github.com',
   repos,
@@ -208,38 +180,14 @@ describe('runCounts', () => {
   })
 })
 
-describe('runnerCounts', () => {
-  const slot = (over: Partial<RunnerState>): RunnerState => ({
-    slot: 's',
-    provider: 'claude',
-    configured: true,
-    unit: true,
-    enabled: true,
-    active: true,
-    listed: true,
-    status: 'online',
-    busy: false,
-    ...over,
+describe('memoryUse', () => {
+  it('is the memory in use of the total', () => {
+    expect(memoryUse({ totalKB: 8 * 1024 * 1024, availableKB: 2 * 1024 * 1024 })).toEqual({ usedKB: 6 * 1024 * 1024, totalKB: 8 * 1024 * 1024 })
+    expect(memoryUse({ totalKB: 10, availableKB: 20 })).toEqual({ usedKB: 0, totalKB: 10 })
   })
-  const host = (runners: RunnerState[] | null, memory = { totalKB: 8 * 1024 * 1024, availableKB: 2 * 1024 * 1024 }): HostReport => ({
-    host: {},
-    memory,
-    runners: { runners },
-    providers: [],
-  })
-  it('counts online and busy slots like the runner view', () => {
-    const h = host([slot({}), slot({ busy: true }), slot({ status: 'offline', busy: true }), slot({ status: undefined, listed: false })])
-    expect(runnerCounts(h)).toEqual({ github: 'read', online: 2, busy: 1, usedKB: 6 * 1024 * 1024, totalKB: 8 * 1024 * 1024 })
-  })
-  it('says when GitHub was not read or needs admin', () => {
-    const h = host([slot({ status: undefined, listed: false })])
-    expect(runnerCounts({ ...h, runners: { ...h.runners, githubNeedsAdmin: true } }).github).toBe('needs-admin')
-    expect(runnerCounts({ ...h, runners: { ...h.runners, githubError: err } }).github).toBe('error')
-    expect(runnerCounts({ ...h, runners: { ...h.runners, githubError: err, githubNeedsAdmin: true } }).github).toBe('error')
-  })
-  it('gives no memory when it was not read', () => {
-    expect(runnerCounts(host(null, { totalKB: 0, availableKB: 0 }))).toEqual({ github: 'read', online: 0, busy: 0, usedKB: null, totalKB: null })
-    expect(runnerCounts(host([], { totalKB: 100, availableKB: 50, error: err } as HostReport['memory']))).toMatchObject({ usedKB: null, totalKB: null })
+  it('is null when the memory was not read', () => {
+    expect(memoryUse({ totalKB: 0, availableKB: 0 })).toBeNull()
+    expect(memoryUse({ totalKB: 100, availableKB: 50, error: err })).toBeNull()
   })
 })
 
