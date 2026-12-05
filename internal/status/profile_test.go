@@ -9,9 +9,8 @@ import (
 	"github.com/taco3064/gh-nibfin/internal/profile"
 )
 
-// With a test profile status always takes the Worker route: the Actions
-// runners and workflow files belong to no profile.
-func TestProfileNeverTakesTheEarlierRoute(t *testing.T) {
+// With a test profile status names the profile in what is missing.
+func TestProfileRoutes(t *testing.T) {
 	absent := func() *fakeProbe { return &fakeProbe{state: op.HostAbsent} }
 	for _, tc := range []struct {
 		name string
@@ -48,7 +47,6 @@ func TestProfileStatusWithoutTheGhUser(t *testing.T) {
 	setup(t, workerRoutes())
 	t.Setenv(profile.Env, "e2e")
 	useRoute(t, &routeFixture{callerErr: op.Errorf(op.CodeGitHubAPIFailed, "boom")})
-	readHost = func(context.Context) op.HostReport { t.Error("earlier host read"); return op.HostReport{} }
 	for _, view := range []string{"", "github.com/o/r"} {
 		res := run(t, view)
 		m := decodeRes(t, res)

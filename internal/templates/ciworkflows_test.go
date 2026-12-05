@@ -191,10 +191,3 @@ func TestOldWorkflows(t *testing.T) {
 		t.Errorf("OldWorkflows = %q", got)
 	}
 }
-
-func TestImageRefs(t *testing.T) {
-	job := "env:\n  IMAGE_REF: a\n  OTHER: x\n  IMAGE_REF: b\n"
-	if got := ImageRefs([]byte(job)); !slices.Equal(got, []string{"a", "b"}) {
-		t.Errorf("ImageRefs = %q", got)
-	}
-}

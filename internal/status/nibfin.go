@@ -11,12 +11,8 @@ import (
 	ws "github.com/taco3064/gh-nibfin/internal/setup"
 )
 
-// This file routes status between the earlier sources (Actions runners and
-// runs, nibfin-issue.yml) and the Nibfin Worker route (Proposal R5.43–R5.50,
-// R5.89, R5.90), and reads the Worker side of the latter. Accounts without
-// setup and without nibfin-host on this host keep the earlier sources.
-// With a test profile status always takes the Worker route: the earlier
-// sources belong to no profile.
+// This file decides which Nibfin Worker data status reads and reads it
+// (Proposal R5.43–R5.50, R5.89, R5.90).
 //
 // status never signs in to Cloudflare: with the gh user's nibfin-host here
 // it reads the Worker its settings name with its host key; without it, the
@@ -24,28 +20,27 @@ import (
 
 // SchemaVersion is the version of the status --json format. The format
 // before it was versioned counts as 1.
-const SchemaVersion = 2
+const SchemaVersion = 3
 
 // workerGitHub is the only GitHub host with Nibfin Workers, whose
 // registrations name repositories there.
 const workerGitHub = ws.GitHubHost
 
-// The paths and sources of NibfinReport.
+// The path and sources of NibfinReport.
 const (
-	PathWorker  = "worker"
-	PathEarlier = "earlier"
-	SourceHost  = "host"
-	SourceGist  = "gist"
+	PathWorker = "worker"
+	SourceHost = "host"
+	SourceGist = "gist"
 )
 
-// NibfinReport is how status found the data it shows: the path, the
-// nibfin-host state of this host and the Workers it read.
+// NibfinReport is how status found the data it shows: the nibfin-host
+// state of this host and the Workers it read.
 type NibfinReport struct {
-	// Path is worker (nibfin-host and the Nibfin Worker) or earlier (the
-	// Actions runners and runs).
+	// Path is always worker: the data comes from nibfin-host and the Nibfin
+	// Worker.
 	Path string `json:"path"`
-	// Source is, on the Worker path, host (this host's nibfin-host and its
-	// Worker) or gist (the Workers of the gh user's record gist).
+	// Source is host (this host's nibfin-host and its Worker) or gist (the
+	// Workers of the gh user's record gist).
 	Source string `json:"source,omitempty"`
 	// Host is present, absent or unknown: whether this host was read and
 	// has the gh user's nibfin-host. HostError says why it is unknown.
@@ -55,7 +50,7 @@ type NibfinReport struct {
 	Note string `json:"note,omitempty"`
 	// Error is a routing or record lookup failure.
 	Error *op.Error `json:"error,omitempty"`
-	// Workers are the Workers read on the Worker path.
+	// Workers are the Workers read.
 	Workers []WorkerReport `json:"workers,omitempty"`
 }
 
@@ -227,7 +222,7 @@ type nibfinWorker interface {
 }
 
 // routing is the outcome of route: the report, the gh user and what the
-// Worker path reads from.
+// Workers are read from.
 type routing struct {
 	report NibfinReport
 	caller op.Caller
@@ -238,26 +233,19 @@ type routing struct {
 	workers []nibfinWorker
 }
 
-func (rt *routing) worker() bool { return rt.report.Path == PathWorker }
-
 // route reads the gh user, this host's nibfin-host and, when needed, the
-// record gist, and decides the path. The first rule that holds decides:
-// the user's nibfin-host here (source host); setup has run for the user,
-// or their gist holds a record file (source gist); else the earlier path.
-// With a profile the last case is the gist source too, with an error that
-// says what the profile needs.
+// record gist, and decides the source: the user's nibfin-host here (source
+// host), else the Workers of their record gist (source gist). A gist source
+// without any Worker to read carries an error that says what is missing.
 func route(ctx context.Context) *routing {
-	rt := &routing{report: NibfinReport{Path: PathEarlier, Host: op.HostUnknown}}
+	rt := &routing{report: NibfinReport{Path: PathWorker, Source: SourceGist, Host: op.HostUnknown}}
 	c, err := readCaller(ctx)
 	if err != nil {
 		e := op.AsError(err)
 		rt.report.Error = e
 		rt.report.HostError = op.AsError(op.Errorf(e.Code, "the gh user could not be read, so their nibfin-host on this host is unknown: %v", e))
-		if profile.Name() != "" {
-			rt.report.Path, rt.report.Source = PathWorker, SourceGist
-			rt.probe = realProbe{op.UnreadNibfinHost(rt.report.HostError)}
-			rt.report.Note = gistNote(rt.report.Host, rt.report.HostError)
-		}
+		rt.probe = realProbe{op.UnreadNibfinHost(rt.report.HostError)}
+		rt.report.Note = gistNote(rt.report.Host, rt.report.HostError)
 		return rt
 	}
 	rt.caller, rt.callerOK = c, true
@@ -265,19 +253,10 @@ func route(ctx context.Context) *routing {
 	state, herr := rt.probe.State()
 	rt.report.Host, rt.report.HostError = state, herr
 	if state == op.HostPresent {
-		rt.report.Path, rt.report.Source = PathWorker, SourceHost
+		rt.report.Source = SourceHost
 		return rt
 	}
 	workers, invalid, err := listWorkers(ctx)
-	prof := profile.Name()
-	if err != nil && !c.SetupAccount && prof == "" {
-		rt.report.Error = op.AsError(err)
-		return rt
-	}
-	if !c.SetupAccount && len(workers)+len(invalid) == 0 && prof == "" {
-		return rt
-	}
-	rt.report.Path, rt.report.Source = PathWorker, SourceGist
 	rt.workers = workers
 	rt.report.Note = gistNote(state, herr)
 	switch {
@@ -285,8 +264,12 @@ func route(ctx context.Context) *routing {
 		rt.report.Error = op.AsError(err)
 	case len(invalid) > 0:
 		rt.report.Error = op.AsError(op.Errorf(op.CodeWorkerMissing, "%s; run gh nibfin setup again to rewrite them", strings.Join(invalid, "; ")))
-	case len(workers) == 0 && prof != "" && !c.SetupAccount:
-		rt.report.Error = op.AsError(op.Errorf(op.CodeWorkerMissing, "the profile %s has no Nibfin App and no Worker record; run gh nibfin setup or gh nibfin runner add first", prof))
+	case len(workers) == 0 && !c.SetupAccount:
+		who := "this gh account"
+		if prof := profile.Name(); prof != "" {
+			who = "the profile " + prof
+		}
+		rt.report.Error = op.AsError(op.Errorf(op.CodeWorkerMissing, "%s has no Nibfin App and no Worker record; run gh nibfin setup or gh nibfin runner add first", who))
 	case len(workers) == 0:
 		rt.report.Error = op.AsError(op.Errorf(op.CodeWorkerMissing, "no Nibfin Worker record in your gists; run gh nibfin setup"))
 	}
@@ -314,9 +297,9 @@ func (rt *routing) noRecords() *op.Error {
 	return op.AsError(op.Errorf(code, "%s", rt.report.Note))
 }
 
-// readWorkers reads the Workers of the Worker path into the report: on the
-// host source the Worker of this host's settings with its host key, on the
-// gist source every recorded Worker without it.
+// readWorkers reads the Workers into the report: on the host source the
+// Worker of this host's settings with its host key, on the gist source every
+// recorded Worker without it.
 func (rt *routing) readWorkers(ctx context.Context) {
 	rt.report.Workers = []WorkerReport{}
 	if rt.report.Source == SourceHost {
@@ -413,20 +396,18 @@ func registrations(ctx context.Context, w nibfinWorker) ([]Registration, *op.Err
 	return out, nil
 }
 
-// ReadNibfin reads the routing and the Workers of the Worker path without
-// the rest of status, for the Dashboard's live updates.
+// ReadNibfin reads the routing and the Workers without the rest of status,
+// for the Dashboard's live updates.
 func ReadNibfin(ctx context.Context) NibfinReport {
 	rt := route(ctx)
-	if rt.worker() {
-		rt.readWorkers(ctx)
-	}
+	rt.readWorkers(ctx)
 	return rt.report
 }
 
 // records are the job records of the host source's Worker, and why they
 // are missing.
 func (n *NibfinReport) records() ([]WorkerRecord, *op.Error) {
-	if n.Path != PathWorker || len(n.Workers) == 0 {
+	if len(n.Workers) == 0 {
 		return nil, op.AsError(op.Errorf(op.CodeWorkerMissing, "no Nibfin Worker was read"))
 	}
 	if n.Source != SourceHost {
@@ -468,7 +449,7 @@ func newer(a, b string) bool {
 	return ta.After(tb)
 }
 
-// fillJobs sets every Issue's jobs on the Worker path.
+// fillJobs sets every Issue's jobs.
 func fillJobs(n *NibfinReport, host *op.HostReport, groups []*repoGroup) {
 	var nh *op.NibfinHostReport
 	if host != nil {

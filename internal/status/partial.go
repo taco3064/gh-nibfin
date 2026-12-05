@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
-	"strings"
 	"sync"
 
 	"github.com/taco3064/gh-nibfin/internal/op"
@@ -14,7 +13,7 @@ import (
 // res is a copy: every value is its JSON, so nothing in it changes after
 // the call. loading names the Result keys still being read and, for the
 // Issues, the Issue fields still being read (pendingComment, blockedBy and
-// runs).
+// jobs).
 type Partial func(res op.Result, loading []string)
 
 type partialKey struct{}
@@ -111,36 +110,6 @@ func (p *progress) done(keys ...string) {
 	p.sink(res, slices.Clone(p.loading))
 }
 
-// withLatest compares a read pin with the latest image once both are known.
-func withLatest(img RepoImage, latest *LatestImage) RepoImage {
-	img.Latest = nil
-	if img.Ref != nil && latest != nil && latest.Ref != "" {
-		same := *img.Ref == latest.Ref
-		img.Latest = &same
-	}
-	return img
-}
-
-// withExecution marks the execution repository among repos once the host's
-// runner report is known; ghHost is the reader's host. On the Worker path
-// no Actions runner serves a repository, so it stays nil.
-func withExecution(repos []NibfinRepo, host *op.HostReport, ghHost string, worker bool) []NibfinRepo {
-	if repos == nil {
-		return nil
-	}
-	out := slices.Clone(repos)
-	for i := range out {
-		out[i].Execution = nil
-		if worker || host == nil || host.Runners.Error != nil {
-			continue
-		}
-		exec := host.Runners.Repo
-		is := exec != "" && strings.EqualFold(ghHost+"/"+out[i].Repo, exec)
-		out[i].Execution = &is
-	}
-	return out
-}
-
 func cloneIssues(in []Issue) []Issue {
 	if in == nil {
 		return nil
@@ -164,21 +133,18 @@ func nibfinResult(res op.Result, nr NibfinReport) {
 
 // repoRead is the GitHub part of the repository view as read so far.
 type repoRead struct {
-	ghHost    string
 	repo      string // HOST/OWNER/REPO
 	listed    bool
 	issues    []Issue
 	issuesErr *op.Error
-	image     *RepoImage
-	run       *NibfinRun
 	permRead  bool
 	perm      *string
 	permErr   *op.Error
 	reposRead bool
 	repos     []NibfinRepo
 	reposErr  *op.Error
-	// nr is the routing and the Workers read; the rest is the Worker
-	// path's: the registration and the last job.
+	// nr is the routing and the Workers read; the rest is read from them:
+	// the registration and the last job.
 	nr         NibfinReport
 	regRead    bool
 	registered *bool
@@ -202,14 +168,6 @@ func (d *repoRead) registration(repo string) {
 func (d *repoRead) clone() builder {
 	c := *d
 	c.issues = cloneIssues(d.issues)
-	if d.image != nil {
-		img := *d.image
-		c.image = &img
-	}
-	if d.run != nil {
-		run := *d.run
-		c.run = &run
-	}
 	c.repos = slices.Clone(d.repos)
 	return c.result
 }
@@ -223,17 +181,11 @@ func (d repoRead) result(host *op.HostReport, latest *LatestImage) op.Result {
 	if latest != nil {
 		res["latestImage"] = *latest
 	}
-	if d.image != nil {
-		res["image"] = withLatest(*d.image, latest)
-	}
 	if d.listed {
 		res["issues"] = d.issues
 		if d.issuesErr != nil {
 			res["issuesError"] = d.issuesErr
 		}
-	}
-	if d.run != nil {
-		res["nibfinRun"] = *d.run
 	}
 	if d.permRead {
 		res["permission"] = d.perm
@@ -261,7 +213,7 @@ func (d repoRead) result(host *op.HostReport, latest *LatestImage) op.Result {
 		}
 	}
 	if d.reposRead {
-		res["nibfinRepos"] = withExecution(d.repos, host, d.ghHost, d.nr.Path == PathWorker)
+		res["nibfinRepos"] = d.repos
 		if d.reposErr != nil {
 			res["nibfinReposError"] = d.reposErr
 		}
@@ -313,18 +265,14 @@ func (d personRead) result(host *op.HostReport, latest *LatestImage) op.Result {
 		}
 	}
 	if d.listed {
-		repos := slices.Clone(d.repos)
-		for i := range repos {
-			repos[i].Image = withLatest(repos[i].Image, latest)
-		}
-		res["repos"] = repos
+		res["repos"] = d.repos
 		res["truncated"] = d.truncated
 		if d.issuesErr != nil {
 			res["issuesError"] = d.issuesErr
 		}
 	}
 	if d.reposRead {
-		res["nibfinRepos"] = withExecution(d.nibfin, host, d.ghHost, d.nr.Path == PathWorker)
+		res["nibfinRepos"] = d.nibfin
 		if d.nibfinErr != nil {
 			res["nibfinReposError"] = d.nibfinErr
 		}

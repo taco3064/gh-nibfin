@@ -176,11 +176,9 @@ func TestRunnerAddHostRefusals(t *testing.T) {
 	}
 }
 
-// The autostart entry goes with the last nibfin-host slot even when an
-// Actions runner slot directory is still on the host.
-func TestRunnerRemoveTakesTheEntryDespiteAnActionsRunner(t *testing.T) {
-	f := &fakeHost{volumes: map[string]bool{}, entry: current(winEntry()),
-		slots: map[string]*fakeSlot{"claude-1": done(hostName("claude-1"), "https://github.com/o/r")}}
+// The autostart entry goes with the last nibfin-host slot.
+func TestRunnerRemoveTakesTheEntryWithTheLastSlot(t *testing.T) {
+	f := &fakeHost{volumes: map[string]bool{}, entry: current(winEntry())}
 	n := newNFFake(t, f)
 	useSide(t, false)
 	n.installed(t, `{"worker":"`+nfWorker+`","user":42,"name":"box","image":"`+nfImage+`","providers":{"claude":{"slots":1}}}`, nfImage)
@@ -190,21 +188,21 @@ func TestRunnerRemoveTakesTheEntryDespiteAnActionsRunner(t *testing.T) {
 	}
 }
 
-func TestReadHostAutostart(t *testing.T) {
+func TestHostBaseAutostart(t *testing.T) {
+	read := func(f *fakeHost) AutostartReport {
+		rep, _ := hostBase(context.Background(), f, nil)
+		return rep.Autostart
+	}
 	f := &fakeHost{stopped: true, vm: true, entry: current(winEntry())}
-	useRunnerHost(t, f)
-	rep := ReadHost(context.Background())
-	if rep.Autostart != (AutostartReport{Kind: "task", Name: host.TaskName, Present: true, Current: true}) || f.starts != 0 || f.autoStarts != 0 {
-		t.Errorf("autostart = %+v", rep.Autostart)
+	if a := read(f); a != (AutostartReport{Kind: "task", Name: host.TaskName, Present: true, Current: true}) || f.starts != 0 || f.autoStarts != 0 {
+		t.Errorf("autostart = %+v", a)
 	}
 	f.entryErr = &hostErr{host.ErrAutostart}
-	if rep = ReadHost(context.Background()); Code(rep.Autostart.Error) != CodeAutostartFailed {
-		t.Errorf("error = %+v", rep.Autostart)
+	if a := read(f); Code(a.Error) != CodeAutostartFailed {
+		t.Errorf("error = %+v", a)
 	}
-	f2 := &fakeHost{}
-	useRunnerHost(t, f2)
-	if rep = ReadHost(context.Background()); rep.Autostart != (AutostartReport{}) {
-		t.Errorf("linux = %+v", rep.Autostart)
+	if a := read(&fakeHost{}); a != (AutostartReport{}) {
+		t.Errorf("linux = %+v", a)
 	}
 }
 

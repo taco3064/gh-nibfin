@@ -2,47 +2,32 @@ package live
 
 import (
 	"context"
-	"strings"
 	"sync"
 
 	"github.com/taco3064/gh-nibfin/internal/op"
 	"github.com/taco3064/gh-nibfin/internal/status"
 )
 
-// On status's Worker path the local changes come from nibfin-host's own
-// push feed (nibfin host status --follow, Proposal R9.23) instead of podman
-// events: each new status.json is sent as a nibfinHost event, and a job
-// that starts, ends or changes state re-reads its Issue. A job that ends or
-// changes state also re-reads the Worker once, so the Issue gets the
-// Worker's new record. The feed is not restarted on a timer; the next
-// stream starts it again.
-
-// The ways Watch follows local changes, chosen from the first snapshot.
-const (
-	localPodman = iota // podman events, on the earlier path
-	localHost          // nibfin-host's push feed
-	localNone          // nothing: no nibfin-host here, or it is unreadable
-)
+// The local changes come from nibfin-host's own push feed (nibfin host
+// status --follow, Proposal R9.23): each new status.json is sent as a
+// nibfinHost event, and a job that starts, ends or changes state re-reads
+// its Issue. A job that ends or changes state also re-reads the Worker once,
+// so the Issue gets the Worker's new record. The feed is not restarted on a
+// timer; the next stream starts it again.
 
 // startLocal starts following local changes the way the first snapshot's
-// routing calls for. An unreadable host follows nothing and says why.
+// routing calls for: this host's nibfin-host is followed; without one there
+// is nothing to follow, and an unreadable host says why.
 func (w *watcher) startLocal(ctx context.Context, wg *sync.WaitGroup) {
 	w.mu.Lock()
 	n := w.v.nr
 	w.mu.Unlock()
 	switch {
-	case n.Path != status.PathWorker:
-		w.local = localPodman
-		w.startPodman(ctx, wg)
 	case n.Host == op.HostPresent && w.d.FollowHost != nil:
-		w.local = localHost
 		w.startFollow(ctx, wg)
 	case n.Host == op.HostUnknown:
-		w.local = localNone
 		off := false
 		w.send(Event{Event: "nibfinHost", Watching: &off, Error: n.HostError})
-	default:
-		w.local = localNone
 	}
 }
 
@@ -122,12 +107,9 @@ func jobChanges(prev, cur *op.NibfinHostReport) (keys []string, ended bool) {
 	return keys, ended
 }
 
-// withJobs gives a re-read Issue its jobs on the Worker path, from the
-// Worker report and the nibfin-host report Watch holds.
+// withJobs gives a re-read Issue its jobs, from the Worker report and the
+// nibfin-host report Watch holds.
 func withJobs(v view, repo string, is status.Issue) status.Issue {
-	if v.nr.Path != status.PathWorker {
-		return is
-	}
 	is.Jobs, is.JobsError = status.IssueJobs(&v.nr, v.nh, repo, is.Number)
 	return is
 }
@@ -138,7 +120,7 @@ func (w *watcher) refreshNibfin(ctx context.Context) {
 		return
 	}
 	n := w.d.ReadNibfin(ctx)
-	if ctx.Err() != nil || !strings.EqualFold(n.Path, status.PathWorker) {
+	if ctx.Err() != nil {
 		return
 	}
 	w.mu.Lock()

@@ -19,8 +19,6 @@ import (
 type answer struct {
 	status int
 	etag   string
-	// date is GitHub's Date header; zero when missing.
-	date time.Time
 	// poll is the x-poll-interval GitHub asks for; zero when absent.
 	poll time.Duration
 	body []byte
@@ -89,9 +87,6 @@ func (g restGetter) get(ctx context.Context, path, etag string) (answer, error) 
 
 func answerOf(status int, h http.Header, body []byte) answer {
 	a := answer{status: status, etag: h.Get("ETag"), body: body}
-	if t, err := http.ParseTime(h.Get("Date")); err == nil {
-		a.date = t
-	}
 	if n, err := strconv.Atoi(strings.TrimSpace(h.Get("X-Poll-Interval"))); err == nil && n > 0 {
 		a.poll = time.Duration(n) * time.Second
 	}

@@ -30,20 +30,12 @@ func single(repo string, n int, state string, assignees []string, labels ...stri
 
 func readIssue(t *testing.T, repo string, n int) (Issue, bool, *op.Error) {
 	t.Helper()
-	return ReadIssue(context.Background(), "github.com", "me", op.RunnersReport{Repo: "github.com/e/exec"}, repo, n)
+	return ReadIssue(context.Background(), "github.com", "me", repo, n)
 }
 
 func TestReadIssueListed(t *testing.T) {
 	routes := map[string]any{
 		"repos/a/one/issues/3": single("a/one", 3, "open", []string{"other", "ME"}, "Scope", "pending", "pause"),
-		// a/one#3 was created 2026-11-04.
-		runsPath("a/one", ">=2026-11-04T00:00:00+00:00", 1): map[string]any{"workflow_runs": []any{
-			runJSONOf("Nibfin · a/one#3 · wake", "2026-11-05T00:00:00Z", "https://github.com/a/one/actions/runs/1"),
-			runJSONOf("Nibfin · a/one#4 · wake", "2026-11-06T00:00:00Z", "https://github.com/a/one/actions/runs/2"),
-		}},
-		runsPath("e/exec", ">=2026-11-04T00:00:00+00:00", 1): map[string]any{"workflow_runs": []any{
-			runJSONOf("Nibfin · a/one#3 · deliver", "2026-11-07T00:00:00Z", "https://github.com/e/exec/actions/runs/9"),
-		}},
 		"repos/a/one/issues/3/events?per_page=100&page=1": []any{
 			map[string]any{"event": "labeled", "created_at": "2026-11-05T00:00:00Z", "actor": map[string]any{"id": 7}, "label": map[string]any{"name": "pending"}},
 		},
@@ -67,53 +59,18 @@ func TestReadIssueListed(t *testing.T) {
 	if len(is.BlockedBy) != 1 || is.BlockedBy[0].Repo != "b/two" || is.BlockedBy[0].Number != 9 || is.BlockedByError != nil {
 		t.Errorf("blockers = %+v, %v", is.BlockedBy, is.BlockedByError)
 	}
-	var urls []string
-	for _, r := range is.Runs {
-		urls = append(urls, r.URL)
-	}
-	if !reflect.DeepEqual(urls, []string{"https://github.com/e/exec/actions/runs/9", "https://github.com/a/one/actions/runs/1"}) || is.RunsError != nil {
-		t.Errorf("runs = %v, %v", urls, is.RunsError)
+	if is.Runs == nil || len(is.Runs) != 0 || is.RunsError != nil {
+		t.Errorf("runs = %#v, %v", is.Runs, is.RunsError)
 	}
 	if !reflect.DeepEqual(fx.hosts, []string{"github.com"}) {
 		t.Errorf("REST hosts = %v", fx.hosts)
 	}
 	for _, g := range fx.gh.gets {
-		if strings.HasPrefix(g, "search/") || g == "user" || strings.Contains(g, "/contents/") {
+		if strings.HasPrefix(g, "search/") || g == "user" {
 			t.Errorf("ReadIssue read %s", g)
 		}
 	}
-}
-
-// TestReadWorkerIssue: on the Worker path the re-read Issue keeps its
-// pending comment and blockers but reads no Actions runs.
-func TestReadWorkerIssue(t *testing.T) {
-	routes := map[string]any{
-		"repos/a/one/issues/3": single("a/one", 3, "open", []string{"me"}, "scope", "pending"),
-		"repos/a/one/issues/3/events?per_page=100&page=1": []any{
-			map[string]any{"event": "labeled", "created_at": "2026-11-05T00:00:00Z", "actor": map[string]any{"id": 7}, "label": map[string]any{"name": "pending"}},
-		},
-		"repos/a/one/issues/3/comments?per_page=100&page=1": []any{
-			map[string]any{"id": 1, "user": map[string]any{"id": 7}, "body": repair.PendingMarker + "\nwhy", "html_url": "https://github.com/a/one/issues/3#c1", "created_at": "2026-11-05T00:00:01Z"},
-		},
-	}
-	fx := setup(t, routes)
-	fx.graph.repo("a/one", "WRITE").blockers[3] = []map[string]any{blocker("b/two", 9, "OPEN")}
-
-	is, listed, err := ReadWorkerIssue(context.Background(), "github.com", "me", op.RunnersReport{Runners: []op.RunnerState{}}, "a/one", 3)
-	if err != nil || !listed {
-		t.Fatalf("ReadWorkerIssue = %v, %v", listed, err)
-	}
-	if !is.Pending || is.PendingComment != "https://github.com/a/one/issues/3#c1" || len(is.BlockedBy) != 1 {
-		t.Errorf("issue = %+v", is)
-	}
-	if is.Runs == nil || len(is.Runs) != 0 || is.RunsError != nil {
-		t.Errorf("runs = %#v, %v", is.Runs, is.RunsError)
-	}
-	for _, g := range fx.gh.gets {
-		if strings.Contains(g, "/actions/") {
-			t.Errorf("ReadWorkerIssue read %s", g)
-		}
-	}
+	noEarlierReads(t, fx)
 }
 
 // TestListedRequest: an open request Issue without scope is in the person

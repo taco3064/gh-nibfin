@@ -12,7 +12,6 @@ import (
 func workerHost() op.HostReport {
 	yes := true
 	h := hostReport()
-	h.Runners = op.RunnersReport{Runners: []op.RunnerState{}}
 	h.NibfinHost = &op.NibfinHostReport{Installed: &yes, Service: "active", Image: digestA, Name: "box",
 		Link:  &op.HostLink{State: "connected", Since: "2026-12-01T10:00:00Z"},
 		Slots: []op.HostSlot{{Provider: "claude", Total: 2, Busy: 1}},
@@ -53,7 +52,7 @@ func TestStatusWorkerPersonText(t *testing.T) {
 		}
 	}
 	if strings.Contains(out, "runners") || strings.Contains(out, "o/r  image") {
-		t.Errorf("earlier sections on the Worker path:\n%s", out)
+		t.Errorf("Actions runners or pinned images:\n%s", out)
 	}
 }
 

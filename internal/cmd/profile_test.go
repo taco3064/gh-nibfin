@@ -50,16 +50,3 @@ func TestProfileIsInNoCommandText(t *testing.T) {
 		}
 	}
 }
-
-// The Dashboard's Runner activity reads the Actions runners, which no
-// profile has.
-func TestProfileDashboardHasNoActionsActivity(t *testing.T) {
-	t.Setenv(profile.Env, "e2e")
-	if dashboardActivity() != nil {
-		t.Error("activity with a profile")
-	}
-	t.Setenv(profile.Env, "")
-	if dashboardActivity() == nil {
-		t.Error("no activity without one")
-	}
-}

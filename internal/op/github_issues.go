@@ -19,29 +19,10 @@ type ghUser struct {
 	Login string `json:"login"`
 }
 
-// repoPerms are the current gh login's permissions on a repository.
-type repoPerms struct {
-	Admin bool `json:"admin"`
-	Push  bool `json:"push"`
-}
-
 // ghComment is an Issue comment.
 type ghComment struct {
 	ID   int64  `json:"id"`
 	Body string `json:"body"`
-}
-
-func (g restGitHub) RepoPermissions(ctx context.Context, repo string) (repoPerms, error) {
-	var r struct {
-		Permissions repoPerms `json:"permissions"`
-	}
-	err := g.c.DoWithContext(ctx, http.MethodGet, repoPath(repo), nil, &r)
-	if notFound(err) {
-		// GitHub hides a repository the login cannot see: it has no
-		// permissions there.
-		return repoPerms{}, nil
-	}
-	return r.Permissions, apiError("read the permissions on "+repo, err)
 }
 
 // CreateCommentID comments once and returns the comment's id: after a failed

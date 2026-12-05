@@ -6,14 +6,13 @@ import (
 	"github.com/taco3064/gh-nibfin/internal/host"
 )
 
-// hostBase is the part of the host report every status path reads the same
-// way: the host itself and its autostart entry, the latter read from the
+// hostBase is the part of the host report read from the host without
+// nibfin-host: the host itself and its autostart entry, the latter read from the
 // host scheduler or launchd, also on a stopped machine. A host that cannot
 // be detected puts its error into every part, and a stopped machine puts
 // machine_stopped into memory and the providers; running is false then.
-// Runners stays empty, without an error; each path fills it.
 func hostBase(ctx context.Context, h runnerHost, detectErr error) (rep HostReport, running bool) {
-	rep = HostReport{Runners: RunnersReport{Runners: []RunnerState{}}, Providers: []ProviderReport{}}
+	rep = HostReport{Providers: []ProviderReport{}}
 	if detectErr != nil {
 		e := AsError(detectErr)
 		rep.Host.Error, rep.Memory.Error, rep.Autostart.Error = e, e, e

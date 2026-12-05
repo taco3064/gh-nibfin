@@ -206,14 +206,25 @@ func TestSchemaDocument(t *testing.T) {
 		t.Errorf("oneOf = %s", got)
 	}
 	defs := doc["$defs"].(map[string]any)
-	for _, k := range []string{"status.Issue", "status.Blocker", "status.Run", "status.NibfinRepo", "op.HostReport", "op.RunnerState", "op.Error"} {
+	for _, k := range []string{"status.Issue", "status.Blocker", "status.Run", "status.NibfinRepo", "op.HostReport", "op.Error"} {
 		if defs[k] == nil {
 			t.Errorf("no %s", k)
 		}
 	}
-	// The embedded runners.Runner is promoted; its json:"-" fields are not.
-	rs := defs["op.RunnerState"].(map[string]any)["properties"].(map[string]any)
-	if rs["slot"] == nil || rs["listed"] == nil || rs["Number"] != nil || rs["Dir"] != nil || rs["Runner"] != nil {
-		t.Errorf("RunnerState = %v", rs)
+	// The public Live Worker fills an Issue's runs into this schema.
+	issue := defs["status.Issue"].(map[string]any)["properties"].(map[string]any)
+	if issue["runs"] == nil || issue["runsError"] == nil || issue["runsTruncated"] == nil {
+		t.Errorf("Issue = %v", issue)
+	}
+	// Status reads no Actions runners, workflow files or image pins.
+	for def, key := range map[string]string{"op.HostReport": "runners", "status.NibfinRepo": "execution", "status.RepoIssues": "image", "status.RepoView": "nibfinRun"} {
+		if defs[def].(map[string]any)["properties"].(map[string]any)[key] != nil {
+			t.Errorf("%s has %s", def, key)
+		}
+	}
+	for _, k := range []string{"status.RepoImage", "status.NibfinRun", "status.PullRequest", "op.RunnersReport", "op.RunnerState"} {
+		if defs[k] != nil {
+			t.Errorf("%s is described", k)
+		}
 	}
 }

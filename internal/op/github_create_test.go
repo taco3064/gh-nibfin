@@ -106,35 +106,3 @@ func TestCreateCommentID(t *testing.T) {
 		t.Fatalf("lost answer: %d %v, %d sends", id, err, s.sends)
 	}
 }
-
-func TestRepoPermissionsREST(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/api/v3/repos/o/r":
-			io.WriteString(w, `{"permissions":{"admin":false,"push":true}}`)
-		case "/api/v3/repos/o/hidden":
-			w.WriteHeader(http.StatusNotFound)
-			io.WriteString(w, `{"message":"Not Found"}`)
-		default:
-			w.WriteHeader(http.StatusBadGateway)
-			io.WriteString(w, `{"message":"Bad Gateway"}`)
-		}
-	}))
-	defer srv.Close()
-	u, _ := url.Parse(srv.URL)
-	c, err := api.NewRESTClient(api.ClientOptions{Host: "ghe.example", AuthToken: "x", Transport: rewrite{u}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	g := restGitHub{c}
-	ctx := context.Background()
-	if p, err := g.RepoPermissions(ctx, "ghe.example/o/r"); err != nil || p != (repoPerms{Push: true}) {
-		t.Errorf("write: %+v, %v", p, err)
-	}
-	if p, err := g.RepoPermissions(ctx, "ghe.example/o/hidden"); err != nil || p != (repoPerms{}) {
-		t.Errorf("hidden: %+v, %v", p, err)
-	}
-	if _, err := g.RepoPermissions(ctx, "ghe.example/o/down"); Code(err) != CodeGitHubAPIFailed || !strings.Contains(err.Error(), "502") {
-		t.Errorf("502: %v", err)
-	}
-}
