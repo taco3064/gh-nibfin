@@ -15,7 +15,7 @@ import (
 )
 
 // A test profile has its own nibfin-host beside the one without a profile:
-// its commands never touch the other, and never the Actions runners.
+// its commands never touch the other.
 
 const profileWorker = "https://nibfin-42-e2e.octo.workers.dev"
 
@@ -196,177 +196,28 @@ func profileLine(name, settings string) string {
 	return "host " + name + " b64:" + b64(settings) + " 1 - active \n"
 }
 
-const (
-	busyProfile = `{"providers":{"claude":{"slots":1}}}`
-	idleProfile = `{"providers":{"claude":{"slots":0}}}`
-)
-
-// Without a profile, removing the Actions runners keeps the autostart entry a
-// profile's nibfin-host needs.
-func TestRunnerRemoveKeepsAutostartForAProfileHost(t *testing.T) {
+// With a profile every stop names the profile and no command reads the other
+// set or the Actions runners: it says what the profile needs first.
+func TestProfileStopsNameTheProfile(t *testing.T) {
 	ctx := context.Background()
-	hostsRead := func(f *fakeHost) int {
-		n := 0
-		for _, s := range f.shells {
-			if s.script == "hosts" {
-				n++
-			}
-		}
-		return n
-	}
-	last := func(t *testing.T, lines ...string) *fakeHost {
-		t.Helper()
-		f := &fakeHost{vm: true, wsl: true, entry: current(winEntry()), volumes: map[string]bool{"codex": true},
-			slots: map[string]*fakeSlot{"codex-1": done(hostName("codex-1"), "https://github.com/o/r")}, hostLines: lines}
-		useRunnerHost(t, f).gh.regs = []*fakeReg{reg(1, hostName("codex-1"), "github.com/o/r", false)}
-		return f
-	}
-	remove := func() Operation { return RunnerRemove(RunnerRemoveParams{Provider: "codex"}) }
-
-	t.Run("last Actions runner", func(t *testing.T) {
-		for _, line := range []string{profileLine("42-e2e", busyProfile), profileLine("7-qa", busyProfile)} {
-			f := last(t, line)
-			p, r, err := Run(ctx, remove(), &yes{})
-			if err != nil {
-				t.Fatalf("remove: %v %v", err, r)
-			}
-			confirmedAll(t, r)
-			if _, ok := findStep(p.Steps, actRemoveAutostart); ok || !f.entry.Present || len(f.slots) != 0 {
-				t.Errorf("plan %v events %v", steps(p), f.events)
-			}
-		}
-	})
-	t.Run("an instance that needs nothing", func(t *testing.T) {
-		// Without a profile, another user's instance does not count here.
-		f := last(t, profileLine("42-e2e", idleProfile), profileLine("7", busyProfile))
-		p, r, err := Run(ctx, remove(), &yes{})
-		if _, ok := findStep(p.Steps, actRemoveAutostart); err != nil || !ok || f.entry.Present {
-			t.Errorf("remove: %v %v %v", err, steps(p), r)
-		}
-	})
-	t.Run("no runner of the provider", func(t *testing.T) {
-		f := &fakeHost{vm: true, wsl: true, entry: current(winEntry()), volumes: map[string]bool{}, slots: map[string]*fakeSlot{}, hostLines: []string{profileLine("42-e2e", busyProfile)}}
-		useRunnerHost(t, f)
-		if _, err := remove().Plan(ctx); Code(err) != CodeNoRunners || !f.entry.Present {
-			t.Errorf("k = 0: %v", err)
-		}
-		f.hostLines = nil
-		if p, err := remove().Plan(ctx); err != nil || !hasStep(p.Steps, actRemoveAutostart) {
-			t.Errorf("k = 0 without a profile's host: %v %v", err, steps(p))
-		}
-	})
-	t.Run("stopped machine", func(t *testing.T) {
-		f := last(t, profileLine("42-e2e", busyProfile))
-		f.stopped = true
-		p, r, err := Run(ctx, remove(), &yes{})
-		if err != nil || !hasStep(p.Steps, actRemoveAutostart) {
-			t.Fatalf("remove: %v %v %v", err, steps(p), r)
-		}
-		if f.starts != 1 || !f.entry.Present || hasEvent(f.events, "remove autostart") {
-			t.Errorf("events %v", f.events)
-		}
-	})
-	t.Run("the host appears after the plan", func(t *testing.T) {
-		f := last(t)
-		o := remove()
-		p, err := o.Plan(ctx)
-		if err != nil || !hasStep(p.Steps, actRemoveAutostart) {
-			t.Fatalf("plan: %v %v", err, steps(p))
-		}
-		f.hostLines = []string{profileLine("42-e2e", busyProfile)}
-		if err := o.Apply(ctx, p); err != nil {
-			t.Fatal(err)
-		}
-		r, err := o.ReadBack(ctx, p)
-		if err != nil || !f.entry.Present {
-			t.Fatalf("read back: %v %v", err, f.events)
-		}
-		confirmedAll(t, r)
-		if c := items(t, r)["autostart"]; c.State != "present: a nibfin-host remains on the host" {
-			t.Errorf("autostart item %+v", c)
-		}
-	})
-	t.Run("unreadable instances", func(t *testing.T) {
-		f := last(t)
-		f.shellExit = map[string]int{"hosts": 1}
-		if _, err := remove().Plan(ctx); Code(err) == "" || !f.entry.Present {
-			t.Errorf("plan: %v", err)
-		}
-		f.shellExit = nil
-		o := remove()
-		p, err := o.Plan(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		f.shellExit = map[string]int{"hosts": 1}
-		if err := o.Apply(ctx, p); err == nil || !f.entry.Present {
-			t.Errorf("apply: %v, events %v", err, f.events)
-		}
-		r, err := o.ReadBack(ctx, p)
-		if err == nil {
-			t.Error("read back confirmed")
-		}
-		for id, c := range items(t, r) {
-			if c.Confirmed == (id == "autostart") {
-				t.Errorf("item %s: %+v", id, c)
-			}
-		}
-	})
-	t.Run("not read when nothing depends on it", func(t *testing.T) {
-		f := last(t)
-		f.entry.Present = false
-		if _, _, err := Run(ctx, remove(), &yes{}); err != nil || hostsRead(f) != 0 {
-			t.Errorf("without the entry: %v, %d reads", err, hostsRead(f))
-		}
-		f = last(t)
-		f.slots["codex-2"] = done(hostName("codex-2"), "https://github.com/o/r")
-		if _, err := RunnerRemove(RunnerRemoveParams{Provider: "codex", Count: 1}).Plan(ctx); err != nil || hostsRead(f) != 0 {
-			t.Errorf("runners remain: %v, %d reads", err, hostsRead(f))
-		}
-	})
-}
-
-// With a profile no command reads or changes the Actions runners: it says
-// what the profile needs first.
-func TestProfileNeverTakesTheActionsRoute(t *testing.T) {
-	ctx := context.Background()
-	f := &fakeHost{volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true},
-		slots: map[string]*fakeSlot{"claude-1": done(hostName("claude-1"), "https://github.com/o/r")}}
+	f := &fakeHost{volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true}}
 	n := newNFFake(t, f)
 	// The other set's nibfin-host is here.
 	n.installed(t, baseSettings, nfImage)
 	t.Setenv(profile.Env, "e2e")
-	old := JobImage
-	JobImage = func(context.Context, string) (string, error) { t.Error("workflows read"); return "", nil }
-	t.Cleanup(func() { JobImage = old })
-	add := func() Operation { return RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1}) }
-	remove := func() Operation { return RunnerRemove(RunnerRemoveParams{Provider: "claude"}) }
 	login := func() Operation { return Login(LoginParams{Provider: "claude", Interact: &recInteract{}}) }
-	check := func(name string, o Operation, code string, says ...string) {
-		t.Helper()
-		_, err := o.Plan(ctx)
-		if Code(err) != code {
-			t.Errorf("%s: %v, want %s", name, err, code)
-			return
-		}
-		for _, s := range says {
-			if !strings.Contains(err.Error(), s) {
-				t.Errorf("%s: %q lacks %q", name, err, s)
-			}
-		}
-	}
 
 	Nibfin = nil
-	check("add without lookup", add(), CodeInvalidArgument, "profile e2e")
-	check("remove without lookup", remove(), CodeInvalidArgument, "profile e2e")
-	check("login without lookup", login(), CodeInvalidArgument, "profile e2e")
+	checkStop(t, "add without lookup", claudeAdd(), CodeInvalidArgument, "profile e2e")
+	checkStop(t, "remove without lookup", claudeRemove(), CodeInvalidArgument, "profile e2e")
+	checkStop(t, "login without lookup", login(), CodeInvalidArgument, "profile e2e")
 
 	side := useProfileSide(t)
 	side.caller.SetupAccount = false
-	check("add", add(), CodeWorkerMissing, `"Nibfin Octo e2e"`, "gh nibfin setup")
-	check("remove", remove(), CodeNoRunners, "profile e2e", "gh nibfin runner add claude")
-	check("login", login(), CodeNoRunners, "profile e2e", "gh nibfin runner add claude")
-	check("login of any provider", Login(LoginParams{}), CodeNoRunners, "gh nibfin runner add <claude|codex>")
+	checkStop(t, "add", claudeAdd(), CodeWorkerMissing, "profile e2e", `"Nibfin Octo e2e"`, "gh nibfin setup")
+	checkStop(t, "remove", claudeRemove(), CodeNoRunners, "profile e2e", "gh nibfin runner add claude")
+	checkStop(t, "login", login(), CodeNoRunners, "profile e2e", "gh nibfin runner add claude")
+	checkStop(t, "login of any provider", Login(LoginParams{}), CodeNoRunners, "gh nibfin runner add <claude|codex>")
 	rt := RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1, Org: "acme"}).(*router)
 	if o, err := rt.pick(ctx); err != nil {
 		t.Errorf("--org: %v", err)
@@ -375,21 +226,42 @@ func TestProfileNeverTakesTheActionsRoute(t *testing.T) {
 	}
 
 	f.stopped = true
-	check("add on a stopped machine", add(), CodeMachineStopped, "podman machine start")
-	check("remove on a stopped machine", remove(), CodeMachineStopped, "podman machine start")
+	checkStop(t, "add on a stopped machine", claudeAdd(), CodeMachineStopped, "profile e2e", "podman machine start", "--org")
+	checkStop(t, "remove on a stopped machine", claudeRemove(), CodeMachineStopped, "profile e2e", "podman machine start")
 	f.stopped = false
 
 	// A host of the profile with slots of another provider, or no image.
 	mine := n.set("42-e2e")
 	n.put(filepath.Join(mine.dir, "settings.json"), `{"user":42,"providers":{"codex":{"slots":1}}}`)
-	check("login without slots of the provider", login(), CodeNoRunners, "gh nibfin runner add claude")
+	checkStop(t, "login without slots of the provider", login(), CodeNoRunners, "gh nibfin runner add claude")
 	n.put(filepath.Join(mine.dir, "settings.json"), `{"user":42,"providers":{"claude":{"slots":1}}}`)
 	_, _, err := Run(ctx, login(), &yes{})
-	if Code(err) != CodeImageUnresolved || !strings.Contains(err.Error(), "gh nibfin runner add") {
+	if Code(err) != CodeImageUnresolved || !strings.Contains(err.Error(), "profile e2e") || !strings.Contains(err.Error(), "gh nibfin runner add") {
 		t.Errorf("settings without image: %v", err)
 	}
 	if slices.ContainsFunc(f.shells, func(c shellCall) bool { return c.script == "list" }) {
 		t.Errorf("Actions runners read: %+v", f.shells)
+	}
+}
+
+func claudeRemove() Operation { return RunnerRemove(RunnerRemoveParams{Provider: "claude"}) }
+
+// checkStop fails unless o's Plan stops with code and a message that says
+// each of says and no profile or Actions variable it should not.
+func checkStop(t *testing.T, name string, o Operation, code string, says ...string) {
+	t.Helper()
+	_, err := o.Plan(context.Background())
+	if Code(err) != code {
+		t.Errorf("%s: %v, want %s", name, err, code)
+		return
+	}
+	for _, s := range says {
+		if !strings.Contains(err.Error(), s) {
+			t.Errorf("%s: %q lacks %q", name, err, s)
+		}
+	}
+	if profile.Name() == "" && strings.Contains(err.Error(), "profile") {
+		t.Errorf("%s names a profile: %q", name, err)
 	}
 }
 

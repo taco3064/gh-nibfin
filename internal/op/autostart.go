@@ -12,10 +12,8 @@ const (
 	actSetWSLConfig      = "set wslconfig"
 	actRegisterAutostart = "register autostart"
 	actRemoveAutostart   = "remove autostart"
-	actKeepWSLConfig     = "keep wslconfig"
 
 	wslConfigValue = "[wsl2] vmIdleTimeout=-1"
-	keepWSLConfig  = "left as it is; other WSL users may rely on vmIdleTimeout"
 )
 
 // autostartError maps a host autostart error to its code.

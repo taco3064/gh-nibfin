@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"reflect"
-	"strings"
 	"sync"
 	"testing"
 )
@@ -87,16 +86,15 @@ func TestTrackAllAndBatch(t *testing.T) {
 
 	ctx, rec = record(context.Background())
 	b := StartAll(ctx, []Step{{ID: "a"}, {ID: "b"}, {ID: "c"}})
-	b.Done("b")
 	b.Fail("a", Errorf(CodeNotApplied, "a failed"))
-	b.Done("a") // already finished
-	b.Abort(Errorf(CodeRunnerInstallFailed, "stop"))
-	want := []string{"started a", "started b", "started c", "done b", "failed a", "failed c"}
+	b.Fail("a", Errorf(CodeNotApplied, "again")) // already finished
+	b.Close(Errorf(CodeRunnerInstallFailed, "stop"))
+	want := []string{"started a", "started b", "started c", "failed a", "failed b", "failed c"}
 	if !reflect.DeepEqual(rec.lines(), want) {
 		t.Errorf("events = %q", rec.lines())
 	}
-	if e, _ := rec.find(PhaseFailed, "c"); e.Code != CodeRunnerInstallFailed || !strings.Contains(e.Message, "stopped before this item finished") {
-		t.Errorf("aborted event = %+v", e)
+	if e, _ := rec.find(PhaseFailed, "c"); e.Code != CodeRunnerInstallFailed || e.Message != "stop" {
+		t.Errorf("closed event = %+v", e)
 	}
 }
 

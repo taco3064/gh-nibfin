@@ -532,45 +532,33 @@ func TestHostUpgradeReadBack(t *testing.T) {
 	})
 }
 
-func TestSharedRunnerDefinitions(t *testing.T) {
-	// stopScript is the text it had before workersFn and waitWorkers were
-	// extracted, without the busy guard runner remove no longer uses.
-	const before = `r=$(cd -P -- "$1" 2>/dev/null && pwd -P) || r=$1
-workers() {
-  for p in /proc/[0-9]*; do
-    e=$(readlink "$p/exe" 2>/dev/null) || continue
-    case $e in
-    "$r"/*/Runner.Worker|"$r"/*/"Runner.Worker (deleted)") printf '%s\n' "${p#/proc/}" ;;
-    esac
-  done
-}
-w=$(workers)
-while [ -n "$w" ]; do
-  for p in $w; do
-    tail --pid="$p" -f /dev/null || exit 1
-  done
-  w=$(workers)
-done
-if [ -e "$2/$3" ]; then
-  systemctl --user disable --now "$3"
-fi
-`
-	if stopScript != before {
-		t.Errorf("stopScript changed:\n%s", stopScript)
-	}
-	// drainScript is stopScript without the stop.
-	if want := strings.TrimSuffix(before, "if [ -e \"$2/$3\" ]; then\n  systemctl --user disable --now \"$3\"\nfi\n"); drainScript != want || drainScript == before {
-		t.Errorf("drainScript:\n%s", drainScript)
-	}
-	a := &runnerAdd{}
-	if got := a.labels(&addEnv{admin: true, user: ghUser{ID: 42}}); got != "nibfin,nibfin-42" {
+func TestRunnerLabels(t *testing.T) {
+	if got := runnerLabels(true, 42); !reflect.DeepEqual(got, []string{"nibfin", "nibfin-42"}) {
 		t.Errorf("admin labels %q", got)
 	}
-	if got := a.labels(&addEnv{user: ghUser{ID: 42}}); got != "nibfin-42" {
+	if got := runnerLabels(false, 42); !reflect.DeepEqual(got, []string{"nibfin-42"}) {
 		t.Errorf("labels %q", got)
 	}
 	if !sameSet([]string{"nibfin-42", "nibfin"}, runnerLabels(true, 42)) || sameSet([]string{"nibfin", "nibfin-42-claude"}, runnerLabels(true, 42)) {
 		t.Error("sameSet")
+	}
+}
+
+func TestUnitText(t *testing.T) {
+	u, err := unitText("claude-2", "/home/u/.local/share/nibfin/runners/claude-2")
+	want := "[Unit]\nDescription=Nibfin GitHub Actions runner claude-2\nAfter=network.target\n\n" +
+		"[Service]\nExecStart=/home/u/.local/share/nibfin/runners/claude-2/runsvc.sh\nWorkingDirectory=/home/u/.local/share/nibfin/runners/claude-2\n" +
+		"KillMode=process\nKillSignal=SIGTERM\nTimeoutStopSec=5min\n\n[Install]\nWantedBy=default.target\n"
+	if err != nil || u != want {
+		t.Errorf("unit = %q, %v", u, err)
+	}
+	if u, _ := unitText("c-1", "/a%b/c-1"); !strings.Contains(u, "ExecStart=/a%%b/c-1/runsvc.sh") {
+		t.Errorf("escape: %q", u)
+	}
+	for _, d := range []string{"/home/a b/x", "/x\ny", `/x"y`} {
+		if _, err := unitText("c-1", d); Code(err) != CodeRunnerInstallFailed {
+			t.Errorf("%q accepted", d)
+		}
 	}
 }
 
@@ -738,7 +726,7 @@ func TestSetCustomLabelsREST(t *testing.T) {
 }
 
 // Upgrade aligns the labels of a runner by its .runner name, with or
-// without the GitHub User ID runner add now puts in names.
+// without the GitHub User ID in the name.
 func TestHostUpgradeNameFormats(t *testing.T) {
 	f := &fakeHost{slots: map[string]*fakeSlot{
 		"claude-1": done(newName("claude-1"), "https://github.com/o/r"),

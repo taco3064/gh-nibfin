@@ -2,7 +2,6 @@ package op
 
 import (
 	"context"
-	"fmt"
 )
 
 // Progress phases of an Event.
@@ -117,13 +116,6 @@ func (b *Batch) take(id string) (Step, bool) {
 	return Step{}, false
 }
 
-// Done finishes the open item id as done.
-func (b *Batch) Done(id string) {
-	if s, ok := b.take(id); ok {
-		Done(b.ctx, s)
-	}
-}
-
 // Fail finishes the open item id as failed with err.
 func (b *Batch) Fail(id string, err error) {
 	if s, ok := b.take(id); ok {
@@ -142,13 +134,5 @@ func (b *Batch) Close(err error) {
 		} else {
 			Failed(b.ctx, s, err)
 		}
-	}
-}
-
-// Abort finishes every open item as failed because err stopped the apply
-// before the item finished; the failure keeps err's code.
-func (b *Batch) Abort(err error) {
-	if len(b.open) > 0 {
-		b.Close(fmt.Errorf("stopped before this item finished: %w", err))
 	}
 }

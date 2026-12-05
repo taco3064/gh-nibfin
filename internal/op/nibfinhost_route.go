@@ -6,14 +6,11 @@ import (
 	"github.com/taco3064/gh-nibfin/internal/profile"
 )
 
-// The routing of runner add, runner remove and login between nibfin-host
-// and the earlier Actions runners. Each entry point decides its path in
-// Plan and then hands Plan, Apply and ReadBack to the chosen operation.
-// Without op.Nibfin (set by internal/cmd) the earlier path is taken.
-//
-// With a test profile the earlier path is never taken: the Actions runners
-// and workflow files belong to no profile, so a command stops instead and
-// says what the profile needs first.
+// The checks that decide whether runner add, runner remove and login can act
+// on nibfin-host. Each entry point makes them in Plan and then hands Plan,
+// Apply and ReadBack to the nibfin-host operation. When the Nibfin Worker
+// lookup, setup or the user's nibfin-host that a command needs is missing,
+// the command stops and says what to run first.
 
 // router holds the chosen operation.
 type router struct {
@@ -63,11 +60,8 @@ func (r *router) ReadBackAfterApplyError() bool {
 }
 
 // ownHost reports whether settings.json of the user's nibfin-host exists on
-// h. A stopped machine cannot be asked, so it reports false.
+// h. A stopped machine cannot be asked, so callers check that first.
 func ownHost(ctx context.Context, h runnerHost, user int64) (bool, error) {
-	if h.NeedsStart() {
-		return false, nil
-	}
 	n, err := loadHost(ctx, h, user)
 	if err != nil {
 		return false, err
@@ -76,157 +70,148 @@ func ownHost(ctx context.Context, h runnerHost, user int64) (bool, error) {
 	return ok && (in.Settings != nil || in.SettingsErr != ""), nil
 }
 
-// profileStopped is machine_stopped for a routing that depends on a stopped
-// machine's nibfin-host while a profile is selected.
-func profileStopped(h runnerHost) error {
-	return Errorf(CodeMachineStopped, "%s is stopped, so the nibfin-host of the profile %s there cannot be read; start it (podman machine start) and run the command again", h.Describe(), profile.Name())
+// ofProfile names the test profile in a message; "" without one.
+func ofProfile() string {
+	if profile.Name() == "" {
+		return ""
+	}
+	return " of the profile " + profile.Name()
 }
 
-// errNoLookup is a profile without op.Nibfin, which only the Actions route
-// would be left for.
+// errNoLookup is a command without the Worker lookup.
 func errNoLookup() error {
-	return Errorf(CodeInvalidArgument, "the profile %s needs the Nibfin Worker lookup, which is not configured", profile.Name())
+	what := "this command"
+	if profile.Name() != "" {
+		what = "the profile " + profile.Name()
+	}
+	return Errorf(CodeInvalidArgument, "%s needs the Nibfin Worker lookup, which is not configured", what)
 }
 
-// RunnerAdd is the entry point of runner add. It manages nibfin-host when
-// --org or --worker is given, setup has run for the gh user, or the user's
-// nibfin-host is on this host; otherwise it adds Actions runners as before,
-// or with a profile stops with worker_missing.
+// errStopped is a command that cannot read which nibfin-host is on a stopped
+// machine.
+func errStopped(h runnerHost, then string) error {
+	return Errorf(CodeMachineStopped, "%s is stopped, so nibfin-host%s on it cannot be read; start it (podman machine start)%s", h.Describe(), ofProfile(), then)
+}
+
+// RunnerAdd is the entry point of runner add. It manages nibfin-host once
+// the gh user has run setup, with --org, or when their nibfin-host is
+// already on this host; otherwise it stops and says to run setup first.
 func RunnerAdd(p RunnerAddParams) Operation {
 	return &router{name: "runner add", choose: func(ctx context.Context) (Operation, error) {
-		old := &runnerAdd{p: p}
+		base := &runnerAdd{p: p}
+		if err := base.validate(); err != nil {
+			return nil, err
+		}
 		if p.Worker != "" && p.Org == "" {
-			return nil, Errorf(CodeInvalidArgument, "--worker needs --org: it is the organization's Nibfin Worker URL")
+			return nil, Errorf(CodeInvalidArgument, "--worker needs --org: a personal Worker is found from your Cloudflare account")
 		}
 		if Nibfin == nil {
-			if profile.Name() != "" {
-				return nil, errNoLookup()
-			}
-			if p.Org != "" {
-				return nil, Errorf(CodeInvalidArgument, "--org needs the Nibfin Worker lookup, which is not configured")
-			}
-			return old, nil
+			return nil, errNoLookup()
 		}
 		Checking(ctx, "gh account")
 		c, err := Nibfin.Caller(ctx)
 		if err != nil {
 			return nil, err
 		}
-		add := &hostAdd{runnerAdd: old, caller: c}
+		add := &hostAdd{runnerAdd: base, caller: c}
 		if p.Org != "" || c.SetupAccount {
 			return add, nil
 		}
-		if err := old.detect(ctx); err != nil {
+		if err := base.detect(ctx); err != nil {
 			return nil, err
 		}
-		if profile.Name() != "" && old.host.NeedsStart() {
-			return nil, profileStopped(old.host)
+		if base.host.NeedsStart() {
+			return nil, errStopped(base.host, " or give --org, then run gh nibfin runner add again")
 		}
-		own, err := ownHost(ctx, old.host, c.ID)
+		own, err := ownHost(ctx, base.host, c.ID)
 		if err != nil {
 			return nil, err
 		}
-		if own {
-			return add, nil
+		if !own {
+			what := ""
+			if profile.Name() != "" {
+				what = "the profile " + profile.Name() + " has "
+			}
+			return nil, Errorf(CodeWorkerMissing, "%sno Nibfin App %q of %s and no nibfin-host on %s; run gh nibfin setup first, or add the host to an organization's Worker with gh nibfin runner add %s --org <org>", what, c.AppName, c.Login, base.host.Describe(), p.Provider)
 		}
-		if profile.Name() != "" {
-			return nil, Errorf(CodeWorkerMissing, "the profile %s has no Nibfin App %q of %s and no nibfin-host on %s; run gh nibfin setup first", profile.Name(), c.AppName, c.Login, old.host.Describe())
-		}
-		return old, nil
+		return add, nil
 	}}
 }
 
-// RunnerRemove is the entry point of runner remove. It manages nibfin-host
-// when the gh user's nibfin-host is on this host; otherwise it removes
-// Actions runners as before, or with a profile stops with no_runners.
+// RunnerRemove is the entry point of runner remove. It manages the gh user's
+// nibfin-host on this host and stops with no_runners when there is none.
 func RunnerRemove(p RunnerRemoveParams) Operation {
 	return &router{name: "runner remove", choose: func(ctx context.Context) (Operation, error) {
-		old := &runnerRemove{p: p}
+		if _, ok := lookupProvider(p.Provider); !ok {
+			return nil, Errorf(CodeInvalidArgument, "unknown provider %q; use claude or codex", p.Provider)
+		}
 		if Nibfin == nil {
-			if profile.Name() != "" {
-				return nil, errNoLookup()
-			}
-			return old, nil
+			return nil, errNoLookup()
 		}
 		Checking(ctx, "gh account")
 		c, err := Nibfin.Caller(ctx)
 		if err != nil {
 			return nil, err
 		}
-		if err := old.detect(ctx); err != nil {
-			return nil, err
-		}
-		if profile.Name() != "" && old.host.NeedsStart() {
-			return nil, profileStopped(old.host)
-		}
-		own, err := ownHost(ctx, old.host, c.ID)
+		h, err := detectHost(ctx)
 		if err != nil {
 			return nil, err
 		}
-		if own {
-			return &hostRemove{p: p, host: old.host, caller: c}, nil
+		if h.NeedsStart() {
+			return nil, errStopped(h, ", then run gh nibfin runner remove again")
 		}
-		if profile.Name() != "" {
-			return nil, Errorf(CodeNoRunners, "no nibfin-host of the profile %s for %s on %s; add Runners first: gh nibfin runner add %s", profile.Name(), c.Login, old.host.Describe(), p.Provider)
+		own, err := ownHost(ctx, h, c.ID)
+		if err != nil {
+			return nil, err
 		}
-		return old, nil
+		if !own {
+			return nil, Errorf(CodeNoRunners, "no nibfin-host%s for %s on %s; add Runners first: gh nibfin runner add %s", ofProfile(), c.Login, h.Describe(), p.Provider)
+		}
+		return &hostRemove{p: p, host: h, caller: c}, nil
 	}}
 }
 
-// hostLogin is login's rule on a host with the gh user's nibfin-host: the
-// providers with slots there are the ones login acts on (Proposal R5.34),
-// and the login runs that nibfin-host's image. ok is false when the user
-// has no nibfin-host here, or it has no slot of the named provider (or of
-// any, without one): then the earlier rule of the Actions runners applies.
-// With a profile that case is no_runners instead.
-func (l *login) hostLogin(ctx context.Context) (have map[string]bool, ok bool, err error) {
+// hostLogin is login's rule: the providers with slots in the gh user's
+// nibfin-host on this host are the ones login acts on (Proposal R5.34), and
+// the login runs that nibfin-host's image. Without a nibfin-host, or without
+// a slot of the named provider (or of any, without one), it is no_runners.
+func (l *login) hostLogin(ctx context.Context) (map[string]bool, error) {
 	if Nibfin == nil {
-		if profile.Name() != "" {
-			return nil, false, errNoLookup()
-		}
-		return nil, false, nil
+		return nil, errNoLookup()
 	}
 	if l.nf != nil {
-		return l.nf, true, nil
+		return l.nf, nil
 	}
 	c, err := Nibfin.Caller(ctx)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	n, err := loadHost(ctx, l.host, c.ID)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	set, err := n.settings()
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
-	// none is the outcome without the slots login needs.
-	none := func() (map[string]bool, bool, error) {
-		if profile.Name() == "" {
-			return nil, false, nil
+	have := map[string]bool{}
+	if set != nil {
+		for _, p := range providerTable {
+			if set.Slots(p.name) > 0 {
+				have[p.name] = true
+			}
 		}
+	}
+	if len(have) == 0 || l.p.Provider != "" && !have[l.p.Provider] {
 		what, add := "Runners", "<claude|codex>"
 		if l.p.Provider != "" {
 			what, add = l.p.Provider+" Runners", l.p.Provider
 		}
-		return nil, false, Errorf(CodeNoRunners, "no %s of the profile %s for %s on %s; add Runners first: gh nibfin runner add %s", what, profile.Name(), c.Login, l.host.Describe(), add)
-	}
-	if set == nil {
-		return none()
-	}
-	have = map[string]bool{}
-	for _, p := range providerTable {
-		if set.Slots(p.name) > 0 {
-			have[p.name] = true
-		}
-	}
-	if len(have) == 0 || l.p.Provider != "" && !have[l.p.Provider] {
-		return none()
+		return nil, Errorf(CodeNoRunners, "no %s%s for %s on %s; add Runners first: gh nibfin runner add %s", what, ofProfile(), c.Login, l.host.Describe(), add)
 	}
 	if l.ref == "" {
 		l.ref = set.Image
 	}
 	l.nf = have
-	return have, true, nil
+	return have, nil
 }

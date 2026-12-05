@@ -10,6 +10,16 @@ import (
 	"github.com/taco3064/gh-nibfin/internal/runners"
 )
 
+// RunnerRemoveParams are the inputs of runner remove. Count 0 removes all of
+// the provider's Runner slots on the host.
+type RunnerRemoveParams struct {
+	Provider    string `json:"provider"`
+	Count       int    `json:"count"`
+	DeleteLogin bool   `json:"deleteLogin"`
+}
+
+const actDeleteVolume = "delete volume"
+
 // hostRemove is runner remove for nibfin-host (Proposal R5.31, R5.32,
 // R6.23): it lowers the provider's slots and restarts nibfin-host at once,
 // so the Worker sends no new job beyond the new count while running job
@@ -135,21 +145,13 @@ func (r *hostRemove) zeroSteps(ctx context.Context, in runners.HostInstance) []S
 }
 
 // autostartSteps remove the autostart entry when no other nibfin-host, of
-// another user or another profile, and no Actions runner remain on the host
-// (Proposal R5.16).
+// another user or another profile, remains on the host (Proposal R5.16).
 func (r *hostRemove) autostartSteps(ctx context.Context) ([]Step, error) {
 	for _, h := range r.n.inv.Hosts {
 		own := h.User == r.caller.ID && h.Profile == profile.Name()
 		if !own && h.NeedsAutostart() {
 			return nil, nil
 		}
-	}
-	inv, err := listRunners(ctx, r.host)
-	if err != nil {
-		return nil, err
-	}
-	if len(inv.Runners) > 0 {
-		return nil, nil
 	}
 	as, err := r.host.Autostart(ctx)
 	if err != nil {

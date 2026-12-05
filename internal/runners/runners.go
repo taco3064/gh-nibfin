@@ -76,10 +76,6 @@ type Runner struct {
 	invalid string
 }
 
-// Complete reports whether the slot is configured, has its unit and the unit
-// is enabled. An incomplete slot is what an interrupted add left.
-func (r Runner) Complete() bool { return r.Configured && r.Unit && r.Enabled }
-
 // Inventory is the result of a discovery.
 type Inventory struct {
 	// Dir holds the slot directories; UnitDir the user units.
@@ -101,26 +97,6 @@ func (inv *Inventory) Find(slot string) (Runner, bool) {
 		}
 	}
 	return Runner{}, false
-}
-
-// Of returns the provider's runners in slot order.
-func (inv *Inventory) Of(provider string) []Runner {
-	var out []Runner
-	for _, r := range inv.Runners {
-		if r.Provider == provider {
-			out = append(out, r)
-		}
-	}
-	return out
-}
-
-// Providers reports which providers have at least one slot.
-func (inv *Inventory) Providers() map[string]bool {
-	m := map[string]bool{}
-	for _, r := range inv.Runners {
-		m[r.Provider] = true
-	}
-	return m
 }
 
 // List discovers the Runners. Only slots named after one of providers count.
@@ -316,27 +292,4 @@ func Repo(rs []Runner) (string, error) {
 		return "", fmt.Errorf("the runners on this host serve different repositories: %s", strings.Join(parts, "; "))
 	}
 	return repo, nil
-}
-
-// DeployKeyPath is the private key file of the read-only deploy key that a
-// collaborator's host uses for the private execution repository repo
-// (<host>/<owner>/<name>); its public key is the same path with ".pub". It
-// lies beside the slot root, outside every slot, one per repository since a
-// deploy key serves one repository only.
-func DeployKeyPath(inv *Inventory, repo string) string {
-	return path.Join(path.Dir(inv.Dir), "deploy-keys", strings.ToLower(repo), "id_ed25519")
-}
-
-// HookDir is the directory of the job-started hook of a collaborator's
-// Runners, ${XDG_DATA_HOME:-$HOME/.local/share}/nibfin/hook: beside the slot
-// root and outside every slot, as the runner asks of hook scripts. There is
-// one per host, since a host's Runners serve one repository (Repo).
-func HookDir(inv *Inventory) string {
-	return path.Join(path.Dir(inv.Dir), "hook")
-}
-
-// HookScript is the hook's script, which a slot's .env names in
-// ACTIONS_RUNNER_HOOK_JOB_STARTED.
-func HookScript(inv *Inventory) string {
-	return path.Join(HookDir(inv), "job-started.sh")
 }

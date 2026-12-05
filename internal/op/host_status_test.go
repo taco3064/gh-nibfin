@@ -71,7 +71,7 @@ func TestReadHost(t *testing.T) {
 			t.Errorf("unexpected script %q", s.script)
 		}
 	}
-	if len(f.events) != 0 || fx.gh.tokens != 0 {
+	if len(f.events) != 0 {
 		t.Errorf("status changed the host: %v", f.events)
 	}
 	b, err := json.Marshal(rep)

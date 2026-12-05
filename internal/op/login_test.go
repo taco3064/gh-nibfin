@@ -69,32 +69,20 @@ type fakeHost struct {
 	want       string
 	calls      [][]string
 
-	// The runner host, for Shell (see runner_add_test.go). A nil slots
-	// map means one complete runner per provider.
-	slots   map[string]*fakeSlot
-	vm, wsl bool
-	probe   string
-	linger  bool
-	// icu and ssl are true once the runner dependencies script succeeded;
-	// the probe then finds libicu and libssl.
-	icu, ssl  bool
+	// The runner host, for Shell (see fixture_test.go). A nil slots map
+	// means one complete Actions runner per provider.
+	slots     map[string]*fakeSlot
+	vm, wsl   bool
+	probe     string
+	linger    bool
 	shells    []shellCall
 	shellExit map[string]int
 	shellErr  map[string]string
 	// shellOut overrides the stdout of the named script.
-	shellOut   map[string]string
-	archiveSHA string
-	token      string
-	units      map[string]string
-	// stopExit is the stop script's exit status per slot; purgeNoop makes the
-	// purge script succeed without removing anything; rmExit is podman
-	// volume rm's exit status.
-	stopExit map[string]int
-	// onDrain runs when the drain script of a slot succeeds: the Jobs on
-	// the host ended.
-	onDrain   func(slot string)
-	purgeNoop bool
-	rmExit    int
+	shellOut map[string]string
+	units    map[string]string
+	// rmExit is podman volume rm's exit status.
+	rmExit int
 	// existsExit, when non-zero, is podman volume exists's exit status,
 	// with existsErr on its stderr.
 	existsExit int
@@ -103,19 +91,6 @@ type fakeHost struct {
 	events []string
 	// hostLines are the instance lines HostReadScript prints.
 	hostLines []string
-	// The deploy key (see runner_request_test.go): deployPub is the
-	// content of its .pub, "" when the pair is absent; deployMode the
-	// private key's mode; deployPriv the file the write script's stdin is
-	// saved to.
-	deployPub, deployMode, deployPriv string
-
-	// The job-started hook (see runner_hook_test.go): hook is its files,
-	// nil when the directory is absent; hookMode the directory's mode;
-	// hookTar the file a write's stdin is saved to until the next read;
-	// hookTmp holds those files.
-	hook             map[string][]byte
-	hookMode         string
-	hookTar, hookTmp string
 
 	// The autostart entry (see autostart_test.go): entry is its state;
 	// autoStarts counts starts through it.
@@ -301,7 +276,7 @@ func stepNames(list []Step) []string {
 
 func TestPlanStoppedMachine(t *testing.T) {
 	f := &fakeHost{stopped: true}
-	useHost(t, f)
+	useLoginHost(t, f)
 	p, err := Login(LoginParams{}).Plan(context.Background())
 	want := []string{"start fake", "create volume nibfin-home-claude", "log in claude", "create volume nibfin-home-codex", "log in codex"}
 	if err != nil || !reflect.DeepEqual(steps(p), want) || p.Confirm || p.ReadOnly {
@@ -314,7 +289,7 @@ func TestPlanStoppedMachine(t *testing.T) {
 
 func TestPlanSelectsNotLoggedIn(t *testing.T) {
 	f := &fakeHost{volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true}}
-	useHost(t, f)
+	useLoginHost(t, f)
 	p, err := Login(LoginParams{}).Plan(context.Background())
 	want := []string{"create volume nibfin-home-codex", "log in codex"}
 	if err != nil || !reflect.DeepEqual(steps(p), want) {
@@ -329,7 +304,7 @@ func TestPlanSelectsNotLoggedIn(t *testing.T) {
 
 func TestLoginAllLoggedIn(t *testing.T) {
 	f := &fakeHost{volumes: map[string]bool{"claude": true, "codex": true}, loggedIn: map[string]bool{"claude": true, "codex": true}}
-	useHost(t, f)
+	useLoginHost(t, f)
 	p, r, err := Run(context.Background(), Login(LoginParams{}), nil)
 	if err != nil || !p.ReadOnly || len(p.Changes()) != 0 {
 		t.Fatalf("Run = %+v, %v", p, err)
@@ -347,7 +322,7 @@ func TestLoginAllLoggedIn(t *testing.T) {
 
 func TestLoginStructuredClaude(t *testing.T) {
 	f := &fakeHost{loginWorks: true, want: "the-code"}
-	useHost(t, f)
+	useLoginHost(t, f)
 	in := &recInteract{code: "the-code"}
 	_, r, err := Run(context.Background(), Login(LoginParams{Provider: "claude", Interact: in}), nil)
 	if err != nil {
@@ -369,7 +344,7 @@ func TestLoginStructuredClaude(t *testing.T) {
 
 func TestLoginStructuredCodex(t *testing.T) {
 	f := &fakeHost{loginWorks: true}
-	useHost(t, f)
+	useLoginHost(t, f)
 	in := &recInteract{}
 	if _, _, err := Run(context.Background(), Login(LoginParams{Provider: "codex", Interact: in}), nil); err != nil {
 		t.Fatal(err)
@@ -386,7 +361,7 @@ func TestLoginStructuredCodex(t *testing.T) {
 
 func TestLoginCodeCancelled(t *testing.T) {
 	f := &fakeHost{loginWorks: true, want: "x"}
-	useHost(t, f)
+	useLoginHost(t, f)
 	in := &recInteract{err: Errorf(CodeCancelled, "no code")}
 	_, _, err := Run(context.Background(), Login(LoginParams{Provider: "claude", Interact: in}), nil)
 	if Code(err) != CodeCancelled || kinds(in.steps)[len(in.steps)-1] != StepFailed {
@@ -409,7 +384,7 @@ func TestLoginCodeCancelled(t *testing.T) {
 
 func TestLoginSucceededRemovesNothing(t *testing.T) {
 	f := &fakeHost{loginWorks: true, want: "the-code"}
-	useHost(t, f)
+	useLoginHost(t, f)
 	in := &recInteract{code: "the-code"}
 	if _, _, err := Run(context.Background(), Login(LoginParams{Provider: "claude", Interact: in}), nil); err != nil {
 		t.Fatal(err)
@@ -423,7 +398,7 @@ func TestLoginSucceededRemovesNothing(t *testing.T) {
 
 func TestLoginWrongCodeFails(t *testing.T) {
 	f := &fakeHost{want: "right"}
-	useHost(t, f)
+	useLoginHost(t, f)
 	in := &recInteract{code: "wrong"}
 	_, _, err := Run(context.Background(), Login(LoginParams{Provider: "claude", Interact: in}), nil)
 	if Code(err) != CodeLoginFailed || !strings.Contains(err.Error(), "status 3") {
@@ -433,14 +408,14 @@ func TestLoginWrongCodeFails(t *testing.T) {
 
 func TestLoginExitMapping(t *testing.T) {
 	for exit, code := range map[int]string{1: CodeLoginFailed, 125: CodePodmanFailed} {
-		useHost(t, &fakeHost{loginExit: exit})
+		useLoginHost(t, &fakeHost{loginExit: exit})
 		_, _, err := Run(context.Background(), Login(LoginParams{Provider: "codex", Interact: &recInteract{}}), nil)
 		if Code(err) != code {
 			t.Errorf("exit %d: %v", exit, err)
 		}
 	}
 	// The CLI exits 0 but the check still says not logged in.
-	useHost(t, &fakeHost{})
+	useLoginHost(t, &fakeHost{})
 	_, r, err := Run(context.Background(), Login(LoginParams{Provider: "codex", Interact: &recInteract{}}), nil)
 	if Code(err) != CodeNotLoggedIn || r == nil {
 		t.Errorf("not logged in: %v, %v", r, err)
@@ -451,13 +426,13 @@ func TestCheckExitMapping(t *testing.T) {
 	codex, _ := lookupProvider("codex")
 	for exit, want := range map[int]string{125: CodePodmanFailed, 7: CodeLoginCheckFailed} {
 		f := &fakeHost{checkExit: exit}
-		l := &login{host: f}
+		l := &login{host: f, ref: testImage}
 		if _, err := l.check(context.Background(), codex); Code(err) != want {
 			t.Errorf("exit %d: %v", exit, err)
 		}
 	}
 	f := &fakeHost{loggedIn: map[string]bool{"codex": true}}
-	l := &login{host: f}
+	l := &login{host: f, ref: testImage}
 	if in, err := l.check(context.Background(), codex); !in || err != nil {
 		t.Errorf("exit 0: %v, %v", in, err)
 	}
@@ -469,7 +444,7 @@ func TestCheckExitMapping(t *testing.T) {
 
 func TestLoginStoppedMachineRechecks(t *testing.T) {
 	f := &fakeHost{stopped: true, loginWorks: true, volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true}}
-	useHost(t, f)
+	useLoginHost(t, f)
 	in := &recInteract{}
 	_, r, err := Run(context.Background(), Login(LoginParams{Interact: in}), nil)
 	if err != nil || f.starts != 1 {
@@ -488,7 +463,7 @@ func TestLoginStoppedMachineRechecks(t *testing.T) {
 
 func TestLoginTerminal(t *testing.T) {
 	f := &fakeHost{loginWorks: true}
-	useHost(t, f)
+	useLoginHost(t, f)
 	r, w, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
@@ -515,7 +490,7 @@ func TestLoginTerminal(t *testing.T) {
 }
 
 func TestLoginNeedsTerminalOrInteractor(t *testing.T) {
-	useHost(t, &fakeHost{})
+	useLoginHost(t, &fakeHost{})
 	_, _, err := Run(context.Background(), Login(LoginParams{Provider: "claude"}), nil)
 	if Code(err) != CodeInvalidArgument {
 		t.Errorf("err = %v", err)
@@ -582,37 +557,82 @@ func TestLoginParamsJSON(t *testing.T) {
 	}
 }
 
-func TestLoginNeedsRunners(t *testing.T) {
-	f := &fakeHost{slots: map[string]*fakeSlot{"claude-1": {}}}
-	useHost(t, f)
-	_, err := Login(LoginParams{Provider: "codex"}).Plan(context.Background())
-	if Code(err) != CodeNoRunners || !strings.Contains(err.Error(), "gh nibfin runner add codex") {
-		t.Errorf("named: %v", err)
+// slotSettings is the settings.json of a nibfin-host of nfUser with one slot
+// per named provider and the image testImage.
+func slotSettings(providers ...string) string {
+	var p []string
+	for _, name := range providers {
+		p = append(p, `"`+name+`":{"slots":1}`)
 	}
-	// Without a provider only the providers with runners here are logged in.
+	return `{"user":42,"image":"` + testImage + `","providers":{` + strings.Join(p, ",") + `}}`
+}
+
+// useLoginHost installs f with the gh user's nibfin-host on it, which has
+// slots of the named providers, of both without a name.
+func useLoginHost(t *testing.T, f *fakeHost, providers ...string) {
+	t.Helper()
+	if providers == nil {
+		providers = []string{"claude", "codex"}
+	}
+	f.hostLines = []string{profileLine("42", slotSettings(providers...))}
+	useHost(t, f)
+	useSide(t, false)
+}
+
+// podmanWrites fails when a volume was created or a container ran.
+func podmanWrites(t *testing.T, f *fakeHost) {
+	t.Helper()
+	for _, c := range f.calls {
+		if c[0] == "run" || c[0] == "volume" && c[1] == "create" {
+			t.Errorf("podman %q before the stop", c)
+		}
+	}
+}
+
+func TestLoginNeedsRunners(t *testing.T) {
+	f := &fakeHost{}
+	useLoginHost(t, f, "claude")
+	_, _, err := Run(context.Background(), Login(LoginParams{Provider: "codex", Interact: &recInteract{}}), nil)
+	if Code(err) != CodeNoRunners || !strings.Contains(err.Error(), "gh nibfin runner add codex") {
+		t.Errorf("provider without slots: %v", err)
+	}
+	podmanWrites(t, f)
+	// Without a provider only the providers with slots here are logged in.
 	p, err := Login(LoginParams{}).Plan(context.Background())
 	want := []string{"create volume nibfin-home-claude", "log in claude"}
 	if err != nil || !reflect.DeepEqual(steps(p), want) {
 		t.Errorf("plan = %v, %v", steps(p), err)
 	}
-	f.slots = map[string]*fakeSlot{}
-	if _, err := Login(LoginParams{}).Plan(context.Background()); Code(err) != CodeNoRunners {
-		t.Errorf("none: %v", err)
+	for name, lines := range map[string][]string{
+		"no nibfin-host":        nil,
+		"nibfin-host, no slots": {profileLine("42", slotSettings())},
+		"another user's":        {profileLine("7", slotSettings("claude"))},
+	} {
+		f.hostLines, f.calls = lines, nil
+		_, _, err := Run(context.Background(), Login(LoginParams{}), nil)
+		if Code(err) != CodeNoRunners || !strings.Contains(err.Error(), "gh nibfin runner add <claude|codex>") {
+			t.Errorf("%s: %v", name, err)
+		}
+		podmanWrites(t, f)
 	}
 	if _, err := Login(LoginParams{}).ReadBack(context.Background(), Plan{}); Code(err) != CodeNoRunners {
 		t.Errorf("read back: %v", err)
 	}
+	Nibfin = nil
+	if _, err := Login(LoginParams{}).Plan(context.Background()); Code(err) != CodeInvalidArgument || !strings.Contains(err.Error(), "Nibfin Worker lookup") {
+		t.Errorf("without the lookup: %v", err)
+	}
 }
 
 func TestLoginStoppedMachineNeedsRunners(t *testing.T) {
-	f := &fakeHost{stopped: true, slots: map[string]*fakeSlot{"claude-1": {}}, loginWorks: true}
-	useHost(t, f)
+	f := &fakeHost{stopped: true, loginWorks: true}
+	useLoginHost(t, f, "claude")
 	in := &recInteract{}
 	_, _, err := Run(context.Background(), Login(LoginParams{Provider: "codex", Interact: in}), nil)
 	if Code(err) != CodeNoRunners || f.starts != 1 || len(f.events) != 0 {
 		t.Errorf("named: %v, starts %d, events %v", err, f.starts, f.events)
 	}
-	// Without a provider the steps of providers without runners are skipped.
+	// Without a provider the steps of providers without slots are skipped.
 	f.stopped = true
 	f.events = nil
 	_, r, err := Run(context.Background(), Login(LoginParams{Interact: in}), nil)
@@ -623,9 +643,9 @@ func TestLoginStoppedMachineNeedsRunners(t *testing.T) {
 }
 
 func TestLoginIfNeeded(t *testing.T) {
-	f := &fakeHost{slots: map[string]*fakeSlot{}, volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true}}
+	f := &fakeHost{volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true}}
 	useHost(t, f)
-	l := &login{p: LoginParams{Provider: "claude"}, host: f, ifNeeded: true}
+	l := &login{p: LoginParams{Provider: "claude"}, host: f, ifNeeded: true, ref: testImage}
 	p, err := l.Plan(context.Background())
 	if err != nil || len(p.Changes()) != 0 {
 		t.Errorf("logged in: %v, %v", steps(p), err)
@@ -640,10 +660,9 @@ func TestLoginIfNeeded(t *testing.T) {
 const testImage = "ghcr.io/taco3064/nibfin@sha256:8d092c13e278893e2e580ae639cc9ad774ce9b56f37b3306ee754c0a5723149e"
 
 // Every test resolves the Jobs' image with this fake unless it sets its own
-// with useJobImage, and the current repository is a fixed one.
+// with useJobImage.
 func init() {
 	JobImage = func(context.Context, string) (string, error) { return testImage, nil }
-	currentRepo = func() (string, error) { return "github.com/cur/repo", nil }
 }
 
 // useJobImage replaces the resolver for one test.
