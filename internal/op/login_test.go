@@ -261,10 +261,8 @@ func TestRunArgs(t *testing.T) {
 	}
 }
 
-// steps lists the changing items of p; allSteps every item.
+// steps lists the changing items of p.
 func steps(p Plan) []string { return stepNames(p.Changes()) }
-
-func allSteps(p Plan) []string { return stepNames(p.Steps) }
 
 func stepNames(list []Step) []string {
 	out := []string{}
