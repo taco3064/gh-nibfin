@@ -110,14 +110,8 @@ func TestRunnerRemoveParamsJSON(t *testing.T) {
 	}
 }
 
-// TestRemoveRunnerREST checks the two REST calls against a fake GitHub: a
-// runner that is gone already (404) is success.
 func TestRepoPath(t *testing.T) {
 	if repoPath("ghe.example/o/r") != "repos/o/r" || repoHost("ghe.example/o/r") != "ghe.example" {
 		t.Error("repo path")
 	}
 }
-
-// configureName runs runner add for one claude runner as the gh login of
-// userID on a fresh fake host with the default probe, whose GitHub already
-// lists regs, and returns the --name passed to configure.

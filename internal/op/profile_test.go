@@ -247,7 +247,7 @@ func TestProfileStopsNameTheProfile(t *testing.T) {
 func claudeRemove() Operation { return RunnerRemove(RunnerRemoveParams{Provider: "claude"}) }
 
 // checkStop fails unless o's Plan stops with code and a message that says
-// each of says and no profile or Actions variable it should not.
+// each of says and, when no profile is set, names none.
 func checkStop(t *testing.T, name string, o Operation, code string, says ...string) {
 	t.Helper()
 	_, err := o.Plan(context.Background())

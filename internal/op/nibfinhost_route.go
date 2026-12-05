@@ -103,7 +103,7 @@ func RunnerAdd(p RunnerAddParams) Operation {
 			return nil, err
 		}
 		if p.Worker != "" && p.Org == "" {
-			return nil, Errorf(CodeInvalidArgument, "--worker needs --org: a personal Worker is found from your Cloudflare account")
+			return nil, Errorf(CodeInvalidArgument, "--worker needs --org: it is the organization's Nibfin Worker URL")
 		}
 		if Nibfin == nil {
 			return nil, errNoLookup()

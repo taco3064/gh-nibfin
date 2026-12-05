@@ -138,5 +138,3 @@ func TestRepoPermissionsREST(t *testing.T) {
 		t.Errorf("502: %v", err)
 	}
 }
-
-// deployKeyAt is the fake host's deploy key path for github.com/cur/repo.

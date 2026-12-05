@@ -7,18 +7,6 @@ import (
 	"testing"
 )
 
-// stepByID returns the plan item id.
-func stepByID(t *testing.T, p Plan, id string) Step {
-	t.Helper()
-	for _, s := range p.Steps {
-		if s.ID == id {
-			return s
-		}
-	}
-	t.Fatalf("no item %q in %+v", id, p.Steps)
-	return Step{}
-}
-
 // checkByID returns the read-back item id.
 func checkByID(t *testing.T, r Result, id string) Check {
 	t.Helper()
