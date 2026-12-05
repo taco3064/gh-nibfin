@@ -25,7 +25,6 @@ var t0 = time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
 // fakeGH is GitHub for the probes: each path has a body whose hash is its
 // ETag; a matching If-None-Match is a 304.
 type fakeGH struct {
-	fx      *fixture
 	mu      sync.Mutex
 	bodies  map[string]any
 	errs    map[string]error
@@ -48,7 +47,7 @@ func (g *fakeGH) get(_ context.Context, path, etag string) (answer, error) {
 	}
 	b, _ := json.Marshal(v)
 	tag := fmt.Sprintf(`"%x"`, sha256.Sum256(b))
-	a := answer{status: 200, etag: tag, date: g.fx.clock(), poll: time.Duration(g.polls[path]) * time.Second, body: b}
+	a := answer{status: 200, etag: tag, poll: time.Duration(g.polls[path]) * time.Second, body: b}
 	if etag == tag {
 		a.status, a.body = 304, nil
 	}
@@ -113,18 +112,16 @@ type fixture struct {
 	calls    []string
 	unlisted map[string]bool
 	block    chan struct{}
-	// nr and nh make the read status's Worker path; feed is the nibfin-host
-	// feed FollowHost sends, and feedErr how it ends.
+	// nr and nh are the routing and nibfin-host the read reports; feed is
+	// the nibfin-host feed FollowHost sends, and feedErr how it ends.
+	// followEnded is set once a feed was ended by Watch.
 	nr          *status.NibfinReport
 	nh          *op.NibfinHostReport
 	feed        chan op.NibfinHostReport
 	feedErr     error
 	follows     int
+	followEnded bool
 	nibfinReads int
-	podCalls    int
-	podErr      error
-	podW        *io.PipeWriter
-	podCtx      context.Context
 
 	ticks  chan time.Time
 	events chan Event
@@ -148,7 +145,7 @@ func (fx *fixture) result() op.Result {
 	res := op.Result{
 		"githubHost": "github.com",
 		"user":       "me",
-		"host":       op.HostReport{Runners: op.RunnersReport{Repo: "github.com/e/exec", Runners: []op.RunnerState{}}, NibfinHost: fx.nh},
+		"host":       op.HostReport{NibfinHost: fx.nh},
 		"repos":      fx.repos,
 	}
 	if fx.nr != nil {
@@ -166,21 +163,10 @@ func issues(ns ...int) []status.Issue {
 }
 
 var (
-	assignedPath = (&probe{kind: assigned, label: "scope"}).path(1)
-	requestPath  = (&probe{kind: assigned, label: "request"}).path(1)
-	assigned2    = (&probe{kind: assigned, label: "scope"}).path(2)
-	runsOne      = (&probe{kind: runs, repo: "a/one", workflow: issueWorkflow}).path(0)
-	folderOne    = (&probe{kind: folder, repo: "a/one"}).path(0)
-	runsExec     = (&probe{kind: runs, repo: "e/exec", workflow: sharedWorkflow}).path(0)
+	assignedPath = (&probe{label: "scope"}).path(1)
+	requestPath  = (&probe{label: "request"}).path(1)
+	assigned2    = (&probe{label: "scope"}).path(2)
 )
-
-func runList(rs ...[2]string) map[string]any {
-	l := []any{}
-	for _, r := range rs {
-		l = append(l, map[string]any{"display_title": r[0], "updated_at": r[1]})
-	}
-	return map[string]any{"workflow_runs": l}
-}
 
 func items(n int) []any {
 	l := []any{}
@@ -196,12 +182,9 @@ func newFixture(t *testing.T) *fixture {
 	saved := &old{}
 	saved.save()
 	t.Cleanup(func() { saved.restore() })
-	fx.gh = &fakeGH{fx: fx, bodies: map[string]any{
+	fx.gh = &fakeGH{bodies: map[string]any{
 		assignedPath: items(2),
 		requestPath:  items(1),
-		runsOne:      runList([2]string{"Nibfin · a/one#3 · wake", "2026-11-01T00:00:00Z"}),
-		folderOne:    []any{map[string]any{"name": "nibfin-issue.yml"}},
-		runsExec:     runList(),
 	}, errs: map[string]error{}, polls: map[string]int{}}
 	newGetter = func(host string) (getter, error) {
 		if host != "github.com" {
@@ -212,18 +195,6 @@ func newFixture(t *testing.T) *fixture {
 	now = fx.clock
 	defaultHost = func() (string, string) { return "github.com", "default" }
 	newTicker = func(time.Duration) (<-chan time.Time, func()) { return fx.ticks, func() {} }
-	podmanEvents = func(ctx context.Context) (io.Reader, func() error, error) {
-		fx.mu.Lock()
-		defer fx.mu.Unlock()
-		fx.podCalls++
-		if fx.podErr != nil {
-			return nil, nil, fx.podErr
-		}
-		r, w := io.Pipe()
-		fx.podW, fx.podCtx = w, ctx
-		go func() { <-ctx.Done(); w.Close() }()
-		return r, func() error { return op.Errorf(op.CodePodmanFailed, "podman events stopped") }, nil
-	}
 	return fx
 }
 
@@ -232,37 +203,34 @@ type old struct {
 	n       func() time.Time
 	h       func() (string, string)
 	tk      func(time.Duration) (<-chan time.Time, func())
-	pe      func(context.Context) (io.Reader, func() error, error)
 	restore func()
 }
 
 func (o *old) save() {
-	o.g, o.n, o.h, o.tk, o.pe = newGetter, now, defaultHost, newTicker, podmanEvents
-	o.restore = func() { newGetter, now, defaultHost, newTicker, podmanEvents = o.g, o.n, o.h, o.tk, o.pe }
+	o.g, o.n, o.h, o.tk = newGetter, now, defaultHost, newTicker
+	o.restore = func() { newGetter, now, defaultHost, newTicker = o.g, o.n, o.h, o.tk }
 }
 
-// readIssue is the fake Issue re-read; it records each call as prefix plus
-// the Issue's key, so the Worker path's reads are told apart.
-func (fx *fixture) readIssue(prefix string) func(ctx context.Context, host, user string, runners op.RunnersReport, repo string, n int) (status.Issue, bool, *op.Error) {
-	return func(ctx context.Context, host, user string, runners op.RunnersReport, repo string, n int) (status.Issue, bool, *op.Error) {
-		fx.mu.Lock()
-		k := key(repo, n)
-		fx.calls = append(fx.calls, prefix+k)
-		block, unlisted := fx.block, fx.unlisted[k]
-		fx.mu.Unlock()
-		if host != "github.com" || user != "me" || runners.Repo != "github.com/e/exec" {
-			fx.t.Errorf("ReadIssue(%s, %s, %+v)", host, user, runners)
-		}
-		if block != nil {
-			select {
-			case <-block:
-			case <-ctx.Done():
-			}
-		}
-		is := issues(n)[0]
-		is.Title = "re-read"
-		return is, !unlisted, nil
+// readIssue is the fake Issue re-read; it records each call as the Issue's
+// key.
+func (fx *fixture) readIssue(ctx context.Context, host, user, repo string, n int) (status.Issue, bool, *op.Error) {
+	fx.mu.Lock()
+	k := key(repo, n)
+	fx.calls = append(fx.calls, k)
+	block, unlisted := fx.block, fx.unlisted[k]
+	fx.mu.Unlock()
+	if host != "github.com" || user != "me" {
+		fx.t.Errorf("ReadIssue(%s, %s)", host, user)
 	}
+	if block != nil {
+		select {
+		case <-block:
+		case <-ctx.Done():
+		}
+	}
+	is := issues(n)[0]
+	is.Title = "re-read"
+	return is, !unlisted, nil
 }
 
 func (fx *fixture) deps() Deps {
@@ -273,8 +241,7 @@ func (fx *fixture) deps() Deps {
 			}
 			return statusOp{fx}
 		},
-		ReadIssue:       fx.readIssue(""),
-		ReadWorkerIssue: fx.readIssue("worker:"),
+		ReadIssue: fx.readIssue,
 		FollowHost: func(ctx context.Context, send func(op.NibfinHostReport)) error {
 			fx.mu.Lock()
 			fx.follows++
@@ -288,6 +255,9 @@ func (fx *fixture) deps() Deps {
 					}
 					send(r)
 				case <-ctx.Done():
+					fx.mu.Lock()
+					fx.followEnded = true
+					fx.mu.Unlock()
 					return nil
 				}
 			}
@@ -327,35 +297,15 @@ func (fx *fixture) stop() error {
 	}
 }
 
-// next returns the next event other than podman ones.
+// next returns the next event.
 func (fx *fixture) next() Event {
 	fx.t.Helper()
-	for {
-		select {
-		case e := <-fx.events:
-			if e.Event == "podman" {
-				continue
-			}
-			return e
-		case <-time.After(5 * time.Second):
-			fx.t.Fatal("no event")
-			return Event{}
-		}
-	}
-}
-
-func (fx *fixture) nextPodman() Event {
-	fx.t.Helper()
-	for {
-		select {
-		case e := <-fx.events:
-			if e.Event == "podman" {
-				return e
-			}
-		case <-time.After(5 * time.Second):
-			fx.t.Fatal("no podman event")
-			return Event{}
-		}
+	select {
+	case e := <-fx.events:
+		return e
+	case <-time.After(5 * time.Second):
+		fx.t.Fatal("no event")
+		return Event{}
 	}
 }
 
@@ -384,9 +334,7 @@ func (fx *fixture) drain() []Event {
 func names(es []Event) []string {
 	var out []string
 	for _, e := range es {
-		if e.Event != "podman" {
-			out = append(out, e.Event)
-		}
+		out = append(out, e.Event)
 	}
 	return out
 }
@@ -396,14 +344,6 @@ func (fx *fixture) started() {
 	fx.start()
 	if e := fx.next(); e.Event != "snapshot" || e.At != stamp(t0) || e.Result["user"] != "me" {
 		fx.t.Fatalf("first event = %+v", e)
-	}
-	fx.waitPodman()
-}
-
-func (fx *fixture) waitPodman() {
-	fx.t.Helper()
-	if e := fx.nextPodman(); e.Watching == nil || !*e.Watching {
-		fx.t.Fatalf("podman = %+v", e)
 	}
 }
 
@@ -418,14 +358,14 @@ func TestStartAndQuietTicks(t *testing.T) {
 	fx.started()
 	gh := fx.gh
 	gh.mu.Lock()
-	// The assigned Issues' baselines (scope, then request) are taken before the read; then the
-	// watch set's probes.
+	// The assigned Issues' baselines (scope, then request) are taken before
+	// the read, and nothing else is probed.
 	if gh.reqs[0] != assignedPath {
 		t.Errorf("first request %s", gh.reqs[0])
 	}
 	got := append([]string{}, gh.reqs...)
 	gh.mu.Unlock()
-	if !reflect.DeepEqual(got, []string{assignedPath, requestPath, runsOne, folderOne, runsExec}) {
+	if !reflect.DeepEqual(got, []string{assignedPath, requestPath}) {
 		t.Errorf("baselines = %v", got)
 	}
 
@@ -443,12 +383,12 @@ func TestStartAndQuietTicks(t *testing.T) {
 	}
 	// Every tick sent the last ETag of each probe.
 	gh.mu.Lock()
-	for _, h := range gh.headers[5:] {
+	for _, h := range gh.headers[2:] {
 		if strings.HasSuffix(h, " ") {
 			t.Errorf("unconditional %q", h)
 		}
 	}
-	if len(gh.reqs) != 5*4 {
+	if len(gh.reqs) != 2*4 {
 		t.Errorf("requests = %d", len(gh.reqs))
 	}
 	gh.mu.Unlock()
@@ -461,9 +401,6 @@ func TestFullReadTriggers(t *testing.T) {
 		"pages": func(fx *fixture) {
 			fx.gh.set(assignedPath, items(100))
 			fx.gh.set(assigned2, items(1))
-		},
-		"folder": func(fx *fixture) {
-			fx.gh.set(folderOne, []any{map[string]any{"name": "nibfin-issue.yml"}, map[string]any{"name": "nibfin-job.yml"}})
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -481,14 +418,10 @@ func TestFullReadTriggers(t *testing.T) {
 			if name == "pages" && fx.gh.count(assigned2) != 1 {
 				t.Errorf("page 2 read %d times", fx.gh.count(assigned2))
 			}
-			// The new repository's probes get their baselines; then a quiet
-			// tick checks every probe.
+			// A quiet tick checks every probe.
 			fx.tick()
 			if e := fx.next(); e.Event != "checked" {
 				t.Fatalf("event = %+v", e)
-			}
-			if fx.gh.count((&probe{kind: folder, repo: "b/two"}).path(0)) == 0 {
-				t.Error("b/two's workflow files are not probed")
 			}
 			if n := fx.readCount(); n != 2 {
 				t.Errorf("status reads = %d", n)
@@ -497,50 +430,21 @@ func TestFullReadTriggers(t *testing.T) {
 	}
 }
 
-func TestRunsMarkNewerListedIssues(t *testing.T) {
-	fx := newFixture(t)
-	fx.started()
-	fx.advance(10 * time.Second)
-	fx.gh.set(runsOne, runList(
-		[2]string{"Nibfin · a/one#3 · deliver", stamp(t0.Add(5 * time.Second))},
-		[2]string{"Nibfin · A/One#3 · wake", stamp(t0.Add(6 * time.Second))},
-		[2]string{"Nibfin · a/one#5 · wake", "2026-11-01T00:00:00Z"},
-		[2]string{"Nibfin · x/y#1 · wake", stamp(t0.Add(5 * time.Second))},
-		[2]string{"CI", stamp(t0.Add(5 * time.Second))},
-	))
-	fx.tick()
-	e := fx.next()
-	if e.Event != "issue" || e.Repo != "a/one" || e.Issue == nil || e.Issue.Number != 3 || e.Issue.Title != "re-read" {
-		t.Fatalf("event = %+v", e)
-	}
-	if !reflect.DeepEqual(fx.calls, []string{"a/one#3"}) || fx.readCount() != 1 {
-		t.Errorf("calls %v, reads %d", fx.calls, fx.readCount())
-	}
-	fx.tick()
-	if e := fx.next(); e.Event != "checked" {
-		t.Fatalf("event = %+v", e)
-	}
-	if len(fx.calls) != 1 {
-		t.Errorf("calls %v", fx.calls)
-	}
-}
-
 func TestPollIntervalAndNotFound(t *testing.T) {
 	fx := newFixture(t)
-	fx.gh.polls[folderOne] = 120
-	delete(fx.gh.bodies, runsExec) // 404: the shared runner workflow is absent
+	fx.gh.polls[assignedPath] = 120
+	delete(fx.gh.bodies, requestPath) // a 404 stops its probe
 	fx.started()
 	for i := 1; i <= 4; i++ {
 		fx.tick()
 		fx.drain()
-		if got, want := fx.gh.count(folderOne), map[bool]int{true: 2, false: 1}[i == 4]; got != want {
-			t.Errorf("tick %d: folder checked %d times, want %d", i, got, want)
-		}
-		if got := fx.gh.count(assignedPath); got != 1+i {
-			t.Errorf("tick %d: assigned checked %d times", i, got)
+		if got, want := fx.gh.count(assignedPath), map[bool]int{true: 2, false: 1}[i == 4]; got != want {
+			t.Errorf("tick %d: assigned checked %d times, want %d", i, got, want)
 		}
 	}
-	if n := fx.gh.count(runsExec); n != 1 {
+	// Its baseline before the first read, and once more after the snapshot,
+	// which starts stopped probes again; no tick checks it.
+	if n := fx.gh.count(requestPath); n != 2 {
 		t.Errorf("a stopped probe was checked %d times", n)
 	}
 }
@@ -549,7 +453,7 @@ func TestProbeError(t *testing.T) {
 	fx := newFixture(t)
 	fx.started()
 	fx.gh.mu.Lock()
-	fx.gh.errs[runsOne] = &api.HTTPError{StatusCode: http.StatusForbidden, Message: "rate limited", Headers: http.Header{"Retry-After": {"90"}}}
+	fx.gh.errs[requestPath] = &api.HTTPError{StatusCode: http.StatusForbidden, Message: "rate limited", Headers: http.Header{"Retry-After": {"90"}}}
 	fx.gh.mu.Unlock()
 	fx.tick()
 	e := fx.next()
@@ -557,113 +461,77 @@ func TestProbeError(t *testing.T) {
 		t.Fatalf("event = %+v", e)
 	}
 	fx.gh.mu.Lock()
-	delete(fx.gh.errs, runsOne)
+	delete(fx.gh.errs, requestPath)
 	fx.gh.mu.Unlock()
 	// Retry-After 90 s: three ticks after the failure; until then the oldest
 	// check does not move, so nothing is sent.
 	fx.tick()
 	fx.tick()
-	if n := fx.gh.count(runsOne); n != 2 {
-		t.Errorf("runs checked %d times during Retry-After", n)
+	if n := fx.gh.count(requestPath); n != 2 {
+		t.Errorf("request checked %d times during Retry-After", n)
 	}
 	fx.tick()
 	if e := fx.next(); e.Event != "checked" || e.At != stamp(t0.Add(4*interval)) {
 		t.Fatalf("event = %+v", e)
 	}
-	if n := fx.gh.count(runsOne); n != 3 {
-		t.Errorf("runs checked %d times", n)
+	if n := fx.gh.count(requestPath); n != 3 {
+		t.Errorf("request checked %d times", n)
 	}
 	if got := names(fx.drain()); len(got) != 0 {
 		t.Errorf("extra events %v", got)
 	}
 }
 
-func (fx *fixture) podman(line string) {
-	fx.t.Helper()
-	fx.mu.Lock()
-	w := fx.podW
-	fx.mu.Unlock()
-	if _, err := io.WriteString(w, line+"\n"); err != nil {
-		fx.t.Fatal(err)
-	}
-}
-
-func podLine(status string, attrs map[string]string) string {
-	b, _ := json.Marshal(map[string]any{"ID": "abc", "Name": "x", "Status": status, "Type": "container", "Time": "t", "Attributes": attrs})
-	return string(b)
-}
-
-func labels(repo, issue string) map[string]string {
-	return map[string]string{repoLabel: repo, issueLabel: issue, "image": "ghcr.io/x"}
-}
-
-func TestPodmanEvents(t *testing.T) {
-	fx := newFixture(t)
-	fx.started()
-	fx.podman(podLine("start", labels("a/other", "3")))
-	fx.podman(podLine("create", labels("a/one", "3")))
-	fx.podman(podLine("died", labels("a/one", "")))
-	fx.podman(`{"Type":"image","Status":"pull","Attributes":{"io.github.taco3064.nibfin.repo":"a/one","io.github.taco3064.nibfin.issue":"3"}}`)
-	fx.podman("not json")
-	fx.podman(podLine("start", labels("A/One", "5")))
-	if e := fx.next(); e.Event != "issue" || e.Issue.Number != 5 {
-		t.Fatalf("event = %+v", e)
-	}
-	fx.podman(podLine("died", labels("a/one", "3")))
-	if e := fx.next(); e.Event != "issue" || e.Issue.Number != 3 {
-		t.Fatalf("event = %+v", e)
-	}
-	if !reflect.DeepEqual(fx.calls, []string{"a/one#5", "a/one#3"}) || fx.readCount() != 1 {
-		t.Errorf("calls %v, reads %d", fx.calls, fx.readCount())
-	}
-	// Labels missing from the attributes: a full read.
-	fx.podman(podLine("start", map[string]string{"image": "x"}))
-	if e := fx.next(); e.Event != "snapshot" {
-		t.Fatalf("event = %+v", e)
-	}
-}
-
+// Job changes that arrive during a re-read run together in the next batch,
+// and an Issue no longer listed turns its batch into a full read.
 func TestCoalesceAndUnlisted(t *testing.T) {
-	fx := newFixture(t)
-	fx.started()
+	fx := workerFixture(t, op.HostPresent)
+	fx.start()
+	fx.until("snapshot")
+	job := func(id string, n int) op.HostJobReport {
+		return op.HostJobReport{ID: id, Repo: "A/One", Issue: n, Stage: "deliver", State: "running", StartedAt: "2026-11-25T10:01:00Z"}
+	}
+	push := func(jobs ...op.HostJobReport) {
+		fx.feed <- hostWith(jobs...)
+		fx.until("nibfinHost")
+	}
 	release := make(chan struct{})
 	fx.mu.Lock()
 	fx.block = release
 	fx.mu.Unlock()
-	fx.podman(podLine("start", labels("a/one", "3")))
+	push()
+	push(job("a", 3))
 	waitCalls(t, fx, 1)
-	fx.podman(podLine("start", labels("a/one", "5")))
-	fx.podman(podLine("died", labels("a/one", "3")))
-	fx.podman(podLine("start", labels("a/one", "5")))
+	push(job("a", 3), job("b", 5))
+	push(job("b", 5))
+	push(job("b", 5), job("c", 5))
 	time.Sleep(20 * time.Millisecond)
 	fx.mu.Lock()
 	fx.block = nil
 	fx.mu.Unlock()
 	close(release)
 	for range 3 {
-		if e := fx.next(); e.Event != "issue" {
-			t.Fatalf("event = %+v", e)
-		}
+		fx.until("issue")
 	}
+	fx.mu.Lock()
 	if !reflect.DeepEqual(fx.calls, []string{"a/one#3", "a/one#3", "a/one#5"}) {
 		t.Errorf("calls %v", fx.calls)
 	}
-
-	// An Issue no longer listed turns the batch into a full read.
-	fx.mu.Lock()
 	fx.unlisted["a/one#5"] = true
-	fx.mu.Unlock()
 	fx.repos = []status.RepoIssues{{Repo: "a/one", Issues: issues(3)}}
-	fx.podman(podLine("died", labels("a/one", "5")))
-	if e := fx.next(); e.Event != "snapshot" {
-		t.Fatalf("event = %+v", e)
-	}
-	// #5 is not listed any more: its events cause no read.
-	fx.podman(podLine("died", labels("a/one", "5")))
+	fx.mu.Unlock()
+	push(job("b", 5))
+	fx.until("snapshot")
+	// #5 is not listed any more: its jobs cause no Issue read. The first
+	// report after a snapshot is the new baseline.
+	push()
+	push(job("d", 5))
+	push()
+	fx.until("nibfin")
 	fx.tick()
-	if e := fx.next(); e.Event != "checked" {
-		t.Fatalf("event = %+v", e)
-	}
+	fx.until("checked")
+	fx.mu.Lock()
+	defer fx.mu.Unlock()
 	if len(fx.calls) != 4 {
 		t.Errorf("calls %v", fx.calls)
 	}
@@ -683,54 +551,33 @@ func waitCalls(t *testing.T, fx *fixture, n int) {
 	t.Fatalf("ReadIssue called fewer than %d times", n)
 }
 
-func TestPodmanUnavailable(t *testing.T) {
-	fx := newFixture(t)
-	fx.podErr = op.Errorf(op.CodeMachineStopped, "podman machine m is stopped")
-	fx.start()
-	if e := fx.next(); e.Event != "snapshot" {
-		t.Fatalf("event = %+v", e)
-	}
-	e := fx.nextPodman()
-	if e.Watching == nil || *e.Watching || e.Error == nil || e.Error.Code != op.CodeMachineStopped {
-		t.Fatalf("podman = %+v", e)
-	}
-	// Retried on each tick; the same failure is not sent again.
-	fx.tick()
-	fx.next()
-	fx.tick()
-	fx.next()
-	fx.mu.Lock()
-	calls := fx.podCalls
-	fx.podErr = nil
-	fx.mu.Unlock()
-	if calls != 3 {
-		t.Errorf("podman events started %d times", calls)
-	}
-	fx.tick()
-	fx.waitPodman()
-	// The process ending is sent, and the next tick follows again.
-	fx.mu.Lock()
-	fx.podW.Close()
-	fx.mu.Unlock()
-	if e := fx.nextPodman(); *e.Watching || e.Error == nil || e.Error.Code != op.CodePodmanFailed {
-		t.Fatalf("podman = %+v", e)
-	}
-	fx.tick()
-	fx.waitPodman()
-}
-
 func TestCancelEndsWatch(t *testing.T) {
-	fx := newFixture(t)
-	fx.started()
-	fx.mu.Lock()
-	pctx := fx.podCtx
-	fx.mu.Unlock()
+	fx := workerFixture(t, op.HostPresent)
+	fx.start()
+	fx.until("snapshot")
+	waitFollow(t, fx)
 	if err := fx.stop(); err != nil {
 		t.Errorf("Watch = %v", err)
 	}
-	if pctx.Err() == nil {
-		t.Error("podman events still running")
+	fx.mu.Lock()
+	defer fx.mu.Unlock()
+	if !fx.followEnded {
+		t.Error("nibfin-host's feed is still followed")
 	}
+}
+
+func waitFollow(t *testing.T, fx *fixture) {
+	t.Helper()
+	for range 500 {
+		fx.mu.Lock()
+		n := fx.follows
+		fx.mu.Unlock()
+		if n > 0 {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("nibfin-host's feed is not followed")
 }
 
 func TestFirstReadFails(t *testing.T) {
@@ -782,7 +629,7 @@ func TestConditionalClient(t *testing.T) {
 		t.Fatal(err)
 	}
 	a, err := g.get(context.Background(), assignedPath, "")
-	if err != nil || a.status != 200 || a.etag != `"b"` || string(a.body) != "[]" || !a.date.Equal(t0) || a.poll != time.Minute {
+	if err != nil || a.status != 200 || a.etag != `"b"` || string(a.body) != "[]" || a.poll != time.Minute {
 		t.Fatalf("200 = %+v, %v", a, err)
 	}
 	a, err = g.get(context.Background(), assignedPath, `"b"`)
@@ -838,7 +685,6 @@ func TestPartialBeforeFirstSnapshot(t *testing.T) {
 	}
 
 	// A later full read sends only its snapshot.
-	fx.waitPodman()
 	fx.gh.set(assignedPath, items(3))
 	fx.tick()
 	if e := fx.next(); e.Event != "snapshot" {

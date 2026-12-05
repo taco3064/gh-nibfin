@@ -20,7 +20,6 @@ import (
 
 	"github.com/taco3064/gh-nibfin/internal/dashboard"
 	"github.com/taco3064/gh-nibfin/internal/initrepo"
-	"github.com/taco3064/gh-nibfin/internal/jobimage"
 	"github.com/taco3064/gh-nibfin/internal/live"
 	"github.com/taco3064/gh-nibfin/internal/op"
 	"github.com/taco3064/gh-nibfin/internal/profile"
@@ -47,7 +46,6 @@ var ops = dashboard.Ops{
 // runner add, runner remove and login reach the gh user's setup and Nibfin
 // Worker through setup; the CLI and the Dashboard share both.
 func init() {
-	op.JobImage = jobimage.Resolve
 	op.Nibfin = setup.HostSide{}
 }
 
@@ -387,13 +385,16 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 		Use:   "status",
 		Short: "Show the runner host, logins and the Issues Nibfin works on",
 		Long: "Show the runner host, logins and the Issues Nibfin works on. It only reads.\n\n" +
-			"Always: the podman machine and its free memory, each Runner's service against\n" +
-			"GitHub's online/busy, and each provider's login.\n\n" +
+			"Always: the podman machine and its free memory, this machine's nibfin-host with its\n" +
+			"Runner slots and jobs, each provider's login, and your Nibfin Workers with their\n" +
+			"queue, their queued and running jobs and the registered repositories. Without\n" +
+			"nibfin-host here, the Workers come from your gists and the job records are not read.\n" +
+			"Without setup and without nibfin-host, status says to run gh nibfin setup or\n" +
+			"gh nibfin runner add.\n\n" +
 			"Without -R (the person view): your open scope or request Issues across\n" +
-			"repositories, with pause/pending, the pending comment and whether each repository\n" +
-			"uses the latest image.\n" +
-			"With -R (the repository view): all open Issues of that repository, its image and\n" +
-			"whether a Nibfin run succeeded after the init PR merged.",
+			"repositories, with pause/pending, the pending comment, blockers and Nibfin jobs.\n" +
+			"With -R (the repository view): all open Issues of that repository the same way,\n" +
+			"whether the repository is registered with a Worker and its last Nibfin job.",
 		RunE: func(c *cobra.Command, _ []string) error {
 			// Without -R the person view needs no repository.
 			var r string
@@ -522,7 +523,6 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 				SessionOpened: func() { fmt.Fprintln(out, "session opened") },
 				Commands:      commandSchema(c.Root()),
 				Watch:         watchPerson,
-				Activity:      dashboardActivity(),
 				JobLog:        readJobLog,
 			})
 		},
@@ -600,7 +600,7 @@ func writeResult(w io.Writer, r op.Result, asJSON bool) {
 // watchPerson keeps the Dashboard's person view current over the same
 // status entry point the CLI calls.
 func watchPerson(ctx context.Context, send func(any)) error {
-	return live.Watch(ctx, live.Deps{Status: ops.Status, ReadIssue: status.ReadIssue, ReadWorkerIssue: status.ReadWorkerIssue, FollowHost: followHost, ReadNibfin: status.ReadNibfin},
+	return live.Watch(ctx, live.Deps{Status: ops.Status, ReadIssue: status.ReadIssue, FollowHost: followHost, ReadNibfin: status.ReadNibfin},
 		func(e live.Event) { send(e) })
 }
 
@@ -647,28 +647,4 @@ func (s syncWriter) Write(p []byte) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.w.Write(p)
-}
-
-// dashboardActivity is the Dashboard's Runner activity read. It reads the
-// Actions runners, which belong to no profile, so with a profile there is
-// none; the page asks for it only on status's earlier path, which a profile
-// never takes.
-func dashboardActivity() func(context.Context, string) (any, error) {
-	if profile.Name() != "" {
-		return nil
-	}
-	return readActivity()
-}
-
-// readActivity returns the Runner activity read of one dashboard command:
-// one reader, whose in-memory cache and reads in flight live as long as the
-// server. part "current" reads only the Runners' current Jobs.
-func readActivity() func(context.Context, string) (any, error) {
-	a := status.NewActivityReader()
-	return func(ctx context.Context, part string) (any, error) {
-		if part == "current" {
-			return a.Current(ctx)
-		}
-		return a.Read(ctx)
-	}
 }

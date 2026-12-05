@@ -12,6 +12,7 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
 	"github.com/taco3064/gh-nibfin/internal/op"
+	ws "github.com/taco3064/gh-nibfin/internal/setup"
 )
 
 // compileSchema compiles the committed schema file, not Schema(), so the
@@ -56,15 +57,30 @@ func validate(s *jsonschema.Schema, out []byte) error {
 	return s.Validate(v)
 }
 
-func failedHost(context.Context) op.HostReport {
+func failedHost() op.HostReport {
 	e := func(code string) *op.Error { return &op.Error{Code: code, Err: fmt.Errorf("%s happened", code)} }
 	return op.HostReport{
-		Host:      op.HostInfo{Error: e(op.CodePodmanMissing)},
-		Memory:    op.MemoryReport{Error: e(op.CodePodmanMissing)},
-		Runners:   op.RunnersReport{Runners: []op.RunnerState{}, Error: e(op.CodeMachineStopped), GitHubError: e(op.CodeGitHubAPIFailed)},
-		Providers: []op.ProviderReport{{Provider: "claude", Error: e(op.CodePodmanFailed)}},
-		Autostart: op.AutostartReport{Kind: "task", Error: e(op.CodeAutostartFailed)},
+		Host:       op.HostInfo{Error: e(op.CodePodmanMissing)},
+		Memory:     op.MemoryReport{Error: e(op.CodePodmanMissing)},
+		Providers:  []op.ProviderReport{{Provider: "claude", Error: e(op.CodePodmanFailed)}},
+		Autostart:  op.AutostartReport{Kind: "task", Error: e(op.CodeAutostartFailed)},
+		NibfinHost: &op.NibfinHostReport{Slots: []op.HostSlot{}, Jobs: []op.HostJobReport{}, Error: e(op.CodePodmanFailed)},
 	}
+}
+
+// contractRoutes are the GitHub answers of both views of o/r, with a
+// pending Issue that has a repair record and a choice comment.
+func contractRoutes() map[string]any {
+	routes := workerRoutes()
+	pending := item("o/r", 7, "scope", "pending")
+	pending["comments"] = 3
+	routes[searchPath(1)] = map[string]any{"total_count": 1, "items": []any{pending}}
+	routes["repos/o/r/issues?state=open&per_page=100&page=1"] = []any{pending}
+	routes["repos/o/r/issues/7/events?per_page=100&page=1"] = []any{labeled(7, "pending", "2026-11-20T00:00:00Z")}
+	routes["repos/o/r/issues/7/comments?per_page=100&page=1"] = []any{comment(5, 7, marker+"x", "2026-11-20T00:00:01Z"),
+		comment(6, 7, record(marker+"x", "waiting-for-choice", "options", twoOptions+"\n\n### Steps\n\n1. Read it.\n   Link: https://example.com\n\n### Bug report for Nibfin\n\nFile it at https://github.com/taco3064/nibfin-core/issues/new with this title and body.\n\nTitle: t\n\n```markdown\nb\n```"), "2026-11-20T00:00:02Z"),
+		comment(8, 7, choiceBody("applied", "close the Issue"), "2026-11-20T00:00:03Z")}
+	return routes
 }
 
 func TestSchemaContract(t *testing.T) {
@@ -81,104 +97,81 @@ func TestSchemaContract(t *testing.T) {
 			}
 		}
 	}
-
-	// Person view, every part read.
-	routes := personRoutes(item("a/one", 3, "scope", "pending"), item("b/two", 7, "request"))
-	routes["repos/a/one/contents/.github/workflows/nibfin-job.yml"] = file(jobYML(imgA))
-	routes["repos/a/one/issues/3/events?per_page=100&page=1"] = []any{labeled(7, "pending", "2026-11-20T00:00:00Z")}
-	routes["repos/a/one/issues/3/comments?per_page=100&page=1"] = []any{comment(5, 7, marker+"x", "2026-11-20T00:00:01Z"),
-		comment(6, 7, record(marker+"x", "waiting-for-choice", "options", twoOptions+"\n\n### Steps\n\n1. Read it.\n   Link: https://example.com\n\n### Bug report for Nibfin\n\nFile it at https://github.com/taco3064/nibfin-core/issues/new with this title and body.\n\nTitle: t\n\n```markdown\nb\n```"), "2026-11-20T00:00:02Z"),
-		comment(8, 7, choiceBody("applied", "close the Issue"), "2026-11-20T00:00:03Z")}
-	routes[runsPath("a/one", ">=2026-11-04T00:00:00+00:00", 1)] = map[string]any{"workflow_runs": []any{
-		runJSONOf("Nibfin · a/one#3 · wake", "2026-11-05T00:00:00Z", "u1")}}
-	routes[runsPath("b/two", ">=2026-11-08T00:00:00+00:00", 1)] = map[string]any{"workflow_runs": []any{}}
-	routes[runsPath("e/exec", ">=2026-11-04T00:00:00+00:00", 1)] = map[string]any{"workflow_runs": []any{
-		map[string]any{"name": nil, "display_title": "Nibfin · a/one#3 · deliver", "status": "in_progress", "conclusion": nil,
-			"created_at": "2026-11-06T00:00:00Z", "html_url": "u2"}}}
-	fx := setup(t, routes)
-	readHost = func(context.Context) op.HostReport {
-		return op.HostReport{Host: op.HostInfo{Describe: "podman machine m", Running: true}, Memory: op.MemoryReport{TotalKB: 1, AvailableKB: 1},
-			Runners:   op.RunnersReport{Repo: "github.com/e/exec", Runners: []op.RunnerState{{Listed: true, Status: "online"}}},
-			Providers: []op.ProviderReport{{Provider: "claude", LoggedIn: true}}, Autostart: op.AutostartReport{Kind: "task", Name: "n", Present: true}}
+	// hostSource is this host's nibfin-host and its Worker.
+	hostSource := func(w *fakeWorker) *fixture {
+		fx := setup(t, contractRoutes())
+		report := presentHost()
+		report.Memory = op.MemoryReport{TotalKB: 1, AvailableKB: 1}
+		report.Autostart = op.AutostartReport{Kind: "task", Name: "n", Present: true}
+		useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42}, at: map[string]*fakeWorker{hostWorkerURL: w},
+			probe: &fakeProbe{state: op.HostPresent, worker: hostWorkerURL, report: report, key: "hk"}})
+		fx.graph.repo("o/r", "WRITE").blockers[7] = []map[string]any{blocker("o/r", 1, "OPEN"), blocker("x/y", 2, "CLOSED")}
+		return fx
 	}
-	fx.graph.repo("a/one", "TRIAGE").blockers[3] = []map[string]any{blocker("a/one", 1, "OPEN"), blocker("x/y", 2, "CLOSED")}
-	fx.graph.repo("b/two", nil)
-	fx.graph.viewer = []map[string]any{nibfinNode("a/one", "TRIAGE", true), nibfinNode("e/exec", "ADMIN", true)}
-	check("person read", run(t, ""), "user", "pendingComment", "repair", "needsPerson", "recommended", "bugReport", "link", "blockedBy", "CLOSED", "conclusion", "permission", "execution", "slot")
-
-	// Repository view, every part read.
-	routes = repoRoutes()
-	routes[runsPath("o/r", ">=2026-11-02T00:00:00+00:00", 1)] = map[string]any{"workflow_runs": []any{
-		runJSONOf("Nibfin · o/r#1 · wake", "2026-11-05T00:00:00Z", "u1")}}
-	fx = setup(t, routes)
-	// The gh login writes to o/r but is not admin: GitHub's runner list is
-	// not read and the local slots are reported.
-	readHost = func(context.Context) op.HostReport {
-		return op.HostReport{Runners: op.RunnersReport{Repo: "github.com/o/r", GitHubNeedsAdmin: true, Runners: []op.RunnerState{{}}}}
+	listed := func() *fakeWorker {
+		w := hostWorker()
+		w.status.Jobs = []ws.WorkerJob{{Repo: "o/r", Issue: 7, Stage: "deliver", State: "running", Host: "old", Online: boolp(false), Waiting: "HOST_OFFLINE"}}
+		w.status.Diagnostics = []ws.WorkerDiagnostic{{Repo: "o/r", Code: "C", Message: "m"}}
+		return w
 	}
-	fx.graph.repo("o/r", "WRITE").blockers[1] = []map[string]any{blocker("o/r", 2, "OPEN")}
-	fx.graph.viewer = []map[string]any{nibfinNode("o/r", "WRITE", true)}
-	check("repo read", run(t, "github.com/o/r"), "usesNibfin", "changedAt", "pr", "permission", "blockedBy", "runs", "execution", "githubNeedsAdmin")
 
-	// Person view, every part failed.
+	hostSource(listed())
+	check("person host source", run(t, ""), "user", "pendingComment", "repair", "needsPerson", "recommended", "bugReport", "link",
+		"blockedBy", "CLOSED", "permission", "runs", "jobs", "nibfinHost", "slots", "link", "workers", "queue", "hosts", "records",
+		"diagnostics", "waiting", "repos", "nibfinRepos", "visibility")
+
+	hostSource(listed())
+	check("repo host source", run(t, "github.com/o/r"), "registered", "registration", "lastJob", "permission", "blockedBy", "runs", "jobs", "nibfinRepos")
+
+	// Invalid items and records of the Worker.
+	w := hostWorker()
+	w.status.Invalid, w.status.InvalidItems = 1, 1
+	hostSource(w)
+	check("invalid Worker items", run(t, "github.com/o/r"), "statusError", "jobsError", "lastJob")
+
+	// The gist source of an unreadable host, with every part failed.
+	failedGist := func(routes map[string]any) *fixture {
+		fx := setup(t, routes)
+		down := op.Errorf(op.CodeWorkerError, "down")
+		stopped := op.AsError(op.Errorf(op.CodeMachineStopped, "stopped"))
+		useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42}, invalid: []string{"bad record"},
+			probe: &fakeProbe{state: op.HostUnknown, err: stopped, report: failedHost()},
+			gist:  []nibfinWorker{&fakeWorker{url: gistWorkerURL, liveErr: down, regsErr: down}}})
+		latestImage = func(context.Context) (string, error) { return "", op.Errorf(op.CodeImageUnverified, "bad") }
+		fx.graph.fail = fmt.Errorf("connection reset")
+		return fx
+	}
 	var items []any
 	for i := 1; i <= 100; i++ {
 		items = append(items, item("a/one", i, "scope"))
 	}
 	items[0] = item("a/one", 1, "pending")
-	routes = map[string]any{
-		"user":        &api.HTTPError{StatusCode: 401, Message: "Bad credentials"},
+	failedGist(map[string]any{
 		searchPath(1): map[string]any{"total_count": 300, "items": items},
 		searchPath(2): &api.HTTPError{StatusCode: 502, Message: "Bad Gateway"},
-		"repos/a/one/contents/.github/workflows/nibfin-job.yml": &api.HTTPError{StatusCode: 403, Message: "Forbidden"},
-		"repos/a/one/issues/1/events?per_page=100&page=1":       &api.HTTPError{StatusCode: 500},
-	}
-	for p := 1; p <= 10; p++ {
-		var runs []any
-		for i := 0; i < 100; i++ {
-			runs = append(runs, runJSONOf("CI", "2026-11-03T00:00:00Z", fmt.Sprintf("u%d-%d", p, i)))
-		}
-		routes[runsPath("a/one", ">=2026-11-01T00:00:00+00:00", p)] = map[string]any{"workflow_runs": runs}
-	}
-	fx = setup(t, routes)
-	readHost = failedHost
-	latestImage = func(context.Context) (string, error) { return "", op.Errorf(op.CodeImageUnverified, "bad") }
-	fx.graph.missing["a/one"] = true
-	fx.graph.viewerFail = &api.HTTPError{StatusCode: 401, Message: "Bad credentials"}
+		"repos/a/one/issues/1/events?per_page=100&page=1": &api.HTTPError{StatusCode: 500},
+	})
 	res := run(t, "")
-	check("person failed", res, "userError", "issuesError", "error", "permissionError", "blockedByError", "runsError",
-		"runsTruncated", "pendingCommentError", "nibfinReposError", "githubError")
-	if res["user"] != nil || res["repos"].([]RepoIssues)[0].Permission != nil {
+	check("person failed", res, "issuesError", "error", "hostError", "note", "permissionError", "blockedByError",
+		"jobsError", "pendingCommentError", "nibfinReposError", "queueError", "statusError", "reposError")
+	if res["repos"].([]RepoIssues)[0].Permission != nil {
 		t.Errorf("person failed: %v", res)
 	}
 
-	// Repository view, every part failed.
-	routes = map[string]any{
-		"repos/o/r/contents/.github/workflows/nibfin-job.yml":   &api.HTTPError{StatusCode: 403, Message: "Forbidden"},
-		"repos/o/r/contents/.github/workflows/nibfin-issue.yml": &api.HTTPError{StatusCode: 403, Message: "Forbidden"},
-	}
-	fx = setup(t, routes)
-	readHost = failedHost
-	fx.graph.fail = fmt.Errorf("connection reset")
-	fx.graph.viewerFail = fmt.Errorf("connection reset")
+	failedGist(nil)
 	res = run(t, "github.com/o/r")
-	check("repo failed", res, "issuesError", "permissionError", "nibfinReposError", "error")
-	if res["nibfinRun"].(NibfinRun).Error == nil || res["image"].(RepoImage).Error == nil || len(res["issues"].([]Issue)) != 0 {
+	check("repo failed", res, "issuesError", "permissionError", "nibfinReposError", "registeredError", "lastJobError", "error")
+	if len(res["issues"].([]Issue)) != 0 {
 		t.Errorf("repo failed: %v", res)
 	}
 
-	// Repository view with the execution repository unknown.
-	fx = setup(t, routes)
-	readHost = failedHost
-	fx.graph.viewer = []map[string]any{nibfinNode("o/r", "READ", true)}
-	res = run(t, "github.com/o/r")
-	check("repo execution unknown", res, "execution")
-	if res["nibfinRepos"].([]NibfinRepo)[0].Execution != nil {
-		t.Errorf("execution = %v", res["nibfinRepos"])
-	}
+	// The gh user cannot be read: the view reads it, and that fails too.
+	fx := setup(t, map[string]any{"user": &api.HTTPError{StatusCode: 401, Message: "Bad credentials"}})
+	fx.route.callerErr = op.Errorf(op.CodeAuthUnavailable, "no login")
+	check("user unread", run(t, ""), "userError", "hostError")
 
 	// The schema is strict.
-	fx = setup(t, personRoutes(item("a/one", 1)))
+	setup(t, personRoutes(item("a/one", 1)))
 	person := run(t, "")
 	for name, edit := range map[string]func(m map[string]any){
 		"extra key":     func(m map[string]any) { m["extra"] = true },

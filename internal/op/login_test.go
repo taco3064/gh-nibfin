@@ -69,9 +69,7 @@ type fakeHost struct {
 	want       string
 	calls      [][]string
 
-	// The runner host, for Shell (see fixture_test.go). A nil slots map
-	// means one complete Actions runner per provider.
-	slots     map[string]*fakeSlot
+	// The runner host, for Shell (see fixture_test.go).
 	vm, wsl   bool
 	probe     string
 	linger    bool
@@ -206,12 +204,6 @@ func useHost(t *testing.T, f *fakeHost) {
 	t.Helper()
 	if f.volumes == nil {
 		f.volumes = map[string]bool{}
-	}
-	if f.slots == nil {
-		f.slots = map[string]*fakeSlot{
-			"claude-1": {configured: true, unit: true, enabled: true, active: true, name: "h-claude-1", url: "https://github.com/o/r"},
-			"codex-1":  {configured: true, unit: true, enabled: true, active: true, name: "h-codex-1", url: "https://github.com/o/r"},
-		}
 	}
 	if f.loggedIn == nil {
 		f.loggedIn = map[string]bool{}
@@ -654,19 +646,5 @@ func TestLoginIfNeeded(t *testing.T) {
 	}
 }
 
-// testImage is the Jobs' image the fake resolver returns.
+// testImage is the image the fake nibfin-host settings name.
 const testImage = "ghcr.io/taco3064/nibfin@sha256:8d092c13e278893e2e580ae639cc9ad774ce9b56f37b3306ee754c0a5723149e"
-
-// Every test resolves the Jobs' image with this fake unless it sets its own
-// with useJobImage.
-func init() {
-	JobImage = func(context.Context, string) (string, error) { return testImage, nil }
-}
-
-// useJobImage replaces the resolver for one test.
-func useJobImage(t *testing.T, fn func(context.Context, string) (string, error)) {
-	t.Helper()
-	old := JobImage
-	JobImage = fn
-	t.Cleanup(func() { JobImage = old })
-}

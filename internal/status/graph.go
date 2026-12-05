@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -31,8 +30,6 @@ const (
 	// stay far below GitHub's node limit.
 	issuesPerQuery = 50
 
-	nibfinWorkflow = ".github/workflows/nibfin-issue.yml"
-
 	blockedFields = `pageInfo { hasNextPage endCursor } nodes { number title state url repository { nameWithOwner } }`
 )
 
@@ -51,12 +48,6 @@ func newGroup(repo string, issues []Issue) *repoGroup {
 		g.issues = append(g.issues, &issues[i])
 	}
 	return g
-}
-
-// links reads the blockers and permission, then the runs, of the groups.
-func (r *reader) links(ctx context.Context, groups []*repoGroup) {
-	r.issueGraph(ctx, groups)
-	r.issueRuns(ctx, groups)
 }
 
 // graph returns the GraphQL client for the reader's host.
@@ -312,108 +303,4 @@ func decode(raw json.RawMessage, v any) error {
 		return nil
 	}
 	return json.Unmarshal(raw, v)
-}
-
-const reposQuery = `query($after: String) { viewer { repositories(first: 100, after: $after, ` +
-	`affiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER], ownerAffiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER]) { ` +
-	`pageInfo { hasNextPage endCursor } nodes { nameWithOwner url visibility viewerPermission ` +
-	`defaultBranchRef { target { ... on Commit { file(path: "` + nibfinWorkflow + `") { oid } } } } } } } }`
-
-// nibfinRepos lists the current gh account's repositories, owned, joined
-// as a collaborator or through an organization, whose default branch has
-// nibfin-issue.yml, in one paginated query. Execution stays nil; the view
-// sets it from the runner report (withExecution).
-func (r *reader) nibfinRepos(ctx context.Context) ([]NibfinRepo, *op.Error) {
-	c, gerr := r.graph()
-	if gerr != nil {
-		return []NibfinRepo{}, gerr
-	}
-	out := []NibfinRepo{}
-	var after any
-	for {
-		var data struct {
-			Viewer struct {
-				Repositories struct {
-					PageInfo struct {
-						HasNextPage bool   `json:"hasNextPage"`
-						EndCursor   string `json:"endCursor"`
-					} `json:"pageInfo"`
-					Nodes []*struct {
-						NameWithOwner    string  `json:"nameWithOwner"`
-						URL              string  `json:"url"`
-						Visibility       string  `json:"visibility"`
-						ViewerPermission *string `json:"viewerPermission"`
-						DefaultBranchRef *struct {
-							Target *struct {
-								File *struct {
-									OID string `json:"oid"`
-								} `json:"file"`
-							} `json:"target"`
-						} `json:"defaultBranchRef"`
-					} `json:"nodes"`
-				} `json:"repositories"`
-			} `json:"viewer"`
-		}
-		if err := c.DoWithContext(ctx, reposQuery, map[string]any{"after": after}, &data); err != nil {
-			var gqlErr *api.GraphQLError
-			if !errors.As(err, &gqlErr) || !missingWorkflowOnly(gqlErr) {
-				return []NibfinRepo{}, gqlFail("list your repositories that use Nibfin", err)
-			}
-		}
-		rs := data.Viewer.Repositories
-		for _, n := range rs.Nodes {
-			if n == nil || n.DefaultBranchRef == nil || n.DefaultBranchRef.Target == nil || n.DefaultBranchRef.Target.File == nil {
-				continue
-			}
-			out = append(out, NibfinRepo{Repo: n.NameWithOwner, URL: n.URL, Visibility: n.Visibility, Permission: n.ViewerPermission})
-		}
-		if !rs.PageInfo.HasNextPage || rs.PageInfo.EndCursor == "" {
-			break
-		}
-		after = rs.PageInfo.EndCursor
-	}
-	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Repo) < strings.ToLower(out[j].Repo) })
-	return out, nil
-}
-
-// missingFilePath is the error path GitHub gives a repository list node
-// whose default branch has no nibfin-issue.yml; "" stands for the node
-// index, a JSON number.
-var missingFilePath = []string{"viewer", "repositories", "nodes", "", "defaultBranchRef", "target", "file"}
-
-// missingWorkflowOnly reports whether every error of a repository list
-// page is GitHub's answer for a repository whose default branch has no
-// nibfin-issue.yml. Such a repository does not use Nibfin; its node comes
-// back with a null file next to the rest of the page.
-func missingWorkflowOnly(e *api.GraphQLError) bool {
-	if len(e.Errors) == 0 {
-		return false
-	}
-	for _, item := range e.Errors {
-		if !strings.HasPrefix(item.Message, "Could not resolve file for path") || len(item.Path) != len(missingFilePath) {
-			return false
-		}
-		for i, want := range missingFilePath {
-			if want == "" {
-				switch item.Path[i].(type) {
-				case float64, int:
-					continue
-				}
-				return false
-			}
-			if s, ok := item.Path[i].(string); !ok || s != want {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-// execRepo is the execution repository, HOST/OWNER/REPO of this host's
-// Runners, "" when none is configured; false when it cannot be read.
-func (r *reader) execRepo() (string, bool) {
-	if r.runners.Error != nil {
-		return "", false
-	}
-	return r.runners.Repo, true
 }

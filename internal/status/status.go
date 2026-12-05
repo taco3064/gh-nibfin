@@ -1,10 +1,10 @@
 // Package status is the status operation of the shared operation layer: a
-// read-only report of the runner host, the providers' logins and the Issues
-// Nibfin works on. Labels, comments, workflow files and runs are reported as
-// GitHub returns them, and the repair state of a pending Issue by Core's
-// reader rule (internal/repair); nothing is diagnosed or repaired. It lives
-// outside internal/op because image and templates import op for their error
-// codes.
+// read-only report of the runner host, nibfin-host, the providers' logins,
+// the Nibfin Workers and the Issues Nibfin works on. Labels and comments are
+// reported as GitHub returns them, jobs as nibfin-host and the Worker return
+// them, and the repair state of a pending Issue by Core's reader rule
+// (internal/repair); nothing is diagnosed or repaired. It lives outside
+// internal/op because image and templates import op for their error codes.
 package status
 
 import (
@@ -16,7 +16,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/cli/go-gh/v2/pkg/api"
 	"github.com/cli/go-gh/v2/pkg/auth"
@@ -30,7 +29,6 @@ import (
 
 // Tests replace these.
 var (
-	readHost    = op.ReadHost
 	latestImage = image.Latest
 	// newREST returns a client for host that carries the current gh login;
 	// only go-gh handles its token.
@@ -42,13 +40,8 @@ var (
 
 const (
 	perPage = 100
-	// maxResults is the most a search or a run list returns.
+	// maxResults is the most a search returns.
 	maxResults = 1000
-
-	jobFile   = templates.JobFile
-	issueFile = templates.Dir + "/nibfin-issue.yml"
-
-	runPrefix = "Nibfin · "
 )
 
 // New is the entry point of status. An empty Repo is the person view: the
@@ -64,18 +57,6 @@ type status struct {
 type LatestImage struct {
 	Ref   string    `json:"ref,omitempty"`
 	Error *op.Error `json:"error,omitempty"`
-}
-
-// RepoImage is the image a repository's Nibfin workflows pin.
-type RepoImage struct {
-	// Set is execution (nibfin-job.yml exists), peer (only
-	// nibfin-issue.yml) or none.
-	Set string `json:"set,omitempty"`
-	// Ref is the pinned image; nil for a peer set, a missing or invalid pin.
-	Ref *string `json:"ref"`
-	// Latest is whether Ref is the latest image; nil when either is unknown.
-	Latest *bool     `json:"latest"`
-	Error  *op.Error `json:"error,omitempty"`
 }
 
 // Issue is one open Issue as read.
@@ -103,16 +84,16 @@ type Issue struct {
 	// closed, in any repository; BlockedByError says why it is not known.
 	BlockedBy      []Blocker `json:"blockedBy"`
 	BlockedByError *op.Error `json:"blockedByError,omitempty"`
-	// Runs are the Nibfin runs of the Issue in its own repository and in the
-	// execution repository, newest first. RunsError says why some may be
+	// Runs are the Actions runs that name the Issue, which the public Live
+	// Worker reads (Proposal R9.44) into the same schema; status reads no
+	// Actions runs and returns Runs empty. RunsError says why some may be
 	// missing; RunsTruncated that a scan reached GitHub's 1,000-run window.
-	// On the Worker path Actions runs are not read and Runs is empty.
 	Runs          []Run     `json:"runs"`
 	RunsError     *op.Error `json:"runsError,omitempty"`
 	RunsTruncated bool      `json:"runsTruncated,omitempty"`
-	// Jobs are, on the Worker path only, the Issue's Nibfin jobs, newest
-	// first: this host's running and held jobs and the Worker's records of
-	// the last 24 hours. JobsError says why records may be missing.
+	// Jobs are the Issue's Nibfin jobs, newest first: this host's running and
+	// held jobs and the Worker's records of the last 24 hours. JobsError says
+	// why records may be missing. Jobs is absent until it is read.
 	Jobs      []IssueJob `json:"jobs,omitzero"`
 	JobsError *op.Error  `json:"jobsError,omitempty"`
 
@@ -157,9 +138,8 @@ type Run struct {
 	URL        string  `json:"url"`
 }
 
-// NibfinRepo is a repository of the current gh account that uses Nibfin: on
-// the earlier path one whose default branch has nibfin-issue.yml, on the
-// Worker path one registered with a Worker status read (Proposal R5.50).
+// NibfinRepo is a repository of the current gh account that uses Nibfin: one
+// registered with a Worker status read (Proposal R5.50).
 type NibfinRepo struct {
 	// Repo is OWNER/REPO.
 	Repo       string `json:"repo"`
@@ -168,49 +148,16 @@ type NibfinRepo struct {
 	// Permission is the account's permission as GitHub names it; nil when
 	// GitHub returns none.
 	Permission *string `json:"permission"`
-	// Execution is whether this host's Runners serve the repository; nil
-	// when the host's runners cannot be read, and on the Worker path.
-	Execution *bool `json:"execution"`
 }
 
 // RepoIssues is one repository of the person view.
 type RepoIssues struct {
-	Repo string `json:"repo"`
-	// Image is left out on the Worker path, where the repository pins no
-	// image.
-	Image  RepoImage `json:"image,omitzero"`
-	Issues []Issue   `json:"issues"`
+	Repo   string  `json:"repo"`
+	Issues []Issue `json:"issues"`
 	// Permission is the current gh account's permission on Repo as GitHub
 	// names it; nil when unknown, with PermissionError when unread.
 	Permission      *string   `json:"permission"`
 	PermissionError *op.Error `json:"permissionError,omitempty"`
-}
-
-// PullRequest names a pull request.
-type PullRequest struct {
-	Number int    `json:"number"`
-	URL    string `json:"url"`
-}
-
-// NibfinRun is whether a Nibfin run succeeded after nibfin-issue.yml last
-// changed on the default branch.
-type NibfinRun struct {
-	// UsesNibfin is true when the default branch has nibfin-issue.yml,
-	// whether gh nibfin generated it or the repository maintains it.
-	UsesNibfin bool `json:"usesNibfin"`
-	// Commit is the newest commit that changed nibfin-issue.yml on the
-	// default branch, and PR the merged PR of that commit, when there is
-	// one.
-	Commit string       `json:"commit,omitempty"`
-	PR     *PullRequest `json:"pr,omitempty"`
-	// ChangedAt is PR's merge time, or else Commit's committer time.
-	ChangedAt string `json:"changedAt,omitempty"`
-	// Succeeded is true when a Nibfin · run succeeded at or after
-	// ChangedAt; Run is that run and At its creation time.
-	Succeeded bool      `json:"succeeded"`
-	Run       string    `json:"run,omitempty"`
-	At        string    `json:"at,omitempty"`
-	Error     *op.Error `json:"error,omitempty"`
 }
 
 func (s *status) Plan(context.Context) (op.Plan, error) {
@@ -244,38 +191,25 @@ func (s *status) ReadBack(ctx context.Context, _ op.Plan) (op.Result, error) {
 	}
 	r := &reader{c: c, host: host}
 	rt := route(ctx)
-	readHostReport := readHost
-	if rt.worker() {
-		readHostReport = rt.probe.Report
-	}
 
 	var view builder
 	var pr *progress
 	var github func(wait func() *op.HostReport)
 	if s.p.Repo == "" {
 		d := &personRead{ghHost: host, nr: rt.report}
-		keys := []string{"host", "latestImage", "user", "repos", "pendingComment", "image", "blockedBy", "permission", "nibfinRepos", "runs"}
-		if rt.worker() {
-			keys = []string{"host", "latestImage", "nibfin", "user", "repos", "pendingComment", "blockedBy", "permission", "nibfinRepos", "jobs"}
-		}
-		pr = newProgress(ctx, d.result, keys...)
+		pr = newProgress(ctx, d.result, "host", "latestImage", "nibfin", "user", "repos", "pendingComment", "blockedBy", "permission", "nibfinRepos", "jobs")
 		github = func(wait func() *op.HostReport) { r.person(ctx, d, pr, rt, wait) }
 		view = func(h *op.HostReport, l *LatestImage) op.Result { return d.result(h, l) }
 	} else {
-		d := &repoRead{ghHost: host, repo: s.p.Repo, nr: rt.report}
-		keys := []string{"host", "latestImage", "issues", "pendingComment", "blockedBy", "permission", "image", "nibfinRun", "nibfinRepos", "runs"}
-		if rt.worker() {
-			keys = []string{"host", "latestImage", "nibfin", "issues", "pendingComment", "blockedBy", "permission", "registered", "lastJob", "nibfinRepos", "jobs"}
-		}
-		pr = newProgress(ctx, d.result, keys...)
+		d := &repoRead{repo: s.p.Repo, nr: rt.report}
+		pr = newProgress(ctx, d.result, "host", "latestImage", "nibfin", "issues", "pendingComment", "blockedBy", "permission", "registered", "lastJob", "nibfinRepos", "jobs")
 		repo := parts[1] + "/" + parts[2]
 		github = func(wait func() *op.HostReport) { r.repoView(ctx, repo, d, pr, rt, wait) }
 		view = func(h *op.HostReport, l *LatestImage) op.Result { return d.result(h, l) }
 	}
 
 	// The host and the latest image are read beside the GitHub reads, which
-	// stay serial in this goroutine; only the runs, the jobs and the
-	// execution flag wait for the host.
+	// stay serial in this goroutine; only the jobs wait for the host.
 	var hr op.HostReport
 	var latest LatestImage
 	hostDone := make(chan struct{})
@@ -284,7 +218,7 @@ func (s *status) ReadBack(ctx context.Context, _ op.Plan) (op.Result, error) {
 	go func() {
 		defer wg.Done()
 		defer close(hostDone)
-		hr = readHostReport(ctx)
+		hr = rt.probe.Report(ctx)
 		pr.setHost(hr)
 	}()
 	go func() {
@@ -302,16 +236,12 @@ func (s *status) ReadBack(ctx context.Context, _ op.Plan) (op.Result, error) {
 }
 
 // repoView reads the GitHub part of the repository view into d, the
-// sections the page shows first before the others. On the Worker path it
-// reads the Workers first and, instead of the pinned image, the
-// nibfin-issue.yml run and the Actions runs, the registration, the last
-// job and the Issues' jobs.
+// sections the page shows first before the others: the Workers, the Issues,
+// then the registration, the last job and the Issues' jobs.
 func (r *reader) repoView(ctx context.Context, repo string, d *repoRead, pr *progress, rt *routing, wait func() *op.HostReport) {
-	if rt.worker() {
-		rt.readWorkers(ctx)
-		d.nr = rt.report
-		pr.step(d.clone, "nibfin")
-	}
+	rt.readWorkers(ctx)
+	d.nr = rt.report
+	pr.step(d.clone, "nibfin")
 	issues, err := r.repoIssues(ctx, repo)
 	if err != nil {
 		d.issuesErr = op.AsError(err)
@@ -330,35 +260,16 @@ func (r *reader) repoView(ctx context.Context, repo string, d *repoRead, pr *pro
 	d.perm, d.permErr, d.permRead = g.perm, g.permErr, true
 	pr.step(d.clone, "blockedBy", "permission")
 
-	if rt.worker() {
-		d.registration(repo)
-		pr.step(d.clone, "registered")
-		d.last, d.lastErr = lastJob(&d.nr, repo)
-		d.lastRead = true
-		pr.step(d.clone, "lastJob")
-		d.repos, d.reposErr = r.registeredRepos(ctx, &d.nr)
-		d.reposRead = true
-		pr.step(d.clone, "nibfinRepos")
-		fillJobs(&d.nr, wait(), []*repoGroup{g})
-		pr.step(d.clone, "jobs")
-		return
-	}
-
-	img := r.image(ctx, repo, LatestImage{})
-	d.image = &img
-	pr.step(d.clone, "image")
-
-	run := r.nibfinRun(ctx, repo)
-	d.run = &run
-	pr.step(d.clone, "nibfinRun")
-
-	d.repos, d.reposErr = r.nibfinRepos(ctx)
+	d.registration(repo)
+	pr.step(d.clone, "registered")
+	d.last, d.lastErr = lastJob(&d.nr, repo)
+	d.lastRead = true
+	pr.step(d.clone, "lastJob")
+	d.repos, d.reposErr = r.registeredRepos(ctx, &d.nr)
 	d.reposRead = true
 	pr.step(d.clone, "nibfinRepos")
-
-	r.runners = wait().Runners
-	r.issueRuns(ctx, []*repoGroup{g})
-	pr.step(d.clone, "runs")
+	fillJobs(&d.nr, wait(), []*repoGroup{g})
+	pr.step(d.clone, "jobs")
 }
 
 // splitRepo checks HOST/OWNER/REPO.
@@ -374,9 +285,6 @@ func splitRepo(repo string) ([]string, error) {
 type reader struct {
 	c    templates.RESTClient
 	host string
-	// runners is this host's runner report, the source of the execution
-	// repository.
-	runners op.RunnersReport
 
 	gql    graphQL
 	gqlErr *op.Error
@@ -436,16 +344,13 @@ func toIssue(j issueJSON) Issue {
 // person reads the person view into d: the open scope or request Issues
 // assigned to the current gh user, found by GitHub's search (label:scope,request
 // matches either label) and grouped by repository.
-// The Issues come first; their other sections follow. On the Worker path
-// the Workers are read first, the user is the one routing read, and the
-// Issues get their jobs instead of the pinned image and the Actions runs.
+// The Workers are read first, then the Issues and their other sections, and
+// the Issues' jobs last. The user is the one routing read, when it read one.
 func (r *reader) person(ctx context.Context, d *personRead, pr *progress, rt *routing, wait func() *op.HostReport) {
-	if rt.worker() {
-		rt.readWorkers(ctx)
-		d.nr = rt.report
-		pr.step(d.clone, "nibfin")
-	}
-	if rt.worker() && rt.callerOK {
+	rt.readWorkers(ctx)
+	d.nr = rt.report
+	pr.step(d.clone, "nibfin")
+	if rt.callerOK {
 		d.user = rt.caller.Login
 	} else {
 		var user struct {
@@ -495,35 +400,17 @@ func (r *reader) person(ctx context.Context, d *personRead, pr *progress, rt *ro
 	}
 	pr.step(d.clone, "pendingComment")
 
-	if !rt.worker() {
-		for i := range repos {
-			repos[i].Image = r.image(ctx, repos[i].Repo, LatestImage{})
-		}
-		pr.step(d.clone, "image")
-	}
-
 	r.issueGraph(ctx, groups)
 	for i, g := range groups {
 		repos[i].Permission, repos[i].PermissionError = g.perm, g.permErr
 	}
 	pr.step(d.clone, "blockedBy", "permission")
 
-	if rt.worker() {
-		d.nibfin, d.nibfinErr = r.registeredRepos(ctx, &d.nr)
-		d.reposRead = true
-		pr.step(d.clone, "nibfinRepos")
-		fillJobs(&d.nr, wait(), groups)
-		pr.step(d.clone, "jobs")
-		return
-	}
-
-	d.nibfin, d.nibfinErr = r.nibfinRepos(ctx)
+	d.nibfin, d.nibfinErr = r.registeredRepos(ctx, &d.nr)
 	d.reposRead = true
 	pr.step(d.clone, "nibfinRepos")
-
-	r.runners = wait().Runners
-	r.issueRuns(ctx, groups)
-	pr.step(d.clone, "runs")
+	fillJobs(&d.nr, wait(), groups)
+	pr.step(d.clone, "jobs")
 }
 
 // registeredRepos are the repositories registered with the Workers n read
@@ -704,132 +591,4 @@ func needsPerson(s repair.Snapshot) *NeedsPerson {
 		return nil
 	}
 	return &NeedsPerson{Comment: s.Choice.URL, Items: ch.NotApplied}
-}
-
-// image reads the image repo's workflows pin on the default branch.
-func (r *reader) image(ctx context.Context, repo string, latest LatestImage) RepoImage {
-	full := r.host + "/" + repo
-	fail := func(p string, err error) RepoImage {
-		return RepoImage{Error: op.AsError(op.Wrap(op.CodeRepoUnreadable, fmt.Errorf("read %s of %s: %w", p, full, err)))}
-	}
-	job, found, err := templates.ReadFile(ctx, r.c, full, jobFile, "")
-	if err != nil {
-		return fail(jobFile, err)
-	}
-	if !found {
-		_, found, err := templates.ReadFile(ctx, r.c, full, issueFile, "")
-		if err != nil {
-			return fail(issueFile, err)
-		}
-		if found {
-			return RepoImage{Set: "peer"}
-		}
-		return RepoImage{Set: "none"}
-	}
-	img := RepoImage{Set: "execution"}
-	if m := templates.ImageRefLine.FindSubmatch(job); m != nil && templates.ImagePattern.Match(m[1]) {
-		ref := string(m[1])
-		img.Ref = &ref
-		if latest.Ref != "" {
-			same := ref == latest.Ref
-			img.Latest = &same
-		}
-	}
-	return img
-}
-
-type commitJSON struct {
-	SHA    string `json:"sha"`
-	Commit struct {
-		Committer struct {
-			Date string `json:"date"`
-		} `json:"committer"`
-	} `json:"commit"`
-}
-
-// nibfinRun reads whether the default branch has nibfin-issue.yml, the
-// newest commit that changed it there, the PR that merged that commit, and
-// a successful Nibfin run created at or after that change. It never walks
-// the file's history: about four serial reads for any repository.
-func (r *reader) nibfinRun(ctx context.Context, repo string) NibfinRun {
-	out := NibfinRun{}
-	fail := func(what string, err error) NibfinRun {
-		out.Error = apiErr(op.CodeGitHubAPIFailed, what+" of "+repo, err)
-		return out
-	}
-	_, found, err := templates.ReadFile(ctx, r.c, r.host+"/"+repo, issueFile, "")
-	if err != nil {
-		return fail("read "+issueFile, err)
-	}
-	if !found {
-		return out
-	}
-	out.UsesNibfin = true
-
-	// Without sha, GitHub lists the default branch's commits, newest first.
-	var list []commitJSON
-	q := url.Values{"path": {issueFile}, "per_page": {"1"}}
-	if err := r.get(ctx, base(repo)+"/commits?"+q.Encode(), &list); err != nil {
-		return fail("list the commits of "+issueFile, err)
-	}
-	if len(list) == 0 || list[0].SHA == "" {
-		return out
-	}
-	last := list[0]
-	out.Commit = last.SHA
-	changed, err := time.Parse(time.RFC3339, last.Commit.Committer.Date)
-	if err != nil {
-		return fail("read the date of commit "+last.SHA, err)
-	}
-
-	// A merge commit flow dates the listed commit before its merge; the
-	// merged PR's time is the change on the default branch.
-	var prs []struct {
-		Number   int     `json:"number"`
-		HTMLURL  string  `json:"html_url"`
-		MergedAt *string `json:"merged_at"`
-	}
-	if err := r.get(ctx, base(repo)+"/commits/"+url.PathEscape(last.SHA)+"/pulls", &prs); err != nil {
-		return fail("list the PRs of "+last.SHA, err)
-	}
-	for _, pr := range prs {
-		if pr.MergedAt == nil {
-			continue
-		}
-		if t, err := time.Parse(time.RFC3339, *pr.MergedAt); err == nil {
-			out.PR = &PullRequest{Number: pr.Number, URL: pr.HTMLURL}
-			changed = t
-			break
-		}
-	}
-	out.ChangedAt = changed.UTC().Format(time.RFC3339)
-
-	created := ">=" + changed.UTC().Format("2006-01-02T15:04:05") + "+00:00"
-	seen := 0
-	for page := 1; seen < maxResults; page++ {
-		q := url.Values{"status": {"success"}, "created": {created}, "per_page": {fmt.Sprint(perPage)}, "page": {fmt.Sprint(page)}}
-		var body struct {
-			Runs []struct {
-				Name      string `json:"name"`
-				HTMLURL   string `json:"html_url"`
-				CreatedAt string `json:"created_at"`
-			} `json:"workflow_runs"`
-		}
-		if err := r.get(ctx, base(repo)+"/actions/runs?"+q.Encode(), &body); err != nil {
-			return fail("list the successful runs", err)
-		}
-		for _, run := range body.Runs {
-			t, err := time.Parse(time.RFC3339, run.CreatedAt)
-			if err != nil || t.Before(changed) || !strings.HasPrefix(run.Name, runPrefix) {
-				continue
-			}
-			out.Succeeded, out.Run, out.At = true, run.HTMLURL, run.CreatedAt
-			return out
-		}
-		seen += len(body.Runs)
-		if len(body.Runs) < perPage {
-			break
-		}
-	}
-	return out
 }

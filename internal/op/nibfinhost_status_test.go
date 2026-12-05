@@ -56,9 +56,6 @@ func TestProbeNibfinHostPresent(t *testing.T) {
 	if Code(nh.Error) != CodePodmanFailed || !strings.Contains(nh.Error.Error(), "2 job(s)") {
 		t.Errorf("error = %v", nh.Error)
 	}
-	if len(rep.Runners.Runners) != 0 || rep.Runners.Error != nil {
-		t.Errorf("runners = %+v", rep.Runners)
-	}
 	// The login check runs the settings' image.
 	if len(rep.Providers) != 2 || !rep.Providers[0].LoggedIn || rep.Providers[1].Error != nil {
 		t.Errorf("providers = %+v", rep.Providers)
@@ -134,7 +131,7 @@ func TestProbeNibfinHostUnreadable(t *testing.T) {
 			t.Fatalf("probe = %+v", p)
 		}
 		rep := p.Report(context.Background())
-		if rep.Host.Running || rep.Host.Error != nil || Code(rep.Memory.Error) != CodeMachineStopped || rep.Runners.Error != nil ||
+		if rep.Host.Running || rep.Host.Error != nil || Code(rep.Memory.Error) != CodeMachineStopped ||
 			rep.NibfinHost.Installed != nil || Code(rep.NibfinHost.Error) != CodeMachineStopped || f.starts != 0 || len(f.shells) != 0 {
 			t.Errorf("report = %+v", rep)
 		}

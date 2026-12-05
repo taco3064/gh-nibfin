@@ -23,34 +23,20 @@ type issueStateJSON struct {
 }
 
 // ReadIssue re-reads one Issue of the person view on host: repo is
-// OWNER/REPO, user the gh login the person view lists Issues for, and
-// runners the host's runner report, the source of the execution repository.
+// OWNER/REPO and user the gh login the person view lists Issues for.
 //
 // listed is whether the Issue still belongs to the person view: an open
 // Issue (not a pull request) with the scope or request label that user is assigned to,
 // the terms of the person view's search. Only a listed Issue is built, with
-// its pending comment, blockers and runs exactly as status reads them. A
-// missing (404) or deleted (410) Issue is not listed and no error.
-func ReadIssue(ctx context.Context, host, user string, runners op.RunnersReport, repo string, number int) (Issue, bool, *op.Error) {
-	return readOneIssue(ctx, host, user, runners, repo, number, true)
-}
-
-// ReadWorkerIssue is ReadIssue for status's Worker path, where an Issue's
-// history is its Worker records and nibfin-host jobs: it reads no Actions
-// runs and returns Runs empty, as the full status read does on that path.
-// runners keeps ReadIssue's signature and is not used for runs.
-func ReadWorkerIssue(ctx context.Context, host, user string, runners op.RunnersReport, repo string, number int) (Issue, bool, *op.Error) {
-	return readOneIssue(ctx, host, user, runners, repo, number, false)
-}
-
-// readOneIssue is ReadIssue; runs is whether the Issue's Actions runs are
-// read.
-func readOneIssue(ctx context.Context, host, user string, runners op.RunnersReport, repo string, number int, runs bool) (Issue, bool, *op.Error) {
+// its pending comment and blockers exactly as status reads them; its jobs
+// come from the Workers and nibfin-host (IssueJobs). A missing (404) or
+// deleted (410) Issue is not listed and no error.
+func ReadIssue(ctx context.Context, host, user, repo string, number int) (Issue, bool, *op.Error) {
 	c, err := newREST(host)
 	if err != nil {
 		return Issue{}, false, op.AsError(op.Errorf(op.CodeAuthUnavailable, "cannot use the gh login for %s: %v", host, err))
 	}
-	r := &reader{c: c, host: host, runners: runners}
+	r := &reader{c: c, host: host}
 	var j issueStateJSON
 	if err := r.get(ctx, fmt.Sprintf("%s/issues/%d", base(repo), number), &j); err != nil {
 		var h *api.HTTPError
@@ -62,14 +48,8 @@ func readOneIssue(ctx context.Context, host, user string, runners op.RunnersRepo
 	if !listedIssue(j, repo, user) {
 		return Issue{}, false, nil
 	}
-	is := r.withPending(ctx, repo, toIssue(j.issueJSON))
-	issues := []Issue{is}
-	groups := []*repoGroup{newGroup(repo, issues)}
-	if runs {
-		r.links(ctx, groups)
-	} else {
-		r.issueGraph(ctx, groups)
-	}
+	issues := []Issue{r.withPending(ctx, repo, toIssue(j.issueJSON))}
+	r.issueGraph(ctx, []*repoGroup{newGroup(repo, issues)})
 	return issues[0], true, nil
 }
 

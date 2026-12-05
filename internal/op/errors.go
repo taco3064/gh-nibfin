@@ -33,7 +33,6 @@ const (
 	CodeAuthUnavailable      = "auth_unavailable"
 	CodeNotApplied           = "not_applied"
 	CodeNoRunners            = "no_runners"
-	CodeRunnerRepoConflict   = "runner_repo_conflict"
 	CodeGitHubAPIFailed      = "github_api_failed"
 	CodeRunnerInstallFailed  = "runner_install_failed"
 	CodeRunnerMissing        = "runner_missing"

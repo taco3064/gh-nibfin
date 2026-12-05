@@ -1,8 +1,7 @@
 // Package templates holds what gh nibfin still knows about workflow files in a
 // repository: the names of the old Nibfin workflow files, which init's cleanup
-// PR deletes; the detection of the CI jobs the default branch ruleset requires;
-// and the readers of the old Job workflow's image pin, which status and the
-// login use.
+// PR deletes; the reader of a repository's files; and the detection of the CI
+// jobs the default branch ruleset requires.
 package templates
 
 import "path"

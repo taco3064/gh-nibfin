@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/taco3064/gh-nibfin/internal/host"
-	"github.com/taco3064/gh-nibfin/internal/runners"
 )
 
 // loginHome is the provider's config home inside the container, the mount
@@ -86,14 +85,6 @@ type LoginStep struct {
 	Message  string `json:"message,omitempty"`
 }
 
-func providerNames() []string {
-	out := make([]string, len(providerTable))
-	for i, p := range providerTable {
-		out[i] = p.name
-	}
-	return out
-}
-
 // runnerHost is the part of host.Host the operations use; tests replace
 // detectHost.
 type runnerHost interface {
@@ -112,19 +103,6 @@ type runnerHost interface {
 	IdleTimeoutSet() (bool, error)
 	EnsureIdleTimeout() (bool, error)
 	CheckWSL(ctx context.Context) error
-}
-
-// listRunners discovers the runners on the host.
-func listRunners(ctx context.Context, h runnerHost) (*runners.Inventory, error) {
-	Checking(ctx, "Runners on "+h.Describe())
-	inv, err := runners.List(ctx, h, providerNames())
-	if err != nil {
-		if ctx.Err() != nil {
-			return nil, Errorf(CodeCancelled, "cancelled")
-		}
-		return nil, Errorf(CodePodmanFailed, "%s: %w", h.Describe(), err)
-	}
-	return inv, nil
 }
 
 var detectHost = func(ctx context.Context) (runnerHost, error) {

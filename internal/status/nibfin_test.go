@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -109,18 +110,12 @@ func useRoute(t *testing.T, f *routeFixture) *routeFixture {
 	return f
 }
 
-// useEarlierRoute is an account without setup or records, on a host
-// without its nibfin-host: the earlier path.
-func useEarlierRoute(t *testing.T) *routeFixture {
-	return useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42}, probe: &fakeProbe{state: op.HostAbsent}})
-}
-
 func boolp(b bool) *bool { return &b }
 
 // presentHost is a host report with 2 claude slots and one busy job.
 func presentHost() op.HostReport {
 	return op.HostReport{
-		Host: op.HostInfo{Describe: "fake", Running: true}, Runners: op.RunnersReport{Runners: []op.RunnerState{}},
+		Host:      op.HostInfo{Describe: "fake", Running: true},
 		Providers: []op.ProviderReport{{Provider: "claude", LoggedIn: true}},
 		NibfinHost: &op.NibfinHostReport{Installed: boolp(true), Service: "active", Image: imgA, Worker: hostWorkerURL, Name: "box",
 			Link:  &op.HostLink{State: "connected", Since: "2026-12-01T10:00:00Z"},
@@ -141,7 +136,7 @@ func hostWorker() *fakeWorker {
 		regs: []ws.Registration{{Repo: "o/r", By: "octo", At: "2026-11-30T00:00:00Z"}, {Repo: "o/gone"}}}
 }
 
-// workerRoutes are the GitHub answers of the Worker path's reads.
+// workerRoutes are the GitHub answers of both views of o/r.
 func workerRoutes() map[string]any {
 	return map[string]any{
 		searchPath(1): map[string]any{"total_count": 1, "items": []any{item("o/r", 7, "scope")}},
@@ -169,7 +164,6 @@ func TestWorkerPathHostSource(t *testing.T) {
 	w := hostWorker()
 	probe := &fakeProbe{state: op.HostPresent, worker: hostWorkerURL, report: presentHost(), key: "hk-secret"}
 	rf := useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42}, probe: probe, at: map[string]*fakeWorker{hostWorkerURL: w}})
-	readHost = func(context.Context) op.HostReport { t.Error("earlier host read"); return op.HostReport{} }
 
 	res := run(t, "")
 	if rf.gistReads != 0 || len(w.keys) != 1 || w.keys[0] != "hk-secret" {
@@ -179,13 +173,12 @@ func TestWorkerPathHostSource(t *testing.T) {
 	if strings.Contains(string(b), "hk-secret") {
 		t.Errorf("host key in output: %s", b)
 	}
-	for _, p := range fx.gh.gets {
-		if strings.Contains(p, "actions") || p == "user" || strings.Contains(p, "contents") {
-			t.Errorf("Worker path read %s", p)
-		}
+	noEarlierReads(t, fx)
+	if slices.Contains(fx.gh.gets, "user") {
+		t.Errorf("read the user routing read: %v", fx.gh.gets)
 	}
 	m := decodeRes(t, res)
-	if m["schemaVersion"] != float64(2) {
+	if m["schemaVersion"] != float64(3) {
 		t.Errorf("schemaVersion = %v", m["schemaVersion"])
 	}
 	n := m["nibfin"].(map[string]any)
@@ -208,9 +201,6 @@ func TestWorkerPathHostSource(t *testing.T) {
 		t.Errorf("user = %v", m["user"])
 	}
 	repo := m["repos"].([]any)[0].(map[string]any)
-	if _, has := repo["image"]; has {
-		t.Errorf("image on the Worker path: %v", repo)
-	}
 	is := repo["issues"].([]any)[0].(map[string]any)
 	jobs := is["jobs"].([]any)
 	if len(jobs) != 2 || jobs[0].(map[string]any)["id"] != jobRunning || jobs[0].(map[string]any)["state"] != "running" ||
@@ -218,7 +208,7 @@ func TestWorkerPathHostSource(t *testing.T) {
 		t.Errorf("issue = %v", is)
 	}
 	nr := m["nibfinRepos"].([]any)
-	if len(nr) != 1 || nr[0].(map[string]any)["permission"] != "WRITE" || nr[0].(map[string]any)["visibility"] != "PRIVATE" || nr[0].(map[string]any)["execution"] != nil {
+	if len(nr) != 1 || nr[0].(map[string]any)["permission"] != "WRITE" || nr[0].(map[string]any)["visibility"] != "PRIVATE" {
 		t.Errorf("nibfinRepos = %v (%v)", nr, m["nibfinReposError"])
 	}
 	if err := validate(compileSchema(t), outputOf(t, res)); err != nil {
@@ -240,12 +230,6 @@ func TestWorkerPathRepoView(t *testing.T) {
 	last := m["lastJob"].(map[string]any)
 	if last["stage"] != "scope" || last["result"] != "JOB_FAILED" || m["lastJobError"] != nil {
 		t.Errorf("lastJob = %v", last)
-	}
-	if _, has := m["image"]; has {
-		t.Errorf("image = %v", m["image"])
-	}
-	if _, has := m["nibfinRun"]; has {
-		t.Errorf("nibfinRun = %v", m["nibfinRun"])
 	}
 	issues := m["issues"].([]any)
 	if len(issues) != 2 || len(issues[1].(map[string]any)["jobs"].([]any)) != 0 {
@@ -276,7 +260,6 @@ func TestWorkerPathGistSource(t *testing.T) {
 				live: ws.WorkerLive{HostsOnline: 1, HostsTotal: 3, Queued: 2}, regs: []ws.Registration{{Repo: "O/R"}}}
 			tc.probe.report = op.HostReport{NibfinHost: &op.NibfinHostReport{Slots: []op.HostSlot{}, Jobs: []op.HostJobReport{}, Error: tc.probe.err}}
 			useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42, SetupAccount: tc.setUp}, probe: tc.probe, gist: []nibfinWorker{gw}})
-			readHost = func(context.Context) op.HostReport { t.Error("earlier host read"); return op.HostReport{} }
 
 			for _, view := range []string{"", "github.com/o/r"} {
 				res := run(t, view)
@@ -373,27 +356,38 @@ func TestWorkerPathJobs(t *testing.T) {
 	}
 }
 
-func TestRouteEarlier(t *testing.T) {
+// Without nibfin-host and without a Worker to read, status is the gist
+// source with what is missing, and the gh user it cannot read leaves the
+// host unknown.
+func TestRouteWithoutWorkers(t *testing.T) {
+	missing := []string{"this gh account has no Nibfin App and no Worker record", "gh nibfin setup", "gh nibfin runner add"}
 	for _, tc := range []struct {
 		name string
 		f    *routeFixture
 		host string
 		code string
+		says []string
 	}{
-		{"no signal", &routeFixture{caller: op.Caller{ID: 42}, probe: &fakeProbe{state: op.HostAbsent}}, op.HostAbsent, ""},
-		{"unknown host, no signal", &routeFixture{caller: op.Caller{ID: 42}, probe: &fakeProbe{state: op.HostUnknown, err: op.AsError(op.Errorf(op.CodeMachineStopped, "stopped"))}}, op.HostUnknown, ""},
-		{"gist scope missing", &routeFixture{caller: op.Caller{ID: 42}, probe: &fakeProbe{state: op.HostAbsent}, gistErr: op.Errorf(op.CodeScopeMissing, "no gist")}, op.HostAbsent, op.CodeScopeMissing},
-		{"gist failure", &routeFixture{caller: op.Caller{ID: 42}, probe: &fakeProbe{state: op.HostAbsent}, gistErr: op.Errorf(op.CodeGitHubAPIFailed, "boom")}, op.HostAbsent, op.CodeGitHubAPIFailed},
-		{"caller failure", &routeFixture{callerErr: op.Errorf(op.CodeGitHubAPIFailed, "boom")}, op.HostUnknown, op.CodeGitHubAPIFailed},
+		{"nothing set up", &routeFixture{caller: op.Caller{ID: 42}, probe: &fakeProbe{state: op.HostAbsent}}, op.HostAbsent, op.CodeWorkerMissing, missing},
+		{"unknown host, nothing set up", &routeFixture{caller: op.Caller{ID: 42}, probe: &fakeProbe{state: op.HostUnknown, err: op.AsError(op.Errorf(op.CodeMachineStopped, "stopped"))}}, op.HostUnknown, op.CodeWorkerMissing, missing},
+		{"gist scope missing", &routeFixture{caller: op.Caller{ID: 42}, probe: &fakeProbe{state: op.HostAbsent}, gistErr: op.Errorf(op.CodeScopeMissing, "no gist")}, op.HostAbsent, op.CodeScopeMissing, []string{"no gist"}},
+		{"gist failure", &routeFixture{caller: op.Caller{ID: 42}, probe: &fakeProbe{state: op.HostAbsent}, gistErr: op.Errorf(op.CodeGitHubAPIFailed, "boom")}, op.HostAbsent, op.CodeGitHubAPIFailed, []string{"boom"}},
+		{"caller failure", &routeFixture{callerErr: op.Errorf(op.CodeGitHubAPIFailed, "boom")}, op.HostUnknown, op.CodeGitHubAPIFailed, []string{"boom"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			useRoute(t, tc.f)
 			rt := route(context.Background())
-			if rt.worker() || rt.report.Host != tc.host || rt.report.Source != "" || ecode(rt.report.Error) != tc.code || rt.report.Note != "" {
-				t.Errorf("route = %+v", rt.report)
+			n := rt.report
+			if n.Path != PathWorker || n.Source != SourceGist || n.Host != tc.host || ecode(n.Error) != tc.code || n.Note == "" {
+				t.Fatalf("route = %+v %v", n, n.Error)
 			}
-			if tc.host == op.HostUnknown && rt.report.HostError == nil {
-				t.Errorf("no hostError: %+v", rt.report)
+			for _, s := range tc.says {
+				if !strings.Contains(n.Error.Error(), s) {
+					t.Errorf("%q lacks %q", n.Error, s)
+				}
+			}
+			if tc.host == op.HostUnknown && n.HostError == nil {
+				t.Errorf("no hostError: %+v", n)
 			}
 		})
 	}
@@ -521,8 +515,8 @@ func TestIssueJobsOrder(t *testing.T) {
 	if err != nil || len(jobs) != 3 || jobs[0].Stage != "deliver" || jobs[2].Stage != "scope" {
 		t.Errorf("jobs = %+v %v", jobs, err)
 	}
-	if _, err := (&NibfinReport{Path: PathEarlier}).records(); ecode(err) != op.CodeWorkerMissing {
-		t.Errorf("earlier records = %v", err)
+	if _, err := (&NibfinReport{Path: PathWorker}).records(); ecode(err) != op.CodeWorkerMissing {
+		t.Errorf("records without a Worker = %v", err)
 	}
 	if last, err := lastJob(n, "o/x"); last != nil || err != nil {
 		t.Errorf("lastJob = %v %v", last, err)
@@ -537,15 +531,33 @@ func ecode(e *op.Error) string {
 	return e.Code
 }
 
-func TestEarlierPathKeepsKeys(t *testing.T) {
-	setup(t, map[string]any{searchPath(1): map[string]any{"total_count": 0, "items": []any{}}})
-	m := decodeRes(t, run(t, ""))
-	n := m["nibfin"].(map[string]any)
-	if m["schemaVersion"] != float64(2) || n["path"] != "earlier" || n["host"] != "absent" || len(n) != 2 {
-		t.Errorf("nibfin = %v", n)
-	}
-	if _, has := m["host"].(map[string]any)["nibfinHost"]; has {
-		t.Errorf("nibfinHost on the earlier path")
+// Without setup and without nibfin-host status still reports the Issues and
+// says what is missing; it reads no Actions and no workflow files.
+func TestStatusWithoutSetup(t *testing.T) {
+	for _, view := range []string{"", "github.com/o/r"} {
+		fx := setup(t, workerRoutes())
+		fx.route.caller.SetupAccount = false
+		res := run(t, view)
+		m := decodeRes(t, res)
+		n := m["nibfin"].(map[string]any)
+		e := n["error"].(map[string]any)
+		if m["schemaVersion"] != float64(3) || n["path"] != "worker" || n["source"] != "gist" || n["host"] != "absent" ||
+			e["code"] != op.CodeWorkerMissing || !strings.Contains(e["message"].(string), "gh nibfin setup or gh nibfin runner add") {
+			t.Errorf("%q: nibfin = %v", view, n)
+		}
+		var is map[string]any
+		if view == "" {
+			is = m["repos"].([]any)[0].(map[string]any)["issues"].([]any)[0].(map[string]any)
+		} else {
+			is = m["issues"].([]any)[0].(map[string]any)
+		}
+		if len(is["runs"].([]any)) != 0 || is["jobsError"] == nil || is["permission"] != nil {
+			t.Errorf("%q: issue = %v", view, is)
+		}
+		noEarlierReads(t, fx)
+		if err := validate(compileSchema(t), outputOf(t, res)); err != nil {
+			t.Errorf("%q schema: %v", view, err)
+		}
 	}
 }
 
@@ -582,7 +594,7 @@ func TestWorkerPathPartial(t *testing.T) {
 			}
 		}
 		if seen["runs"] || seen["image"] {
-			t.Errorf("%q: earlier keys loading: %v", view, loads)
+			t.Errorf("%q: keys status does not read are loading: %v", view, loads)
 		}
 	}
 }

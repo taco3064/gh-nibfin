@@ -111,7 +111,7 @@ func TestRunnerRemoveParamsJSON(t *testing.T) {
 }
 
 func TestRepoPath(t *testing.T) {
-	if repoPath("ghe.example/o/r") != "repos/o/r" || repoHost("ghe.example/o/r") != "ghe.example" {
+	if repoPath("ghe.example/o/r") != "repos/o/r" {
 		t.Error("repo path")
 	}
 }

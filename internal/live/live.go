@@ -1,9 +1,8 @@
-// Package live keeps the Dashboard's person view current. It follows
-// podman events for the Job containers of this host's Runners or, on
-// status's Worker path, nibfin-host's push feed, checks GitHub with
-// conditional requests, re-reads what changed, and sends each
+// Package live keeps the Dashboard's person view current. It follows the
+// push feed of this host's nibfin-host, checks the assigned Issues on
+// GitHub with conditional requests, re-reads what changed, and sends each
 // change as an Event. It only reads: dispatch stays event-driven in Core,
-// and no Job connects back.
+// and no job connects back.
 package live
 
 import (
@@ -39,14 +38,11 @@ type Deps struct {
 	// Status is the status entry point; Watch reads the person view with it.
 	Status func(op.RepoParams) op.Operation
 	// ReadIssue re-reads one person-view Issue (status.ReadIssue).
-	ReadIssue func(ctx context.Context, host, user string, runners op.RunnersReport, repo string, number int) (status.Issue, bool, *op.Error)
-	// ReadWorkerIssue re-reads one person-view Issue on status's Worker
-	// path (status.ReadWorkerIssue), which reads no Actions runs.
-	ReadWorkerIssue func(ctx context.Context, host, user string, runners op.RunnersReport, repo string, number int) (status.Issue, bool, *op.Error)
+	ReadIssue func(ctx context.Context, host, user, repo string, number int) (status.Issue, bool, *op.Error)
 	// FollowHost follows the gh user's nibfin-host feed on this host
 	// (op.FollowNibfinHost) and returns why it ended; ReadNibfin re-reads
-	// status's Workers (status.ReadNibfin). Without them the Worker path
-	// follows nothing.
+	// status's Workers (status.ReadNibfin). Without them nothing local is
+	// followed.
 	FollowHost func(ctx context.Context, send func(op.NibfinHostReport)) error
 	ReadNibfin func(ctx context.Context) status.NibfinReport
 }
@@ -58,10 +54,8 @@ type Deps struct {
 //   - snapshot: a full person-view read; Result is the status --json object.
 //   - issue: one re-read Issue of Repo.
 //   - checked: every GitHub check succeeded and found nothing new up to At.
-//   - podman: whether podman events are followed, and why not.
-//   - nibfinHost: on the Worker path, whether nibfin-host's feed is
-//     followed (Watching), its new report (NibfinHost) or why it is not
-//     followed (Error).
+//   - nibfinHost: whether nibfin-host's feed is followed (Watching), its
+//     new report (NibfinHost) or why it is not followed (Error).
 //   - nibfin: the Workers re-read after a job ended (Nibfin).
 //   - error: a failed GitHub check (Source github) or read (Source status).
 //
@@ -91,15 +85,9 @@ type ref struct {
 
 // view is the watch set a snapshot gives.
 type view struct {
-	host    string
-	user    string
-	runners op.RunnersReport
-	// exec is the execution repository, OWNER/REPO, when it is on host;
-	// execElsewhere is true when it is known to be on another host.
-	exec          string
-	execElsewhere bool
-	repos         []string
-	listed        map[string]ref // owner/repo#n, lower case
+	host   string
+	user   string
+	listed map[string]ref // owner/repo#n, lower case
 	// nr is the routing and Workers status read; nh this host's
 	// nibfin-host as last read or pushed.
 	nr status.NibfinReport
@@ -112,20 +100,10 @@ func viewOf(res op.Result) view {
 	v.user, _ = res["user"].(string)
 	v.nr, _ = res["nibfin"].(status.NibfinReport)
 	if hr, ok := res["host"].(op.HostReport); ok {
-		v.runners = hr.Runners
 		v.nh = hr.NibfinHost
-		if hr.Runners.Error == nil && hr.Runners.Repo != "" {
-			parts := strings.Split(hr.Runners.Repo, "/")
-			if len(parts) == 3 && strings.EqualFold(parts[0], v.host) {
-				v.exec = parts[1] + "/" + parts[2]
-			} else {
-				v.execElsewhere = true
-			}
-		}
 	}
 	repos, _ := res["repos"].([]status.RepoIssues)
 	for _, r := range repos {
-		v.repos = append(v.repos, r.Repo)
 		for _, is := range r.Issues {
 			v.listed[key(r.Repo, is.Number)] = ref{repo: r.Repo, number: is.Number}
 		}
@@ -136,35 +114,29 @@ func viewOf(res op.Result) view {
 func key(repo string, n int) string { return strings.ToLower(repo + "#" + strconv.Itoa(n)) }
 
 // watcher is one Watch run. The poll loop owns the probes; the read worker
-// does every read, one at a time; the podman follower marks Issues.
+// does every read, one at a time; nibfin-host's feed marks Issues.
 type watcher struct {
 	d       Deps
 	sendMu  sync.Mutex
 	sendRaw func(Event)
 
-	mu       sync.Mutex
-	v        view
-	full     bool            // a full read is pending
-	dirty    map[string]bool // Issues pending a re-read
-	busy     bool            // the worker is reading
-	lastDate time.Time       // GitHub's newest Date seen by a check
-	podState string          // the last podman event sent
+	mu    sync.Mutex
+	v     view
+	full  bool            // a full read is pending
+	dirty map[string]bool // Issues pending a re-read
+	busy  bool            // the worker is reading
 
 	wake    chan struct{} // the worker has pending work
 	rebuilt chan struct{} // a snapshot changed the watch set
-	podDone chan error
 	// hostDone receives the end of nibfin-host's feed.
 	hostDone chan error
 	// nibfinDirty is a pending re-read of the Workers.
 	nibfinDirty bool
-	// local is how local changes are followed (localPodman, ...).
-	local int
 
 	// Poll loop state.
 	g        getter
 	gHost    string
 	probes   map[string]*probe
-	podOn    bool
 	checkedT time.Time
 }
 
@@ -185,7 +157,7 @@ func (w *watcher) sendError(source string, err *op.Error) {
 func Watch(ctx context.Context, d Deps, send func(Event)) error {
 	w := &watcher{
 		d: d, sendRaw: send, dirty: map[string]bool{},
-		wake: make(chan struct{}, 1), rebuilt: make(chan struct{}, 1), podDone: make(chan error, 1), hostDone: make(chan error, 1),
+		wake: make(chan struct{}, 1), rebuilt: make(chan struct{}, 1), hostDone: make(chan error, 1),
 		probes: map[string]*probe{},
 	}
 	// The assigned Issues' baseline comes before the read, so a change
@@ -218,9 +190,6 @@ func Watch(ctx context.Context, d Deps, send func(Event)) error {
 			return nil
 		case <-w.rebuilt:
 			w.rebuild(ctx)
-		case err := <-w.podDone:
-			w.podOn = false
-			w.podman(false, err)
 		case err := <-w.hostDone:
 			w.hostEnded(err)
 		case <-tick:
@@ -231,7 +200,7 @@ func Watch(ctx context.Context, d Deps, send func(Event)) error {
 				w.rebuild(ctx)
 			default:
 			}
-			w.tick(ctx, &wg)
+			w.tick(ctx)
 		}
 	}
 }
@@ -248,25 +217,21 @@ func (w *watcher) setHost(ctx context.Context, host string) {
 	}
 	w.g = g
 	for _, p := range assignedProbes() {
-		w.add(ctx, p, time.Time{})
+		w.add(ctx, p)
 	}
 }
 
-// add takes a new probe's first answer; since is the runs probes' start.
-func (w *watcher) add(ctx context.Context, p *probe, since time.Time) {
-	if p.kind == runs {
-		p.since = since
-	}
+// add takes a new probe's first answer.
+func (w *watcher) add(ctx context.Context, p *probe) {
 	w.probes[p.id()] = p
 	w.run(ctx, p)
 }
 
-// rebuild matches the probes to the current watch set: one per listed
-// repository's Nibfin runs and workflow files, and the execution
-// repository's shared-runner runs. Stopped probes start again.
+// rebuild matches the probes to the current watch set: the assigned probes
+// of its host. Stopped probes start again.
 func (w *watcher) rebuild(ctx context.Context) {
 	w.mu.Lock()
-	v, since := w.v, w.lastDate
+	v := w.v
 	w.mu.Unlock()
 	if v.host != "" && !strings.EqualFold(v.host, w.gHost) {
 		w.setHost(ctx, v.host)
@@ -274,26 +239,11 @@ func (w *watcher) rebuild(ctx context.Context) {
 	if w.g == nil {
 		return
 	}
-	want := assignedProbes()
-	for _, r := range v.repos {
-		want = append(want, &probe{kind: runs, repo: r, workflow: issueWorkflow}, &probe{kind: folder, repo: r})
-	}
-	if v.exec != "" {
-		want = append(want, &probe{kind: runs, repo: v.exec, workflow: sharedWorkflow})
-	}
-	keep := map[string]bool{}
-	for _, p := range want {
-		id := p.id()
-		keep[id] = true
-		if old := w.probes[id]; old != nil && !old.stopped {
+	for _, p := range assignedProbes() {
+		if old := w.probes[p.id()]; old != nil && !old.stopped {
 			continue
 		}
-		w.add(ctx, p, since)
-	}
-	for id := range w.probes {
-		if !keep[id] {
-			delete(w.probes, id)
-		}
+		w.add(ctx, p)
 	}
 }
 
@@ -301,12 +251,7 @@ func (w *watcher) rebuild(ctx context.Context) {
 // whether the check succeeded.
 func (w *watcher) run(ctx context.Context, p *probe) bool {
 	t := now()
-	o := p.check(ctx, w.g, t, w.isListed)
-	w.mu.Lock()
-	if o.date.After(w.lastDate) {
-		w.lastDate = o.date
-	}
-	w.mu.Unlock()
+	o := p.check(ctx, w.g, t)
 	p.failing = o.err != nil
 	if o.err != nil {
 		p.due = 1
@@ -319,25 +264,12 @@ func (w *watcher) run(ctx context.Context, p *probe) bool {
 	if o.full {
 		w.mark(true)
 	}
-	if len(o.dirty) > 0 {
-		w.mark(false, o.dirty...)
-	}
 	return true
 }
 
-func (w *watcher) isListed(k string) bool {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	_, ok := w.v.listed[k]
-	return ok
-}
-
-// tick checks every due probe, restarts a stopped podman follower, and
-// sends checked when everything due succeeded and no read is pending.
-func (w *watcher) tick(ctx context.Context, wg *sync.WaitGroup) {
-	if !w.podOn && w.local == localPodman {
-		w.startPodman(ctx, wg)
-	}
+// tick checks every due probe and sends checked when everything due
+// succeeded and no read is pending.
+func (w *watcher) tick(ctx context.Context) {
 	if w.g == nil {
 		w.rebuild(ctx)
 		if w.g == nil {
@@ -453,11 +385,7 @@ func (w *watcher) work(ctx context.Context) {
 					continue
 				}
 				t := now()
-				read := w.d.ReadIssue
-				if v.nr.Path == status.PathWorker {
-					read = w.d.ReadWorkerIssue
-				}
-				is, listed, err := read(ctx, v.host, v.user, v.runners, r.repo, r.number)
+				is, listed, err := w.d.ReadIssue(ctx, v.host, v.user, r.repo, r.number)
 				if ctx.Err() != nil {
 					break
 				}
@@ -529,7 +457,7 @@ var assignedLabels = []string{"scope", "request"}
 func assignedProbes() []*probe {
 	var ps []*probe
 	for _, l := range assignedLabels {
-		ps = append(ps, &probe{kind: assigned, label: l})
+		ps = append(ps, &probe{label: l})
 	}
 	return ps
 }

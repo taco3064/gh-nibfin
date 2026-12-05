@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -197,7 +196,7 @@ func profileLine(name, settings string) string {
 }
 
 // With a profile every stop names the profile and no command reads the other
-// set or the Actions runners: it says what the profile needs first.
+// set: it says what the profile needs first.
 func TestProfileStopsNameTheProfile(t *testing.T) {
 	ctx := context.Background()
 	f := &fakeHost{volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true}}
@@ -238,9 +237,6 @@ func TestProfileStopsNameTheProfile(t *testing.T) {
 	_, _, err := Run(ctx, login(), &yes{})
 	if Code(err) != CodeImageUnresolved || !strings.Contains(err.Error(), "profile e2e") || !strings.Contains(err.Error(), "gh nibfin runner add") {
 		t.Errorf("settings without image: %v", err)
-	}
-	if slices.ContainsFunc(f.shells, func(c shellCall) bool { return c.script == "list" }) {
-		t.Errorf("Actions runners read: %+v", f.shells)
 	}
 }
 

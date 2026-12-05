@@ -71,8 +71,7 @@ func TestWatchFollowsNibfinHost(t *testing.T) {
 	fx.mu.Lock()
 	calls := append([]string(nil), fx.calls...)
 	fx.mu.Unlock()
-	// The Worker path re-reads the Issue without its Actions runs.
-	if len(calls) != 1 || calls[0] != "worker:a/one#3" {
+	if len(calls) != 1 || calls[0] != "a/one#3" {
 		t.Errorf("Issue re-reads = %v", calls)
 	}
 	fx.feed <- hostWith()
@@ -96,8 +95,8 @@ func TestWatchFollowsNibfinHost(t *testing.T) {
 	fx.drain()
 	fx.mu.Lock()
 	defer fx.mu.Unlock()
-	if fx.follows != 1 || fx.podCalls != 0 {
-		t.Errorf("follows %d, podman %d", fx.follows, fx.podCalls)
+	if fx.follows != 1 {
+		t.Errorf("follows %d", fx.follows)
 	}
 }
 
@@ -113,8 +112,8 @@ func TestWatchUnknownHostFollowsNothing(t *testing.T) {
 	fx.drain()
 	fx.mu.Lock()
 	defer fx.mu.Unlock()
-	if fx.follows != 0 || fx.podCalls != 0 {
-		t.Errorf("follows %d, podman %d", fx.follows, fx.podCalls)
+	if fx.follows != 0 {
+		t.Errorf("follows %d", fx.follows)
 	}
 }
 
@@ -124,14 +123,14 @@ func TestWatchAbsentHostFollowsNothing(t *testing.T) {
 	fx.until("snapshot")
 	fx.tick()
 	for _, e := range fx.drain() {
-		if e.Event == "nibfinHost" || e.Event == "podman" {
+		if e.Event == "nibfinHost" {
 			t.Errorf("event %+v", e)
 		}
 	}
 	fx.mu.Lock()
 	defer fx.mu.Unlock()
-	if fx.follows != 0 || fx.podCalls != 0 {
-		t.Errorf("follows %d, podman %d", fx.follows, fx.podCalls)
+	if fx.follows != 0 {
+		t.Errorf("follows %d", fx.follows)
 	}
 }
 

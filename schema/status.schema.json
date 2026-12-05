@@ -141,9 +141,6 @@
         "memory": {
           "$ref": "#/$defs/op.MemoryReport"
         },
-        "runners": {
-          "$ref": "#/$defs/op.RunnersReport"
-        },
         "providers": {
           "type": [
             "array",
@@ -163,7 +160,6 @@
       "required": [
         "host",
         "memory",
-        "runners",
         "providers",
         "autostart"
       ],
@@ -277,85 +273,6 @@
       "required": [
         "provider",
         "loggedIn"
-      ],
-      "additionalProperties": false
-    },
-    "op.RunnerState": {
-      "type": "object",
-      "properties": {
-        "slot": {
-          "type": "string"
-        },
-        "provider": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        },
-        "repo": {
-          "type": "string"
-        },
-        "configured": {
-          "type": "boolean"
-        },
-        "unit": {
-          "type": "boolean"
-        },
-        "enabled": {
-          "type": "boolean"
-        },
-        "active": {
-          "type": "boolean"
-        },
-        "listed": {
-          "type": "boolean"
-        },
-        "status": {
-          "type": "string"
-        },
-        "busy": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "slot",
-        "provider",
-        "configured",
-        "unit",
-        "enabled",
-        "active",
-        "listed",
-        "busy"
-      ],
-      "additionalProperties": false
-    },
-    "op.RunnersReport": {
-      "type": "object",
-      "properties": {
-        "repo": {
-          "type": "string"
-        },
-        "runners": {
-          "type": [
-            "array",
-            "null"
-          ],
-          "items": {
-            "$ref": "#/$defs/op.RunnerState"
-          }
-        },
-        "githubError": {
-          "$ref": "#/$defs/op.Error"
-        },
-        "githubNeedsAdmin": {
-          "type": "boolean"
-        },
-        "error": {
-          "$ref": "#/$defs/op.Error"
-        }
-      },
-      "required": [
-        "runners"
       ],
       "additionalProperties": false
     },
@@ -566,20 +483,13 @@
             "string",
             "null"
           ]
-        },
-        "execution": {
-          "type": [
-            "boolean",
-            "null"
-          ]
         }
       },
       "required": [
         "repo",
         "url",
         "visibility",
-        "permission",
-        "execution"
+        "permission"
       ],
       "additionalProperties": false
     },
@@ -614,40 +524,6 @@
       "required": [
         "path",
         "host"
-      ],
-      "additionalProperties": false
-    },
-    "status.NibfinRun": {
-      "type": "object",
-      "properties": {
-        "usesNibfin": {
-          "type": "boolean"
-        },
-        "commit": {
-          "type": "string"
-        },
-        "pr": {
-          "$ref": "#/$defs/status.PullRequest"
-        },
-        "changedAt": {
-          "type": "string"
-        },
-        "succeeded": {
-          "type": "boolean"
-        },
-        "run": {
-          "type": "string"
-        },
-        "at": {
-          "type": "string"
-        },
-        "error": {
-          "$ref": "#/$defs/op.Error"
-        }
-      },
-      "required": [
-        "usesNibfin",
-        "succeeded"
       ],
       "additionalProperties": false
     },
@@ -712,22 +588,6 @@
         "repos",
         "truncated",
         "nibfinRepos"
-      ],
-      "additionalProperties": false
-    },
-    "status.PullRequest": {
-      "type": "object",
-      "properties": {
-        "number": {
-          "type": "integer"
-        },
-        "url": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "number",
-        "url"
       ],
       "additionalProperties": false
     },
@@ -862,42 +722,11 @@
       ],
       "additionalProperties": false
     },
-    "status.RepoImage": {
-      "type": "object",
-      "properties": {
-        "set": {
-          "type": "string"
-        },
-        "ref": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "latest": {
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "error": {
-          "$ref": "#/$defs/op.Error"
-        }
-      },
-      "required": [
-        "ref",
-        "latest"
-      ],
-      "additionalProperties": false
-    },
     "status.RepoIssues": {
       "type": "object",
       "properties": {
         "repo": {
           "type": "string"
-        },
-        "image": {
-          "$ref": "#/$defs/status.RepoImage"
         },
         "issues": {
           "type": [
@@ -943,9 +772,6 @@
         "repo": {
           "type": "string"
         },
-        "image": {
-          "$ref": "#/$defs/status.RepoImage"
-        },
         "issues": {
           "type": [
             "array",
@@ -957,9 +783,6 @@
         },
         "issuesError": {
           "$ref": "#/$defs/op.Error"
-        },
-        "nibfinRun": {
-          "$ref": "#/$defs/status.NibfinRun"
         },
         "permission": {
           "type": [

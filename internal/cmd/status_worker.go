@@ -9,17 +9,16 @@ import (
 	"github.com/taco3064/gh-nibfin/internal/status"
 )
 
-// The text of status on the Worker path (Proposal R5.43, R5.44, R5.49,
-// R5.90, R7.14): this host's nibfin-host, each Worker read with its queued
-// and running jobs and diagnostics, the note of the gist source, each
-// Issue's jobs, and in the repository view the registration
-// and the last job.
+// The text of what status reads from nibfin-host and the Nibfin Workers
+// (Proposal R5.43, R5.44, R5.49, R5.90, R7.14): this host's nibfin-host,
+// each Worker read with its queued and running jobs and diagnostics, the
+// note of the gist source, each Issue's jobs, and in the repository view the
+// registration and the last job.
 
-// nibfinOf is the routing of a status Result; ok is false on the earlier
-// path.
-func nibfinOf(r op.Result) (status.NibfinReport, bool) {
+// nibfinOf is the routing and the Workers of a status Result.
+func nibfinOf(r op.Result) status.NibfinReport {
 	n, _ := r["nibfin"].(status.NibfinReport)
-	return n, n.Path == status.PathWorker
+	return n
 }
 
 // writeNibfinHost prints this host's nibfin-host. An unknown host is never

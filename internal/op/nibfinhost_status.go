@@ -188,9 +188,8 @@ func UnreadNibfinHost(err error) *NibfinHostProbe {
 	return &NibfinHostProbe{State: HostUnknown, Error: AsError(err), detectErr: err}
 }
 
-// Report reads the host report for status's Worker path from the probe:
-// the host, memory, autostart, the provider logins and nibfinHost. The
-// Actions runners are not read. The login check runs the image of the
+// Report reads the host report from the probe: the host, memory, autostart,
+// the provider logins and nibfinHost. The login check runs the image of the
 // nibfin-host settings.
 func (p *NibfinHostProbe) Report(ctx context.Context) HostReport {
 	rep, running := hostBase(ctx, p.h, p.detectErr)

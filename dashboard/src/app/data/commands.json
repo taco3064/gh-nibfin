@@ -274,7 +274,7 @@
     "path": "status",
     "api": "status",
     "short": "Show the runner host, logins and the Issues Nibfin works on",
-    "long": "Show the runner host, logins and the Issues Nibfin works on. It only reads.\n\nAlways: the podman machine and its free memory, each Runner's service against\nGitHub's online/busy, and each provider's login.\n\nWithout -R (the person view): your open scope or request Issues across\nrepositories, with pause/pending, the pending comment and whether each repository\nuses the latest image.\nWith -R (the repository view): all open Issues of that repository, its image and\nwhether a Nibfin run succeeded after the init PR merged.",
+    "long": "Show the runner host, logins and the Issues Nibfin works on. It only reads.\n\nAlways: the podman machine and its free memory, this machine's nibfin-host with its\nRunner slots and jobs, each provider's login, and your Nibfin Workers with their\nqueue, their queued and running jobs and the registered repositories. Without\nnibfin-host here, the Workers come from your gists and the job records are not read.\nWithout setup and without nibfin-host, status says to run gh nibfin setup or\ngh nibfin runner add.\n\nWithout -R (the person view): your open scope or request Issues across\nrepositories, with pause/pending, the pending comment, blockers and Nibfin jobs.\nWith -R (the repository view): all open Issues of that repository the same way,\nwhether the repository is registered with a Worker and its last Nibfin job.",
     "flags": [
       {
         "name": "json",

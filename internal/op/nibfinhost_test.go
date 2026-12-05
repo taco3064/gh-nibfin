@@ -86,9 +86,6 @@ func newNFFake(t *testing.T, f *fakeHost) *nfFake {
 	runners.QuadletGenerators = []string{gen}
 	t.Cleanup(func() { runners.QuadletGenerators = old })
 	n.env = []string{"PATH=" + bin + ":" + os.Getenv("PATH"), "STUB=" + n.stub, "XDG_DATA_HOME=" + n.data, "XDG_CONFIG_HOME=" + n.conf, "XDG_RUNTIME_DIR=/run/user/1000"}
-	if f.slots == nil {
-		f.slots = map[string]*fakeSlot{}
-	}
 	useHost(t, f)
 	old2 := detectHost
 	detectHost = func(context.Context) (runnerHost, error) { return n, nil }
@@ -699,11 +696,9 @@ func TestHostUpgrade(t *testing.T) {
 	}
 }
 
-// A provider with an Actions runner here but no nibfin-host slot is not
-// logged in.
-func TestHostLoginIgnoresActionsRunners(t *testing.T) {
-	f := &fakeHost{volumes: map[string]bool{}, loggedIn: map[string]bool{},
-		slots: map[string]*fakeSlot{"claude-1": {configured: true, unit: true, enabled: true, active: true, name: "h-claude-1", url: "https://github.com/o/r"}}}
+// A provider without a nibfin-host slot cannot be logged in.
+func TestHostLoginNeedsASlot(t *testing.T) {
+	f := &fakeHost{volumes: map[string]bool{}, loggedIn: map[string]bool{}}
 	n := newNFFake(t, f)
 	useSide(t, false)
 	n.installed(t, `{"worker":"`+nfWorker+`","user":42,"image":"`+nfImage+`","providers":{"codex":{"slots":1}}}`, nfImage)
