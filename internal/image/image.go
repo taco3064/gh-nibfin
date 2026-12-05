@@ -66,9 +66,8 @@ func Latest(ctx context.Context) (string, error) {
 // LatestRelease is Latest plus the nibfin-core commit the image was built
 // from: the Source Repository Digest (Fulcio extension
 // 1.3.6.1.4.1.57264.1.13) in the signing certificate of the verified
-// attestations, the value the collaborator runner hook also checks. Every
-// verified attestation must name the same full commit; otherwise it is
-// image_unverified.
+// attestations. Every verified attestation must name the same full commit;
+// otherwise it is image_unverified.
 func LatestRelease(ctx context.Context) (ref, commit string, err error) {
 	ref, results, err := resolve(ctx)
 	if err != nil {

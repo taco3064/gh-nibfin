@@ -187,7 +187,7 @@ func TestFiles(t *testing.T) {
 		t.Errorf("Files(Peer) = %v", got)
 	}
 	got := Files(Execution)
-	if len(got) != 4 || got[0] != ".github/workflows/nibfin-issue.yml" || got[3] != ".github/workflows/"+RunnerRequestFile {
+	if len(got) != 4 || got[0] != ".github/workflows/nibfin-issue.yml" || got[3] != ".github/workflows/nibfin-runner-request.yml" {
 		t.Errorf("Files(Execution) = %v", got)
 	}
 	if Files(Set(9)) != nil {

@@ -62,9 +62,28 @@ func TestPlanProgressWithoutChecked(t *testing.T) {
 	}
 }
 
+func TestPlanProgressLogin(t *testing.T) {
+	f := &fakeHost{volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true}}
+	useLoginHost(t, f)
+	var r planRecorder
+	p, err := Login(LoginParams{}).Plan(r.ctx())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.reportsPlan(t, p.Steps)
+}
+
+// planNibfin is a nibfin-host fake for runner add's and runner remove's
+// planning events.
+func planNibfin(t *testing.T, f *fakeHost) *nfFake {
+	t.Helper()
+	n := newNFFake(t, f)
+	useSide(t, true).worker.valid = map[string]bool{}
+	return n
+}
+
 func TestPlanProgressRunnerAdd(t *testing.T) {
-	f := &fakeHost{slots: map[string]*fakeSlot{}, loginWorks: true}
-	useRunnerHost(t, f)
+	planNibfin(t, &fakeHost{loginWorks: true})
 	var r planRecorder
 	p, err := RunnerAdd(RunnerAddParams{Provider: "claude", Count: 2}).Plan(r.ctx())
 	if err != nil {
@@ -76,9 +95,8 @@ func TestPlanProgressRunnerAdd(t *testing.T) {
 // The nested login plan's machine start is dropped by runner add, so it is
 // never reported.
 func TestPlanProgressRunnerAddStopped(t *testing.T) {
-	f := &fakeHost{stopped: true, vm: true, slots: map[string]*fakeSlot{}, loginWorks: true,
-		volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true}}
-	useRunnerHost(t, f)
+	planNibfin(t, &fakeHost{stopped: true, vm: true, loginWorks: true,
+		volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true}})
 	var r planRecorder
 	p, err := RunnerAdd(RunnerAddParams{Provider: "claude", Count: 2}).Plan(r.ctx())
 	if err != nil {
@@ -87,19 +105,9 @@ func TestPlanProgressRunnerAddStopped(t *testing.T) {
 	r.reportsPlan(t, p.Steps)
 }
 
-func TestPlanProgressLogin(t *testing.T) {
-	f := &fakeHost{volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true}}
-	useHost(t, f)
-	var r planRecorder
-	p, err := Login(LoginParams{}).Plan(r.ctx())
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.reportsPlan(t, p.Steps)
-}
-
 func TestPlanProgressRunnerRemove(t *testing.T) {
-	removeHost(t)
+	n := planNibfin(t, &fakeHost{})
+	n.installed(t, twoProviders, nfImage)
 	var r planRecorder
 	p, err := RunnerRemove(RunnerRemoveParams{Provider: "claude"}).Plan(r.ctx())
 	if err != nil {

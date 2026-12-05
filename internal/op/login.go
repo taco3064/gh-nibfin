@@ -12,41 +12,8 @@ import (
 	"time"
 
 	"github.com/taco3064/gh-nibfin/internal/host"
-	"github.com/taco3064/gh-nibfin/internal/profile"
 	"github.com/taco3064/gh-nibfin/internal/runners"
 )
-
-// JobImage returns the image the Jobs of repo (HOST/OWNER/REPO) run, as
-// ghcr.io/taco3064/nibfin@sha256:<digest>, never a tag. Login, its check and
-// status's check run the provider CLI in that image, so the login lands where
-// the Jobs read it (Proposal R6.11) and the host pulls only by digest (R8.2).
-// internal/cmd sets it, because the code that reads the workflows and the
-// registry imports op; tests replace it.
-var JobImage func(ctx context.Context, repo string) (string, error)
-
-// jobImage calls JobImage; without one the image is unknown, and nothing
-// falls back to a tag.
-func jobImage(ctx context.Context, repo string) (string, error) {
-	if JobImage == nil {
-		return "", Errorf(CodeImageUnresolved, "no image resolver is configured, so the Jobs' image of %s is unknown", repo)
-	}
-	return JobImage(ctx, repo)
-}
-
-// runnersRepo is the repository the host's Runners serve: the one they are
-// registered to, or the current directory's repository before the first
-// Runner (Proposal R5.29). Runner add registers to it and its login runs the
-// image of its Jobs.
-func runnersRepo(inv *runners.Inventory) (string, error) {
-	repo, err := runners.Repo(inv.Runners)
-	if err != nil {
-		return "", Wrap(CodeRunnerRepoConflict, err)
-	}
-	if repo == "" {
-		return currentRepo()
-	}
-	return repo, nil
-}
 
 // loginHome is the provider's config home inside the container, the mount
 // point of the nibfin-home-<provider> volume.
@@ -200,39 +167,25 @@ type login struct {
 	p    LoginParams
 	host runnerHost
 	// ifNeeded is runner add's login: a named provider logs in only when its
-	// check says it is not logged in, and the runner rule does not apply.
+	// check says it is not logged in, and it needs no slot yet.
 	ifNeeded bool
-	// ref is the image the login and its checks run, resolved once per
-	// operation by imageRef so Plan, Apply and ReadBack use one digest.
+	// ref is the image the login and its checks run, set once per operation
+	// so Plan, Apply and ReadBack use one digest.
 	ref string
 	// nf are the providers with slots on the gh user's nibfin-host, once
 	// hostLogin found it.
 	nf map[string]bool
 }
 
-// allowed returns the providers that have runners on the host (slots of the
-// gh user's nibfin-host, else Actions runners), which are the only ones
-// login acts on; nil when the rule does not apply. A named
-// provider without runners, or no runners at all, is no_runners.
+// allowed returns the providers that have slots in the gh user's
+// nibfin-host on this host, which are the only ones login acts on; nil when
+// the rule does not apply, as in runner add's own login. A named provider
+// without slots, or no slots at all, is no_runners.
 func (l *login) allowed(ctx context.Context) (map[string]bool, error) {
 	if l.ifNeeded {
 		return nil, nil
 	}
-	if have, ok, err := l.hostLogin(ctx); ok || err != nil {
-		return have, err
-	}
-	inv, err := listRunners(ctx, l.host)
-	if err != nil {
-		return nil, err
-	}
-	have := inv.Providers()
-	if l.p.Provider != "" && !have[l.p.Provider] {
-		return nil, Errorf(CodeNoRunners, "no %s runners on %s; add runners first: gh nibfin runner add %s", l.p.Provider, l.host.Describe(), l.p.Provider)
-	}
-	if len(have) == 0 {
-		return nil, Errorf(CodeNoRunners, "no runners on %s; add runners first: gh nibfin runner add <claude|codex>", l.host.Describe())
-	}
-	return have, nil
+	return l.hostLogin(ctx)
 }
 
 func filterProviders(ps []provider, have map[string]bool) []provider {
@@ -640,32 +593,15 @@ func createVolume(ctx context.Context, h runnerHost, volume string) error {
 	return nil
 }
 
-// imageRef is the image of the Jobs of the Runners' repository, resolved on
-// the first check or login of the operation and reused after it. On a host
-// with the gh user's nibfin-host, and for runner add there, it is set
-// before to that nibfin-host's image. A profile has no Actions runners to
-// ask, so settings without an image leave it unknown.
-func (l *login) imageRef(ctx context.Context) (string, error) {
-	if l.ref != "" {
-		return l.ref, nil
+// imageRef is the image of the gh user's nibfin-host, which the jobs run;
+// hostLogin or runner add set it before the first check or login, so one
+// digest serves the whole operation. Settings without an image leave it
+// unknown.
+func (l *login) imageRef(context.Context) (string, error) {
+	if l.ref == "" {
+		return "", Errorf(CodeImageUnresolved, "the nibfin-host settings%s on %s name no image; run gh nibfin runner add", ofProfile(), l.host.Describe())
 	}
-	if p := profile.Name(); p != "" {
-		return "", Errorf(CodeImageUnresolved, "the nibfin-host settings of the profile %s on %s name no image; run gh nibfin runner add", p, l.host.Describe())
-	}
-	inv, err := listRunners(ctx, l.host)
-	if err != nil {
-		return "", err
-	}
-	repo, err := runnersRepo(inv)
-	if err != nil {
-		return "", err
-	}
-	ref, err := jobImage(ctx, repo)
-	if err != nil {
-		return "", err
-	}
-	l.ref = ref
-	return ref, nil
+	return l.ref, nil
 }
 
 // pullImage pulls the login image when it is not in local storage; a

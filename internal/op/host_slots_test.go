@@ -43,7 +43,7 @@ func TestReadHostSlots(t *testing.T) {
 	if !reflect.DeepEqual(podman, wantCalls) {
 		t.Errorf("podman calls = %q", podman)
 	}
-	if fx.gh.tokens != 0 || len(*fx.hosts) != 0 || len(f.events) != 0 {
+	if len(*fx.hosts) != 0 || len(f.events) != 0 {
 		t.Errorf("read GitHub or changed the host: %v %v", *fx.hosts, f.events)
 	}
 }

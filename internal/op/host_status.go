@@ -65,6 +65,16 @@ type RunnersReport struct {
 	Error            *Error `json:"error,omitempty"`
 }
 
+// RunnerState is one runner of the host as read back: its local slot and
+// service joined with what GitHub lists under its name.
+type RunnerState struct {
+	runners.Runner
+	// Listed is true when GitHub lists a runner of this name.
+	Listed bool   `json:"listed"`
+	Status string `json:"status,omitempty"`
+	Busy   bool   `json:"busy"`
+}
+
 // ProviderReport is one provider's login on the host.
 type ProviderReport struct {
 	Provider string `json:"provider"`
@@ -141,6 +151,23 @@ func readRunners(ctx context.Context, h runnerHost) RunnersReport {
 	}
 	rep.Runners = joinRunners(inv.Runners, list)
 	return rep
+}
+
+// JobImage returns the image the Jobs of repo (HOST/OWNER/REPO) run, as
+// ghcr.io/taco3064/nibfin@sha256:<digest>, never a tag. Only status's login
+// check uses it: it runs the provider CLI in that image, so the host reads
+// the login the Jobs read and pulls only by digest (Proposal R8.2).
+// internal/cmd sets it, because the code that reads the workflows and the
+// registry imports op; tests replace it.
+var JobImage func(ctx context.Context, repo string) (string, error)
+
+// jobImage calls JobImage for status's login check; without one the image is
+// unknown, and nothing falls back to a tag.
+func jobImage(ctx context.Context, repo string) (string, error) {
+	if JobImage == nil {
+		return "", Errorf(CodeImageUnresolved, "no image resolver is configured, so the Jobs' image of %s is unknown", repo)
+	}
+	return JobImage(ctx, repo)
 }
 
 // hostImage is the image status's login check runs: the Jobs' image of the

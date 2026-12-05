@@ -5,8 +5,8 @@ import "context"
 // NibfinSide is how the nibfin-host operations reach what internal/setup
 // knows: the current gh user and their setup, their Nibfin Worker, and the
 // latest attested image. op cannot import setup or image (both import op),
-// so internal/cmd sets Nibfin; without it every command keeps its earlier
-// behaviour.
+// so internal/cmd sets Nibfin; without it runner add, runner remove and
+// login stop with invalid_argument.
 var Nibfin NibfinSide
 
 // NibfinSide is set by internal/cmd; tests replace it.

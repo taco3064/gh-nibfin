@@ -405,12 +405,14 @@ func TestHostAddMachine(t *testing.T) {
 		t.Errorf("WSL limits: %s", s.Encode())
 	}
 	notes := r[ResultNotes].([]string)
-	if len(notes) != 1 || !strings.Contains(notes[0], "6 GB for 2 runners") {
+	if len(notes) != 1 || !strings.Contains(notes[0], "6 GB for 2 Runner slots") {
 		t.Errorf("notes %v", notes)
 	}
 	confirmedAll(t, r)
 }
 
+// Without the lookup, setup or the user's nibfin-host, a command stops
+// before any write and says what to run first.
 func TestRunnerRouting(t *testing.T) {
 	ctx := context.Background()
 	f := &fakeHost{volumes: map[string]bool{}, loggedIn: map[string]bool{}}
@@ -424,43 +426,34 @@ func TestRunnerRouting(t *testing.T) {
 		}
 		return got
 	}
-	// Without the lookup: the earlier operations.
-	if _, ok := route(RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1})).(*runnerAdd); !ok {
-		t.Error("add without Nibfin")
-	}
-	if _, ok := route(RunnerRemove(RunnerRemoveParams{Provider: "claude"})).(*runnerRemove); !ok {
-		t.Error("remove without Nibfin")
-	}
-	if _, err := RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1, Org: "acme"}).Plan(ctx); Code(err) != CodeInvalidArgument {
-		t.Errorf("--org without Nibfin: %v", err)
-	}
+	Nibfin = nil
+	checkStop(t, "add without lookup", claudeAdd(), CodeInvalidArgument, "Nibfin Worker lookup")
+	checkStop(t, "remove without lookup", claudeRemove(), CodeInvalidArgument, "Nibfin Worker lookup")
 	side := useSide(t, false)
-	if _, ok := route(RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1})).(*runnerAdd); !ok {
-		t.Error("add without setup")
-	}
-	if _, ok := route(RunnerRemove(RunnerRemoveParams{Provider: "claude"})).(*runnerRemove); !ok {
-		t.Error("remove without nibfin-host")
-	}
+	checkStop(t, "add without setup", claudeAdd(), CodeWorkerMissing, "gh nibfin setup", "--org", "on fake")
+	checkStop(t, "remove without nibfin-host", claudeRemove(), CodeNoRunners, "gh nibfin runner add claude")
+	checkStop(t, "unknown provider to add", RunnerAdd(RunnerAddParams{Provider: "x", Count: 1}), CodeInvalidArgument, "unknown provider")
+	checkStop(t, "unknown provider to remove", RunnerRemove(RunnerRemoveParams{Provider: "x"}), CodeInvalidArgument, "unknown provider")
 	if _, ok := route(RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1, Org: "acme"})).(*hostAdd); !ok {
 		t.Error("add --org")
 	}
-	if _, err := RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1, Worker: nfWorker}).Plan(ctx); Code(err) != CodeInvalidArgument {
-		t.Errorf("--worker alone: %v", err)
-	}
-	n.put(filepath.Join(n.hostDir(), "settings.json"), `{"worker":"`+nfWorker+`","user":42,"providers":{"claude":{"slots":1}}}`)
-	if _, ok := route(RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1})).(*hostAdd); !ok {
-		t.Error("add with nibfin-host")
-	}
-	if _, ok := route(RunnerRemove(RunnerRemoveParams{Provider: "claude"})).(*hostRemove); !ok {
-		t.Error("remove with nibfin-host")
-	}
+	checkStop(t, "--worker alone", RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1, Worker: nfWorker}), CodeInvalidArgument, "--org")
 	f.stopped = true
-	if _, ok := route(RunnerRemove(RunnerRemoveParams{Provider: "claude"})).(*runnerRemove); !ok {
-		t.Error("remove on a stopped machine")
+	checkStop(t, "add on a stopped machine", claudeAdd(), CodeMachineStopped, "podman machine start", "--org")
+	checkStop(t, "remove on a stopped machine", claudeRemove(), CodeMachineStopped, "podman machine start")
+	if len(f.calls) != 0 || len(f.events) != 0 || f.starts != 0 {
+		t.Errorf("a stop changed the host: %q %q", f.calls, f.events)
 	}
 	f.stopped = false
+	n.put(filepath.Join(n.hostDir(), "settings.json"), `{"worker":"`+nfWorker+`","user":42,"providers":{"claude":{"slots":1}}}`)
+	if _, ok := route(claudeAdd()).(*hostAdd); !ok {
+		t.Error("add with nibfin-host")
+	}
+	if _, ok := route(claudeRemove()).(*hostRemove); !ok {
+		t.Error("remove with nibfin-host")
+	}
 	side.callerErr = Errorf(CodeAuthUnavailable, "no login")
-	for _, o := range []Operation{RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1}), RunnerRemove(RunnerRemoveParams{Provider: "claude"})} {
+	for _, o := range []Operation{claudeAdd(), claudeRemove()} {
 		if _, err := o.Plan(ctx); Code(err) != CodeAuthUnavailable {
 			t.Errorf("no login: %v", err)
 		}
@@ -476,7 +469,7 @@ func TestRunnerRouting(t *testing.T) {
 	}
 	side.callerErr = nil
 	n.env = append(n.env, "PATH=/nonexistent")
-	if _, err := RunnerRemove(RunnerRemoveParams{Provider: "claude"}).Plan(ctx); Code(err) != CodePodmanFailed {
+	if _, err := claudeRemove().Plan(ctx); Code(err) != CodePodmanFailed {
 		t.Errorf("unreadable host: %v", err)
 	}
 }
@@ -709,28 +702,19 @@ func TestHostUpgrade(t *testing.T) {
 	}
 }
 
-func TestHostLoginFallsBackToActionsRunners(t *testing.T) {
-	f := &fakeHost{volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{},
+// A provider with an Actions runner here but no nibfin-host slot is not
+// logged in.
+func TestHostLoginIgnoresActionsRunners(t *testing.T) {
+	f := &fakeHost{volumes: map[string]bool{}, loggedIn: map[string]bool{},
 		slots: map[string]*fakeSlot{"claude-1": {configured: true, unit: true, enabled: true, active: true, name: "h-claude-1", url: "https://github.com/o/r"}}}
 	n := newNFFake(t, f)
 	useSide(t, false)
 	n.installed(t, `{"worker":"`+nfWorker+`","user":42,"image":"`+nfImage+`","providers":{"codex":{"slots":1}}}`, nfImage)
-	old := JobImage
-	JobImage = func(context.Context, string) (string, error) {
-		return "", Errorf(CodeImageUnresolved, "the Jobs' image")
+	_, _, err := Run(context.Background(), Login(LoginParams{Provider: "claude", Interact: &recInteract{}}), &yes{})
+	if Code(err) != CodeNoRunners || !strings.Contains(err.Error(), "gh nibfin runner add claude") {
+		t.Errorf("claude: %v", err)
 	}
-	defer func() { JobImage = old }()
-	// claude has Actions runners here but no nibfin-host slot: the
-	// earlier rule applies, with the Jobs' image.
-	p, _, err := Run(context.Background(), Login(LoginParams{Provider: "claude", Interact: &recInteract{}}), &yes{})
-	if _, ok := findID(p.Steps, "login:claude"); !ok || Code(err) != CodeImageUnresolved {
-		t.Errorf("claude: %v %+v", err, p.Steps)
-	}
-	for _, c := range f.calls {
-		if hasArg(c, nfImage) {
-			t.Errorf("nibfin-host image used: %v", c)
-		}
-	}
+	podmanWrites(t, f)
 }
 
 func TestHostAddMovesARemovedHost(t *testing.T) {

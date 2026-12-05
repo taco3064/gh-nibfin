@@ -25,6 +25,69 @@ const (
 	upgradeOperator = "gh nibfin upgrade"
 )
 
+// keptProviderLine is the .env line of the test-only provider. gh nibfin never
+// offers it, but keeps it when it aligns a Runner instead of switching the
+// Runner back to its slot directory's provider (Proposal R8.26). It is built
+// into the scripts below, so it never travels as an argument.
+const keptProviderLine = "NIBFIN_PROVIDER=scripted"
+
+// workersFn sets r to the resolved slot directory $1 and defines the shell
+// function workers, which prints the pid of each Runner.Worker process of
+// that slot: a Job running on the runner. The runner-host scripts that wait
+// for a slot's Jobs begin with it.
+const workersFn = `r=$(cd -P -- "$1" 2>/dev/null && pwd -P) || r=$1
+workers() {
+  for p in /proc/[0-9]*; do
+    e=$(readlink "$p/exe" 2>/dev/null) || continue
+    case $e in
+    "$r"/*/Runner.Worker|"$r"/*/"Runner.Worker (deleted)") printf '%s\n' "${p#/proc/}" ;;
+    esac
+  done
+}
+`
+
+// The runner-host scripts that write a slot's unit and .env. They are
+// constants; only data travels as their arguments.
+const (
+	// unitScript writes the unit from stdin into the directory $1 as $2,
+	// atomically, and enables and starts it.
+	unitScript = `set -e
+mkdir -p "$1"
+cat > "$1/$2.tmp"
+mv -f "$1/$2.tmp" "$1/$2"
+systemctl --user daemon-reload
+systemctl --user enable --now "$2"
+`
+	// unitDirScript gives the user ownership of the unit directory $1 and
+	// its default.target.wants when they exist but are not writable, as
+	// podman's WSL provisioning leaves them (created by root). It never
+	// recurses, follows a symlinked directory or touches a file, and uses
+	// sudo only without a prompt.
+	unitDirScript = `set -e
+for d in "$1" "$1/default.target.wants"; do
+  if [ -d "$d" ] && [ ! -L "$d" ] && [ ! -w "$d" ]; then
+    sudo -n chown "$(id -u):$(id -g)" "$d"
+  fi
+done
+`
+	// envScript sets NIBFIN_PROVIDER=$2 in the .env of the slot $1, which the
+	// listener reads at start: every other line is kept, earlier
+	// NIBFIN_PROVIDER lines are dropped, and the file is replaced atomically.
+	// A .env that already holds keptProviderLine is left untouched, so a
+	// Runner set to the test-only provider stays on it (Proposal R8.26).
+	envScript = `set -e
+f="$1/.env"
+if grep -qxF '` + keptProviderLine + `' "$f" 2>/dev/null; then exit 0; fi
+if [ -f "$f" ]; then grep -v '^NIBFIN_PROVIDER=' "$f" > "$f.tmp" || [ $? -eq 1 ]; else : > "$f.tmp"; fi
+printf 'NIBFIN_PROVIDER=%s\n' "$2" >> "$f.tmp"
+mv -f "$f.tmp" "$f"
+`
+)
+
+// nibfinLabel is the custom label every nibfin Job on an Actions runner is
+// routed by, besides its own nibfin-<user id> label.
+const nibfinLabel = "nibfin"
+
 // The runner-host scripts of the host part of upgrade. They are constants;
 // only data travels as their arguments.
 const (
@@ -69,8 +132,50 @@ fi
 `
 )
 
+// runnerLabels are the custom labels of a runner: nibfin-<user id>, which
+// the stage Job of an Issue assigned to the user runs on, and for an admin
+// also nibfin, which routing runs on. upgrade sets them on the Actions
+// runners already registered.
+func runnerLabels(admin bool, userID int64) []string {
+	own := fmt.Sprintf("nibfin-%d", userID)
+	if admin {
+		return []string{nibfinLabel, own}
+	}
+	return []string{own}
+}
+
+// unitText is the runner's own service template as a user unit: no User=,
+// started by the user manager's default.target.
+func unitText(slot, dir string) (string, error) {
+	if strings.ContainsAny(dir, " \t\"'\\") || strings.ContainsFunc(dir, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+		return "", Errorf(CodeRunnerInstallFailed, "the runner directory %q has characters a unit file cannot hold", dir)
+	}
+	dir = strings.ReplaceAll(dir, "%", "%%")
+	return "[Unit]\n" +
+		"Description=Nibfin GitHub Actions runner " + slot + "\n" +
+		"After=network.target\n\n" +
+		"[Service]\n" +
+		"ExecStart=" + dir + "/runsvc.sh\n" +
+		"WorkingDirectory=" + dir + "\n" +
+		"KillMode=process\n" +
+		"KillSignal=SIGTERM\n" +
+		"TimeoutStopSec=5min\n\n" +
+		"[Install]\n" +
+		"WantedBy=default.target\n", nil
+}
+
+// makeUnitDirWritable makes the unit directory dir usable by the VM user for the slot s
+// on a machine host; a failure names the remedy inside the VM.
+func makeUnitDirWritable(ctx context.Context, h runnerHost, s, dir string) error {
+	_, _, err := hostScriptOutput(ctx, h, CodeRunnerInstallFailed, "make the unit directory of "+s+" writable", unitDirScript, nil, "", dir)
+	if err != nil {
+		return Errorf(CodeRunnerInstallFailed, "%w; inside the VM, run: sudo chown $(id -u):$(id -g) %s %s/default.target.wants", err, dir, dir)
+	}
+	return nil
+}
+
 // RunnersUpgrade is the host part of upgrade: it brings the runners on this
-// host to what runner add sets up today. internal/upgrade composes it with
+// host to the current spec of an Actions runner. internal/upgrade composes it with
 // the repository part.
 func RunnersUpgrade() *HostUpgrade { return &HostUpgrade{} }
 
@@ -419,8 +524,7 @@ func (h *HostUpgrade) upgradeSlot(ctx context.Context, inv *runners.Inventory, s
 			return err
 		}
 		if !h.host.Local() {
-			a := &runnerAdd{host: h.host}
-			if err := a.unitDir(ctx, slot, inv.UnitDir); err != nil {
+			if err := makeUnitDirWritable(ctx, h.host, slot, inv.UnitDir); err != nil {
 				return err
 			}
 		}

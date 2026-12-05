@@ -61,13 +61,13 @@ func TestParse(t *testing.T) {
 	c1 := inv.Runners[0]
 	want := Runner{Slot: "claude-1", Provider: "claude", Number: 1, Name: "h-1-claude-1", Repo: "github.com/Owner/Repo",
 		Configured: true, Unit: true, Enabled: true, Dir: "/home/u/.local/share/nibfin/runners/claude-1"}
-	if !reflect.DeepEqual(c1, want) || !c1.Complete() {
+	if !reflect.DeepEqual(c1, want) {
 		t.Errorf("claude-1 = %+v", c1)
 	}
-	if r := inv.Runners[1]; !r.Configured || r.Unit || r.Complete() || r.Repo != "github.com/owner/repo" {
+	if r := inv.Runners[1]; !r.Configured || r.Unit || r.Repo != "github.com/owner/repo" {
 		t.Errorf("claude-3 = %+v", r)
 	}
-	if r := inv.Runners[2]; r.Configured || r.Complete() || r.Number != 10 {
+	if r := inv.Runners[2]; r.Configured || r.Number != 10 {
 		t.Errorf("claude-10 = %+v", r)
 	}
 	if r := inv.Runners[3]; r.Provider != "codex" || !r.Active || r.Name != "h-1-codex-2" {
@@ -75,9 +75,6 @@ func TestParse(t *testing.T) {
 	}
 	if repo, err := Repo(inv.Runners); err != nil || repo != "github.com/Owner/Repo" {
 		t.Errorf("Repo = %q, %v", repo, err)
-	}
-	if p := inv.Providers(); !p["claude"] || !p["codex"] || len(p) != 2 {
-		t.Errorf("providers = %v", p)
 	}
 }
 
@@ -201,21 +198,4 @@ func errorsAs(err error, e **Error) bool {
 	x, ok := err.(*Error)
 	*e = x
 	return ok
-}
-
-func TestDeployKeyPath(t *testing.T) {
-	inv := &Inventory{Dir: "/home/u/.local/share/nibfin/runners"}
-	if p := DeployKeyPath(inv, "github.com/Owner/Repo"); p != "/home/u/.local/share/nibfin/deploy-keys/github.com/owner/repo/id_ed25519" {
-		t.Errorf("path = %q", p)
-	}
-}
-
-func TestHookDir(t *testing.T) {
-	inv := &Inventory{Dir: "/home/u/.local/share/nibfin/runners"}
-	if d := HookDir(inv); d != "/home/u/.local/share/nibfin/hook" {
-		t.Errorf("HookDir = %s", d)
-	}
-	if s := HookScript(inv); s != "/home/u/.local/share/nibfin/hook/job-started.sh" {
-		t.Errorf("HookScript = %s", s)
-	}
 }

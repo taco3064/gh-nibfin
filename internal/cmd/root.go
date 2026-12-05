@@ -143,16 +143,19 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 		Use:   "add <claude|codex>",
 		Short: "Add Runners for a provider on this host",
 		Long: "Add Runners for a provider on this host (the Linux host, or the podman machine VM).\n\n" +
-			"After gh nibfin setup (your own Nibfin App exists), with --org, or when this host already\n" +
-			"runs nibfin-host for your gh user, a Runner is one agent slot of nibfin-host: runner add\n" +
-			"adds --count slots for the provider to it. The first run installs nibfin-host from the\n" +
-			"latest attested image as a rootless Podman quadlet, the systemd user service\n" +
-			"nibfin-host-<user id>.service (unit ~/.config/containers/systemd/nibfin-host-<user\n" +
-			"id>.container; settings and host key in ~/.local/share/nibfin/host/<user id>, under\n" +
-			"XDG_CONFIG_HOME and XDG_DATA_HOME when set), enables podman.socket and linger so it runs\n" +
-			"after logout and reboot, and registers the host with your Nibfin Worker using the gh\n" +
-			"login. The Worker comes from the record gh nibfin setup wrote into your secret gist, so\n" +
-			"no Cloudflare sign-in is needed. The host key goes only into host-key (mode 0600).\n" +
+			"A Runner is one agent slot of nibfin-host: runner add adds --count slots for the provider to\n" +
+			"the nibfin-host of your gh user. Run gh nibfin setup first (once per account), or give --org.\n" +
+			"Without setup, --org or a nibfin-host of yours already on this host, runner add stops before\n" +
+			"any write with worker_missing; on a stopped podman machine without setup or --org it stops\n" +
+			"with machine_stopped: start the machine or give --org.\n\n" +
+			"The first run installs nibfin-host from the latest attested image as a rootless Podman\n" +
+			"quadlet, the systemd user service nibfin-host-<user id>.service (unit\n" +
+			"~/.config/containers/systemd/nibfin-host-<user id>.container; settings and host key in\n" +
+			"~/.local/share/nibfin/host/<user id>, under XDG_CONFIG_HOME and XDG_DATA_HOME when set),\n" +
+			"enables podman.socket and linger so it runs after logout and reboot, and registers the host\n" +
+			"with your Nibfin Worker using the gh login. The Worker comes from the record gh nibfin setup\n" +
+			"wrote into your secret gist, so no Cloudflare sign-in is needed. The host key goes only into\n" +
+			"host-key (mode 0600).\n" +
 			"Each GitHub user on the host has their own nibfin-host; they never replace each other.\n" +
 			"A Podman without Quadlet stops runner add before any write: install or upgrade Podman.\n" +
 			"Settings you added, such as a provider's model, limits or other providers, are kept.\n\n" +
@@ -161,38 +164,9 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			"with --worker https://nibfin-<organization id>.<subdomain>.workers.dev, which is kept in\n" +
 			"this host's settings and reused. Another Worker than the one this host's nibfin-host is\n" +
 			"registered with is refused while it has Runners: remove them first, then add again.\n\n" +
-			"Without setup, --org or nibfin-host, runner add adds GitHub Actions runners as below.\n\n" +
-			"The first Runner on the host registers to the current directory's repository; later\n" +
-			"Runners reuse the repository the existing Runners use. Each Runner carries the label\n" +
-			"nibfin-<user id> (and nibfin when you are admin of the repository), names its provider\n" +
-			"as NIBFIN_PROVIDER in its .env, and runs as a systemd user service.\n\n" +
-			"A Runner's .env may also set NIBFIN_MODEL=<model> for that Runner only. It\n" +
-			"applies to every kind of work; without it, the repository's models entry in .nibfin.json\n" +
-			"for the Runner's provider and that kind of work applies, and without that entry, Core's\n" +
-			"default for the provider. A provider's model in nibfin-host's settings ranks the same as\n" +
-			"NIBFIN_MODEL. runner add does not write the NIBFIN_MODEL line, and runner add and upgrade\n" +
-			"keep it. Restart the Runner after changing its .env. An old NIBFIN_MODEL repository\n" +
-			"variable is unused and can be deleted.\n\n" +
-			"An admin registers directly. A collaborator with write access gets the registration\n" +
-			"token through a \"Nibfin runner request\" Issue, encrypted to an SSH key of their GitHub\n" +
-			"account that is in ~/.ssh; the command waits up to 10 minutes for the answer. On a\n" +
-			"private repository the request also carries a read-only deploy key, created once per\n" +
-			"repository at ~/.local/share/nibfin/deploy-keys/<host>/<owner>/<name>/id_ed25519\n" +
-			"(under XDG_DATA_HOME when set); the owner removes the deploy key nibfin-runner-<login>\n" +
-			"under Settings > Deploy keys together with your Runners.\n\n" +
-			"A collaborator's Runners get a job-started hook in ~/.local/share/nibfin/hook (under\n" +
-			"XDG_DATA_HOME when set), so they run only official Nibfin Jobs for you. The hook checks\n" +
-			"that nibfin-shared-runner.yml started the Job for your user id, that it and\n" +
-			"nibfin-job.yml at that commit match the official files except the image digest and\n" +
-			"the nibfin-core Action commit, that the image's Sigstore signature and signer\n" +
-			"(nibfin-core's image.yml on main) verify on the host, and that the Action commit is\n" +
-			"the commit the image was built from. runner add renders the official files with\n" +
-			"nibfin render-workflows in the latest attested image on this host's Podman. A\n" +
-			"refused Job fails before any step, with the reason under \"Set up\n" +
-			"runner\" in its log. A private repository is read with the deploy key and needs git and\n" +
-			"ssh on the runner host. Each Job reads the attestation API without a credential (60\n" +
-			"requests per hour per IP). After the owner upgrades the repository, run runner add\n" +
-			"again; after Sigstore's root changes, update gh-nibfin and run runner add again.",
+			"A provider's model in nibfin-host's settings.json applies to every kind of work of that\n" +
+			"provider's Runners on this host, ahead of the repository's models entry in .nibfin.json;\n" +
+			"restart nibfin-host after changing it.",
 		RunE: func(c *cobra.Command, args []string) error {
 			if err := checkCount(addCount); err != nil {
 				return err
@@ -218,31 +192,16 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 		Use:   "remove <claude|codex>",
 		Short: "Remove Runners for a provider on this host",
 		Long: "Remove Runners for a provider on this host (the Linux host, or the podman machine VM).\n\n" +
-			"When this host runs nibfin-host for your gh user, runner remove lowers the provider's\n" +
-			"slots (without --count, all of them) and restarts nibfin-host at once: running jobs keep\n" +
-			"running and finish, and no new job beyond the new count starts. When no slot of any\n" +
-			"provider remains, it waits until no job runs (it reads nibfin-host's status feed; no\n" +
-			"timer), stops nibfin-host, removes its unit, revokes the host key with the Worker and\n" +
-			"deletes it. settings.json stays with 0 slots, so a later runner add reuses its Worker.\n" +
-			"--delete-login deletes the provider's login volume once no job of it runs. The autostart\n" +
-			"entry goes when no other nibfin-host or Actions runner is left.\n\n" +
-			"Otherwise runner remove removes GitHub Actions runners as below.\n\n" +
-			"Without --count every Runner of the provider is removed. Idle Runners go first. A busy\n" +
-			"Runner loses its nibfin labels, so it takes no new nibfin Job, and its GitHub registration\n" +
-			"is deleted once its Job ends; the command waits for it and never cancels the Job. Each\n" +
-			"removal deletes the GitHub registration, then the service and the Runner's directory. A\n" +
-			"count above the number of Runners is refused.\n\n" +
-			"One Runner's failure does not stop the others, and the remaining Runners are read back\n" +
-			"even after a failure. A Runner that GitHub reports offline while its Job still runs fails\n" +
-			"alone: run runner remove again once it is back or its Job is resolved.\n\n" +
-			"When you are not admin of the Runners' repository (a collaborator's Runners), the removal\n" +
-			"is local: it waits for a running Job, then deletes the service and the directory only.\n" +
-			"The GitHub registration stays; the repository's owner deletes it under Settings → Actions →\n" +
-			"Runners, and GitHub removes a runner offline for more than 14 days.\n\n" +
-			"When the host's last Runner of any provider goes, the job-started hook of a\n" +
-			"collaborator's Runners goes with it.\n\n" +
-			"--delete-login deletes the provider's login (the nibfin-home-<provider> volume) only\n" +
-			"when no Runner of the provider remains on this host.",
+			"runner remove lowers the provider's slots of your gh user's nibfin-host (without --count, all\n" +
+			"of them) and restarts nibfin-host at once: running jobs keep running and finish, and no new\n" +
+			"job beyond the new count starts. When no slot of any provider remains, it waits until no job\n" +
+			"runs (it reads nibfin-host's status feed; no timer), stops nibfin-host, removes its unit,\n" +
+			"revokes the host key with the Worker and deletes it. settings.json stays with 0 slots, so a\n" +
+			"later runner add reuses its Worker. --delete-login deletes the provider's login (the\n" +
+			"nibfin-home-<provider> volume) once no slot or job of it remains. The autostart entry goes\n" +
+			"when no other nibfin-host on this host needs it.\n\n" +
+			"Without a nibfin-host of yours on this host it stops with no_runners; add Runners first with\n" +
+			"gh nibfin runner add <provider>. On a stopped podman machine it stops with machine_stopped.",
 		RunE: func(c *cobra.Command, args []string) error {
 			// Without --count, Count 0 removes them all.
 			if c.Flags().Changed("count") {
@@ -266,8 +225,9 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 		Use:   "login [claude|codex]",
 		Short: "Log in to a provider for the Runners",
 		Long: "Log in to a provider for the Runners on this host, in the Nibfin image.\n\n" +
-			"Only providers with Runners here are offered: the slots of your gh user's nibfin-host,\n" +
-			"whose image the login runs, or else the GitHub Actions runners, whose Jobs' image it runs.",
+			"Only providers with slots in your gh user's nibfin-host on this host are offered, and the\n" +
+			"login runs that nibfin-host's image. Without such a slot it stops with no_runners: add\n" +
+			"Runners first with gh nibfin runner add <provider>.",
 		RunE: func(c *cobra.Command, args []string) error {
 			p := op.LoginParams{}
 			if len(args) == 1 {
