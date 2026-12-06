@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/taco3064/gh-nibfin/internal/repair"
 	"github.com/taco3064/gh-nibfin/internal/runners"
 )
 
@@ -98,7 +99,6 @@ type HostJobReport struct {
 // The values a job field must have before it is reported or forms a link
 // or a script argument.
 var (
-	jobIDPattern   = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 	jobSHAPattern  = regexp.MustCompile(`^[0-9a-f]{40}$`)
 	jobCodePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$`)
 	// JobStages are the stages a Nibfin job runs (nibfin-core
@@ -118,7 +118,7 @@ func ValidRepo(s string) bool {
 }
 
 // ValidJobID reports whether id is a job id: a UUID.
-func ValidJobID(id string) bool { return jobIDPattern.MatchString(id) }
+func ValidJobID(id string) bool { return repair.ValidJobID(id) }
 
 // jobReport checks one job of status.json; ok is false when a field is not
 // what nibfin-host documents.
@@ -127,7 +127,7 @@ func jobReport(j runners.HostJob) (HostJobReport, bool) {
 		Provider: j.Provider, State: j.State, Code: j.Code}
 	t, err := time.Parse(time.RFC3339, j.StartedAt)
 	switch {
-	case j.Malformed, err != nil, !jobIDPattern.MatchString(j.ID), !ValidRepo(j.Repo),
+	case j.Malformed, err != nil, !ValidJobID(j.ID), !ValidRepo(j.Repo),
 		j.Issue < 0, j.SHA != "" && !jobSHAPattern.MatchString(j.SHA), !JobStages[j.Stage],
 		j.State != "running" && j.State != "held", j.Code != "" && !jobCodePattern.MatchString(j.Code),
 		j.Provider != "" && !providerPattern.MatchString(j.Provider):

@@ -524,6 +524,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 				Commands:      commandSchema(c.Root()),
 				Watch:         watchPerson,
 				JobLog:        readJobLog,
+				RepairJob:     repairJob,
 			})
 		},
 	}
@@ -647,4 +648,14 @@ func (s syncWriter) Write(p []byte) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.w.Write(p)
+}
+
+// repairJob is the job id a choose or act Issue names as its run record
+// (status.RepairJob), for the Dashboard's run log route.
+func repairJob(ctx context.Context, repo string, number int) (string, error) {
+	id, err := status.RepairJob(ctx, repo, number)
+	if err != nil {
+		return "", err
+	}
+	return id, nil
 }
