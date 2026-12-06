@@ -476,6 +476,12 @@ export function nodeName(graph: Pick<Graph, 'repo'>, node: GraphNode, context: b
   return parts.join(', ')
 }
 
+// edgeName is the accessible name of a Blocked by edge: the dependent's
+// label, then the blocker's (OWNER/REPO#n when it is in another repository).
+export function edgeName(graph: Pick<Graph, 'repo'>, from: GraphNode, to: GraphNode): string {
+  return `${nodeLabel(graph, from)} blocked by ${nodeLabel(graph, to)}`
+}
+
 // UnlinkedGroupId names a group of the Issues without dependencies: a
 // stage from labels, or held for a paused or pending Issue.
 export type UnlinkedGroupId = 'scope' | 'shape' | 'deliver' | 'done' | 'none' | 'held'

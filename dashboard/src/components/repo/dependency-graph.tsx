@@ -25,6 +25,7 @@ import {
   buildGraph,
   closedGroups,
   compareKeys,
+  edgeName,
   edgePath,
   emptyFilter,
   filterGraph,
@@ -547,7 +548,8 @@ function GraphRegion({
           <ViewportPortal>
             {placement && (
               <svg
-                aria-hidden="true"
+                role="group"
+                aria-label="Blocked by edges"
                 width={Math.max(placement.width, 1)}
                 height={Math.max(placement.height, 1)}
                 className="pointer-events-none absolute top-0 left-0 overflow-visible"
@@ -569,6 +571,8 @@ function GraphRegion({
                   <path
                     key={e.id}
                     d={edgePath(placement, e)}
+                    role="img"
+                    aria-label={edgeName(graph, graph.nodes.get(e.from)!, graph.nodes.get(e.to)!)}
                     data-edge={e.id}
                     data-cycle={e.cycle ? 'true' : undefined}
                     data-active={touches(e) ? 'true' : undefined}
