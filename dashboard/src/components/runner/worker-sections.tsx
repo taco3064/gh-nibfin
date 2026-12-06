@@ -1,19 +1,24 @@
 import type { ReactNode } from 'react'
 import { ArrowUpCircle, Clock, CloudCog, ExternalLink, History, KeyRound, LoaderCircle, LogIn, Minus, Plus, Server, ServerOff, type LucideIcon } from 'lucide-react'
 
+import { IssueItem } from '@/components/issue'
 import { Note } from '@/components/shell/note'
+import { SectionLoading } from '@/components/shell/section-loading'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import type { Change } from '@/lib/issue'
+import { LoadingContext } from '@/lib/loading-context'
 import { providerTitle } from '@/lib/login'
 import { busyLanes, hostWorker, localRunners, recordsNote, runnerCards, waitingWords, type Lane, type LaneBar, type RunnerCard } from '@/lib/nibfin'
-import { clock, elapsed, hourTicks, type Label } from '@/lib/runner'
-import type { NibfinHostReport, NibfinReport, PersonView, ProviderReport, WorkerJob, WorkerReport } from '@/lib/status'
+import { clock, elapsed, hourTicks, slotIssueView, type Label, type SlotIssueView } from '@/lib/runner'
+import type { HostJob, NibfinHostReport, NibfinReport, PersonView, ProviderReport, WorkerJob, WorkerReport } from '@/lib/status'
 import { cn, formatTime } from '@/lib/utils'
 
 import { ErrorText, HostCard, Tag } from './host-card'
 import { JobLogDialog } from './job-log-dialog'
 import { StateRing } from './state-ring'
 import { useNow } from './use-now'
+import { useSlotIssue } from './use-slot-issue'
 
 // Opens a command's dialog with the provider preset, as the Runner view does.
 type Opener = (api: string, provider: string) => void
@@ -57,6 +62,7 @@ export function WorkerSections({ data, open, has }: { data: PersonView; open?: O
             cards={cards.filter((c) => c.provider === p.provider)}
             installed={local.kind === 'slots'}
             now={now}
+            githubHost={data.githubHost}
             open={open}
             has={has}
           />
@@ -136,6 +142,7 @@ function ProviderSection({
   cards,
   installed,
   now,
+  githubHost,
   open,
   has,
 }: {
@@ -143,6 +150,7 @@ function ProviderSection({
   cards: RunnerCard[]
   installed: boolean
   now: number
+  githubHost: string
   open?: Opener
   has: (api: string) => boolean
 }) {
@@ -183,7 +191,7 @@ function ProviderSection({
         ) : (
           <ul aria-label={`${providerTitle(p)} Runners`} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {cards.map((c) => (
-              <SlotCard key={`${c.provider}-${c.n}`} card={c} now={now} />
+              <SlotCard key={`${c.provider}-${c.n}`} card={c} now={now} githubHost={githubHost} />
             ))}
           </ul>
         )}
@@ -210,11 +218,12 @@ function IssueLink({ repo, issue }: { repo: string; issue: number }) {
 }
 
 // SlotCard is one slot: its state ring and name and, while busy, the
-// Issue, stage and time of its job, whose local log it opens.
-function SlotCard({ card, now }: { card: RunnerCard; now: number }) {
+// Issue, stage and time of its job, whose local log it opens. The Issue is
+// read from its repository and drawn with the shared Issue element.
+function SlotCard({ card, now, githubHost }: { card: RunnerCard; now: number; githubHost: string }) {
   const j = card.job
+  const read = useSlotIssue(githubHost, j)
   const title = `${providerTitle(card.provider)} ${card.n}`
-  const took = j ? elapsed(j.startedAt, now) : ''
   return (
     <li data-slot-card={`${card.provider}-${card.n}`} data-state={card.state} className="flex min-w-0 flex-col gap-2 rounded-lg border border-border-subtle bg-background p-3">
       <div className="flex items-center gap-3">
@@ -224,22 +233,61 @@ function SlotCard({ card, now }: { card: RunnerCard; now: number }) {
           <p className="text-sm text-muted-foreground">{stateText[card.state]}</p>
         </div>
       </div>
-      {j && (
-        <div className="flex min-w-0 flex-col gap-2 text-sm">
-          <p className="break-words">
-            {j.issue ? <IssueLink repo={j.repo} issue={j.issue} /> : <span className="font-medium break-all">{j.repo}</span>}
-            <span className="text-muted-foreground">
-              {' '}
-              · {j.stage}
-              {took && ` · ${took}`}
-            </span>
-          </p>
-          <div>
-            <JobLogDialog id={j.id} title={`${j.stage} of ${j.issue ? `${j.repo}#${j.issue}` : j.repo}`} />
-          </div>
-        </div>
-      )}
+      {j && <SlotJob job={j} now={now} view={slotIssueView(j, read)} loading={read.loading} onChanged={read.onChanged} />}
     </li>
+  )
+}
+
+// SlotJob is a busy slot's job. With its Issue read it shows the shared
+// Issue element; otherwise the Issue link (or the repository, for a job
+// without an Issue) and why the Issue is not shown. It always shows the
+// stage, the time and the job's log.
+export function SlotJob({
+  job: j,
+  now,
+  view,
+  loading,
+  onChanged,
+}: {
+  job: HostJob
+  now: number
+  view: SlotIssueView
+  loading: ReadonlySet<string>
+  onChanged: (changes: Change[]) => void
+}) {
+  const took = elapsed(j.startedAt, now)
+  const found = view.kind === 'found'
+  return (
+    <div className="flex min-w-0 flex-col gap-2 text-sm" data-slot="slot-job">
+      {view.kind === 'found' && (
+        <LoadingContext value={loading}>
+          <IssueItem issue={view.issue} repo={view.repo} access={view.access} onChanged={onChanged} stacked />
+        </LoadingContext>
+      )}
+      <p className="break-words">
+        {found ? null : j.issue ? <IssueLink repo={j.repo} issue={j.issue} /> : <span className="font-medium break-all">{j.repo}</span>}
+        <span className="text-muted-foreground">
+          {found ? '' : ' · '}
+          {found && `${j.repo} · `}
+          {j.stage}
+          {took && ` · ${took}`}
+        </span>
+      </p>
+      {view.kind === 'reading' && <SectionLoading label="Reading the Issue…" data-loading="slot-issue" />}
+      {view.kind === 'failed' && (
+        <p className="break-words text-danger" data-slot="slot-issue-error">
+          Issue could not be read: {view.error.code}: {view.error.message}
+        </p>
+      )}
+      {view.kind === 'missing' && (
+        <p className="break-words text-muted-foreground" data-slot="slot-issue-missing">
+          #{j.issue} is not among the open Issues of {j.repo}.
+        </p>
+      )}
+      <div>
+        <JobLogDialog id={j.id} title={`${j.stage} of ${j.issue ? `${j.repo}#${j.issue}` : j.repo}`} />
+      </div>
+    </div>
   )
 }
 

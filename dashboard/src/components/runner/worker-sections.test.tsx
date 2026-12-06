@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest'
 
 import type { NibfinHostReport, NibfinReport, PersonView } from '@/lib/status'
 
-import { WorkerSections } from './worker-sections'
+import type { SlotIssueView } from '@/lib/runner'
+
+import { SlotJob, WorkerSections } from './worker-sections'
 
 const nh: NibfinHostReport = {
   installed: true,
@@ -138,5 +140,50 @@ describe('WorkerSections', () => {
     expect(html).toContain('data-state="offline"')
     expect(render(view(hostWorker, { ...nh, link: { state: 'key-refused' } }))).toContain('Host key refused')
     expect(render(view(hostWorker, { ...nh, link: { state: 'connecting' } }))).toContain('Connecting to the Worker')
+  })
+})
+
+describe('SlotJob', () => {
+  const job = { id: '0b8e6c1e-4c1a-4f6e-9a39-2f1b6f0c9d11', repo: 'acme/web', issue: 42, stage: 'shape', state: 'running', startedAt: new Date(Date.now() - 120_000).toISOString() }
+  const issue = { number: 42, title: 'Make the thing work', url: 'https://github.com/acme/web/issues/42', labels: ['scope'], pause: false, pending: false, createdAt: '2026-12-01T00:00:00Z' }
+  const draw = (j: typeof job | Omit<typeof job, 'issue'>, view: SlotIssueView) =>
+    renderToStaticMarkup(<SlotJob job={j as typeof job} now={Date.now()} view={view} loading={new Set()} onChanged={() => {}} />)
+
+  it('draws a read Issue with the shared Issue element, the stage, time and log', () => {
+    const html = draw(job, { kind: 'found', issue, repo: 'acme/web', access: { permission: 'WRITE' } })
+    expect(html).toContain('data-issue="https://github.com/acme/web/issues/42"')
+    expect(html).toContain('Make the thing work')
+    expect(html).toContain('acme/web')
+    expect(html).not.toContain('github.com/acme/web#')
+    expect(html).toContain('shape')
+    expect(html).toContain('2m')
+    expect(html).toContain('data-action="open-log"')
+  })
+
+  it('shows the link, the stage and why when the Issue could not be read', () => {
+    const html = draw(job, { kind: 'failed', error: { code: 'gh_failed', message: 'HTTP 502' } })
+    expect(html).not.toContain('data-issue=')
+    expect(html).toContain('href="https://github.com/acme/web/issues/42"')
+    expect(html).toContain('shape')
+    expect(html).toContain('Issue could not be read: gh_failed: HTTP 502')
+    expect(html).toContain('data-action="open-log"')
+  })
+
+  it('shows the link and a reading note while reading, and a note for a missing Issue', () => {
+    const reading = draw(job, { kind: 'reading' })
+    expect(reading).toContain('Reading the Issue…')
+    expect(reading).toContain('issues/42')
+    const missing = draw(job, { kind: 'missing' })
+    expect(missing).toContain('#42 is not among the open Issues of acme/web.')
+    expect(missing).not.toContain('data-issue=')
+  })
+
+  it('shows the repository for a job without an Issue', () => {
+    const { issue: _drop, ...bare } = job
+    const html = draw(bare, { kind: 'none' })
+    expect(html).toContain('acme/web')
+    expect(html).not.toContain('data-issue=')
+    expect(html).not.toContain('issues/')
+    expect(html).toContain('shape')
   })
 })
