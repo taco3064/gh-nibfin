@@ -3,7 +3,10 @@
 // with. It names no argument: the preset is found through the schema's
 // allowed values.
 
+import { accessOf } from '@/lib/issue'
 import { fieldsOf, type Command, type Values } from '@/lib/operation'
+import { ownerRepo, type ApiError, type HostJob, type RepoPermission, type StatusIssue } from '@/lib/status'
+import type { RepoStatus } from '@/lib/use-repo-status'
 
 export type LabelTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
 
@@ -67,4 +70,28 @@ export function clock(ms: number): string {
 export function freeFraction(m: { totalKB: number; availableKB: number }): number | null {
   if (!(m.totalKB > 0)) return null
   return Math.min(1, Math.max(0, m.availableKB / m.totalKB))
+}
+
+// SlotIssueView is what a busy slot shows of its job's Issue: none for a job
+// without one, reading while the read is under way, failed with the error,
+// missing when the read is complete but the Issue is not among the
+// repository's open Issues, or found with the Issue as the shared Issue
+// element takes it (repo is OWNER/REPO).
+export type SlotIssueView =
+  | { kind: 'none' }
+  | { kind: 'reading' }
+  | { kind: 'failed'; error: ApiError }
+  | { kind: 'missing' }
+  | { kind: 'found'; issue: StatusIssue; repo: string; access: RepoPermission }
+
+// slotIssueView finds a busy slot's Issue in the read of its repository.
+export function slotIssueView(job: HostJob, read: Pick<RepoStatus, 'data' | 'loading' | 'reading' | 'readError'>): SlotIssueView {
+  if (!job.issue) return { kind: 'none' }
+  const d = read.data
+  if (d?.issuesError) return { kind: 'failed', error: d.issuesError }
+  if (!d && read.readError) return { kind: 'failed', error: read.readError }
+  if (!d || read.loading.has('issues')) return { kind: 'reading' }
+  const issue = (d.issues ?? []).find((i) => i.number === job.issue)
+  if (!issue) return { kind: 'missing' }
+  return { kind: 'found', issue, repo: ownerRepo(d.repo), access: accessOf(d, read.loading) }
 }
