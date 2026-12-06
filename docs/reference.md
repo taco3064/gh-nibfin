@@ -116,7 +116,8 @@ Worker, the App, the Worker secrets, the App's webhook, its installation and
 the Worker record (present, absent, or not usable and to be rewritten).
 After confirmation (`--yes` skips it) it:
 
-1. Pulls the latest attested Nibfin image (by digest, as `init` pins it)
+1. Pulls the latest attested Nibfin image ("latest" as defined under
+   [Release build](#release-build); by digest, as `init` pins it)
    when it is not in local storage and starts one idle container,
    `nibfin-setup-<owner id>`, on this host's Podman. Every wrangler step runs
    in it with `podman exec`, and it is removed at the end, on failure and on
@@ -400,7 +401,9 @@ present, `cleanupPr` when the PR is open, the settings keys for an admin,
 
 `gh nibfin upgrade [-R OWNER/REPO] [--yes]` takes no version: it moves this
 host's nibfin-host and the Workers you own to the latest attested image
-(Proposal R5.38–R5.40, R5.93). It changes no repository; a given `-R` only gets
+(Proposal R5.38–R5.40, R5.93). In a release build "latest" is the image digest
+that release pins and the Worker built from it (R8.7); see
+[Release build](#release-build). It changes no repository; a given `-R` only gets
 a plan note.
 
 It has something to upgrade when this host runs nibfin-host for the gh user,
@@ -924,7 +927,7 @@ What the views show comes from `status` (see
   strip and history show its jobs; a local job opens its log;
 - the Repositories view shows whether the repository is registered and three
   lights: Nibfin runs (the last job's result), Image (nibfin-host's image
-  against the latest) and Worker connection (nibfin-host's link, or whether
+  against the latest; a release build's latest is its pinned image) and Worker connection (nibfin-host's link, or whether
   the gist's Worker answered). It offers `init` with the repository filled in,
   through the operation dialog, and shows a dependency graph of its open
   Issues: each points to its blockers, including closed ones and those in
@@ -1185,6 +1188,41 @@ Before the secret is set, pages get `auth_unavailable` and no request is made.
   number of hosts offline. A busy card shows its provider, the repository, the
   Issue number and title and the stage; without details it only says that the
   Runner is working on an Issue.
+
+### Release build
+
+`gh nibfin --version` prints the version and the pinned image, or says it is a
+development build that follows the latest signed `main` image on GHCR.
+
+```sh
+scripts/build-release.sh <version> <image digest> <out dir>
+# scripts/build-release.sh v1.2.3 sha256:<64 hex> ./out
+```
+
+`<version>` is `vX.Y.Z`, `<image digest>` is `sha256:` and 64 lowercase hex
+characters, and `<out dir>` is absent or empty. It builds the Dashboard UI (as
+below), then compiles `gh-nibfin_<version>_linux-amd64`,
+`gh-nibfin_<version>_darwin-arm64` and `gh-nibfin_<version>_windows-amd64.exe`
+into `<out dir>`. `gh extension install` picks the asset whose name ends in
+`<os>-<arch>[.exe]`. The version and digest are set at build time with
+`-ldflags -X`.
+
+The nibfin-e2e release flow runs it at the commit its evidence names, with the
+image digest the full e2e run verified, and publishes the files as a Release
+(Proposal R8.7, R8.8, R8.36); gh-nibfin itself never tags or publishes.
+
+A pinned build uses only that digest in `setup`, `runner add` and `upgrade`, and
+`upgrade` deploys the Worker built from that image and compares each Worker's
+`/live` build with that image's nibfin-core commit; `status`'s `latestImage` is
+the pinned image. The digest is still verified with `gh attestation verify`.
+A build without a pinned digest (`go build`, `gh extension install .`, the CI
+builds) is a development build and takes the latest signed `main` image from
+GHCR, as before (R8.38).
+
+CI should run `scripts/build-release.sh` with a placeholder version and digest
+in an empty temporary directory; that step lives in `.github/workflows/ci.yml`,
+a protected path, so the repository owner adds it through the maintenance route,
+as with the deadcode step.
 
 ### Building the Dashboard UI
 

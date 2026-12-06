@@ -19,6 +19,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/taco3064/gh-nibfin/internal/dashboard"
+	"github.com/taco3064/gh-nibfin/internal/image"
 	"github.com/taco3064/gh-nibfin/internal/initrepo"
 	"github.com/taco3064/gh-nibfin/internal/live"
 	"github.com/taco3064/gh-nibfin/internal/op"
@@ -83,6 +84,18 @@ func Execute(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// version is the release version, set only at build time with -ldflags -X. It
+// is empty in a build from source.
+var version string
+
+// versionLine is what gh nibfin --version prints.
+func versionLine() string {
+	if d := image.Pinned(); d != "" {
+		return fmt.Sprintf("gh nibfin %s (image %s@%s)", version, image.Repository, d)
+	}
+	return "gh nibfin development build (follows the latest signed main image on GHCR)"
+}
+
 func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Command {
 	root := &cobra.Command{
 		Use:         "nibfin",
@@ -95,7 +108,9 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			"answer, not an error, and is not retried.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
+		Version:       versionLine(),
 	}
+	root.SetVersionTemplate("{{.Version}}\n")
 	// Every command checks the profile of the environment before it reads or
 	// writes anything (internal/profile). --help and argument errors come
 	// first and read nothing.
@@ -356,7 +371,8 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	declareAPI(upgradeCmd, "upgrade")
 	addRepoFlag(upgradeCmd, &upgradeRepo)
 	addYesFlag(upgradeCmd, &upgradeYes)
-	upgradeCmd.Long = "Upgrade Nibfin. It takes no version: it moves to the latest attested image.\n\n" +
+	upgradeCmd.Long = "Upgrade Nibfin. It takes no version: it moves to the latest attested image: the one this\n" +
+		"release pins, or GHCR's latest attested main image in a build from source.\n\n" +
 		"It changes no repository; -R is ignored. It works when this host runs nibfin-host for\n" +
 		"your gh user, when your own Nibfin App exists, or when your secret gist holds a Nibfin\n" +
 		"Worker record (setup and setup --org write one, so an organization admin without a\n" +

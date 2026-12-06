@@ -1,5 +1,7 @@
-// Package image resolves the Nibfin image user repositories run: the latest
-// main image on GHCR, pinned by digest, once its attestation verifies.
+// Package image resolves the Nibfin image user repositories run, by digest,
+// once its attestation verifies. A release build pins one digest at build time
+// and uses only that image; a build from source follows the latest main image
+// on GHCR.
 package image
 
 import (
@@ -41,6 +43,15 @@ var (
 	execGH     = gh.ExecContext
 )
 
+// pinnedDigest is the image digest a release build carries, set only at build
+// time with -ldflags -X. It is empty in a build from source, which follows the
+// latest main image on GHCR.
+var pinnedDigest string
+
+// Pinned returns the digest this build pins, or "" for a development build that
+// follows the latest signed main image.
+func Pinned() string { return pinnedDigest }
+
 var digestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
 // commitPattern is a full nibfin-core commit SHA.
@@ -55,7 +66,7 @@ var manifestTypes = []string{
 }
 
 // Latest returns ghcr.io/taco3064/nibfin@sha256:<digest> for the image the main
-// tag points to, after gh attestation verify accepts its attestation: SLSA
+// tag points to (or, in a release build, the digest the build pins), after gh attestation verify accepts its attestation: SLSA
 // provenance signed by nibfin-core's image.yml on refs/heads/main, built on a
 // GitHub-hosted runner. It never falls back to another digest.
 func Latest(ctx context.Context) (string, error) {
@@ -79,11 +90,18 @@ func LatestRelease(ctx context.Context) (ref, commit string, err error) {
 	return ref, commit, nil
 }
 
-// resolve reads the digest of the main tag and verifies its attestation.
+// resolve picks the digest and verifies its attestation. A release build uses
+// its pinned digest and never reads the main tag; a malformed pinned value
+// fails instead of falling back. Otherwise it reads the digest of the main tag.
 func resolve(ctx context.Context) (string, []verified, error) {
-	digest, err := mainDigest(ctx)
-	if err != nil {
-		return "", nil, err
+	digest := pinnedDigest
+	if digest == "" {
+		var err error
+		if digest, err = mainDigest(ctx); err != nil {
+			return "", nil, err
+		}
+	} else if !digestPattern.MatchString(digest) {
+		return "", nil, op.Errorf(op.CodeImageUnresolved, "this build pins the image digest %q, which is not sha256:<64 hex>", digest)
 	}
 	ref := Repository + "@" + digest
 	results, err := verify(ctx, ref)
