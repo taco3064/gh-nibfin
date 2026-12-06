@@ -230,3 +230,59 @@ func TestLatestReleaseCommitFailures(t *testing.T) {
 		}
 	})
 }
+
+func pin(t *testing.T, v string) {
+	t.Helper()
+	old := pinnedDigest
+	pinnedDigest = v
+	t.Cleanup(func() { pinnedDigest = old })
+}
+
+func TestPinnedDigest(t *testing.T) {
+	commit := strings.Repeat("c", 40)
+	// The registry serves a different main digest and would fail the test if
+	// asked: a pinned build never reads the main tag.
+	reg := &fakeRegistry{digest: "sha256:" + strings.Repeat("9", 64), headStatus: 500, tokenStatus: 500}
+	gh := &ghCall{stdout: `[{"verificationResult":{"signature":{"certificate":{"sourceRepositoryDigest":"` + commit + `"}}}}]`}
+	setup(t, reg, gh)
+	pin(t, digest)
+	if Pinned() != digest {
+		t.Errorf("Pinned = %q", Pinned())
+	}
+	ref, gotCommit, err := LatestRelease(context.Background())
+	if err != nil {
+		t.Fatalf("LatestRelease: %v", err)
+	}
+	if want := "ghcr.io/taco3064/nibfin@" + digest; ref != want || gotCommit != commit {
+		t.Errorf("got %q %q, want %q %q", ref, gotCommit, want, commit)
+	}
+	want := verifyArgs("ghcr.io/taco3064/nibfin@" + digest)
+	if !slices.Equal(gh.args, want) || !slices.Contains(gh.args, "refs/heads/main") {
+		t.Errorf("gh args %q, want %q", gh.args, want)
+	}
+	if ref, err := Latest(context.Background()); err != nil || ref != "ghcr.io/taco3064/nibfin@"+digest {
+		t.Errorf("Latest = %q, %v", ref, err)
+	}
+}
+
+func TestPinnedDigestMalformed(t *testing.T) {
+	reg := &fakeRegistry{digest: digest}
+	gh := &ghCall{stdout: `[{"verificationResult":{}}]`}
+	setup(t, reg, gh)
+	pin(t, "sha256:ABC; rm -rf /")
+	_, err := Latest(context.Background())
+	if op.Code(err) != op.CodeImageUnresolved {
+		t.Fatalf("code = %q, err %v", op.Code(err), err)
+	}
+	if gh.args != nil || reg.sawAuth != "" {
+		t.Errorf("a malformed pin made a gh or registry call: %q %q", gh.args, reg.sawAuth)
+	}
+}
+
+func TestPinnedDigestUnverified(t *testing.T) {
+	setup(t, &fakeRegistry{}, &ghCall{stderr: "no attestations", err: errors.New("exit status 1")})
+	pin(t, digest)
+	if _, err := Latest(context.Background()); op.Code(err) != op.CodeImageUnverified {
+		t.Fatalf("code = %q, err %v", op.Code(err), err)
+	}
+}
