@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/taco3064/gh-nibfin/internal/op"
@@ -91,6 +93,52 @@ func (s *server) jobLog(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, op.Errorf(op.CodeInvalidArgument, "the job id %q is not a UUID", id))
 		return
 	}
+	s.serveJobLog(w, r, id)
+}
+
+// issueRunLog serves the log of the run record of a shown Issue
+// (?repo=HOST/OWNER/REPO&number=N&id=<job id>): only when a fresh read of the
+// Issue is a pending choose or act Issue that names exactly that job
+// (Proposal R9.53, R4.59). It only reads.
+func (s *server) issueRunLog(w http.ResponseWriter, r *http.Request) {
+	if s.o.JobLog == nil || s.o.RepairJob == nil {
+		writeError(w, http.StatusNotFound, op.Errorf(op.CodeNotFound, "run records are not available"))
+		return
+	}
+	q := r.URL.Query()
+	id, repo := q.Get("id"), q.Get("repo")
+	number, nerr := strconv.Atoi(q.Get("number"))
+	switch parts := strings.Split(repo, "/"); {
+	case !op.ValidJobID(id):
+		writeError(w, http.StatusBadRequest, op.Errorf(op.CodeInvalidArgument, "the job id %q is not a UUID", id))
+		return
+	case nerr != nil || number < 1:
+		writeError(w, http.StatusBadRequest, op.Errorf(op.CodeInvalidArgument, "the Issue number %q is not a positive integer", q.Get("number")))
+		return
+	case len(parts) != 3 || parts[0] == "" || !op.ValidRepo(parts[1]+"/"+parts[2]):
+		writeError(w, http.StatusBadRequest, op.Errorf(op.CodeInvalidRepo, "repository %q is not HOST/OWNER/REPO", repo))
+		return
+	}
+	job, err := s.o.RepairJob(r.Context(), repo, number)
+	switch {
+	case err == nil:
+	case op.Code(err) == op.CodeNotFound:
+		writeError(w, http.StatusNotFound, err)
+		return
+	default:
+		writeError(w, http.StatusBadGateway, err)
+		return
+	}
+	if !strings.EqualFold(job, id) {
+		writeError(w, http.StatusNotFound, op.Errorf(op.CodeNotFound, "job %s is not the run record of %s#%d", id, repo, number))
+		return
+	}
+	s.serveJobLog(w, r, id)
+}
+
+// serveJobLog reads job id's log and writes it as plain text, or the error
+// with the status its code maps to.
+func (s *server) serveJobLog(w http.ResponseWriter, r *http.Request, id string) {
 	text, cut, err := s.o.JobLog(r.Context(), id)
 	switch {
 	case err == nil:

@@ -575,6 +575,7 @@ func (r *reader) withPending(ctx context.Context, repo string, is Issue) Issue {
 	}
 	if rep, ok := s.Evaluate(true); ok {
 		is.Repair = toRepair(rep)
+		is.Repair.Job = runJobOf(s, rep)
 	}
 	return is
 }

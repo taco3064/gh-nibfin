@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -247,5 +248,105 @@ func TestJobLogUnavailable(t *testing.T) {
 	h.open()
 	if status, body, _ := h.do("GET", "/api/job-log?id=0b8e6c1e-4c1a-4f6e-9a39-2f1b6f0c9d11", "", nil); status != http.StatusNotFound || errCode(t, body) != op.CodeNotFound {
 		t.Errorf("nil JobLog: %d %s", status, body)
+	}
+}
+
+func TestIssueRunLog(t *testing.T) {
+	const id = "0b8e6c1e-4c1a-4f6e-9a39-2f1b6f0c9d11"
+	const other = "aaaaaaaa-4c1a-4f6e-9a39-2f1b6f0c9d11"
+	var ids, asked []string
+	var jobErr error
+	job := id
+	cut := false
+	var fail error
+	h := startFull(t, nil, nil, func(o *Options) {
+		o.RepairJob = func(_ context.Context, repo string, n int) (string, error) {
+			asked = append(asked, repo+"#"+strconv.Itoa(n))
+			return job, jobErr
+		}
+		o.JobLog = func(_ context.Context, got string) (string, bool, error) {
+			ids = append(ids, got)
+			if fail != nil {
+				return "", false, fail
+			}
+			return "<b>log</b>\n", cut, nil
+		}
+	})
+	url := func(repo, n, jid string) string {
+		return "/api/issue-run-log?repo=" + repo + "&number=" + n + "&id=" + jid
+	}
+	good := url("github.com/a/one", "3", id)
+	if status, body, _ := h.do("GET", good, "", nil); status != http.StatusUnauthorized || errCode(t, body) != op.CodeSessionRequired {
+		t.Errorf("no session: %d %s", status, body)
+	}
+	h.open()
+	if status, _, _ := h.do("GET", good, "", map[string]string{"Origin": "http://evil.example"}); status != http.StatusForbidden {
+		t.Errorf("foreign origin: %d", status)
+	}
+	if status, _, _ := h.do("GET", good, "", map[string]string{"Host": "evil.example"}); status == http.StatusOK {
+		t.Errorf("foreign host: %d", status)
+	}
+	for name, u := range map[string]string{
+		"bad id":      url("github.com/a/one", "3", "../x"),
+		"bad number":  url("github.com/a/one", "x", id),
+		"zero number": url("github.com/a/one", "0", id),
+		"bad repo":    url("a/one", "3", id),
+		"path repo":   url("github.com/a/..", "3", id),
+	} {
+		if status, body, _ := h.do("GET", u, "", nil); status != http.StatusBadRequest {
+			t.Errorf("%s: %d %s", name, status, body)
+		}
+	}
+	if len(asked) != 0 || len(ids) != 0 {
+		t.Errorf("reads for refused requests: %q %q", asked, ids)
+	}
+
+	status, body, hdr := h.do("GET", good, "", nil)
+	if status != http.StatusOK || string(body) != "<b>log</b>\n" || hdr.Get("Content-Type") != "text/plain; charset=utf-8" {
+		t.Errorf("log: %d %q %v", status, body, hdr)
+	}
+	if len(asked) != 1 || asked[0] != "github.com/a/one#3" || len(ids) != 1 {
+		t.Errorf("reads = %q %q", asked, ids)
+	}
+	if status, _, _ := h.do("GET", url("github.com/a/one", "3", strings.ToUpper(id)), "", nil); status != http.StatusOK {
+		t.Errorf("uppercase id: %d", status)
+	}
+	cut = true
+	if _, body, hdr := h.do("GET", good, "", nil); hdr.Get(cutHeader) != "true" || !strings.HasPrefix(string(body), "[the beginning of this log is cut") {
+		t.Errorf("cut: %q %v", body, hdr)
+	}
+
+	ids = nil
+	if status, body, _ := h.do("GET", url("github.com/a/one", "3", other), "", nil); status != http.StatusNotFound || errCode(t, body) != op.CodeNotFound {
+		t.Errorf("other job: %d %s", status, body)
+	}
+	jobErr = op.Errorf(op.CodeNotFound, "gone")
+	if status, body, _ := h.do("GET", good, "", nil); status != http.StatusNotFound || errCode(t, body) != op.CodeNotFound {
+		t.Errorf("not found: %d %s", status, body)
+	}
+	jobErr = op.Errorf(op.CodeGitHubAPIFailed, "down")
+	if status, body, _ := h.do("GET", good, "", nil); status != http.StatusBadGateway || errCode(t, body) != op.CodeGitHubAPIFailed {
+		t.Errorf("read error: %d %s", status, body)
+	}
+	if len(ids) != 0 {
+		t.Errorf("host log read for refused Issue: %q", ids)
+	}
+	jobErr = nil
+	for err, want := range map[error]int{
+		op.Errorf(op.CodeHostLogMissing, "gone"): http.StatusNotFound,
+		op.Errorf(op.CodePodmanFailed, "no pod"): http.StatusBadGateway,
+	} {
+		fail = err
+		if status, body, _ := h.do("GET", good, "", nil); status != want || errCode(t, body) != op.Code(err) {
+			t.Errorf("%v: %d %s", err, status, body)
+		}
+	}
+}
+
+func TestIssueRunLogUnavailable(t *testing.T) {
+	h := start(t)
+	h.open()
+	if status, body, _ := h.do("GET", "/api/issue-run-log?repo=github.com/a/one&number=3&id=0b8e6c1e-4c1a-4f6e-9a39-2f1b6f0c9d11", "", nil); status != http.StatusNotFound || errCode(t, body) != op.CodeNotFound {
+		t.Errorf("nil options: %d %s", status, body)
 	}
 }

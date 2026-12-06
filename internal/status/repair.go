@@ -1,6 +1,17 @@
 package status
 
-import "github.com/taco3064/gh-nibfin/internal/repair"
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/cli/go-gh/v2/pkg/api"
+
+	"github.com/taco3064/gh-nibfin/internal/op"
+	"github.com/taco3064/gh-nibfin/internal/repair"
+)
 
 // Repair is the repair state of a pending Issue, read from the repair
 // record Core's repair stage writes (Proposal R4.49, R9.52).
@@ -25,6 +36,10 @@ type Repair struct {
 	// Record links the repair record comment; empty when no record covers
 	// the stop.
 	Record string `json:"record,omitempty"`
+	// Job is the id of the nibfin-host job the pending comment (or, when it
+	// names none, the repair record) names as its run record (Proposal
+	// R4.59); empty when no job is named.
+	Job string `json:"job,omitempty"`
 }
 
 // RepairOption is one numbered option of a choose record.
@@ -67,4 +82,71 @@ func toRepair(r repair.Report) *Repair {
 		out.BugReport = &RepairBugReport{URL: b.URL, Title: b.Title, Body: b.Body}
 	}
 	return out
+}
+
+// runJobOf is the job id of the pending comment's `Run: job <id>` line, or
+// of the applicable repair record's when the comment names none.
+func runJobOf(s repair.Snapshot, rep repair.Report) string {
+	if s.Pending != nil {
+		if id, ok := repair.RunJob(s.Pending.Body); ok {
+			return id
+		}
+	}
+	if rep.Record != nil {
+		if id, ok := repair.RunJob(rep.Record.Body); ok {
+			return id
+		}
+	}
+	return ""
+}
+
+// RepairJob is the job id that the choose or act Issue names as
+// its run record, read fresh with the gh login for repo's host. repo is
+// HOST/OWNER/REPO. The Issue must be open, in repo, not a pull request,
+// labeled pending, waiting on a person (choose or act) and name a job; any
+// other state is op.CodeNotFound saying which. It writes nothing.
+func RepairJob(ctx context.Context, repo string, number int) (string, *op.Error) {
+	parts, err := splitRepo(repo)
+	if err != nil {
+		return "", op.AsError(err)
+	}
+	host, short := parts[0], parts[1]+"/"+parts[2]
+	c, err := newREST(host)
+	if err != nil {
+		return "", op.AsError(op.Errorf(op.CodeAuthUnavailable, "cannot use the gh login for %s: %v", host, err))
+	}
+	r := &reader{c: c, host: host}
+	what := fmt.Sprintf("%s#%d", repo, number)
+	var j issueStateJSON
+	if err := r.get(ctx, fmt.Sprintf("%s/issues/%d", base(short), number), &j); err != nil {
+		var h *api.HTTPError
+		if errors.As(err, &h) && (h.StatusCode == http.StatusNotFound || h.StatusCode == http.StatusGone) {
+			return "", op.AsError(op.Errorf(op.CodeNotFound, "%s does not exist", what))
+		}
+		return "", apiErr(op.CodeGitHubAPIFailed, "read "+what, err)
+	}
+	got, ok := repoOfURL(j.RepositoryURL)
+	switch {
+	case j.PullRequest != nil:
+		return "", op.AsError(op.Errorf(op.CodeNotFound, "%s is a pull request", what))
+	case !strings.EqualFold(j.State, "open"):
+		return "", op.AsError(op.Errorf(op.CodeNotFound, "%s is not open", what))
+	case !ok || !strings.EqualFold(got, short):
+		return "", op.AsError(op.Errorf(op.CodeNotFound, "%s is not in that repository any more", what))
+	}
+	is := toIssue(j.issueJSON)
+	if !is.Pending {
+		return "", op.AsError(op.Errorf(op.CodeNotFound, "%s is not waiting on a person (no pending label)", what))
+	}
+	is = r.withPending(ctx, short, is)
+	if is.PendingCommentError != nil {
+		return "", is.PendingCommentError
+	}
+	if is.Repair == nil || (is.Repair.State != repair.StateChoose && is.Repair.State != repair.StateAct) {
+		return "", op.AsError(op.Errorf(op.CodeNotFound, "%s is not waiting on a person", what))
+	}
+	if is.Repair.Job == "" {
+		return "", op.AsError(op.Errorf(op.CodeNotFound, "%s names no run record", what))
+	}
+	return is.Repair.Job, nil
 }

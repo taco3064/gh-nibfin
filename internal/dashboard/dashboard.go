@@ -56,6 +56,11 @@ type Options struct {
 	// (op.JobLog); GET /api/job-log serves it. cut is true when only the
 	// end is returned. Nil leaves the route unavailable.
 	JobLog func(ctx context.Context, id string) (text string, cut bool, err error)
+	// RepairJob is the job id that the choose or act Issue number of repo
+	// (HOST/OWNER/REPO) names as its run record, read fresh; GET
+	// /api/issue-run-log serves a log only for that job. Nil leaves the
+	// route unavailable.
+	RepairJob func(ctx context.Context, repo string, number int) (string, error)
 }
 
 // Header names of the session proof and the session.
@@ -137,6 +142,7 @@ func newServer(o Options, port int) *server {
 	s.mux.HandleFunc("DELETE /api/plans/{id}", s.drop)
 	s.mux.HandleFunc("GET /api/live", s.live)
 	s.mux.HandleFunc("GET /api/job-log", s.jobLog)
+	s.mux.HandleFunc("GET /api/issue-run-log", s.issueRunLog)
 	s.mux.HandleFunc("GET /", s.asset)
 	s.mux.HandleFunc("/", notFound)
 	return s
