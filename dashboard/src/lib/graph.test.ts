@@ -4,6 +4,7 @@ import {
   buildGraph,
   closedGroups,
   compareKeys,
+  edgeName,
   edgePath,
   emptyFilter,
   filterGraph,
@@ -369,6 +370,18 @@ describe('nodeName', () => {
 
   it('names a blocker outside the list by its state', () => {
     expect(nodeName(g, g.nodes.get(k(7, 'acme/infra'))!, true, 0)).toBe('acme/infra#7 Infra prerequisite, open blocker not listed here, context: blocks a shown Issue')
+  })
+})
+
+describe('edgeName', () => {
+  const g = buildGraph({ repo, issues: [issue(1, [blocker(2), blocker(7, { repo: 'acme/infra' })]), issue(2, [])] })
+
+  it('names the dependent and the blocker', () => {
+    expect(edgeName(g, g.nodes.get(k(1))!, g.nodes.get(k(2))!)).toBe('#1 blocked by #2')
+  })
+
+  it('names a blocker in another repository with its repository', () => {
+    expect(edgeName(g, g.nodes.get(k(1))!, g.nodes.get(k(7, 'acme/infra'))!)).toBe('#1 blocked by acme/infra#7')
   })
 })
 
