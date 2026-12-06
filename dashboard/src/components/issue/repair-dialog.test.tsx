@@ -17,6 +17,16 @@ vi.mock('@/components/operation', () => ({
   },
 }))
 
+// The log dialog is outside this test: the stand-in renders its trigger and
+// records the job and Issue it was given.
+vi.mock('@/components/runner/job-log-dialog', () => ({
+  JobLogDialog: ({ id, issue, title, trigger }: { id: string; issue: { repo: string; number: number }; title: string; trigger: ReactNode }) => (
+    <span data-job={id} data-repo={issue.repo} data-number={issue.number} data-title={title}>
+      {trigger}
+    </span>
+  ),
+}))
+
 // The dialog parts render their children inline, in place of the Portal that
 // renders nothing on the server, so the advice body shows in the markup.
 vi.mock('@/components/ui/dialog', () => {
@@ -158,6 +168,42 @@ describe('RepairSummary', () => {
     const html = render(<RepairSummary issue={i} repair={repair()} />)
     expect(text(html)).toContain(label)
     if (label === 'Latest run') expect(html).toContain('href="https://github.com/o/r/actions/runs/9"')
+  })
+})
+
+describe('the run record', () => {
+  const job = '0b8e6c1e-4c1a-4f6e-9a39-2f1b6f0c9d11'
+  const opener = (html: string) => html.match(/<button[^>]*data-action="open-run-log"[^>]*>.*?<\/button>/)![0]
+
+  it('opens the job log from a button named with the job id, not from a link', () => {
+    const html = render(<RepairSummary issue={issue()} repair={repair({ job })} />)
+    const b = opener(html)
+    expect(text(b)).toBe(`Run log · job ${job}`)
+    expect(b).not.toContain('href')
+    expect(html).toContain(`data-job="${job}"`)
+    expect(html).toContain('data-repo="github.com/o/r"')
+    expect(html).toContain('data-number="7"')
+    expect(html).toContain('data-title="Run record of #7"')
+    expect(html).not.toContain('actions/runs')
+    expect(text(html)).not.toContain('No run record named')
+  })
+
+  it('says no run record was named without a job id', () => {
+    const html = render(<RepairSummary issue={issue()} repair={repair()} />)
+    expect(html).not.toContain('open-run-log')
+    expect(text(html)).toContain('No run record named')
+  })
+
+  it('is in the dialog of a choose Issue', () => {
+    render(<RepairAction issue={issue()} repair={repair({ job })} gate={enabled} target={ready} onChanged={() => {}} />)
+    expect(opener(render(lastDialog().intro))).toContain(job.slice(0, 8))
+  })
+
+  it('is in the dialog of an act Issue', () => {
+    const html = render(
+      <RepairAction issue={issue()} repair={repair({ state: 'act', options: undefined, job })} gate={enabled} target={{ ready: true }} onChanged={() => {}} />,
+    )
+    expect(text(opener(html))).toBe(`Run log · job ${job}`)
   })
 })
 

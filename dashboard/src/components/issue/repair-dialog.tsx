@@ -1,8 +1,9 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { Check, CircleHelp, Copy, Hand, Info, ListChecks, Wrench } from 'lucide-react'
+import { Check, CircleHelp, Copy, FileText, Hand, Info, ListChecks, Wrench } from 'lucide-react'
 
 import { OperationDialog } from '@/components/operation'
 import { ErrorText, type FieldInputs } from '@/components/operation/operation-fields'
+import { JobLogDialog, type IssueRef } from '@/components/runner/job-log-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -62,6 +63,40 @@ function Fact({ term, children, slot }: { term: string; children: ReactNode; slo
   )
 }
 
+// issueRef is the Issue as the run-log route names it: HOST/OWNER/REPO from
+// the Issue URL, and its number; undefined when the URL is not an Issue URL.
+function issueRef(issue: StatusIssue): IssueRef | undefined {
+  try {
+    const u = new URL(issue.url)
+    const [owner, repo, kind] = u.pathname.split('/').filter(Boolean)
+    return owner && repo && kind === 'issues' ? { repo: `${u.hostname}/${owner}/${repo}`, number: issue.number } : undefined
+  } catch {
+    return undefined
+  }
+}
+
+// RunRecord is the run record of the job behind the pending (Proposal R9.53,
+// R4.59): a button that opens the log kept on this host, never a link to
+// GitHub Actions. Without a job id it says none was named.
+function RunRecord({ issue, job }: { issue: StatusIssue; job: string | undefined }) {
+  const ref = issueRef(issue)
+  if (!job || !ref) return <span className="text-muted-foreground" data-slot="run-record-none">No run record named</span>
+  return (
+    <JobLogDialog
+      id={job}
+      issue={ref}
+      title={`Run record of #${issue.number}`}
+      trigger={(
+        <button type="button" data-action="open-run-log" className={cn(linkClass, 'text-left break-words')}>
+          <FileText aria-hidden="true" className="mr-1 inline size-3.5" />
+          <span>{`Run log · job ${job.slice(0, 8)}`}</span>
+          <span className="sr-only">{job.slice(8)}</span>
+        </button>
+      )}
+    />
+  )
+}
+
 // RepairSummary is the head of the Repair dialog (Proposal R9.53): the
 // state, the category, the reason, what Nibfin did, and links to the
 // repair record, the pending comment and the latest run, then what an
@@ -102,6 +137,7 @@ export function RepairSummary({ issue, repair }: { issue: StatusIssue; repair: R
                 Pending comment
               </SafeLink>
             )}
+            <RunRecord issue={issue} job={repair.job} />
             {run.kind === 'run' && (
               <SafeLink href={run.run.url} label="(opens in a new tab)">
                 Latest run

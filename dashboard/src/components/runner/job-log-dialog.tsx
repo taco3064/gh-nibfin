@@ -6,24 +6,48 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { apiGetText, type Outcome } from '@/lib/session'
 
-// jobLogPath is the Dashboard route of one job's local log.
-function jobLogPath(id: string): string {
-  return `/api/job-log?id=${encodeURIComponent(id)}`
+// IssueRef is the Issue whose run record a log belongs to: repo is
+// HOST/OWNER/REPO.
+export type IssueRef = { repo: string; number: number }
+
+// jobLogPath is the Dashboard route of one job's local log. With an Issue it
+// is the route that serves only the job that Issue names as its run record.
+export function jobLogPath(id: string, issue?: IssueRef): string {
+  if (!issue) return `/api/job-log?id=${encodeURIComponent(id)}`
+  const q = [`repo=${encodeURIComponent(issue.repo)}`, `number=${issue.number}`, `id=${encodeURIComponent(id)}`]
+  return `/api/issue-run-log?${q.join('&')}`
+}
+
+// LogError is why a log could not be read, with the original code and message
+// (Proposal R1.14). For a log read through an Issue it also says where the log
+// is: on the host that ran the job.
+export function LogError({ id, error, elsewhere }: { id: string; error: { code: string; message: string }; elsewhere: boolean }) {
+  return (
+    <Note tone={error.code === 'host_log_missing' ? 'warning' : 'danger'} data-note="log-error">
+      The log could not be read: {error.code}: {error.message}
+      {elsewhere && (
+        <span data-slot="log-elsewhere" className="mt-1 block">
+          The log stays on the host that ran the job. On that host, read it with{' '}
+          <code className="font-mono break-all">{`nibfin host log ${id}`}</code> in its nibfin-host container.
+        </span>
+      )}
+    </Note>
+  )
 }
 
 // JobLog reads one job's local log when it mounts. The log holds agent
 // output: it is shown only as text, never as HTML.
-function JobLog({ id }: { id: string }) {
+function JobLog({ id, path, elsewhere }: { id: string; path: string; elsewhere: boolean }) {
   const [log, setLog] = useState<Outcome<string>>()
   useEffect(() => {
     let live = true
-    void apiGetText(jobLogPath(id)).then((r) => {
+    void apiGetText(path).then((r) => {
       if (live) setLog(r)
     })
     return () => {
       live = false
     }
-  }, [id])
+  }, [path])
   if (!log) {
     return (
       <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground" data-state="reading">
@@ -32,13 +56,7 @@ function JobLog({ id }: { id: string }) {
       </p>
     )
   }
-  if (!log.ok) {
-    return (
-      <Note tone={log.error.code === 'host_log_missing' ? 'warning' : 'danger'} data-note="log-error">
-        The log could not be read: {log.error.code}: {log.error.message}
-      </Note>
-    )
-  }
+  if (!log.ok) return <LogError id={id} error={log.error} elsewhere={elsewhere} />
   return (
     <pre
       data-slot="job-log"
@@ -55,7 +73,17 @@ function JobLog({ id }: { id: string }) {
 // ran (Proposal R9.5). title names the job; trigger, when given, is the
 // element that opens it (it must take a ref and its props, as DialogTrigger
 // asChild passes them).
-export function JobLogDialog({ id, title, trigger }: { id: string; title: string; trigger?: ReactNode }) {
+export function JobLogDialog({
+  id,
+  title,
+  trigger,
+  issue,
+}: {
+  id: string
+  title: string
+  trigger?: ReactNode
+  issue?: IssueRef
+}) {
   const [open, setOpen] = useState(false)
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -74,7 +102,7 @@ export function JobLogDialog({ id, title, trigger }: { id: string; title: string
             {title} · job <span className="font-mono break-all">{id}</span>
           </DialogDescription>
         </DialogHeader>
-        {open && <JobLog id={id} />}
+        {open && <JobLog id={id} path={jobLogPath(id, issue)} elsewhere={issue !== undefined} />}
       </DialogContent>
     </Dialog>
   )
