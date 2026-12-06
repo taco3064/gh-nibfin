@@ -121,6 +121,7 @@ export const fixtures: FixtureIssue[] = [
         category: 'Requirement conflict',
         done: 'Compared the Shape with the current Issue text and the product rules; both readings are possible, so the repair stage stopped for a choice instead of guessing.',
         record: `${issueURL('acme/app', 108)}#issuecomment-5202`,
+        job: '0b8e6c1e-4c1a-4f6e-9a39-2f1b6f0c9d11',
         options: [
           {
             number: 1,
@@ -157,6 +158,7 @@ export const fixtures: FixtureIssue[] = [
         state: 'act',
         reason: 'The Runner has no provider login, so no agent could start.',
         category: 'Environment',
+        job: '7d1f3c52-8a0e-4b6d-9c11-5e2a4f8b9a30',
         done: 'Retried the Job twice; both stopped before the agent started.',
         advice: 'Log in to the provider on the runner host, then resume the Issue.',
         record: `${issueURL('acme/app', 109)}#issuecomment-5302`,

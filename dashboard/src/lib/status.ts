@@ -91,6 +91,8 @@ export interface Repair {
   // record links the repair record comment; empty when no record covers
   // the stop.
   record?: string
+  // The job id of the run record the pending comment names (Proposal R4.59).
+  job?: string
 }
 
 // NeedsPerson is what Core's choice comment lists as not applied after a
