@@ -38,3 +38,9 @@ its Live page.
 Usage, setup and how Nibfin works are on the [website](https://taco3064.github.io/gh-nibfin/).
 Details for contributors, such as each command's exact behaviour and the Dashboard API,
 are in [docs/reference.md](docs/reference.md).
+
+## License
+
+[FSL-1.1-ALv2](LICENSE.md): free to use, change and share for any purpose except
+offering a competing commercial product or service. Each version becomes Apache 2.0
+two years after its release.
