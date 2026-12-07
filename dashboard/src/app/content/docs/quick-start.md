@@ -17,26 +17,29 @@ own Runners.
 - A Claude or Codex account for the agents' provider CLI.
 - A [Cloudflare](https://dash.cloudflare.com/sign-up) account for `setup`, which
   deploys your Nibfin Worker there.
-- To build gh nibfin from source: [Go](https://go.dev/dl/) and
-  [Node.js](https://nodejs.org/) 24.
 
 ## 1. Install
 
-gh nibfin has no release yet, so build it from source and install the checkout
-as a local extension:
-
-```sh
-git clone https://github.com/taco3064/gh-nibfin.git
-cd gh-nibfin/dashboard
-npm ci
-npm run build
-cd ..
-go build
-gh extension install .
+```sh wrap
+gh extension install taco3064/gh-nibfin
 ```
 
-`npm run build` builds the Dashboard UI that `go build` embeds. `gh nibfin`
-then runs the binary in this folder.
+For later versions:
+
+```sh
+gh extension upgrade nibfin
+```
+
+Each Release provides one executable per platform, and `gh extension install`
+picks the one for your machine:
+
+- v0.1.0 provides Linux (amd64), macOS (Apple Silicon) and Windows (amd64).
+- Linux (arm64) and macOS (Intel) executables come with a later Release.
+
+To check your platform, see the assets of the
+[latest Release](https://github.com/taco3064/gh-nibfin/releases/latest); that
+list is the authority. When your platform has no asset, `gh extension install`
+reports that it found none.
 
 ## 2. Set up your Nibfin App and Worker
 

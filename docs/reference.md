@@ -2,7 +2,8 @@
 
 How each command behaves, the Dashboard API and the Live Worker, and how to
 build and test them. For setup and everyday use, see
-the [website](https://taco3064.github.io/gh-nibfin/). There is no release yet; the
+the [website](https://taco3064.github.io/gh-nibfin/). Published versions are on
+the [Releases page](https://github.com/taco3064/gh-nibfin/releases); the
 previous implementation remains in the Git history at commit `5aad9ea`.
 
 ## Commands
@@ -1201,11 +1202,21 @@ scripts/build-release.sh <version> <image digest> <out dir>
 
 `<version>` is `vX.Y.Z`, `<image digest>` is `sha256:` and 64 lowercase hex
 characters, and `<out dir>` is absent or empty. It builds the Dashboard UI (as
-below), then compiles `gh-nibfin_<version>_linux-amd64`,
-`gh-nibfin_<version>_darwin-arm64` and `gh-nibfin_<version>_windows-amd64.exe`
-into `<out dir>`. `gh extension install` picks the asset whose name ends in
-`<os>-<arch>[.exe]`. The version and digest are set at build time with
-`-ldflags -X`.
+below), then compiles one executable into `<out dir>` for each platform in
+`scripts/release-targets.sh`:
+
+- `gh-nibfin_<version>_linux-amd64`
+- `gh-nibfin_<version>_linux-arm64`
+- `gh-nibfin_<version>_darwin-amd64`
+- `gh-nibfin_<version>_darwin-arm64`
+- `gh-nibfin_<version>_windows-amd64.exe`
+
+`gh extension install` picks the asset whose name ends in `<os>-<arch>[.exe]`.
+The version and digest are set at build time with `-ldflags -X`.
+
+v0.1.0 was built before `linux-arm64` and `darwin-amd64` were added, so it has
+only the other three. A Release has the files the script built at the commit its
+evidence names (Proposal R8.36).
 
 The nibfin-e2e release flow runs it at the commit its evidence names, with the
 image digest the full e2e run verified, and publishes the files as a Release
@@ -1221,8 +1232,7 @@ GHCR, as before (R8.38).
 
 CI should run `scripts/build-release.sh` with a placeholder version and digest
 in an empty temporary directory; that step lives in `.github/workflows/ci.yml`,
-a protected path, so the repository owner adds it through the maintenance route,
-as with the deadcode step.
+a protected path, so the repository owner adds it through the maintenance route.
 
 ### Building the Dashboard UI
 
@@ -1251,11 +1261,11 @@ Delete what it reports. A test seam that must stay is marked
 `/** @internal <reason> */`, which knip skips in production mode.
 
 `scripts/deadcode.sh` does the same for Go: it runs the `deadcode` tool pinned
-in `go.mod` (`go tool deadcode`) for linux/amd64, darwin/arm64 and
-windows/amd64, without test files, and fails when it reports any function no
-production code reaches. To fix a finding, delete the function, or move a
-helper that only tests use into a `_test.go` file. CI does not run the script
-yet; a separate maintenance change adds it to `.github/workflows/ci.yml`.
+in `go.mod` (`go tool deadcode`) for every release platform in
+`scripts/release-targets.sh`, without test files, and fails when it reports any
+function no production code reaches, or when the code does not compile for one
+of those platforms. To fix a finding, delete the function, or move a helper that
+only tests use into a `_test.go` file. CI runs the script.
 
 The same project holds the public site, an Astro and Starlight site in
 `dashboard/src/app/` that shares `src/components`, `src/lib`, `src/styles`,
