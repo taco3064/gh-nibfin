@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/taco3064/gh-nibfin/internal/host"
@@ -649,6 +651,25 @@ func (l *login) runLogin(ctx context.Context, p provider) error {
 }
 
 func loginExit(ctx context.Context, p provider, err error) error {
+	return loginExitWith(ctx, p, err, "")
+}
+
+// loginNext is the next step every failed login names.
+func loginNext(p provider) string {
+	return "Next step: start the login again, or run gh nibfin login " + p.name + " in a terminal."
+}
+
+// withAnswer appends the CLI's own last words, when there are any.
+func withAnswer(msg, answer string) string {
+	if answer == "" {
+		return msg
+	}
+	return msg + ": " + answer
+}
+
+// loginExitWith maps the login's exit to an error; answer is what the CLI
+// printed after the last relayed event, already masked.
+func loginExitWith(ctx context.Context, p provider, err error, answer string) error {
 	if err == nil {
 		return nil
 	}
@@ -657,16 +678,22 @@ func loginExit(ctx context.Context, p provider, err error) error {
 	}
 	switch code := exitCode(err); code {
 	case -1:
-		return Errorf(CodePodmanFailed, "podman could not run the %s login: %v", p.name, err)
+		return Errorf(CodePodmanFailed, "%s", withAnswer("podman could not run the "+p.name+" login: "+err.Error(), answer))
 	case 125:
-		return Errorf(CodePodmanFailed, "podman could not run the %s login (exit status 125)", p.name)
+		return Errorf(CodePodmanFailed, "%s", withAnswer("podman could not run the "+p.name+" login (exit status 125)", answer))
 	default:
-		return Errorf(CodeLoginFailed, "%s login exited with status %d", p.name, code)
+		return Errorf(CodeLoginFailed, "%s. %s", withAnswer(fmt.Sprintf("%s login exited with status %d", p.name, code), answer), loginNext(p))
 	}
 }
 
+// codeAnswerWait bounds how long the CLI may keep running after the pasted
+// code was written to it. A CLI that refuses the code can wait for another
+// line instead of exiting; the login then ends as a failure.
+var codeAnswerWait = 60 * time.Second
+
 // structured runs the login without a TTY and turns the CLI's output into
-// steps. The output itself is never returned or logged.
+// steps. After the code is sent, the CLI's output is quoted in a failure
+// with the code masked; it is never logged.
 func (l *login) structured(parent context.Context, p provider, ref string) error {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
@@ -689,6 +716,13 @@ func (l *login) structured(parent context.Context, p provider, ref string) error
 
 	sc := &loginScanner{provider: p.name, emit: l.p.Interact.Step}
 	var codeErr error
+	var timedOut atomic.Bool
+	var bound *time.Timer
+	defer func() {
+		if bound != nil {
+			bound.Stop()
+		}
+	}()
 	buf := make([]byte, 4096)
 	for {
 		n, rerr := r.Read(buf)
@@ -700,6 +734,11 @@ func (l *login) structured(parent context.Context, p provider, ref string) error
 			} else {
 				// A failed write means the CLI has exited; its status decides.
 				_, _ = io.WriteString(stdin, code+"\n")
+				sc.codeSent(code)
+				bound = time.AfterFunc(codeAnswerWait, func() {
+					timedOut.Store(true)
+					cancel()
+				})
 			}
 			stdin.Close()
 		}
@@ -709,6 +748,9 @@ func (l *login) structured(parent context.Context, p provider, ref string) error
 	}
 	stdin.Close()
 	werr := c.Wait()
+	if bound != nil {
+		bound.Stop()
+	}
 	// A cancelled login (the request closed, Ctrl-C or the code wait ended)
 	// removes its container.
 	if ctx.Err() != nil {
@@ -716,7 +758,15 @@ func (l *login) structured(parent context.Context, p provider, ref string) error
 	}
 
 	if codeErr == nil {
-		codeErr = loginExit(parent, p, werr)
+		answer := sc.answer()
+		if werr != nil && timedOut.Load() && parent.Err() == nil {
+			if answer == "" {
+				answer = fmt.Sprintf("the CLI gave no answer within %s", codeAnswerWait)
+			}
+			codeErr = Errorf(CodeLoginFailed, "%s login did not accept the code: %s; the login container was stopped and the existing login is unchanged. Next step: start the login again and paste the whole code the sign-in page shows, or run gh nibfin login %s in a terminal.", p.name, answer, p.name)
+		} else {
+			codeErr = loginExitWith(parent, p, werr, answer)
+		}
 	}
 	if codeErr != nil {
 		l.p.Interact.Step(LoginStep{Provider: p.name, Kind: StepFailed, Message: codeErr.Error()})
@@ -747,6 +797,43 @@ type loginScanner struct {
 	tail     []byte
 
 	sawURL, sawCode, afterOneTime, requested bool
+
+	// lines is the cleaned output since the last relayed event; sent is the
+	// pasted code, which is masked when the lines are quoted.
+	lines []string
+	sent  string
+}
+
+const (
+	maxAnswerLines = 20
+	maxAnswerBytes = 2 << 10
+)
+
+// codeSent marks the pasted code as written: the output before it was
+// already shown or is not the CLI's answer.
+func (s *loginScanner) codeSent(code string) {
+	s.lines = nil
+	s.tail = nil
+	s.sent = code
+}
+
+// answer is the CLI's output since the last relayed event, with the pasted
+// code masked, on one line.
+func (s *loginScanner) answer() string {
+	lines := append([]string(nil), s.lines...)
+	if t := strings.TrimSpace(clean(s.tail)); t != "" {
+		lines = append(lines, t)
+	}
+	out := strings.Join(lines, " / ")
+	for _, c := range []string{s.sent, strings.TrimSpace(s.sent)} {
+		if c != "" {
+			out = strings.ReplaceAll(out, c, "[code]")
+		}
+	}
+	if len(out) > maxAnswerBytes {
+		out = strings.ToValidUTF8(out[len(out)-maxAnswerBytes:], "")
+	}
+	return out
 }
 
 // feed takes the next chunk and reports whether a code was just requested.
@@ -776,15 +863,21 @@ func (s *loginScanner) feed(b []byte) bool {
 func clean(b []byte) string { return ansiRE.ReplaceAllString(string(b), "") }
 
 func (s *loginScanner) line(l string) bool {
+	if t := strings.TrimSpace(l); t != "" {
+		s.lines = append(s.lines, t)
+		if len(s.lines) > maxAnswerLines {
+			s.lines = s.lines[len(s.lines)-maxAnswerLines:]
+		}
+	}
 	if !s.sawURL {
 		if u := urlRE.FindString(l); u != "" {
 			s.sawURL = true
-			s.emit(LoginStep{Provider: s.provider, Kind: StepOpenURL, URL: u, Message: "open this URL in a browser and sign in"})
+			s.fire(LoginStep{Provider: s.provider, Kind: StepOpenURL, URL: u, Message: "open this URL in a browser and sign in"})
 		}
 	}
 	if t := strings.TrimSpace(l); s.afterOneTime && !s.sawCode && deviceCodeRE.MatchString(t) {
 		s.sawCode = true
-		s.emit(LoginStep{Provider: s.provider, Kind: StepDeviceCode, Code: t, Message: "enter this one-time code at the URL"})
+		s.fire(LoginStep{Provider: s.provider, Kind: StepDeviceCode, Code: t, Message: "enter this one-time code at the URL"})
 	}
 	if strings.Contains(strings.ToLower(l), oneTimeCode) {
 		s.afterOneTime = true
@@ -797,6 +890,13 @@ func (s *loginScanner) prompt(l string) bool {
 		return false
 	}
 	s.requested = true
-	s.emit(LoginStep{Provider: s.provider, Kind: StepCodeRequested, Message: "paste the code shown in your browser"})
+	s.fire(LoginStep{Provider: s.provider, Kind: StepCodeRequested, Message: "paste the code shown in your browser"})
 	return true
+}
+
+// fire relays a step; the output before it was shown with it, so only what
+// follows is quoted as the CLI's answer.
+func (s *loginScanner) fire(st LoginStep) {
+	s.lines = nil
+	s.emit(st)
 }
