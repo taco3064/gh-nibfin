@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Builds the gh nibfin release executables: the Dashboard front end first, then
-# one executable per supported platform with the version and the Nibfin image
-# digest fixed at build time. It only builds files; it creates no tag and
-# publishes no Release (nibfin-e2e's release flow does, from the files here).
+# one executable per platform in release-targets.sh, with the version and the
+# Nibfin image digest fixed at build time. It only builds files; it creates no
+# tag and publishes no Release (nibfin-e2e's release flow does, from the files
+# here).
 #
 # Usage: scripts/build-release.sh <version> <image digest> <out dir>
 #   version       vX.Y.Z
@@ -31,14 +32,14 @@ fi
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 case $out in /*) ;; *) out=$OLDPWD/$out ;; esac
+source scripts/release-targets.sh
 
 (cd dashboard && npm ci && npm run build)
 
 mkdir -p "$out"
 module=github.com/taco3064/gh-nibfin
 ldflags="-s -w -X $module/internal/cmd.version=$version -X $module/internal/image.pinnedDigest=$digest"
-targets=(linux/amd64 darwin/arm64 windows/amd64)
-for target in "${targets[@]}"; do
+for target in "${release_targets[@]}"; do
 	goos=${target%/*}
 	goarch=${target#*/}
 	ext=

@@ -5,8 +5,9 @@
 # It runs the deadcode tool pinned in go.mod (go tool deadcode) in its default
 # production mode: test files are not loaded, so a function that only tests
 # call is reported too. Build tags are the defaults, as with go vet ./....
-# It checks every GOOS/GOARCH that CI builds, because a file guarded by a
-# build constraint is only seen on its own target.
+# It checks every release platform listed in release-targets.sh, because a file
+# guarded by a build constraint is only seen on its own target. A compile error
+# on any of those platforms fails the run too.
 #
 # deadcode exits 0 even when it reports findings, so this script fails on any
 # output instead of relying on the tool's exit status.
@@ -21,9 +22,9 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # packages it analyses, not the platform of the tool itself.
 deadcode=$(go tool -n deadcode)
 
-targets=(linux/amd64 darwin/arm64 windows/amd64)
+source scripts/release-targets.sh
 found=0
-for target in "${targets[@]}"; do
+for target in "${release_targets[@]}"; do
 	export GOOS="${target%/*}" GOARCH="${target#*/}"
 	# npm packages can ship .go files (for example under
 	# dashboard/lint-ts/node_modules, which go.mod's ignore line does not
