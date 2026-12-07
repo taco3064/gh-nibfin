@@ -1,6 +1,7 @@
 package op
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/taco3064/gh-nibfin/internal/host"
 )
@@ -38,8 +40,15 @@ func TestLoginHelper(t *testing.T) {
 		// ReadAll returns only once stdin is closed.
 		in, _ := io.ReadAll(os.Stdin)
 		if string(in) != os.Getenv("HELPER_WANT")+"\n" {
+			fmt.Fprint(os.Stderr, "Couldn't log in: That code wasn't accepted.\n")
 			os.Exit(3)
 		}
+	case "claude-refuse":
+		// The CLI refuses the code (quoting it) and keeps waiting.
+		fmt.Print(claudeFixture)
+		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+		fmt.Fprintf(os.Stderr, "That doesn't look like the full code (%s). Copy all of it.\n", strings.TrimSpace(line))
+		time.Sleep(time.Minute)
 	case "codex":
 		fmt.Fprint(os.Stderr, codexFixture)
 	case "shell":
@@ -64,6 +73,8 @@ type fakeHost struct {
 	loggedIn  map[string]bool
 	checkExit int // when non-zero, every check exits with it
 	loginExit int
+	// loginMode, when set, is the helper mode every login run uses.
+	loginMode string
 	// loginWorks marks the provider logged in when its login exits 0.
 	loginWorks bool
 	want       string
@@ -178,6 +189,9 @@ func (f *fakeHost) Podman(ctx context.Context, args ...string) *exec.Cmd {
 		}
 		exit = f.loginExit
 		mode = p
+		if f.loginMode != "" {
+			mode = f.loginMode
+		}
 		f.events = append(f.events, "log in "+p)
 		if hasArg(args, "-t") {
 			mode = "terminal"
@@ -392,6 +406,51 @@ func TestLoginWrongCodeFails(t *testing.T) {
 	in := &recInteract{code: "wrong"}
 	_, _, err := Run(context.Background(), Login(LoginParams{Provider: "claude", Interact: in}), nil)
 	if Code(err) != CodeLoginFailed || !strings.Contains(err.Error(), "status 3") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestLoginRefusedCodeEndsAsFailure(t *testing.T) {
+	old := codeAnswerWait
+	codeAnswerWait = 300 * time.Millisecond
+	t.Cleanup(func() { codeAnswerWait = old })
+	f := &fakeHost{loginMode: "claude-refuse"}
+	useLoginHost(t, f)
+	in := &recInteract{code: "secretcode123"}
+	_, _, err := Run(context.Background(), Login(LoginParams{Provider: "claude", Interact: in}), nil)
+	if Code(err) != CodeLoginFailed {
+		t.Fatalf("err = %v", err)
+	}
+	last := in.steps[len(in.steps)-1]
+	for _, m := range []string{err.Error(), last.Message} {
+		for _, want := range []string{"That doesn't look like the full code", "[code]", "Next step", "gh nibfin login claude"} {
+			if !strings.Contains(m, want) {
+				t.Errorf("message %q lacks %q", m, want)
+			}
+		}
+		if strings.Contains(m, "secretcode123") {
+			t.Errorf("message leaks the code: %q", m)
+		}
+	}
+	if last.Kind != StepFailed || last.Message != err.Error() {
+		t.Errorf("last step = %+v", last)
+	}
+	rm := []string{"rm", "--force", "--ignore", "--time", "0", "nibfin-login-claude"}
+	removed := false
+	for _, c := range f.calls {
+		removed = removed || reflect.DeepEqual(c, rm)
+	}
+	if !removed {
+		t.Errorf("container not removed; calls %v", f.calls)
+	}
+}
+
+func TestLoginExitQuotesAnswer(t *testing.T) {
+	f := &fakeHost{want: "right"}
+	useLoginHost(t, f)
+	in := &recInteract{code: "wrong"}
+	_, _, err := Run(context.Background(), Login(LoginParams{Provider: "claude", Interact: in}), nil)
+	if !strings.Contains(err.Error(), "That code wasn't accepted") || !strings.Contains(err.Error(), "Next step") {
 		t.Errorf("err = %v", err)
 	}
 }
