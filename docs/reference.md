@@ -11,7 +11,11 @@ previous implementation remains in the Git history at commit `5aad9ea`.
 ```
 gh nibfin setup [--org ORG] [--yes]
 gh nibfin runner add <claude|codex> [--count N] [--verification-slots N] [--org ORG [--worker URL]] [--yes]
+gh nibfin runner add --worker URL --code CODE [--yes]
 gh nibfin runner remove <claude|codex> [--count N] [--delete-login] [--yes]
+gh nibfin host code [--org ORG] [--yes]
+gh nibfin host list [--org ORG] [--json]
+gh nibfin host revoke <user id>:<name> [--org ORG] [--yes]
 gh nibfin login [claude|codex]
 gh nibfin init [-R OWNER/REPO] [--yes]
 gh nibfin upgrade [-R OWNER/REPO] [--yes]
@@ -51,7 +55,8 @@ nothing when the record changed. Without `--option` or `--reply`, `resume`
 removing `pending` makes Core run the Issue once more (R4.52).
 
 `setup` (see [Setup](#setup)), `login`, `init`, `upgrade`, `runner add`,
-`runner remove`, `status` and `dashboard` are also implemented (see [Dashboard](#dashboard)). The behaviour
+`runner remove`, `host code`, `host list`, `host revoke` (see
+[Hosting](#hosting)), `status` and `dashboard` are also implemented (see [Dashboard](#dashboard)). The behaviour
 of each command is tracked as a scope Issue in this repository.
 
 `-R, --repo` defaults to the current directory's repository; for `status` it
@@ -633,6 +638,67 @@ missing (a rerun changes nothing already set), and read back:
 Linux needs none of this: nibfin-host is a systemd user service with linger.
 Power and sleep settings are never changed.
 
+## Hosting
+
+A Worker's owner can let a hosting operator run its verification work on the
+operator's host, without making them a member (Proposal R5.97, R5.99,
+R5.102). Every command here is also in the Dashboard's Runners view and runs
+the same operation.
+
+### The owner's commands
+
+They act on your own Nibfin Worker, or with `--org` on the Worker of an
+organization you are an active admin of (`not_org_admin` otherwise), found in
+the record in your secret gist (`worker_missing` without one). A Worker too
+old for them is reported; run `gh nibfin upgrade`.
+
+- `host code` creates a registration code and shows it with its expiry and the
+  operator's command line. The code works once, within one hour. It is shown
+  only in that result: gh nibfin stores it nowhere. A lost code expires by
+  itself; create another.
+- `host list` prints every host registered to the Worker, one per line:
+  `<user id>:<name>`, the login that registered it (or created its code),
+  `code` or `gh`, `online` or `offline`, and when it was created. `--json`
+  prints them as `hosts`. It changes nothing.
+- `host revoke <user id>:<name>` revokes one: its key stops working and its
+  unfinished jobs are queued again. A host that is already gone needs no
+  change. Revoking this machine's own host stops its link until `runner add`
+  registers it again.
+
+### Hosting another Worker
+
+`gh nibfin runner add --worker URL --code CODE` connects your installed
+nibfin-host to the code's Worker. Add this host first with
+`gh nibfin runner add <claude|codex>` (`no_runners` otherwise); a stopped
+podman machine stops with `machine_stopped`. It takes no provider, `--org`,
+`--verification-slots` or `--count` other than the default, and refuses a URL
+that is not a Nibfin Worker URL or is this host's own Worker. It:
+
+1. registers the host under its existing name with the code, without sending
+   your gh token to that Worker;
+2. keeps the key only in `host-keys/<connection id>` (mode 0600) in the
+   nibfin-host directory;
+3. adds `{id, worker, user}` to `connections` in `settings.json`, where the id
+   is `nibfin-<owner id>` (with the profile's suffix) and `user` the owner id
+   in the URL;
+4. restarts nibfin-host; running jobs keep running.
+
+nibfin-host runs only verification jobs for such a connection, in this host's
+verification slots: with 0 slots it gets no work. Your own Worker, other
+connections, providers, limits and image are kept. The read-back also reports
+the connection's link, or `not reported` with an image that does not serve
+connections (`gh nibfin upgrade`).
+
+Running it again completes what an interrupted run left; a key the Worker
+accepts is kept and the code is not used. When the key was lost after the
+code registered the host, the code is spent and the name is taken: the owner
+revokes that host (`host revoke`) and creates a new code. A revoked host
+registers again with a new code.
+
+`runner remove` that takes the host to 0 Runners stops the whole
+nibfin-host, hosting connections included; their settings and keys stay, and
+a later `runner add` resumes them.
+
 ## Login
 
 `gh nibfin login [claude|codex]` logs a provider CLI in where the Runners run.
@@ -980,7 +1046,10 @@ What the views show comes from `status` (see
   (`route` and `finish` run no agent and are left out). Without records (the
   gist source, or a failed `GET /status`) it says why and shows the local
   state only. A host that could not be read shows its error instead of cards.
-  It offers `setup`, `runner add`, `runner remove`, `login` and `upgrade`;
+  It offers `setup`, `runner add`, `runner remove`, `login` and `upgrade`; each
+  Worker offers `host code`, `host list` and `host revoke` (an organization's
+  with `org` filled in), and an installed nibfin-host offers to host another
+  Worker (see [Hosting](#hosting));
 - the page opens on the Runners view, with a guide to `setup`, `runner add`
   and `init`, when this host has no nibfin-host or one without slots (never
   for a host that could not be read), and on the Person view otherwise.
@@ -1013,12 +1082,14 @@ also for `localhost`), and an `Origin` header, when present, must be exactly
   (`name`, `shorthand`, `type`, `default`, `usage`, `required`, `allowed`) and
   positional `args` (`name`, `required`, `repeatable`, `allowed`), built at
   start from the CLI's own command definition. `api` is the command's name in
-  the plan route below (absent for `runner` and `dashboard`), and each input's
+  the plan route below (absent for `runner`, `host` and `dashboard`), and each input's
   `param` is its request field there; it is empty for CLI-only inputs such as
   `--yes`, `--json`, `--port` and `--no-browser`.
 - `POST /api/commands/<command>/plan` with the command's parameters as JSON:
   - `runner-add` `{"provider", "count", "verificationSlots"}` (count defaults
-    to 2; `verificationSlots` is optional, and absent keeps the current count);
+    to 2; `verificationSlots` is optional, and absent keeps the current count),
+    or `{"worker", "code"}` to host another Worker;
+  - `host-code`, `host-list` `{"org"}`, `host-revoke` `{"org", "host"}`;
   - `runner-remove` `{"provider", "count", "deleteLogin"}` (count 0 removes
     all);
   - `login` `{"provider"}` (empty: every provider that needs it);

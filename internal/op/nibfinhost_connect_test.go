@@ -57,7 +57,7 @@ func connectionKey(n *nfFake) string { return filepath.Join(n.hostDir(), "host-k
 func writes(n *nfFake) []string {
 	var out []string
 	for _, a := range n.args {
-		if len(a) == 2 && (a[1] == "settings.json" || a[1] == "host-keys/"+connID && len(out) == 0) {
+		if len(a) == 2 && (a[1] == "settings.json" || a[1] == "host-keys/"+connID) {
 			out = append(out, a[1])
 		}
 	}
