@@ -1,16 +1,9 @@
 name: Worker
-# Deploys the Live data Worker (dashboard/src/worker/) to Cloudflare. Runs only when the
-# Worker, the status --json schema or the npm project change. It triggers on push, so
-# Nibfin waits for it as CD.
+# Deploys the Live data Worker (dashboard/src/worker/) to Cloudflare. Called by
+# deploy.yml, the verification line's deploy stage (.nibfin.json verify.deploy).
 on:
-  push:
-    branches: [main]
-    paths:
-      - dashboard/src/worker/**
-      - schema/**
-      - dashboard/package.json
-      - dashboard/package-lock.json
-      - .github/workflows/worker.yml
+  workflow_call:
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:

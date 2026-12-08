@@ -1,0 +1,18 @@
+name: Deploy
+# The verification line's deploy stage (.nibfin.json verify.deploy): after the test
+# stage passed, deploys the website and the Live data Worker of the verified commit.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  website:
+    uses: ./.github/workflows/website.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    secrets: inherit
+  worker:
+    uses: ./.github/workflows/worker.yml
+    secrets: inherit
