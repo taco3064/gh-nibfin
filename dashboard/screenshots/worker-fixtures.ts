@@ -18,6 +18,7 @@ export const nibfinHost = {
     { provider: 'claude', total: 2, busy: 1 },
     { provider: 'codex', total: 1, busy: 0 },
   ],
+  verification: { total: 2, busy: 1 },
   jobs: [{ id: jobID, repo: 'acme/app', issue: 101, stage: 'deliver', provider: 'claude', state: 'running', startedAt: ago(42) }],
 }
 
@@ -37,9 +38,9 @@ export const hostSource = {
       url: workerURL,
       owner: 'acme',
       ownerType: 'Organization',
-      queue: { queued: 3, running: 2, hostsOnline: 2, hostsTotal: 3 },
+      queue: { queued: 3, running: 2, hostsOnline: 2, hostsTotal: 3, verification: { total: 3, busy: 1 } },
       hosts: [
-        { name: 'octo-laptop', login: 'octo-dev', online: true, slots: { claude: 2, codex: 1 }, busy: 1 },
+        { name: 'octo-laptop', login: 'octo-dev', online: true, slots: { claude: 2, codex: 1 }, busy: 1, verification: 2 },
         { name: 'build-box', login: 'octo-dev', online: true, slots: { claude: 4 }, busy: 0 },
         { name: 'old-workstation-in-the-meeting-room', login: 'hubot-dev', online: false, slots: {}, busy: 1 },
       ],

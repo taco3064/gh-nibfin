@@ -187,3 +187,32 @@ describe('SlotJob', () => {
     expect(html).toContain('shape')
   })
 })
+
+describe('verification slots', () => {
+  const queue = hostWorker.workers![0].queue!
+  const reported: NibfinReport = { ...hostWorker, workers: [{ ...hostWorker.workers![0], queue: { ...queue, verification: { total: 5, busy: 3 } } }] }
+
+  it('shows them apart from Runners, with busy of total', () => {
+    const html = render(view(reported, { ...nh, verification: { total: 2, busy: 1 } }))
+    expect(html).toContain('data-card="verification"')
+    expect(html).toContain('1 busy of 2')
+    expect(html).toContain('Verification slots busy')
+    expect(html).toContain('3 of 5')
+    // The Runner cards stay the providers' slots only.
+    expect(html.match(/data-slot-card=/g)).toHaveLength(2)
+    const card = html.slice(html.indexOf('data-card="verification"'), html.indexOf('data-card="worker"'))
+    expect(card).not.toContain('Runner')
+    expect(card).not.toContain('Offline')
+  })
+
+  it('marks them offline when the host is not connected, and says when there are none', () => {
+    expect(render(view(hostWorker, { ...nh, link: { state: 'connecting' }, verification: { total: 1, busy: 0 } }))).toContain('data-ring="offline"')
+    expect(render(view(hostWorker, { ...nh, verification: { total: 0, busy: 0 } }))).toContain('None on this host')
+  })
+
+  it('shows nothing when neither reports them', () => {
+    const html = render(view(hostWorker, nh))
+    expect(html).not.toContain('data-card="verification"')
+    expect(html).not.toContain('Verification')
+  })
+})

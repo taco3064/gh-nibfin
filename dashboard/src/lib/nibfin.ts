@@ -81,6 +81,25 @@ export function runnerCards(nh: NibfinHostReport): RunnerCard[] {
   return out
 }
 
+// VerificationSlots are this host's verification slots, which are apart from
+// Runners: the counts nibfin-host reports and one state per slot.
+export interface VerificationSlots {
+  total: number
+  busy: number
+  online: boolean
+  states: RunnerCard['state'][]
+}
+
+// verificationSlots reads them; undefined when nibfin-host reports none. A
+// host that is not online has every slot offline.
+export function verificationSlots(nh: NibfinHostReport): VerificationSlots | undefined {
+  const v = nh.verification
+  if (!v) return undefined
+  const online = hostOnline(nh)
+  const states = Array.from({ length: v.total }, (_, i): RunnerCard['state'] => (!online ? 'offline' : i < v.busy ? 'busy' : 'idle'))
+  return { total: v.total, busy: v.busy, online, states }
+}
+
 // LocalRunners is this host's state for the Runner view and the person
 // view's Runners tile: absent (no nibfin-host here), unknown (the host
 // could not be read; error says why) or the slot counts.
