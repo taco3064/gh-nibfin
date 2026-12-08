@@ -698,6 +698,8 @@ With a command for `test`:
 }
 ```
 
+- A failing stage opens a `request` Issue; see
+  [Who gets the fix](../how-it-works/#who-gets-the-fix) for who it is assigned to.
 - A workflow named here must have a `workflow_dispatch` trigger.
 - A workflow that also has a `push` trigger still runs on its own at every merge,
   outside the line's order and interruption. If you do not want that, remove `push`.
