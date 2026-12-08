@@ -50,9 +50,9 @@ var (
 		"issues":         "write",
 		"pull_requests":  "write",
 		"workflows":      "write",
-		"actions":        "read",
+		"actions":        "write",
 		"checks":         "read",
-		"statuses":       "read",
+		"statuses":       "write",
 		"metadata":       "read",
 		"administration": "read",
 	}

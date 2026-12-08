@@ -73,6 +73,7 @@ func TestFirstRunCreatesEverything(t *testing.T) {
 	m := e.manifests[0]
 	if m.Name != "Nibfin Octo" || !m.Public || m.HookAttributes.URL != e.workerSrv.URL+"/webhook" || !m.HookAttributes.Active ||
 		m.DefaultPermissions["workflows"] != "write" || m.DefaultPermissions["administration"] != "read" ||
+		m.DefaultPermissions["actions"] != "write" || m.DefaultPermissions["statuses"] != "write" ||
 		!slices.Contains(m.DefaultEvents, "issue_dependencies") || !strings.HasPrefix(m.RedirectURL, "http://localhost:") {
 		t.Errorf("manifest = %+v", m)
 	}

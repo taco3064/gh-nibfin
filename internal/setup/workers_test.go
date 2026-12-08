@@ -178,6 +178,29 @@ func TestGaps(t *testing.T) {
 	if strings.Join(g.App, ",") != "event "+appEvents[0]+",workflows: write" || strings.Join(g.Install, ",") != "issues: write" {
 		t.Errorf("gaps: %+v", g)
 	}
+	// An App and installation from before the verification line still read
+	// Actions and commit statuses: first the App lacks write, then, once the
+	// owner has saved it there, only the installation does.
+	old := map[string]any{}
+	for k, v := range full {
+		old[k] = v
+	}
+	old["actions"], old["statuses"] = "read", "read"
+	a.Permissions = map[string]string{}
+	for k, v := range inst {
+		a.Permissions[k] = v
+	}
+	a.Permissions["actions"], a.Permissions["statuses"] = "read", "read"
+	app(old, appEvents)
+	g, err = w.Gaps(ctx, e.gh, a)
+	if err != nil || strings.Join(g.App, ",") != "actions: write,statuses: write" || len(g.Install) != 0 || g.Settings != "https://github.com/settings/apps/nibfin-octo/permissions" {
+		t.Errorf("read-only App: %+v %v", g, err)
+	}
+	app(full, appEvents)
+	g, err = w.Gaps(ctx, e.gh, a)
+	if err != nil || len(g.App) != 0 || strings.Join(g.Install, ",") != "actions: write,statuses: write" || g.Approve != "https://github.com/settings/installations" {
+		t.Errorf("read-only installation: %+v %v", g, err)
+	}
 	// What is not reported is unknown.
 	app(nil, nil)
 	g, _ = w.Gaps(ctx, e.gh, Access{Owner: true, Slug: "nibfin-octo"})
