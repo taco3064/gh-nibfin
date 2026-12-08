@@ -175,8 +175,8 @@ After confirmation (`--yes` skips it) it:
    `POST /app-manifests/{code}/conversions`. The App is called
    `Nibfin <login>` (`Nibfin <id>` when that is longer than 34 characters),
    is public, sends its webhook to `<Worker URL>/webhook` and asks for
-   Contents, Issues, Pull requests and Workflows read and write; Actions,
-   Checks, Commit statuses, Metadata and Administration read; and the events
+   Contents, Issues, Pull requests, Workflows, Actions and Commit statuses
+   read and write; Checks, Metadata and Administration read; and the events
    `issues`, `issue_comment`, `pull_request`, `pull_request_review`, `push`,
    `workflow_run`, `check_suite`, `status` and `issue_dependencies`.
 7. Deploys the Worker again right after the conversion, with the owner vars,
