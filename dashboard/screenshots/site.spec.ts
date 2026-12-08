@@ -101,7 +101,7 @@ for (const { name, path } of pages) {
 // the content column is wide enough and is stacked elsewhere. The label states
 // show their own rows (#476).
 const siteDiagrams = [
-  { page: 'how-it-works/', name: 'stages', caption: 'The stages, by role', items: 10, first: 'Split into Issues', shown: ['stacked'] },
+  { page: 'how-it-works/', name: 'stages', caption: 'The stages, by role', items: 8, first: 'Split into Issues', shown: ['stacked'] },
   {
     page: 'how-it-works/',
     name: 'labels',
@@ -111,11 +111,14 @@ const siteDiagrams = [
     shown: ['rows'],
   },
   { page: 'how-it-works/', name: 'architecture', caption: 'Where Nibfin runs', items: 10, first: 'gh nibfin: setup, runner add, init', shown: ['TB', 'stacked'] },
-  { page: './', name: 'home-flow', caption: 'Who acts at each step', items: 8, first: 'Issue: scope or request label', shown: ['LR', 'TB'] },
+  { page: './', name: 'home-flow', caption: 'Who acts at each step', items: 6, first: 'Issue: scope or request label', shown: ['LR', 'TB'] },
 ]
 
 for (const theme of themes) {
   test(`site diagrams fit their box ${theme}`, async ({ page }) => {
+    // Every width of two pages in one test takes about half a minute on a slow
+    // host, past the default limit.
+    test.slow()
     for (const path of [...new Set(siteDiagrams.map((d) => d.page))]) {
       for (const width of widths) {
         const errors = await open(page, path, theme, width)
@@ -177,7 +180,7 @@ test('how-it-works architecture diagram sits under its heading', async ({ page }
 // How it works folds the prose that repeats its three diagrams into closed
 // "Read as text" disclosures (#477); the headings stay outside them, so every
 // section anchor still exists.
-const howItWorksAnchors = ['the-stages', 'labels-and-states', 'pending-and-pause', 'architecture', 'security']
+const howItWorksAnchors = ['the-stages', 'the-verification-line', 'traditional-mode', 'labels-and-states', 'pending-and-pause', 'architecture', 'security']
 
 for (const theme of themes) {
   test(`how-it-works text disclosures ${theme}`, async ({ page }) => {
@@ -595,7 +598,7 @@ test('home shows the Issue flow as a pipeline', async ({ page }) => {
       await expect(figure).toHaveCount(1)
       await expect(figure.locator('[data-slot=diagram-legend]')).toBeVisible()
       await expect(figure.locator('[data-slot=diagram-legend] li')).toHaveCount(4)
-      await expect(figure.locator('ol.sr-only > li')).toHaveCount(8)
+      await expect(figure.locator('ol.sr-only > li')).toHaveCount(6)
       await expect(figure.locator('ol.sr-only > li').last()).toContainText('Who acts: Nibfin, no agent.')
       await expectNoPageScroll(page)
       expect(errors).toEqual([])

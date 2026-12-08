@@ -1,6 +1,7 @@
 import type { DiagramSpec } from '@/app/components/diagram'
 
-// The stages of How it works (#459) as a swimlane: one lane per role or
+// The stages of How it works (#459), in the default after-merge delivery mode,
+// as a swimlane: one lane per role or
 // actor, the forward hand-offs labelled with what is handed over and the
 // paths back labelled with why. It says nothing the numbered list below it on
 // the page does not say; that list is its text alternative.
@@ -13,7 +14,7 @@ export const stageLanes: DiagramSpec = {
     { id: 'writer', title: 'Writer' },
     { id: 'acceptor', title: 'Acceptor' },
     { id: 'reviewer', title: 'reviewer' },
-    { id: 'github', title: 'GitHub (CI, merge, CD)' },
+    { id: 'github', title: 'GitHub (merge)' },
   ],
   nodes: [
     { id: 'split', title: 'Split into Issues', detail: 'Ordered, with Blocked by', badges: ['scope'], group: 'scope' },
@@ -21,10 +22,8 @@ export const stageLanes: DiagramSpec = {
     { id: 'validate', title: 'Validate the Shape', detail: 'With only the sources and the Shape', group: 'validator' },
     { id: 'implement', title: 'Implement', detail: "On the Issue's branch", group: 'writer' },
     { id: 'accept', title: 'Accept', detail: 'Sees only the Issue, the Shape and the diff', group: 'acceptor' },
-    { id: 'checks', title: 'Required checks', group: 'github' },
     { id: 'review', title: 'Review', detail: 'Against the Issue and the Shape', group: 'reviewer' },
     { id: 'merge', title: 'Merge', detail: 'With a method the repository allows', group: 'github' },
-    { id: 'cd', title: 'CD runs', group: 'github' },
     { id: 'closed', title: 'Closed', detail: 'Wakes the Issues it blocked', badges: ['delivered'], group: 'github' },
   ],
   edges: [
@@ -35,12 +34,9 @@ export const stageLanes: DiagramSpec = {
     { from: 'implement', to: 'write', label: 'Shape wrong, with the reason' },
     { from: 'implement', to: 'accept', label: 'branch nibfin/issue-<n>' },
     { from: 'accept', to: 'implement', label: 'defects' },
-    { from: 'accept', to: 'checks', label: 'pass, pull request' },
-    { from: 'checks', to: 'review', label: 'checks pass' },
+    { from: 'accept', to: 'review', label: 'pass, pull request' },
     { from: 'review', to: 'implement', label: 'problems' },
     { from: 'review', to: 'merge', label: 'clean' },
-    { from: 'merge', to: 'cd', label: 'merged' },
-    { from: 'cd', to: 'implement', label: 'failure, new fix branch' },
-    { from: 'cd', to: 'closed', label: 'pass, delivered comment' },
+    { from: 'merge', to: 'closed', label: 'merged, delivered comment' },
   ],
 }

@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 
 import { IssueFlow } from './IssueFlow'
 
-// The Home flow (#457): the same eight steps as before, with who acts at each.
+// The Home flow (#457): the six steps of the default delivery
+// mode, with who acts at each and no CI or CD wait.
 const html = renderToStaticMarkup(<IssueFlow />)
 const text = (s: string) => s.replaceAll('<!-- -->', '').replace(/<[^>]+>/g, '')
 const items = [...html.match(/<ol class="sr-only">(.*)<\/ol>/)![1].matchAll(/<li>(.*?)<\/li>/g)].map((m) => text(m[1]))
@@ -17,15 +18,13 @@ describe('IssueFlow', () => {
     expect(html).toContain('pending')
   })
 
-  it('lists the eight steps in order with their sub-steps, labels and who acts', () => {
+  it('lists the six steps in order with their sub-steps, labels and who acts', () => {
     expect(items).toEqual([
       'Issue: scope or request label, then one Assignee. Labels: scope, request. Who acts: A person’s control point. Leads to Shape.',
       'Shape: Author, then Validator, then Shape published. Labels: shaped. Who acts: Agent work; Nibfin, no agent. Leads to Deliver.',
-      'Deliver: Writer, then Accept, then pull request. Who acts: Agent work; Nibfin, no agent. Leads to CI.',
-      'CI: required checks. Who acts: GitHub. Leads to Review.',
+      'Deliver: Writer, then Accept, then pull request. Who acts: Agent work; Nibfin, no agent. Leads to Review.',
       'Review: review against the Shape. Who acts: Agent work. Leads to Merge.',
-      'Merge: merged into the base, after required reviews. Who acts: GitHub; A person’s control point. Leads to CD.',
-      'CD: CD runs pass. Who acts: GitHub. Leads to Delivered.',
+      'Merge: merged into the base, after required reviews. Who acts: GitHub; A person’s control point. Leads to Delivered.',
       'Delivered: delivered comment and label, then Issue closed, then downstream Issues woken. Labels: delivered. Who acts: Nibfin, no agent.',
     ])
   })
@@ -43,7 +42,8 @@ describe('IssueFlow', () => {
     expect(agent).toContain('Shape Author and Validator')
     expect(agent).toContain('Writer and Acceptor')
     expect(agent).toContain('reviewer')
-    expect(github).toMatch(/checks.*merge.*CD/)
+    expect(github).toContain('merge')
+    expect(github).not.toMatch(/checks|\bCI\b|\bCD\b/)
     for (const word of ['clos', 'label', 'wake', 'delivered', 'shaped']) expect(github).not.toContain(word)
     for (const word of ['shaped', 'pull request', 'delivered', 'closes', 'wakes']) expect(nibfin).toContain(word)
     for (const word of ['scope', 'request', 'Assignee', 'pause', 'pending', 'required reviews']) expect(person).toContain(word)

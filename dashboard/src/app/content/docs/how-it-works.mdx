@@ -13,8 +13,9 @@ back to GitHub. A person steers it with the same labels, Assignees and pull requ
 
 ## The stages
 
-An Issue passes through five stages, from Scope to CD and closing. The swimlane
-shows who acts at each step.
+An Issue passes through five stages, from Scope to delivery at merge. This is the
+default, after-merge delivery mode; [traditional mode](#traditional-mode) also waits
+for CI and CD. The swimlane shows who acts at each step.
 
 <StageLanes />
 
@@ -30,19 +31,60 @@ shows who acts at each step.
    publishes the Shape as a marked comment and adds `shaped`.
 3. **Deliver and Accept.** The Writer implements the approved Shape on the branch
    `nibfin/issue-<n>`. A fresh Acceptor, which sees only the Issue, the Shape and the
-   diff, checks the result; defects go back to the Writer. After a pass Nibfin opens
+   diff, checks the result; defects go back to the Writer. Both run the repository's
+   fast checks, such as lint, type check and the tests related to the change, and a
+   failure stops the pull request. A check that also fails on the base commit does not:
+   both results are listed and the pull request still opens. After a pass Nibfin opens
    the pull request. If the Writer finds the Shape wrong, the Issue returns to Shape
    with the reason.
-4. **Review and merge.** When the required checks pass, a reviewer checks the pull
-   request against the Issue and the Shape. Problems go back to Deliver; a clean
-   review merges it with a method the repository allows. GitHub enforces the
-   repository's own rules, such as required approvals.
-5. **CD and closing.** After the merge, Nibfin waits for the CD runs. A failure goes
-   back to Deliver on a new fix branch. When CD passes, Nibfin writes the marked
-   `delivered` comment with the pull requests, checks and CD runs, adds `delivered`,
-   closes the Issue and wakes the Issues it blocked.
+4. **Review and merge.** As soon as the pull request is open, a reviewer checks it
+   against the Issue and the Shape. The review does not rely on pull request CI, and
+   unfinished or failed CI does not hold the merge. Problems go back to Deliver; a
+   clean review merges it with a method the repository allows. GitHub still enforces
+   the rules the repository sets itself, such as required checks and approvals.
+5. **Delivered at merge.** The merge completes the delivery. Nibfin writes the marked
+   `delivered` comment with the pull requests and their merge commits, adds
+   `delivered`, closes the Issue and wakes the Issues it blocked at once.
 
 </details>
+
+## The verification line
+
+The full tests, the deployment and the end-to-end tests run after the merge, on a
+verification line. It exists only in after-merge mode, and only when the repository
+declares [`verify`](../setup/#verify). Each commit to the default branch then starts
+it.
+
+- **Order.** `test`, then `deploy`, then `e2e`. Each stage starts only after the one
+  before it passes, and a stage you do not declare is skipped. `deploy` is your
+  production deployment.
+- **What a round covers.** It runs on the newest commit of the default branch when it
+  starts, and so covers every merge since the last verified commit.
+- **A new merge during a round.** `test` or `e2e` is interrupted at once. A running
+  `deploy` finishes first, so a deployment is never cut in half, and `e2e` is then
+  skipped. In both cases a new round starts on the newest commit. An interruption is
+  not a failure.
+- **No merge is left out.** When a round ends and the default branch has a newer
+  commit, another round runs on the newest one.
+- **A failure.** A stage that fails, or cannot start, opens a `request` Issue in the
+  repository for the Scope stage, with the stage, the run link, the commit range and
+  the Issues and pull requests merged in it. While a `request` Issue with the same
+  title is open, Nibfin comments the new result there instead.
+- **Delivered Issues stay delivered.** A failure adds no `pending` to them and does
+  not reopen them.
+- **A pass.** When the whole round passes, Nibfin sets the commit status
+  `Nibfin · verify` to success on that commit.
+- **No agent.** The line runs no agent and uses no provider login.
+
+## Traditional mode
+
+With [`"waitForCi": true`](../setup/#waitforci), Nibfin waits for the pull request's
+CI before the review and sends CI failures back to Deliver. After the merge it waits
+for CD, fixes a CD failure on a new branch in a new pull request, and delivers and
+closes the Issue only when CD passes. Its `delivered` comment also lists the CI and CD
+results and the number of fixes. There is no verification line. See
+[Default branch protection](../setup/#default-branch-protection) for the required
+checks `init` adds in this mode.
 
 ## Labels and states
 
@@ -55,7 +97,8 @@ Nibfin checks an Issue's state in this order and stops at the first match.
 
 The first six states run nothing; the rest are the stages above. Read the chart from
 the top: the first check that answers yes leads to its outcome on the same
-row, marked Nothing runs, A stage runs or Delivered.
+row, marked Nothing runs, A stage runs or Delivered. The CI and CD rows apply only in
+[traditional mode](#traditional-mode).
 
 </details>
 
