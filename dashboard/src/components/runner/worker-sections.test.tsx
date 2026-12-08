@@ -1,3 +1,4 @@
+import { isValidElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 
@@ -5,7 +6,7 @@ import type { NibfinHostReport, NibfinReport, PersonView } from '@/lib/status'
 
 import type { SlotIssueView } from '@/lib/runner'
 
-import { SlotJob, WorkerSections } from './worker-sections'
+import { HostCommands, NibfinHostState, SlotJob, WorkerSections, type Opener } from './worker-sections'
 
 const nh: NibfinHostReport = {
   installed: true,
@@ -214,5 +215,47 @@ describe('verification slots', () => {
     const html = render(view(hostWorker, nh))
     expect(html).not.toContain('data-card="verification"')
     expect(html).not.toContain('Verification')
+  })
+})
+
+// press clicks every button of an element tree built by a component without
+// hooks and returns what each one asked the view to open.
+function press(build: (open: Opener) => ReactNode): unknown[] {
+  const asked: unknown[] = []
+  const walk = (node: ReactNode) => {
+    if (Array.isArray(node)) node.forEach(walk)
+    else if (isValidElement<{ onClick?: () => void; children?: ReactNode }>(node)) {
+      node.props.onClick?.()
+      walk(node.props.children)
+    }
+  }
+  walk(build((api, preset) => asked.push([api, preset])))
+  return asked
+}
+
+describe('WorkerSections host commands', () => {
+  const worker = hostWorker.workers![0]!
+  const apis = ['host-code', 'host-list', 'host-revoke']
+  const html = (v: PersonView, listed: string[]) => renderToStaticMarkup(<WorkerSections data={v} has={(a) => listed.includes(a)} open={() => {}} />)
+
+  it('offers the three commands on a Worker card only when the schema lists them', () => {
+    const all = html(view(hostWorker, nh), apis)
+    for (const api of apis) expect(all).toContain(`data-open="${api}"`)
+    const none = html(view(hostWorker, nh), ['runner-add'])
+    expect(none).not.toContain('data-slot="host-commands"')
+    for (const api of apis) expect(none).not.toContain(`data-open="${api}"`)
+  })
+
+  it("presets an organization Worker's org", () => {
+    const org = { ...worker, owner: 'acme', ownerType: 'Organization' }
+    expect(press((open) => HostCommands({ worker: org, open, has: () => true }))).toEqual(apis.map((a) => [a, { org: 'acme' }]))
+    expect(press((open) => HostCommands({ worker, open, has: () => true }))).toEqual(apis.map((a) => [a, {}]))
+  })
+
+  it('offers to host another Worker, without a provider, only with an installed nibfin-host', () => {
+    expect(html(view(hostWorker, nh), ['runner-add'])).toContain('data-slot="host-another"')
+    expect(html(view(hostWorker), ['runner-add'])).not.toContain('data-slot="host-another"')
+    expect(html(view(hostWorker, nh), apis)).not.toContain('data-slot="host-another"')
+    expect(press((open) => NibfinHostState({ nh, open }))).toEqual([['runner-add', {}]])
   })
 })

@@ -13,15 +13,13 @@ import { noRunner } from '@/lib/shell'
 import type { HostReport, PersonView } from '@/lib/status'
 
 import { useCommands, type CommandsState } from './use-commands'
-import { WorkerSections } from './worker-sections'
+import { WorkerSections, type Opener } from './worker-sections'
 
 const code = 'rounded-sm bg-[var(--nf-code-bg)] px-1.5 py-0.5 font-mono text-[0.85em] break-words text-[var(--nf-code)]'
 
-type Opener = (api: string, provider: string) => void
-
 // RunnerView shows this host's runner state from nibfin-host and the Nibfin
-// Worker (WorkerSections). It opens runner add, runner remove, login, setup
-// and upgrade in the operation dialog. onFinished reads the status again
+// Worker (WorkerSections). It opens runner add, runner remove, login, setup,
+// upgrade and the Worker's host commands in the operation dialog. onFinished reads the status again
 // after a dialog that applied something.
 export function RunnerView({ data, onFinished }: { data: PersonView; onFinished?: () => void }) {
   const commands = useCommands()
@@ -29,9 +27,9 @@ export function RunnerView({ data, onFinished }: { data: PersonView; onFinished?
 
   const opener: Opener | undefined =
     commands.state === 'loaded'
-      ? (api, provider) => {
+      ? (api, preset) => {
           const c = commandByApi(commands.commands, api)
-          if (c) setOpen({ command: c, initial: providerPreset(c, provider) })
+          if (c) setOpen({ command: c, initial: typeof preset === 'string' ? providerPreset(c, preset) : preset })
         }
       : undefined
   const has = (api: string) => commands.state === 'loaded' && commandByApi(commands.commands, api) !== undefined

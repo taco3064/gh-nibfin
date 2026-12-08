@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ArrowUpCircle, Clock, CloudCog, ExternalLink, History, KeyRound, ListChecks, LoaderCircle, LogIn, Minus, Plus, Server, ServerOff, type LucideIcon } from 'lucide-react'
+import { ArrowUpCircle, Clock, CloudCog, ExternalLink, History, KeyRound, ListChecks, LoaderCircle, LogIn, Minus, Network, Plus, Server, ServerOff, ShieldOff, Ticket, type LucideIcon } from 'lucide-react'
 
 import { IssueItem } from '@/components/issue'
 import { Note } from '@/components/shell/note'
@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import type { Change } from '@/lib/issue'
 import { LoadingContext } from '@/lib/loading-context'
 import { providerTitle } from '@/lib/login'
+import type { Values } from '@/lib/operation'
 import { busyLanes, hostWorker, localRunners, recordsNote, runnerCards, verificationSlots, waitingWords, type Lane, type LaneBar, type RunnerCard, type VerificationSlots } from '@/lib/nibfin'
 import { clock, elapsed, hourTicks, slotIssueView, type Label, type SlotIssueView } from '@/lib/runner'
 import type { HostJob, NibfinHostReport, NibfinReport, PersonView, ProviderReport, WorkerJob, WorkerReport } from '@/lib/status'
@@ -20,8 +21,9 @@ import { StateRing } from './state-ring'
 import { useNow } from './use-now'
 import { useSlotIssue } from './use-slot-issue'
 
-// Opens a command's dialog with the provider preset, as the Runner view does.
-type Opener = (api: string, provider: string) => void
+// Opens a command's dialog, as the Runner view does: preset is the provider
+// to pick, or the initial values of the fields with its keys.
+export type Opener = (api: string, preset: string | Values) => void
 
 const stateText: Record<RunnerCard['state'], string> = { idle: 'Idle', busy: 'Busy', offline: 'Offline' }
 
@@ -48,7 +50,7 @@ export function WorkerSections({ data, open, has }: { data: PersonView; open?: O
   return (
     <>
       <HostCard host={host}>
-        <NibfinHostState n={n} nh={nh} />
+        <NibfinHostState n={n} nh={nh} open={has('runner-add') ? open : undefined} />
       </HostCard>
       {local.kind === 'unknown' && (
         <Note tone="warning" data-note="host-unknown">
@@ -71,7 +73,7 @@ export function WorkerSections({ data, open, has }: { data: PersonView; open?: O
         ))}
       {verification && <VerificationCard slots={verification} />}
       {(n?.workers ?? []).map((w) => (
-        <WorkerCard key={w.url} worker={w} n={n} />
+        <WorkerCard key={w.url} worker={w} n={n} open={open} has={has} />
       ))}
       {n?.error && (
         <Note tone="warning" data-note="nibfin-error">
@@ -85,8 +87,10 @@ export function WorkerSections({ data, open, has }: { data: PersonView; open?: O
 }
 
 // NibfinHostState is the nibfin-host part of the host card: its service,
-// link to the Worker and image, or why it is unknown or absent.
-function NibfinHostState({ n, nh }: { n?: NibfinReport; nh?: NibfinHostReport }) {
+// link to the Worker and image, or why it is unknown or absent. An installed
+// nibfin-host can also be connected to another Worker with its registration
+// code, through runner add.
+export function NibfinHostState({ n, nh, open }: { n?: NibfinReport; nh?: NibfinHostReport; open?: Opener }) {
   if (n?.host === 'unknown') {
     return (
       <div className="flex flex-col gap-1.5" data-slot="nibfin-host">
@@ -126,6 +130,39 @@ function NibfinHostState({ n, nh }: { n?: NibfinReport; nh?: NibfinHostReport })
       </div>
       {nh.image && <p className="text-xs break-all text-muted-foreground">Image {nh.image}</p>}
       {nh.error && <ErrorText error={nh.error} />}
+      {open && (
+        <div className="flex flex-wrap gap-2 pt-1">
+          <Button variant="outline" size="sm" onClick={() => open('runner-add', {})} data-open="runner-add" data-slot="host-another" className="flex-1 sm:flex-none">
+            <Network aria-hidden="true" />
+            Host another Worker…
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// The host commands of a Worker's owner, as its card offers them.
+const hostCommands: { api: string; label: string; icon: LucideIcon }[] = [
+  { api: 'host-code', label: 'Registration code…', icon: Ticket },
+  { api: 'host-list', label: 'Hosts…', icon: Server },
+  { api: 'host-revoke', label: 'Revoke host…', icon: ShieldOff },
+]
+
+// HostCommands are the buttons of the Worker's host commands the command
+// schema lists. An organization's Worker is picked by its login.
+export function HostCommands({ worker: w, open, has }: { worker: WorkerReport; open?: Opener; has: (api: string) => boolean }) {
+  const listed = hostCommands.filter((c) => has(c.api))
+  if (!open || listed.length === 0) return null
+  const preset: Values = w.ownerType === 'Organization' && w.owner ? { org: w.owner } : {}
+  return (
+    <div className="flex w-full flex-wrap gap-2 sm:w-auto" data-slot="host-commands">
+      {listed.map(({ api, label, icon: I }) => (
+        <Button key={api} variant="outline" size="sm" onClick={() => open(api, preset)} data-open={api} className="flex-1 sm:flex-none">
+          <I aria-hidden="true" />
+          {label}
+        </Button>
+      ))}
     </div>
   )
 }
@@ -330,19 +367,22 @@ export function SlotJob({
 
 // WorkerCard is one Worker status read: its connection, queue with the jobs
 // in it, diagnostics and registered repositories, each with its own error.
-function WorkerCard({ worker: w, n }: { worker: WorkerReport; n?: NibfinReport }) {
+function WorkerCard({ worker: w, n, open, has }: { worker: WorkerReport; n?: NibfinReport; open?: Opener; has: (api: string) => boolean }) {
   const q = w.queue
   const regs = w.repos ?? []
   return (
     <Card className="gap-4 border-border-subtle py-4" data-card="worker">
-      <CardHeader className="px-4 sm:px-6">
-        <CardTitle>
-          <h2 className="flex items-center gap-2 text-base">
-            <CloudCog aria-hidden="true" className="size-5 shrink-0" />
-            Nibfin Worker{w.owner && <span className="font-normal text-muted-foreground">of {w.owner}</span>}
-          </h2>
-        </CardTitle>
-        <CardDescription className="break-all">{w.url}</CardDescription>
+      <CardHeader className="flex flex-col gap-3 px-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-6">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <CardTitle>
+            <h2 className="flex items-center gap-2 text-base">
+              <CloudCog aria-hidden="true" className="size-5 shrink-0" />
+              Nibfin Worker{w.owner && <span className="font-normal text-muted-foreground">of {w.owner}</span>}
+            </h2>
+          </CardTitle>
+          <CardDescription className="break-all">{w.url}</CardDescription>
+        </div>
+        <HostCommands worker={w} open={open} has={has} />
       </CardHeader>
       <CardContent className="flex flex-col gap-3 px-4 sm:px-6">
         {q ? (

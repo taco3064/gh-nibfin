@@ -253,7 +253,7 @@ func HostCode(p HostCodeParams) op.Operation { return &hostCode{p: p} }
 
 func (c *hostCode) step() op.Step {
 	return op.Step{ID: idHostCode, Action: "create registration code", Target: c.w.base,
-		Detail: "one-time, valid for one hour; it is shown once and gh nibfin stores it nowhere", Next: "created"}
+		Detail: "one-time, valid for one hour; it is shown once and gh nibfin stores it nowhere", Current: "none", Next: "created"}
 }
 
 func (c *hostCode) Plan(ctx context.Context) (op.Plan, error) {
