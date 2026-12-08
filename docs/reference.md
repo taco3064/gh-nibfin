@@ -10,7 +10,7 @@ previous implementation remains in the Git history at commit `5aad9ea`.
 
 ```
 gh nibfin setup [--org ORG] [--yes]
-gh nibfin runner add <claude|codex> [--count N] [--org ORG [--worker URL]] [--yes]
+gh nibfin runner add <claude|codex> [--count N] [--verification-slots N] [--org ORG [--worker URL]] [--yes]
 gh nibfin runner remove <claude|codex> [--count N] [--delete-login] [--yes]
 gh nibfin login [claude|codex]
 gh nibfin init [-R OWNER/REPO] [--yes]
@@ -426,8 +426,8 @@ it stops with that error's code before anything is written; a login without the
 The plan reads the latest image and the nibfin-core commit it was built from, then:
 
 - **nibfin-host** (when this host runs it for you): `settings.json` gets the
-  new `image`, keeping every provider, slot count, `model`, `scripted` slot
-  and `limits`; the quadlet unit is rewritten when it differs; and the service
+  new `image`, keeping every provider, slot count, `model`, `scripted` slot,
+  the verification slot count (`verificationSlots`) and `limits`; the quadlet unit is rewritten when it differs; and the service
   is restarted when its container runs another image or anything changed. The
   restart waits until nibfin-host runs no job (it reads `nibfin host status
   --follow`; no timer), pulls the image again if a job's cleanup removed it,
@@ -486,6 +486,18 @@ Windows and macOS. A Runner is one agent slot of nibfin-host, and
 `runner add`, `runner remove` and `login` act only on the gh user's
 nibfin-host and the Nibfin Worker.
 
+`--verification-slots N` sets how many verification slots this host's
+nibfin-host has. Verification slots run verification work apart from Runners:
+they are not Runners and are never counted as Runners. N is an integer from 0
+to 64; any other value stops with `invalid_argument` before anything is read.
+With 0 the host takes no verification work. Without the option an existing
+count is kept; a new host gets no field, and nibfin-host then uses 1. With it,
+the preview has the item `set verification slots` (the current count, shown as
+`1 (default)` when the field is absent or `invalid` for a value nibfin-host
+refuses, → N), the count is written with the slots, the service's restart (or
+start) applies it and the read-back checks that `settings.json` holds N. In
+the Dashboard the field starts empty, which keeps the current count.
+
 ### nibfin-host
 
 `runner add` runs once `gh nibfin setup` ran (the gh user's own Nibfin App
@@ -507,8 +519,9 @@ different users never replace each other:
 
 - `~/.local/share/nibfin/host/U` (under `XDG_DATA_HOME` when set) is its
   `NIBFIN_HOST_DIR`: `settings.json` (`worker`, `user`, `name`, `image` and
-  `providers.<p>.slots`, which gh writes; every other field, such as a
-  provider's `model`, a `scripted` provider or `limits`, is kept) and
+  `providers.<p>.slots`, which gh writes; `verificationSlots`, which gh writes
+  when `--verification-slots` is given and otherwise keeps; every other field,
+  such as a provider's `model`, a `scripted` provider or `limits`, is kept) and
   `host-key` (mode 0600). A provider's `model` applies to that provider's
   Runners on this host and goes before the repository's `models` in
   `.nibfin.json`; restart nibfin-host after changing it.
@@ -564,9 +577,11 @@ controllers
 ([rootlesscontaine.rs](https://rootlesscontaine.rs/getting-started/common/cgroup2/))
 or to turn the limits off with `"limits": {"enabled": false}` in
 `settings.json`.
-The read-back checks the slots, the unit, an active service, that the Worker
-accepts the host key and the login; the result has the slot count, the Worker
-URL, the host name and the Worker link state from `nibfin host status`.
+The read-back checks the slots, the verification slot count when the option was
+given, the unit, an active service, that the Worker accepts the host key and
+the login; the result has the slot count, `verificationSlots` (the stored
+count, 1 when absent; left out for an invalid stored value), the Worker URL,
+the host name and the Worker link state from `nibfin host status`.
 
 `gh nibfin runner remove <claude|codex> [--count N] [--delete-login]` lowers
 the provider's slots (without `--count`, to 0) and restarts nibfin-host at
@@ -576,8 +591,9 @@ included) remains, it waits until nibfin-host runs no job (it reads `nibfin
 host status --follow`; no timer), then stops the service, removes the unit, revokes the host key with
 `DELETE /hosts/self` (the Worker requeues the host's unfinished jobs; a key it
 no longer knows counts as revoked), removes the user's job containers that
-are left and deletes `host-key`. `settings.json` stays with 0 slots, so a
-later `runner add` reuses its Worker. `--delete-login` deletes
+are left and deletes `host-key`. `settings.json` stays with 0 slots and keeps
+the verification slot count (as every `runner remove` does), so a later
+`runner add` reuses its Worker. `--delete-login` deletes
 `nibfin-home-<provider>` once no job of that provider runs. The autostart
 entry goes when no other nibfin-host instance (of another user) needs it;
 `.wslconfig` is kept. The read-back reports the remaining slots per provider
@@ -785,7 +801,8 @@ The report holds:
   settings, busy from nibfin-host's `status.json`) and its running and held
   jobs (job id, repository, Issue or commit, stage, provider, state, held
   code, start). A job whose fields are not valid is left out and counted in
-  `nibfinHost.error`;
+  `nibfinHost.error`. `host.nibfinHost.verification` is this host's
+  verification slots (`{total, busy}`, from nibfin-host's `status.json`);
 - in `nibfin.workers`, each Worker read: URL, owner, `queue` (queued,
   running, hosts online and in total), on the host source `hosts` and
   `records` (repository, Issue or commit, stage, host name, start, end,
@@ -793,7 +810,9 @@ The report holds:
   each with its own error (`queueError`, `statusError`, `reposError`), and on
   the host source `jobs`, `diagnostics` and `jobsError` (see
   [Queued and running jobs](#queued-and-running-jobs) and
-  [The offline limit](#the-offline-limit));
+  [The offline limit](#the-offline-limit)). `queue.verification` is the
+  Worker's verification slots (`{total, busy}`), and `hosts[].verification`
+  a host's number of them;
 - on each Issue, `jobs`, newest first: this host's running and held jobs of
   the Issue (with their job id, whose log the Dashboard opens) and the
   Worker's records of the Issue (`done`, with the result and host).
@@ -805,11 +824,17 @@ Records name the host that ran a job only by its name, so this host's
 records are those with its nibfin-host name; the records carry no job id, so
 only the jobs nibfin-host lists open a log.
 
+Each of the three `verification` fields is absent when nibfin-host or the
+Worker does not report it; nothing is then shown, never 0. Verification slots
+are never counted as Runner slots.
+
 The text output shows nibfin-host (service, image, link, slots and jobs; for
 an unknown host `nibfin-host: unknown: <code>: <message>`), each Worker with
 its queue, the queue's jobs, its diagnostics and registrations, the note,
 each Issue's jobs and, in the repository view, the registration and the last
-job.
+job. When reported, the nibfin-host block adds
+`verification slots: B busy of T` after the provider slots, and the Worker's
+`queue:` line ends with `; verification slots: B busy of T`.
 
 #### Queued and running jobs
 
@@ -990,7 +1015,8 @@ also for `localhost`), and an `Origin` header, when present, must be exactly
   `param` is its request field there; it is empty for CLI-only inputs such as
   `--yes`, `--json`, `--port` and `--no-browser`.
 - `POST /api/commands/<command>/plan` with the command's parameters as JSON:
-  - `runner-add` `{"provider", "count"}` (count defaults to 2);
+  - `runner-add` `{"provider", "count", "verificationSlots"}` (count defaults
+    to 2; `verificationSlots` is optional, and absent keeps the current count);
   - `runner-remove` `{"provider", "count", "deleteLogin"}` (count 0 removes
     all);
   - `login` `{"provider"}` (empty: every provider that needs it);
