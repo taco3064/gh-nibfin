@@ -3,9 +3,7 @@ import {
   CircleCheckBig,
   CircleDot,
   GitMerge,
-  ListChecks,
   PencilRuler,
-  Rocket,
   Search,
   Settings2,
   UserRound,
@@ -15,10 +13,11 @@ import {
 
 import type { DiagramSpec } from '@/app/components/diagram'
 
-// Who acts at each step, as the How it works page describes it: agents do the
-// Shape, Deliver and review work; GitHub runs the checks and CD and performs
-// the merge; Nibfin itself, starting no agent, publishes, opens the pull
-// request, labels, closes and wakes; a person steers with labels and reviews.
+// Who acts at each step, as the How it works page describes the default
+// after-merge delivery mode: agents do the Shape, Deliver and review work;
+// GitHub performs the merge; Nibfin itself, starting no agent, publishes, opens
+// the pull request, labels, closes and wakes; a person steers with labels and
+// reviews.
 const kinds: NonNullable<DiagramSpec['kinds']> = [
   {
     id: 'agent',
@@ -30,7 +29,7 @@ const kinds: NonNullable<DiagramSpec['kinds']> = [
   {
     id: 'github',
     title: 'GitHub',
-    description: 'The required checks (CI), the merge under the repository’s rules, the CD runs.',
+    description: 'The merge under the repository’s rules.',
     icon: Workflow,
     tone: 'info',
   },
@@ -76,7 +75,6 @@ const steps: DiagramSpec['nodes'] = [
     icon: Wrench,
     kinds: ['agent', 'nibfin'],
   },
-  { id: 'ci', title: 'CI', detail: 'required checks', icon: ListChecks, kinds: ['github'] },
   { id: 'review', title: 'Review', detail: 'review against the Shape', icon: Search, kinds: ['agent'] },
   {
     id: 'merge',
@@ -85,7 +83,6 @@ const steps: DiagramSpec['nodes'] = [
     icon: GitMerge,
     kinds: ['github', 'person'],
   },
-  { id: 'cd', title: 'CD', detail: 'CD runs pass', icon: Rocket, kinds: ['github'] },
   {
     id: 'delivered',
     title: 'Delivered',
@@ -102,5 +99,5 @@ export const issueFlow: DiagramSpec = {
   edges: steps.slice(1).map((step, i) => ({ from: steps[i].id, to: step.id })),
   kinds,
   kindsTitle: 'Who acts',
-  wrap: 4,
+  wrap: 3,
 }

@@ -113,7 +113,11 @@ Collaborators only. GitHub offers this only in the web UI.
    example yourself. Only the first Assignee counts.
 
 Nibfin then shapes the Issue, delivers it as a pull request, reviews and merges
-it, and closes it with `delivered` once CD passes. Follow it with:
+it, and closes it with `delivered` when the pull request merges.
+[How it works](../how-it-works/) also covers the
+[verification line](../how-it-works/#the-verification-line) you can declare with
+`verify`, and [traditional mode](../how-it-works/#traditional-mode), which waits for
+CI and CD. Follow it with:
 
 ```sh
 gh nibfin status -R OWNER/REPO

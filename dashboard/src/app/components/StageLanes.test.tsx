@@ -33,7 +33,7 @@ describe('StageLanes', () => {
       'Writer',
       'Acceptor',
       'reviewer',
-      'GitHub (CI, merge, CD)',
+      'GitHub (merge)',
     ])
     const p = layoutDiagram(stageLanes, 'TB')
     expect(p.groups.map((g) => g.id)).toEqual(stageLanes.groups!.map((g) => g.id))
@@ -49,15 +49,13 @@ describe('StageLanes', () => {
       'validate',
       'implement',
       'accept',
-      'checks',
       'review',
       'merge',
-      'cd',
       'closed',
     ])
   })
 
-  it('labels every hand-off and the five paths back', () => {
+  it('labels every hand-off and the four paths back', () => {
     for (const e of stageLanes.edges) expect(e.label, `${e.from} -> ${e.to}`).toBeTruthy()
     const order = layoutDiagram(stageLanes, 'TB').order
     const backs = stageLanes.edges
@@ -68,8 +66,15 @@ describe('StageLanes', () => {
       ['Implement', 'Write the Shape', 'Shape wrong, with the reason'],
       ['Accept', 'Implement', 'defects'],
       ['Review', 'Implement', 'problems'],
-      ['CD runs', 'Implement', 'failure, new fix branch'],
     ])
+  })
+
+  it('shows the default mode, with no CI or CD wait', () => {
+    expect(stageLanes.nodes.map((n) => n.id)).not.toContain('checks')
+    expect(stageLanes.nodes.map((n) => n.id)).not.toContain('cd')
+    expect(stageLanes.edges).toContainEqual({ from: 'accept', to: 'review', label: 'pass, pull request' })
+    expect(stageLanes.edges).toContainEqual({ from: 'merge', to: 'closed', label: 'merged, delivered comment' })
+    expect(JSON.stringify(stageLanes)).not.toMatch(/\b(CI|CD)\b/)
   })
 
   it('names the artifacts handed over', () => {
