@@ -1,5 +1,6 @@
 // Fictional entries of GET /api/commands for the screenshot specs, in its
-// shape (the argument schema of #347).
+// shape: each command with its flags and positional arguments, and the request
+// field each one fills (the argument schema of #347).
 
 const providerArg = { name: 'provider', required: true, repeatable: false, allowed: ['claude', 'codex'], param: 'provider' }
 const yes = { name: 'yes', shorthand: 'y', type: 'bool', default: 'false', usage: 'apply without asking for confirmation', required: false }
