@@ -8,7 +8,8 @@ package runners
 //
 //   - NIBFIN_HOST_DIR, ${XDG_DATA_HOME:-$HOME/.local/share}/nibfin/host/U,
 //     holds settings.json (written by gh nibfin, read once by nibfin-host at
-//     start) and host-key (mode 0600, the key the Worker gave the host);
+//     start), host-key (mode 0600, the key the Worker gave the host) and, for
+//     each other Worker the host serves, its key in host-keys/<connection id>;
 //   - the rootless Podman quadlet
 //     ${XDG_CONFIG_HOME:-$HOME/.config}/containers/systemd/nibfin-host-U.container
 //     gives the systemd user service nibfin-host-U.service, whose container
@@ -538,6 +539,87 @@ func (s *HostSettings) Equal(o *HostSettings) bool {
 	return s != nil && o != nil && bytes.Equal(s.Encode(), o.Encode())
 }
 
+// connectionsField is the settings field with the host's connections to
+// other Workers than worker, each with its own host key (nibfin-core
+// src/host/README.md). It is stored with the kept fields, so every rewrite of
+// settings.json keeps it.
+const connectionsField = "connections"
+
+// connectionID is a connection id nibfin-host accepts. It names the key file
+// host-keys/<id>, so nothing else is used in a path.
+var connectionID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+
+// Connection is one named connection of settings.json.
+type Connection struct {
+	ID     string `json:"id"`
+	Worker string `json:"worker"`
+	User   int64  `json:"user"`
+}
+
+// SameWorker reports whether two Worker URLs name one origin.
+func SameWorker(a, b string) bool {
+	origin := func(s string) string {
+		return strings.TrimSuffix(strings.TrimSuffix(strings.ToLower(s), "/"), ":443")
+	}
+	return origin(a) == origin(b)
+}
+
+// connectionEntries are the connections as stored, in their order.
+func (s *HostSettings) connectionEntries() ([]json.RawMessage, []Connection, error) {
+	raw, ok := s.extra[connectionsField]
+	if !ok {
+		return nil, nil, nil
+	}
+	var entries []json.RawMessage
+	if err := json.Unmarshal(raw, &entries); err != nil || entries == nil {
+		return nil, nil, errors.New("connections: not a list")
+	}
+	out := make([]Connection, len(entries))
+	for i, e := range entries {
+		if err := json.Unmarshal(e, &out[i]); err != nil || !connectionID.MatchString(out[i].ID) || out[i].Worker == "" {
+			return nil, nil, fmt.Errorf("connections[%d]: not a connection with an id and a worker", i)
+		}
+	}
+	return entries, out, nil
+}
+
+// Connections are the named connections, in their order.
+func (s *HostSettings) Connections() ([]Connection, error) {
+	_, c, err := s.connectionEntries()
+	return c, err
+}
+
+// AddConnection appends c and leaves every other entry as it is. It refuses
+// what would stop nibfin-host: a second connection to one Worker, the
+// default included, or an id already used, without regard to case.
+func (s *HostSettings) AddConnection(c Connection) error {
+	entries, have, err := s.connectionEntries()
+	if err != nil {
+		return err
+	}
+	if !connectionID.MatchString(c.ID) {
+		return fmt.Errorf("connections: %q is not a connection id", c.ID)
+	}
+	if SameWorker(s.Worker, c.Worker) {
+		return fmt.Errorf("connections: %s is the host's default Worker", c.Worker)
+	}
+	for _, x := range have {
+		if strings.EqualFold(x.ID, c.ID) || SameWorker(x.Worker, c.Worker) {
+			return fmt.Errorf("connections: %s already has the id %s", x.Worker, x.ID)
+		}
+	}
+	e, err := json.Marshal(c)
+	if err != nil {
+		return err
+	}
+	raw, err := json.Marshal(append(entries, e))
+	if err != nil {
+		return err
+	}
+	s.Set(connectionsField, raw)
+	return nil
+}
+
 // QuadletSpec is what the quadlet unit of one instance names.
 type QuadletSpec struct {
 	User   int64
@@ -604,6 +686,28 @@ type HostStatus struct {
 	Verification *SlotCount `json:"verification"`
 	Jobs         []HostJob  `json:"jobs"`
 	UpdatedAt    string     `json:"updatedAt"`
+	// Connections are the links to the named connections' Workers; nil
+	// without any, or from an image that does not serve them.
+	Connections []ConnectionStatus `json:"connections"`
+}
+
+// ConnectionStatus is the link of one named connection.
+type ConnectionStatus struct {
+	ID     string `json:"id"`
+	Worker struct {
+		State string `json:"state"`
+	} `json:"worker"`
+}
+
+// Connection is the link of the connection id; ok is false when the status
+// does not list it.
+func (s HostStatus) Connection(id string) (ConnectionStatus, bool) {
+	for _, c := range s.Connections {
+		if c.ID == id {
+			return c, true
+		}
+	}
+	return ConnectionStatus{}, false
 }
 
 // SlotCount is a number of slots, one provider's or the verification ones,

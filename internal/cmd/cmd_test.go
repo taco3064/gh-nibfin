@@ -99,7 +99,7 @@ func TestHelp(t *testing.T) {
 	if code != 0 || !strings.Contains(stdout, "gh nibfin") {
 		t.Fatalf("exit %d, help %q", code, stdout)
 	}
-	for _, c := range []string{"runner", "login", "init", "upgrade", "status", "pause", "resume", "dashboard"} {
+	for _, c := range []string{"runner", "host", "login", "init", "upgrade", "status", "pause", "resume", "dashboard"} {
 		if !strings.Contains(stdout, c) {
 			t.Errorf("help lists no %s", c)
 		}
@@ -110,8 +110,11 @@ func TestFlagPlacement(t *testing.T) {
 	var j bool
 	root := newRoot(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{}, &j)
 	want := map[string][]string{
-		"runner add":    {"count", "org", "verification-slots", "worker", "yes"},
+		"runner add":    {"code", "count", "org", "verification-slots", "worker", "yes"},
 		"runner remove": {"count", "delete-login", "yes"},
+		"host code":     {"org", "yes"},
+		"host list":     {"json", "org"},
+		"host revoke":   {"org", "yes"},
 		"login":         {},
 		"init":          {"repo", "yes"},
 		"upgrade":       {"repo", "yes"},

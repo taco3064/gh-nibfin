@@ -15,17 +15,23 @@ import (
 // of the instance (runners.HostKey): the GitHub user id, digits only, with
 // "-<profile>" after it for a test profile.
 const (
-	// nfWriteScript writes stdin as the instance file $2 (settings.json or
-	// host-key), readable by the user only, atomically.
+	// nfWriteScript writes stdin as the instance file $2 (settings.json,
+	// host-key or host-keys/<connection id>), readable by the user only,
+	// atomically.
 	nfWriteScript = `set -e
 umask 077
 d="${XDG_DATA_HOME:-$HOME/.local/share}/nibfin/host/$1"
-mkdir -p "$d"
+mkdir -p "$(dirname "$d/$2")"
 cat > "$d/$2.tmp"
 mv -f "$d/$2.tmp" "$d/$2"
 `
 	// nfKeyReadScript prints the host key.
 	nfKeyReadScript = `cat "${XDG_DATA_HOME:-$HOME/.local/share}/nibfin/host/$1/host-key"
+`
+	// nfConnectionKeyScript prints the host key of the connection $2, and
+	// nothing when it has none.
+	nfConnectionKeyScript = `f="${XDG_DATA_HOME:-$HOME/.local/share}/nibfin/host/$1/host-keys/$2"
+if [ -f "$f" ]; then cat "$f"; fi
 `
 	// nfKeyDeleteScript deletes the host key.
 	nfKeyDeleteScript = `rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/nibfin/host/$1/host-key"

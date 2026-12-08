@@ -42,6 +42,9 @@ var ops = dashboard.Ops{
 	Pause:        op.Pause,
 	Resume:       op.Resume,
 	Setup:        setup.New,
+	HostCode:     setup.HostCode,
+	HostList:     setup.HostList,
+	HostRevoke:   setup.HostRevoke,
 }
 
 // The login, its checks and status run the image of the Jobs by digest, and
@@ -152,12 +155,15 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 
 	var addCount int
 	var addYes bool
-	var addOrg, addWorker string
+	var addOrg, addWorker, addCode string
 	var addVerification optionalInt
 	runnerAdd := &cobra.Command{
-		Use:   "add <claude|codex>",
-		Short: "Add Runners for a provider on this host",
-		Long: "Add Runners for a provider on this host (the Linux host, or the podman machine VM).\n\n" +
+		Use:   "add <claude|codex> | --worker URL --code CODE",
+		Short: "Add Runners on this host, or connect it to a Worker to host",
+		Long: "Add Runners for a provider on this host (the Linux host, or the podman machine VM).\n" +
+			"It has two forms:\n\n" +
+			"  runner add <claude|codex> [--count N] [--verification-slots N] [--org ORG [--worker URL]]\n" +
+			"  runner add --worker URL --code CODE\n\n" +
 			"A Runner is one agent slot of nibfin-host: runner add adds --count slots for the provider to\n" +
 			"the nibfin-host of your gh user. Run gh nibfin setup first (once per account), or give --org.\n" +
 			"Without setup, --org or a nibfin-host of yours already on this host, runner add stops before\n" +
@@ -183,12 +189,29 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			"registered with is refused while it has Runners: remove them first, then add again.\n\n" +
 			"A provider's model in nibfin-host's settings.json applies to every kind of work of that\n" +
 			"provider's Runners on this host, ahead of the repository's models entry in .nibfin.json;\n" +
-			"restart nibfin-host after changing it.",
+			"restart nibfin-host after changing it.\n\n" +
+			"With --worker and --code this host serves another Worker as a hosting operator: the code\n" +
+			"comes from that Worker's owner (gh nibfin host code) and works once, within one hour. Your\n" +
+			"nibfin-host must already be installed here (runner add <claude|codex>), otherwise it stops\n" +
+			"with no_runners. It registers the host under its name with the code, never sending your gh\n" +
+			"token there, keeps the key only in host-keys/<connection id> (mode 0600), adds one\n" +
+			"connection to settings.json and restarts nibfin-host. That connection runs verification\n" +
+			"jobs only; your own Worker, other connections and settings are kept. It takes no provider,\n" +
+			"--org, --verification-slots or other --count. A nibfin-host image that serves connections\n" +
+			"is needed; gh nibfin upgrade updates it. When a run lost the key (the code is then spent),\n" +
+			"the owner revokes the host (gh nibfin host revoke) and gives a new code.",
 		RunE: func(c *cobra.Command, args []string) error {
 			if err := checkCount(addCount); err != nil {
 				return err
 			}
-			p := op.RunnerAddParams{Provider: args[0], Count: addCount, Org: addOrg, Worker: addWorker}
+			// An empty --code would read as the form that adds Runners.
+			if c.Flags().Changed("code") && addCode == "" {
+				return op.Errorf(op.CodeInvalidArgument, "--code is empty")
+			}
+			p := op.RunnerAddParams{Count: addCount, Org: addOrg, Worker: addWorker, Code: addCode}
+			if len(args) == 1 {
+				p.Provider = args[0]
+			}
 			if c.Flags().Changed("verification-slots") {
 				p.VerificationSlots = addVerification.n
 			}
@@ -196,17 +219,99 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			return run(c, ops.RunnerAdd(p), addYes)
 		},
 	}
-	declareArgs(runnerAdd, providerArg(true))
+	declareArgs(runnerAdd, providerArg(false))
 	declareAPI(runnerAdd, "runner-add")
 	runnerAdd.Flags().IntVar(&addCount, "count", op.DefaultRunnerAddCount, "number of Runners")
 	declareParam(runnerAdd, "count", "count")
 	runnerAdd.Flags().StringVar(&addOrg, "org", "", "register with this organization's Nibfin Worker (you are an active member)")
 	declareParam(runnerAdd, "org", "org")
-	runnerAdd.Flags().StringVar(&addWorker, "worker", "", "the organization's Nibfin Worker URL, given once with --org when your gists have no record of it")
+	runnerAdd.Flags().StringVar(&addWorker, "worker", "", "the organization's Nibfin Worker URL, given once with --org when your gists have no record of it; with --code, the Worker URL to host")
 	declareParam(runnerAdd, "worker", "worker")
 	runnerAdd.Flags().Var(&addVerification, "verification-slots", "verification slots of this host's nibfin-host, apart from Runners (default 1 on a new host; without the flag the current count is kept)")
 	declareParam(runnerAdd, "verification-slots", "verificationSlots")
+	runnerAdd.Flags().StringVar(&addCode, "code", "", "one-time host registration code of the --worker owner: connect this host's nibfin-host to that Worker for verification jobs, adding no Runners")
+	declareParam(runnerAdd, "code", "code")
 	addYesFlag(runnerAdd, &addYes)
+
+	hostCmd := &cobra.Command{
+		Use:   "host",
+		Short: "Manage the hosts registered to your Nibfin Worker",
+		// As for runner: a missing or unknown subcommand fails.
+		RunE: func(c *cobra.Command, _ []string) error {
+			return op.Errorf(op.CodeInvalidArgument, "%q requires a subcommand: code, list or revoke", c.CommandPath())
+		},
+	}
+	declareArgs(hostCmd)
+	// Each host command acts on the caller's Worker, or with --org on an
+	// organization's.
+	addHostOrgFlag := func(c *cobra.Command, v *string) {
+		c.Flags().StringVar(v, "org", "", "the Nibfin Worker of this organization, which you are an active admin of (default: your own)")
+		declareParam(c, "org", "org")
+	}
+	const ownerNote = "\n\nThe Worker is found in the record gh nibfin setup wrote into your secret gist; it needs\n" +
+		"no Cloudflare sign-in. Only the Worker's owner, or with --org an active admin, can run it."
+
+	var codeOrg string
+	var codeYes bool
+	hostCode := &cobra.Command{
+		Use:   "code",
+		Short: "Create a one-time host registration code",
+		Long: "Create a one-time registration code of your Nibfin Worker and show it, with its expiry\n" +
+			"and the command the hosting operator runs. The code works once, within one hour. It is\n" +
+			"shown only in this result: gh nibfin stores it nowhere. The operator does not need to be a\n" +
+			"member of your organization. A host registered with it runs verification jobs only." + ownerNote,
+		RunE: func(c *cobra.Command, _ []string) error {
+			return run(c, ops.HostCode(setup.HostCodeParams{Org: codeOrg}), codeYes)
+		},
+	}
+	declareArgs(hostCode)
+	declareAPI(hostCode, "host-code")
+	addHostOrgFlag(hostCode, &codeOrg)
+	addYesFlag(hostCode, &codeYes)
+
+	var listOrg string
+	hostList := &cobra.Command{
+		Use:   "list",
+		Short: "List the hosts registered to your Nibfin Worker",
+		Long: "List every host registered to your Nibfin Worker: <user id>:<name>, the login that\n" +
+			"registered it (or created its code), code or gh for how it registered, online or offline,\n" +
+			"and when it was created. It only reads." + ownerNote,
+		RunE: func(c *cobra.Command, _ []string) error {
+			_, res, err := op.ReadBack(c.Context(), ops.HostList(setup.HostListParams{Org: listOrg}))
+			if err != nil {
+				return err
+			}
+			if *jsonOut {
+				writeResult(stdout, res, true)
+			} else {
+				writeHosts(stdout, res)
+			}
+			return nil
+		},
+	}
+	declareArgs(hostList)
+	declareAPI(hostList, "host-list")
+	addHostOrgFlag(hostList, &listOrg)
+	addJSONFlag(hostList, jsonOut)
+
+	var revokeOrg string
+	var revokeYes bool
+	hostRevoke := &cobra.Command{
+		Use:   "revoke <user id>:<name>",
+		Short: "Revoke a host of your Nibfin Worker",
+		Long: "Revoke a host registered to your Nibfin Worker, named as gh nibfin host list shows it.\n" +
+			"Its key stops working, the Worker closes its connections and queues its unfinished jobs\n" +
+			"again. A host that is already gone needs no change. Revoking this machine's own host stops\n" +
+			"its link until runner add registers it again." + ownerNote,
+		RunE: func(c *cobra.Command, args []string) error {
+			return run(c, ops.HostRevoke(setup.HostRevokeParams{Org: revokeOrg, Host: args[0]}), revokeYes)
+		},
+	}
+	declareArgs(hostRevoke, dashboard.Arg{Name: "host", Required: true, Param: "host"})
+	declareAPI(hostRevoke, "host-revoke")
+	addHostOrgFlag(hostRevoke, &revokeOrg)
+	addYesFlag(hostRevoke, &revokeYes)
+	hostCmd.AddCommand(hostCode, hostList, hostRevoke)
 
 	var removeCount int
 	var removeYes, deleteLogin bool
@@ -561,7 +666,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	dashboard.Flags().IntVar(&port, "port", 0, "port to listen on (default: any free port)")
 	dashboard.Flags().BoolVar(&noBrowser, "no-browser", false, "do not open a browser")
 
-	root.AddCommand(setupCmd, runner, login, initCmd, upgradeCmd, statusCmd, pause, resume, dashboard)
+	root.AddCommand(setupCmd, runner, hostCmd, login, initCmd, upgradeCmd, statusCmd, pause, resume, dashboard)
 	root.SetContext(context.Background())
 	return root
 }
@@ -648,6 +753,18 @@ func writeResult(w io.Writer, r op.Result, asJSON bool) {
 		return
 	}
 	writeNotes(w, notes)
+}
+
+// writeHosts prints host list: one line per host of the Worker.
+func writeHosts(w io.Writer, r op.Result) {
+	hosts, _ := r["hosts"].([]setup.RegisteredHost)
+	for _, h := range hosts {
+		fmt.Fprintln(w, h.ID()+"  "+h.Line())
+	}
+	notes, _ := r[op.ResultNotes].([]string)
+	for _, n := range notes {
+		fmt.Fprintln(w, n)
+	}
 }
 
 // watchPerson keeps the Dashboard's person view current over the same
