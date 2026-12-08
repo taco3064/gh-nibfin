@@ -756,7 +756,7 @@ test('the Setup and CLI sections open with a summary and fold advanced detail', 
 test('the Setup and CLI pages link to anchors that exist', async ({ page }) => {
   const errors = await open(page, 'cli/', 'dark', 1280)
   const cliIds = await page.locator('[id]').evaluateAll((els) => els.map((e) => e.id))
-  await expect(page.locator('[data-command="runner add"] [data-slot=usage]')).toContainText('gh nibfin runner add <claude|codex>')
+  await expect(page.locator('[data-command="runner add"] [data-slot=usage]')).toContainText('gh nibfin runner add [claude|codex]')
   const cliLocal = await page.locator('.sl-markdown-content a[href^="#"]').evaluateAll((as) => as.map((a) => a.getAttribute('href')!.slice(1)))
   expect(cliLocal.length).toBeGreaterThan(0)
   for (const id of cliLocal) expect(cliIds).toContain(id)
