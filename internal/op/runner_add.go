@@ -19,8 +19,13 @@ type RunnerAddParams struct {
 	// caller is an active member of.
 	Org string `json:"org,omitempty"`
 	// Worker is the organization's Worker URL, for a member who cannot read
-	// the record in the admin's gist; it needs Org.
+	// the record in the admin's gist, given with Org; or with Code the URL of
+	// the customer's Worker to host.
 	Worker string `json:"worker,omitempty"`
+	// Code is a one-time host registration code of the Worker's owner. With
+	// it runner add adds no Runners: it connects this host's nibfin-host to
+	// Worker as a hosting connection. It is never part of a plan or an error.
+	Code string `json:"code,omitempty"`
 	// VerificationSlots sets how many verification slots the host's
 	// nibfin-host has, apart from Runners; nil keeps the current count.
 	VerificationSlots *int       `json:"verificationSlots,omitempty"`
@@ -63,6 +68,9 @@ type runnerAdd struct {
 
 func (a *runnerAdd) validate() error {
 	p, ok := lookupProvider(a.p.Provider)
+	if a.p.Provider == "" {
+		return Errorf(CodeInvalidArgument, "runner add needs a provider (claude or codex), or --worker with --code")
+	}
 	if !ok {
 		return Errorf(CodeInvalidArgument, "unknown provider %q; use claude or codex", a.p.Provider)
 	}

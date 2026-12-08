@@ -94,7 +94,7 @@ func newNFFake(t *testing.T, f *fakeHost) *nfFake {
 }
 
 var nfScripts = map[string]bool{runners.HostReadScript: true, nfWriteScript: true, nfKeyReadScript: true, nfKeyDeleteScript: true, nfUnitScript: true,
-	nfUnitRemoveScript: true, nfSocketScript: true, nfServiceScript: true, nfStatusScript: true, nfLeftoverScript: true, nfLogScript: true}
+	nfUnitRemoveScript: true, nfSocketScript: true, nfServiceScript: true, nfStatusScript: true, nfLeftoverScript: true, nfLogScript: true, nfConnectionKeyScript: true}
 
 func (n *nfFake) Shell(ctx context.Context, script string, args ...string) *exec.Cmd {
 	if script == probeScript && n.linger {
@@ -190,6 +190,17 @@ type fakeSide struct {
 	workerErr error
 	image     string
 	queries   []WorkerQuery
+	// hosting is the customer's Worker of the registration code form.
+	hosting    *fakeHosting
+	hostingErr error
+}
+
+func (s *fakeSide) HostingWorker(url string) (HostingWorker, error) {
+	if s.hostingErr != nil {
+		return nil, s.hostingErr
+	}
+	s.hosting.url = url
+	return s.hosting, nil
 }
 
 func (s *fakeSide) Caller(context.Context) (Caller, error) { return s.caller, s.callerErr }

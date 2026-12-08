@@ -24,6 +24,98 @@
     "args": []
   },
   {
+    "path": "host",
+    "short": "Manage the hosts registered to your Nibfin Worker",
+    "long": "",
+    "flags": [],
+    "args": []
+  },
+  {
+    "path": "host code",
+    "api": "host-code",
+    "short": "Create a one-time host registration code",
+    "long": "Create a one-time registration code of your Nibfin Worker and show it, with its expiry\nand the command the hosting operator runs. The code works once, within one hour. It is\nshown only in this result: gh nibfin stores it nowhere. The operator does not need to be a\nmember of your organization. A host registered with it runs verification jobs only.\n\nThe Worker is found in the record gh nibfin setup wrote into your secret gist; it needs\nno Cloudflare sign-in. Only the Worker's owner, or with --org an active admin, can run it.",
+    "flags": [
+      {
+        "name": "org",
+        "shorthand": "",
+        "type": "string",
+        "default": "",
+        "usage": "the Nibfin Worker of this organization, which you are an active admin of (default: your own)",
+        "required": false,
+        "param": "org"
+      },
+      {
+        "name": "yes",
+        "shorthand": "",
+        "type": "bool",
+        "default": "false",
+        "usage": "apply the plan without asking to confirm",
+        "required": false
+      }
+    ],
+    "args": []
+  },
+  {
+    "path": "host list",
+    "api": "host-list",
+    "short": "List the hosts registered to your Nibfin Worker",
+    "long": "List every host registered to your Nibfin Worker: <user id>:<name>, the login that\nregistered it (or created its code), code or gh for how it registered, online or offline,\nand when it was created. It only reads.\n\nThe Worker is found in the record gh nibfin setup wrote into your secret gist; it needs\nno Cloudflare sign-in. Only the Worker's owner, or with --org an active admin, can run it.",
+    "flags": [
+      {
+        "name": "json",
+        "shorthand": "",
+        "type": "bool",
+        "default": "false",
+        "usage": "print the result as JSON",
+        "required": false
+      },
+      {
+        "name": "org",
+        "shorthand": "",
+        "type": "string",
+        "default": "",
+        "usage": "the Nibfin Worker of this organization, which you are an active admin of (default: your own)",
+        "required": false,
+        "param": "org"
+      }
+    ],
+    "args": []
+  },
+  {
+    "path": "host revoke",
+    "api": "host-revoke",
+    "short": "Revoke a host of your Nibfin Worker",
+    "long": "Revoke a host registered to your Nibfin Worker, named as gh nibfin host list shows it.\nIts key stops working, the Worker closes its connections and queues its unfinished jobs\nagain. A host that is already gone needs no change. Revoking this machine's own host stops\nits link until runner add registers it again.\n\nThe Worker is found in the record gh nibfin setup wrote into your secret gist; it needs\nno Cloudflare sign-in. Only the Worker's owner, or with --org an active admin, can run it.",
+    "flags": [
+      {
+        "name": "org",
+        "shorthand": "",
+        "type": "string",
+        "default": "",
+        "usage": "the Nibfin Worker of this organization, which you are an active admin of (default: your own)",
+        "required": false,
+        "param": "org"
+      },
+      {
+        "name": "yes",
+        "shorthand": "",
+        "type": "bool",
+        "default": "false",
+        "usage": "apply the plan without asking to confirm",
+        "required": false
+      }
+    ],
+    "args": [
+      {
+        "name": "host",
+        "required": true,
+        "repeatable": false,
+        "param": "host"
+      }
+    ]
+  },
+  {
     "path": "init",
     "api": "init",
     "short": "Set up Nibfin in a repository",
@@ -146,9 +238,18 @@
   {
     "path": "runner add",
     "api": "runner-add",
-    "short": "Add Runners for a provider on this host",
-    "long": "Add Runners for a provider on this host (the Linux host, or the podman machine VM).\n\nA Runner is one agent slot of nibfin-host: runner add adds --count slots for the provider to\nthe nibfin-host of your gh user. Run gh nibfin setup first (once per account), or give --org.\nWithout setup, --org or a nibfin-host of yours already on this host, runner add stops before\nany write with worker_missing; on a stopped podman machine without setup or --org it stops\nwith machine_stopped: start the machine or give --org.\n\nThe first run installs nibfin-host from the latest attested image as a rootless Podman\nquadlet, the systemd user service nibfin-host-<user id>.service (unit\n~/.config/containers/systemd/nibfin-host-<user id>.container; settings and host key in\n~/.local/share/nibfin/host/<user id>, under XDG_CONFIG_HOME and XDG_DATA_HOME when set),\nenables podman.socket and linger so it runs after logout and reboot, and registers the host\nwith your Nibfin Worker using the gh login. The Worker comes from the record gh nibfin setup\nwrote into your secret gist, so no Cloudflare sign-in is needed. The host key goes only into\nhost-key (mode 0600).\nEach GitHub user on the host has their own nibfin-host; they never replace each other.\nA Podman without Quadlet stops runner add before any write: install or upgrade Podman.\nSettings you added, such as a provider's model, limits or other providers, are kept.\n--verification-slots sets how many verification slots the nibfin-host has, apart from\nRunners (0 to 64): without it the current count is kept, and a new host has 1.\n\nWith --org ORG the host registers with the organization's Worker, which accepts active\nmembers: an admin who ran setup --org finds it in their gist; a member gives its URL once\nwith --worker https://nibfin-<organization id>.<subdomain>.workers.dev, which is kept in\nthis host's settings and reused. Another Worker than the one this host's nibfin-host is\nregistered with is refused while it has Runners: remove them first, then add again.\n\nA provider's model in nibfin-host's settings.json applies to every kind of work of that\nprovider's Runners on this host, ahead of the repository's models entry in .nibfin.json;\nrestart nibfin-host after changing it.",
+    "short": "Add Runners on this host, or connect it to a Worker to host",
+    "long": "Add Runners for a provider on this host (the Linux host, or the podman machine VM).\nIt has two forms:\n\n  runner add <claude|codex> [--count N] [--verification-slots N] [--org ORG [--worker URL]]\n  runner add --worker URL --code CODE\n\nA Runner is one agent slot of nibfin-host: runner add adds --count slots for the provider to\nthe nibfin-host of your gh user. Run gh nibfin setup first (once per account), or give --org.\nWithout setup, --org or a nibfin-host of yours already on this host, runner add stops before\nany write with worker_missing; on a stopped podman machine without setup or --org it stops\nwith machine_stopped: start the machine or give --org.\n\nThe first run installs nibfin-host from the latest attested image as a rootless Podman\nquadlet, the systemd user service nibfin-host-<user id>.service (unit\n~/.config/containers/systemd/nibfin-host-<user id>.container; settings and host key in\n~/.local/share/nibfin/host/<user id>, under XDG_CONFIG_HOME and XDG_DATA_HOME when set),\nenables podman.socket and linger so it runs after logout and reboot, and registers the host\nwith your Nibfin Worker using the gh login. The Worker comes from the record gh nibfin setup\nwrote into your secret gist, so no Cloudflare sign-in is needed. The host key goes only into\nhost-key (mode 0600).\nEach GitHub user on the host has their own nibfin-host; they never replace each other.\nA Podman without Quadlet stops runner add before any write: install or upgrade Podman.\nSettings you added, such as a provider's model, limits or other providers, are kept.\n--verification-slots sets how many verification slots the nibfin-host has, apart from\nRunners (0 to 64): without it the current count is kept, and a new host has 1.\n\nWith --org ORG the host registers with the organization's Worker, which accepts active\nmembers: an admin who ran setup --org finds it in their gist; a member gives its URL once\nwith --worker https://nibfin-<organization id>.<subdomain>.workers.dev, which is kept in\nthis host's settings and reused. Another Worker than the one this host's nibfin-host is\nregistered with is refused while it has Runners: remove them first, then add again.\n\nA provider's model in nibfin-host's settings.json applies to every kind of work of that\nprovider's Runners on this host, ahead of the repository's models entry in .nibfin.json;\nrestart nibfin-host after changing it.\n\nWith --worker and --code this host serves another Worker as a hosting operator: the code\ncomes from that Worker's owner (gh nibfin host code) and works once, within one hour. Your\nnibfin-host must already be installed here (runner add <claude|codex>), otherwise it stops\nwith no_runners. It registers the host under its name with the code, never sending your gh\ntoken there, keeps the key only in host-keys/<connection id> (mode 0600), adds one\nconnection to settings.json and restarts nibfin-host. That connection runs verification\njobs only; your own Worker, other connections and settings are kept. It takes no provider,\n--org, --verification-slots or other --count. A nibfin-host image that serves connections\nis needed; gh nibfin upgrade updates it. When a run lost the key (the code is then spent),\nthe owner revokes the host (gh nibfin host revoke) and gives a new code.",
     "flags": [
+      {
+        "name": "code",
+        "shorthand": "",
+        "type": "string",
+        "default": "",
+        "usage": "one-time host registration code of the --worker owner: connect this host's nibfin-host to that Worker for verification jobs, adding no Runners",
+        "required": false,
+        "param": "code"
+      },
       {
         "name": "count",
         "shorthand": "",
@@ -181,7 +282,7 @@
         "shorthand": "",
         "type": "string",
         "default": "",
-        "usage": "the organization's Nibfin Worker URL, given once with --org when your gists have no record of it",
+        "usage": "the organization's Nibfin Worker URL, given once with --org when your gists have no record of it; with --code, the Worker URL to host",
         "required": false,
         "param": "worker"
       },
@@ -197,7 +298,7 @@
     "args": [
       {
         "name": "provider",
-        "required": true,
+        "required": false,
         "repeatable": false,
         "allowed": [
           "claude",

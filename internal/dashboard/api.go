@@ -40,7 +40,9 @@ func (s *server) build(command string, r *http.Request, ia *interactor) (op.Oper
 		if err := decode(r, &p); err != nil {
 			return nil, http.StatusBadRequest, err
 		}
-		if p.Count == 0 {
+		// The registration code form adds no Runners, so it has no count to
+		// default.
+		if p.Count == 0 && p.Code == "" {
 			p.Count = op.DefaultRunnerAddCount
 		}
 		p.Interact = ia
@@ -65,6 +67,24 @@ func (s *server) build(command string, r *http.Request, ia *interactor) (op.Oper
 		}
 		p.Interact = ia
 		return ops.Setup(p), 0, nil
+	case "host-code":
+		var p setup.HostCodeParams
+		if err := decode(r, &p); err != nil {
+			return nil, http.StatusBadRequest, err
+		}
+		return ops.HostCode(p), 0, nil
+	case "host-list":
+		var p setup.HostListParams
+		if err := decode(r, &p); err != nil {
+			return nil, http.StatusBadRequest, err
+		}
+		return ops.HostList(p), 0, nil
+	case "host-revoke":
+		var p setup.HostRevokeParams
+		if err := decode(r, &p); err != nil {
+			return nil, http.StatusBadRequest, err
+		}
+		return ops.HostRevoke(p), 0, nil
 	case "init":
 		var p initrepo.Params
 		if err := decode(r, &p); err != nil {

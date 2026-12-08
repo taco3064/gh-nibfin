@@ -33,6 +33,9 @@ type Ops struct {
 	Pause        func(op.IssuesParams) op.Operation
 	Resume       func(op.ResumeParams) op.Operation
 	Setup        func(setup.Params) op.Operation
+	HostCode     func(setup.HostCodeParams) op.Operation
+	HostList     func(setup.HostListParams) op.Operation
+	HostRevoke   func(setup.HostRevokeParams) op.Operation
 }
 
 // Options configure Serve.

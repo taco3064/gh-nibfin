@@ -16,6 +16,10 @@ type NibfinSide interface {
 	Caller(ctx context.Context) (Caller, error)
 	// Worker finds the Worker a host registers with (see WorkerQuery).
 	Worker(ctx context.Context, q WorkerQuery) (HostWorker, error)
+	// HostingWorker is the Worker at url that a hosting operator registers
+	// this host with by a registration code. url must be a Nibfin Worker
+	// URL; the gh token is never sent to it.
+	HostingWorker(url string) (HostingWorker, error)
 	// Image is the latest attested Nibfin image, pinned to its digest.
 	Image(ctx context.Context) (string, error)
 }
@@ -56,4 +60,19 @@ type HostWorker interface {
 	// Revoke revokes key; a key the Worker no longer knows counts as
 	// revoked.
 	Revoke(ctx context.Context, key string) error
+}
+
+// HostingWorker is a customer's Nibfin Worker as a hosting operator's host
+// sees it. The code and the host key are never logged or returned in an
+// error.
+type HostingWorker interface {
+	// URL is the Worker's origin.
+	URL() string
+	// OwnerID is the id of the account or organization the URL names.
+	OwnerID() int64
+	// CheckInWithCode registers the host name with a one-time registration
+	// code and returns the host key. It is sent once.
+	CheckInWithCode(ctx context.Context, name, code string) (string, error)
+	// KeyValid reports whether the Worker accepts key.
+	KeyValid(ctx context.Context, key string) (bool, error)
 }

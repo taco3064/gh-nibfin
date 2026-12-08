@@ -16,7 +16,8 @@ import (
 // This file is what runner add and runner remove need from the Worker side
 // (Proposal R5.29, R5.32, R5.89, R5.91): the current gh user, the Worker a
 // host registers with, and the Worker's host endpoints (nibfin-core
-// src/worker/README.md). It implements op.NibfinSide.
+// src/worker/README.md). It implements op.NibfinSide; hostcodes.go adds the
+// hosting Worker of the registration code form.
 
 // HostSide implements op.NibfinSide; internal/cmd sets op.Nibfin to it.
 type HostSide struct{}
@@ -149,6 +150,11 @@ func (h hostWorker) URL() string { return h.w.base }
 // maxHostKey bounds the host key the Worker may return.
 const maxHostKey = 4096
 
+// usableKey reports whether k can be kept as a host key and sent in a header.
+func usableKey(k string) bool {
+	return k != "" && len(k) <= maxHostKey && !strings.ContainsFunc(k, func(c rune) bool { return c <= ' ' || c == 0x7f })
+}
+
 // CheckIn is POST /hosts {name}. The host id is <user id>:<name>, so a host
 // already registered gets a new key and its old one stops.
 func (h hostWorker) CheckIn(ctx context.Context, name string) (string, error) {
@@ -159,7 +165,7 @@ func (h hostWorker) CheckIn(ctx context.Context, name string) (string, error) {
 	if err := h.w.send(ctx, http.MethodPost, "/hosts", h.w.token, map[string]string{"name": name}, &r); err != nil {
 		return "", err
 	}
-	if r.Key == "" || len(r.Key) > maxHostKey || strings.ContainsFunc(r.Key, func(c rune) bool { return c <= ' ' || c == 0x7f }) {
+	if !usableKey(r.Key) {
 		return "", op.Errorf(op.CodeWorkerError, "Nibfin Worker %s/hosts returned no usable host key", h.w.base)
 	}
 	return r.Key, nil
@@ -171,13 +177,18 @@ func refused(err error) bool {
 	return f != nil && f.status == http.StatusUnauthorized
 }
 
-// KeyValid is GET /status with the key: 200 accepts it, 401 refuses it. It
+// KeyValid is GET /status with the key: 200 accepts it, 401 refuses it. The
+// key of a host registered with a code gets 403 HOST_NOT_ALLOWED there: the
+// Worker knows it and only closes the route to it, so it is accepted too. It
 // is sent once, since a refusal is an answer.
 func (h hostWorker) KeyValid(ctx context.Context, key string) (bool, error) {
 	var r map[string]any
 	err := h.w.send(ghretry.Once(ctx), http.MethodGet, "/status", key, nil, &r)
 	if refused(err) {
 		return false, nil
+	}
+	if f := failureOf(err); f != nil && f.status == http.StatusForbidden && f.code == "HOST_NOT_ALLOWED" {
+		return true, nil
 	}
 	return err == nil, err
 }

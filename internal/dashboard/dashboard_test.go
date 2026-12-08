@@ -136,10 +136,13 @@ func startFull(t *testing.T, commands []Command, watch func(context.Context, fun
 			}
 			return entry("init:" + p.Repo)
 		},
-		Upgrade: func(p upgrade.Params) op.Operation { return entry("upgrade:" + p.Repo) },
-		Status:  func(p op.RepoParams) op.Operation { return entry("status:" + p.Repo) },
-		Pause:   func(p op.IssuesParams) op.Operation { return entry(p) },
-		Resume:  func(p op.ResumeParams) op.Operation { return entry(p) },
+		Upgrade:    func(p upgrade.Params) op.Operation { return entry("upgrade:" + p.Repo) },
+		HostCode:   func(p setup.HostCodeParams) op.Operation { return entry(p) },
+		HostList:   func(p setup.HostListParams) op.Operation { return entry(p) },
+		HostRevoke: func(p setup.HostRevokeParams) op.Operation { return entry(p) },
+		Status:     func(p op.RepoParams) op.Operation { return entry("status:" + p.Repo) },
+		Pause:      func(p op.IssuesParams) op.Operation { return entry(p) },
+		Resume:     func(p op.ResumeParams) op.Operation { return entry(p) },
 		Setup: func(p setup.Params) op.Operation {
 			if p.Interact == nil || p.Terminal != nil {
 				t.Errorf("setup params = %+v", p)
