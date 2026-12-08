@@ -474,3 +474,18 @@ describe('elapsedSeconds', () => {
     expect(elapsedSeconds(undefined, 9000)).toBe(0)
   })
 })
+
+describe('runner add verification slots', () => {
+  const real = (commands as unknown as Command[]).find((c) => c.api === 'runner-add')!
+  const fields = fieldsOf(real)
+
+  it('starts empty and leaves the field out of the body', () => {
+    expect(fields.find((f) => f.key === 'verificationSlots')).toMatchObject({ kind: 'integer', required: false, initial: '' })
+    const out = requestBody(fields, { ...initialValues(fields), provider: 'claude' })
+    expect(out.ok && 'verificationSlots' in out.body).toBe(false)
+  })
+
+  it('sends 0 when it is entered', () => {
+    expect(requestBody(fields, { ...initialValues(fields), provider: 'claude', verificationSlots: '0' })).toMatchObject({ ok: true, body: { verificationSlots: 0 } })
+  })
+})

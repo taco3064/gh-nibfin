@@ -24,6 +24,15 @@ export const commands = [
       { name: 'count', shorthand: '', type: 'int', default: '2', usage: 'number of Runners', required: false, param: 'count' },
       { name: 'org', shorthand: '', type: 'string', default: '', usage: "register with this organization's Nibfin Worker (you are an active member)", required: false, param: 'org' },
       {
+        name: 'verification-slots',
+        shorthand: '',
+        type: 'int',
+        default: '',
+        usage: "verification slots of this host's nibfin-host, apart from Runners (default 1 on a new host; without the flag the current count is kept)",
+        required: false,
+        param: 'verificationSlots',
+      },
+      {
         name: 'worker',
         shorthand: '',
         type: 'string',

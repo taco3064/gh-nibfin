@@ -48,9 +48,13 @@ for (const theme of themes) {
       await expectGutter(page)
       await shot(page, `worker-person-${width}-${theme}`)
 
+      // The busy slot reads its Issue from the repository.
+      w.repoStatus = { 'github.com/acme/app': { result: workerRepoView() } }
       await tab(page, 'Runners').click()
       await expect(page.locator('[data-slot-card="claude-1"]')).toHaveAttribute('data-state', 'busy')
       await expect(page.locator('[data-card=timeline] [data-lane]')).toHaveCount(2)
+      await expect(page.locator('[data-card=verification]')).toContainText('1 busy of 2')
+      await expect(page.locator('[data-card=worker] [data-slot=queue]')).toContainText('1 of 3')
       const jobs = page.locator('[data-card=worker] [data-queue-job]')
       await expect(jobs).toHaveCount(5)
       await expect(jobs.nth(1)).toContainText('old-workstation-in-the-meeting-room · offline')

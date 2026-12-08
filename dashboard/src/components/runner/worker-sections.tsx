@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ArrowUpCircle, Clock, CloudCog, ExternalLink, History, KeyRound, LoaderCircle, LogIn, Minus, Plus, Server, ServerOff, type LucideIcon } from 'lucide-react'
+import { ArrowUpCircle, Clock, CloudCog, ExternalLink, History, KeyRound, ListChecks, LoaderCircle, LogIn, Minus, Plus, Server, ServerOff, type LucideIcon } from 'lucide-react'
 
 import { IssueItem } from '@/components/issue'
 import { Note } from '@/components/shell/note'
@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import type { Change } from '@/lib/issue'
 import { LoadingContext } from '@/lib/loading-context'
 import { providerTitle } from '@/lib/login'
-import { busyLanes, hostWorker, localRunners, recordsNote, runnerCards, waitingWords, type Lane, type LaneBar, type RunnerCard } from '@/lib/nibfin'
+import { busyLanes, hostWorker, localRunners, recordsNote, runnerCards, verificationSlots, waitingWords, type Lane, type LaneBar, type RunnerCard, type VerificationSlots } from '@/lib/nibfin'
 import { clock, elapsed, hourTicks, slotIssueView, type Label, type SlotIssueView } from '@/lib/runner'
 import type { HostJob, NibfinHostReport, NibfinReport, PersonView, ProviderReport, WorkerJob, WorkerReport } from '@/lib/status'
 import { cn, formatTime } from '@/lib/utils'
@@ -29,8 +29,9 @@ const linkClass = 'rounded-sm font-medium text-link underline-offset-2 hover:und
 
 // WorkerSections is the Runner view's body (Proposal R9.5, R9.17): the host
 // with this host's nibfin-host, one section per provider with a card per
-// slot, the Workers with their connection and queue, and the busy lanes of
-// the last 24 hours from the Worker's job records. A host that could not be
+// slot, the verification slots apart from them, the Workers with their
+// connection and queue, and the busy lanes of the last 24 hours from the
+// Worker's job records. A host that could not be
 // read shows why; no card is invented for it.
 export function WorkerSections({ data, open, has }: { data: PersonView; open?: Opener; has: (api: string) => boolean }) {
   const now = useNow()
@@ -39,6 +40,7 @@ export function WorkerSections({ data, open, has }: { data: PersonView; open?: O
   const nh = host.nibfinHost
   const local = localRunners(data)
   const cards = local.kind === 'slots' && nh ? runnerCards(nh) : []
+  const verification = local.kind === 'slots' && nh ? verificationSlots(nh) : undefined
   const providers: ProviderReport[] = [...(host.providers ?? [])]
   for (const c of cards) {
     if (!providers.some((p) => p.provider === c.provider)) providers.push({ provider: c.provider, loggedIn: false })
@@ -67,6 +69,7 @@ export function WorkerSections({ data, open, has }: { data: PersonView; open?: O
             has={has}
           />
         ))}
+      {verification && <VerificationCard slots={verification} />}
       {(n?.workers ?? []).map((w) => (
         <WorkerCard key={w.url} worker={w} n={n} />
       ))}
@@ -200,6 +203,40 @@ function ProviderSection({
   )
 }
 
+// VerificationCard is this host's verification slots, which are apart from
+// the providers' slots above: busy of total, a ring per slot and whether the
+// host is offline.
+function VerificationCard({ slots }: { slots: VerificationSlots }) {
+  return (
+    <Card className="gap-4 border-border-subtle py-4" data-card="verification" role="region" aria-labelledby="verification-title">
+      <CardHeader className="px-4 sm:px-6">
+        <CardTitle>
+          <h2 id="verification-title" className="flex items-center gap-2 text-base">
+            <ListChecks aria-hidden="true" className="size-5 shrink-0" />
+            Verification slots
+          </h2>
+        </CardTitle>
+        <CardDescription>For verification runs only, apart from the providers&apos; agent slots.</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3 px-4 sm:px-6">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <p className="font-heading text-lg font-semibold tabular-nums" data-slot="verification-count">
+            {slots.total === 0 ? 'None on this host' : `${slots.busy} busy of ${slots.total}`}
+          </p>
+          {!slots.online && <Tag slot="verification-state" icon={ServerOff} label={{ text: 'Offline', tone: 'warning' }} />}
+        </div>
+        {slots.states.length > 0 && (
+          <div className="flex flex-wrap gap-2" aria-hidden="true">
+            {slots.states.map((state, i) => (
+              <StateRing key={i} state={state} />
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
 // issueURL is the GitHub page of a job's Issue; the repository and number
 // were checked by status.
 function issueURL(repo: string, issue: number): string {
@@ -309,11 +346,12 @@ function WorkerCard({ worker: w, n }: { worker: WorkerReport; n?: NibfinReport }
       </CardHeader>
       <CardContent className="flex flex-col gap-3 px-4 sm:px-6">
         {q ? (
-          <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4" data-slot="queue">
+          <dl className={cn('grid grid-cols-2 gap-3 text-sm', q.verification ? 'sm:grid-cols-3 lg:grid-cols-5' : 'sm:grid-cols-4')} data-slot="queue">
             <Stat label="Queued" value={q.queued} />
             <Stat label="Running" value={q.running} />
             <Stat label="Hosts online" value={`${q.hostsOnline} of ${q.hostsTotal}`} />
             <Stat label="Registered" value={regs.length} />
+            {q.verification && <Stat label="Verification slots busy" value={`${q.verification.busy} of ${q.verification.total}`} />}
           </dl>
         ) : (
           w.queueError && <ErrorText error={w.queueError} />

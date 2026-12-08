@@ -221,6 +221,13 @@ export interface HostSlot {
   busy: number
 }
 
+// HostSlotCount is a number of verification slots and how many of them are
+// busy (op.HostSlotCount). Verification slots are not Runners.
+export interface HostSlotCount {
+  total: number
+  busy: number
+}
+
 // HostJob is one running or held job of nibfin-host (op.HostJobReport).
 // Its id opens the job's log.
 export interface HostJob {
@@ -247,6 +254,8 @@ export interface NibfinHostReport {
   // link is absent while the service is not running.
   link?: HostLink
   slots: HostSlot[] | null
+  // verification is absent when nibfin-host reports none.
+  verification?: HostSlotCount
   jobs: HostJob[] | null
   error?: ApiError
 }
@@ -275,6 +284,8 @@ export interface WorkerQueue {
   running: number
   hostsOnline: number
   hostsTotal: number
+  // verification is absent when the Worker reports none.
+  verification?: HostSlotCount
 }
 
 // WorkerHost is one host registered with a Worker (status.WorkerHost).
@@ -284,6 +295,8 @@ export interface WorkerHost {
   online: boolean
   slots: Record<string, number> | null
   busy: number
+  // verification is the host's number of verification slots.
+  verification?: number
 }
 
 // WorkerRecord is one job a Worker finished in the last 24 hours

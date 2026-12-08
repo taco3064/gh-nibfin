@@ -12,6 +12,7 @@ import {
   recordsNote,
   runnerCards,
   runsLight,
+  verificationSlots,
   waitingWords,
   withNibfinHost,
   workerLight,
@@ -266,5 +267,21 @@ describe('jobs as runs', () => {
     expect(runsView({ ...issue, jobs: null }).notes).toEqual([{ kind: 'notRead' }])
     const counts = runCounts({ host: host(), latestImage: {}, githubHost: 'g', repos: [{ repo: 'o/r', issues: [issue], permission: null }], truncated: false, nibfinRepos: [] })
     expect(counts).toMatchObject({ total: 2, succeeded: 1, running: 1, incomplete: false })
+  })
+})
+
+describe('verification slots are not Runners', () => {
+  const nh = { installed: true, service: 'active', link: { state: 'connected' }, slots: [], jobs: [], verification: { total: 2, busy: 1 } }
+
+  it('gives one state per slot', () => {
+    expect(verificationSlots(nh)?.states).toEqual(['busy', 'idle'])
+    expect(verificationSlots({ ...nh, service: 'inactive' })?.states).toEqual(['offline', 'offline'])
+    expect(verificationSlots({ ...nh, verification: undefined })).toBeUndefined()
+  })
+
+  it('never counts them as Runners', () => {
+    const view = { host: { host: { describe: 'box', running: true }, memory: { totalKB: 1, availableKB: 1 }, providers: [], nibfinHost: nh } }
+    expect(localRunners(view)).toMatchObject({ kind: 'slots', total: 0 })
+    expect(noLocalRunner(view)).toBe(true)
   })
 })
