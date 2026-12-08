@@ -88,6 +88,9 @@ type WorkerQueue struct {
 	Running     int `json:"running"`
 	HostsOnline int `json:"hostsOnline"`
 	HostsTotal  int `json:"hostsTotal"`
+	// Verification are the verification slots, apart from Runner slots;
+	// absent when the Worker reports none.
+	Verification *op.HostSlotCount `json:"verification,omitempty"`
 }
 
 // WorkerHost is one host registered with the Worker.
@@ -98,6 +101,9 @@ type WorkerHost struct {
 	// Slots are its slots per provider while it is online.
 	Slots map[string]int `json:"slots"`
 	Busy  int            `json:"busy"`
+	// Verification is how many verification slots it has, absent when the
+	// Worker reports none.
+	Verification *int `json:"verification,omitempty"`
 }
 
 // WorkerRecord is one job the Worker finished in the last 24 hours
@@ -311,7 +317,7 @@ func (rt *routing) readWorkers(ctx context.Context) {
 		if l, err := w.Live(ctx); err != nil {
 			wr.QueueError = op.AsError(err)
 		} else {
-			wr.Queue = &WorkerQueue{Queued: l.Queued, Running: l.Running, HostsOnline: l.HostsOnline, HostsTotal: l.HostsTotal}
+			wr.Queue = &WorkerQueue{Queued: l.Queued, Running: l.Running, HostsOnline: l.HostsOnline, HostsTotal: l.HostsTotal, Verification: l.Verification}
 		}
 		wr.Repos, wr.ReposError = registrations(ctx, w)
 		rt.report.Workers = append(rt.report.Workers, wr)
@@ -346,12 +352,12 @@ func (rt *routing) hostWorker(ctx context.Context) WorkerReport {
 		wr.QueueError, wr.StatusError = e, e
 		return wr
 	}
-	q := &WorkerQueue{Queued: st.Queued, Running: st.Running, HostsTotal: len(st.Hosts)}
+	q := &WorkerQueue{Queued: st.Queued, Running: st.Running, HostsTotal: len(st.Hosts), Verification: st.Verification}
 	for _, h := range st.Hosts {
 		if h.Online {
 			q.HostsOnline++
 		}
-		wr.Hosts = append(wr.Hosts, WorkerHost{Name: h.Name, Login: h.Login, Online: h.Online, Slots: h.Slots, Busy: h.Busy})
+		wr.Hosts = append(wr.Hosts, WorkerHost{Name: h.Name, Login: h.Login, Online: h.Online, Slots: h.Slots, Busy: h.Busy, Verification: h.Verification})
 	}
 	wr.Queue = q
 	for _, r := range st.Records {

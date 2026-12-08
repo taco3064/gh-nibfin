@@ -83,7 +83,7 @@ func (u *HostUpgradeNibfin) Plan(ctx context.Context, ref string) ([]Step, error
 		current = "unset"
 	}
 	u.steps = []Step{
-		{ID: idSettings, Action: "set image", Target: n.dir() + "/settings.json", Detail: "providers, slots, models and limits are kept", Current: current, Next: ref, NoChange: setOK},
+		{ID: idSettings, Action: "set image", Target: n.dir() + "/settings.json", Detail: "providers, slots, models, verification slots and limits are kept", Current: current, Next: ref, NoChange: setOK},
 		{ID: idUnit, Action: "update unit", Target: n.unitPath(), Current: map[bool]string{true: "current", false: "outdated"}[unitOK], Next: "current", NoChange: unitOK},
 		{ID: idService, Action: "restart", Target: n.service(), Detail: "waits until no job is running; running jobs keep their image", Current: orUnknown(in.Active) + ", image " + orUnknown(in.Image), Next: "active, image " + ref, NoChange: !u.restart},
 	}

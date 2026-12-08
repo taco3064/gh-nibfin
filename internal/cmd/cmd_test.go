@@ -56,6 +56,7 @@ func TestBadInvocationsFail(t *testing.T) {
 		{"runner", "add", "claude", "codex"},
 		{"runner", "add", "claude", "--count", "0"},
 		{"runner", "add", "claude", "--count", "x"},
+		{"runner", "add", "claude", "--verification-slots", "x"},
 		{"runner", "remove"},
 		{"runner", "remove", "claude", "--count", "0"},
 		{"runner", "remove", "claude", "--count", "-1"},
@@ -109,7 +110,7 @@ func TestFlagPlacement(t *testing.T) {
 	var j bool
 	root := newRoot(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{}, &j)
 	want := map[string][]string{
-		"runner add":    {"count", "org", "worker", "yes"},
+		"runner add":    {"count", "org", "verification-slots", "worker", "yes"},
 		"runner remove": {"count", "delete-login", "yes"},
 		"login":         {},
 		"init":          {"repo", "yes"},
@@ -160,7 +161,7 @@ func TestHandlersPassArguments(t *testing.T) {
 		if p.Terminal != nil || p.Interact == nil {
 			t.Errorf("runner add params = %+v", p)
 		}
-		return rec(op.RunnerAddParams{Provider: p.Provider, Count: p.Count})
+		return rec(op.RunnerAddParams{Provider: p.Provider, Count: p.Count, VerificationSlots: p.VerificationSlots})
 	}
 	ops.RunnerRemove = func(p op.RunnerRemoveParams) op.Operation { return rec(p) }
 	ops.Login = func(p op.LoginParams) op.Operation {
@@ -186,6 +187,7 @@ func TestHandlersPassArguments(t *testing.T) {
 	for _, args := range [][]string{
 		{"runner", "add", "codex", "--count", "3"},
 		{"runner", "add", "claude", "--yes"},
+		{"runner", "add", "claude", "--verification-slots", "0"},
 		{"runner", "remove", "claude", "--count", "2", "--delete-login"},
 		{"runner", "remove", "codex", "--yes"},
 		{"login", "claude"},
@@ -208,6 +210,7 @@ func TestHandlersPassArguments(t *testing.T) {
 	want := []any{
 		op.RunnerAddParams{Provider: "codex", Count: 3},
 		op.RunnerAddParams{Provider: "claude", Count: 2},
+		op.RunnerAddParams{Provider: "claude", Count: 2, VerificationSlots: new(int)},
 		op.RunnerRemoveParams{Provider: "claude", Count: 2, DeleteLogin: true},
 		op.RunnerRemoveParams{Provider: "codex"},
 		op.LoginParams{Provider: "claude"},

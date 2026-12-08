@@ -283,8 +283,39 @@ func fileField(s string) ([]byte, bool, error) {
 	return b, true, err
 }
 
-// MaxSlots is the most slots nibfin-host accepts for one provider.
+// MaxSlots is the most slots nibfin-host accepts for one provider, and the
+// most verification slots.
 const MaxSlots = 64
+
+// DefaultVerificationSlots is how many verification slots nibfin-host runs
+// when settings.json has no verificationSlots (nibfin-core
+// src/host/settings.ts).
+const DefaultVerificationSlots = 1
+
+// verificationField is the settings field with the number of verification
+// slots, which are apart from the providers' slots (Runners). It is stored
+// with the kept fields, so every rewrite of settings.json keeps it.
+const verificationField = "verificationSlots"
+
+// VerificationSlots is the stored number of verification slots. set is false
+// when the field is absent; ok is false when the stored value is not an
+// integer from 0 to MaxSlots, which nibfin-host refuses.
+func (s *HostSettings) VerificationSlots() (n int, set, ok bool) {
+	raw, set := s.extra[verificationField]
+	if !set {
+		return 0, false, true
+	}
+	var v *int
+	if json.Unmarshal(raw, &v) != nil || v == nil || *v < 0 || *v > MaxSlots {
+		return 0, true, false
+	}
+	return *v, true, true
+}
+
+// SetVerificationSlots sets the number of verification slots.
+func (s *HostSettings) SetVerificationSlots(n int) {
+	s.Set(verificationField, json.RawMessage(strconv.Itoa(n)))
+}
 
 // Provider is one provider's entry in settings.json. Fields gh nibfin does
 // not own, model among them, are kept as they are.
@@ -563,12 +594,16 @@ type HostStatus struct {
 		State string `json:"state"`
 		Since string `json:"since"`
 	} `json:"worker"`
-	Slots     map[string]SlotCount `json:"slots"`
-	Jobs      []HostJob            `json:"jobs"`
-	UpdatedAt string               `json:"updatedAt"`
+	Slots map[string]SlotCount `json:"slots"`
+	// Verification are the verification slots, apart from the providers';
+	// nil from an image that does not report them.
+	Verification *SlotCount `json:"verification"`
+	Jobs         []HostJob  `json:"jobs"`
+	UpdatedAt    string     `json:"updatedAt"`
 }
 
-// SlotCount is one provider's slots and how many of them run a job.
+// SlotCount is a number of slots, one provider's or the verification ones,
+// and how many of them run a job.
 type SlotCount struct {
 	Total int `json:"total"`
 	Busy  int `json:"busy"`

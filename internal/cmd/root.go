@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -152,6 +153,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	var addCount int
 	var addYes bool
 	var addOrg, addWorker string
+	var addVerification optionalInt
 	runnerAdd := &cobra.Command{
 		Use:   "add <claude|codex>",
 		Short: "Add Runners for a provider on this host",
@@ -171,7 +173,9 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			"host-key (mode 0600).\n" +
 			"Each GitHub user on the host has their own nibfin-host; they never replace each other.\n" +
 			"A Podman without Quadlet stops runner add before any write: install or upgrade Podman.\n" +
-			"Settings you added, such as a provider's model, limits or other providers, are kept.\n\n" +
+			"Settings you added, such as a provider's model, limits or other providers, are kept.\n" +
+			"--verification-slots sets how many verification slots the nibfin-host has, apart from\n" +
+			"Runners (0 to 64): without it the current count is kept, and a new host has 1.\n\n" +
 			"With --org ORG the host registers with the organization's Worker, which accepts active\n" +
 			"members: an admin who ran setup --org finds it in their gist; a member gives its URL once\n" +
 			"with --worker https://nibfin-<organization id>.<subdomain>.workers.dev, which is kept in\n" +
@@ -185,6 +189,9 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 				return err
 			}
 			p := op.RunnerAddParams{Provider: args[0], Count: addCount, Org: addOrg, Worker: addWorker}
+			if c.Flags().Changed("verification-slots") {
+				p.VerificationSlots = addVerification.n
+			}
 			p.Terminal, p.Interact = loginIO(stdin, stdout, stderr)
 			return run(c, ops.RunnerAdd(p), addYes)
 		},
@@ -197,6 +204,8 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	declareParam(runnerAdd, "org", "org")
 	runnerAdd.Flags().StringVar(&addWorker, "worker", "", "the organization's Nibfin Worker URL, given once with --org when your gists have no record of it")
 	declareParam(runnerAdd, "worker", "worker")
+	runnerAdd.Flags().Var(&addVerification, "verification-slots", "verification slots of this host's nibfin-host, apart from Runners (default 1 on a new host; without the flag the current count is kept)")
+	declareParam(runnerAdd, "verification-slots", "verificationSlots")
 	addYesFlag(runnerAdd, &addYes)
 
 	var removeCount int
@@ -209,8 +218,8 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			"of them) and restarts nibfin-host at once: running jobs keep running and finish, and no new\n" +
 			"job beyond the new count starts. When no slot of any provider remains, it waits until no job\n" +
 			"runs (it reads nibfin-host's status feed; no timer), stops nibfin-host, removes its unit,\n" +
-			"revokes the host key with the Worker and deletes it. settings.json stays with 0 slots, so a\n" +
-			"later runner add reuses its Worker. --delete-login deletes the provider's login (the\n" +
+			"revokes the host key with the Worker and deletes it. settings.json stays with 0 slots and\n" +
+			"its verification slot count, so a later runner add reuses its Worker. --delete-login deletes the provider's login (the\n" +
 			"nibfin-home-<provider> volume) once no slot or job of it remains. The autostart entry goes\n" +
 			"when no other nibfin-host on this host needs it.\n\n" +
 			"Without a nibfin-host of yours on this host it stops with no_runners; add Runners first with\n" +
@@ -384,7 +393,8 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 		"gist scope that needs the gists to decide this stops with scope_missing: run gh auth\n" +
 		"refresh -s gist. Then:\n\n" +
 		"- nibfin-host on this host gets the latest image and the current quadlet unit; its\n" +
-		"  providers, slots, models, scripted slots and limits are kept. It is restarted only\n" +
+		"  providers, slots, models, scripted slots, verification slots and limits are kept. It is\n" +
+		"  restarted only\n" +
 		"  once no job runs (upgrade waits on nibfin-host's status feed); running jobs keep their\n" +
 		"  image.\n" +
 		"- Each Nibfin Worker of this host and of your gist records is compared with the image:\n" +
@@ -568,6 +578,29 @@ func checkCount(n int) error {
 	}
 	return nil
 }
+
+// optionalInt is an integer flag without a default value: it stays nil when
+// the flag is not given. Its schema type is int, with an empty default, so
+// the Dashboard form starts empty and leaves the field out.
+type optionalInt struct{ n *int }
+
+func (o *optionalInt) Set(s string) error {
+	v, err := strconv.Atoi(s)
+	if err != nil {
+		return err
+	}
+	o.n = &v
+	return nil
+}
+
+func (o *optionalInt) String() string {
+	if o.n == nil {
+		return ""
+	}
+	return strconv.Itoa(*o.n)
+}
+
+func (o *optionalInt) Type() string { return "int" }
 
 func writeJSON(w io.Writer, v any) {
 	b, err := json.MarshalIndent(v, "", "  ")

@@ -58,6 +58,10 @@ type NibfinHostReport struct {
 	// Slots are each provider's slots: the total from the settings, busy
 	// from status.json.
 	Slots []HostSlot `json:"slots"`
+	// Verification are the verification slots the running nibfin-host
+	// reports in status.json, apart from Runners; absent when it reports
+	// none.
+	Verification *HostSlotCount `json:"verification,omitempty"`
 	// Jobs are the running and held jobs of status.json whose fields are
 	// valid.
 	Jobs  []HostJobReport `json:"jobs"`
@@ -76,6 +80,13 @@ type HostSlot struct {
 	Provider string `json:"provider"`
 	Total    int    `json:"total"`
 	Busy     int    `json:"busy"`
+}
+
+// HostSlotCount is a number of verification slots and how many of them are
+// busy.
+type HostSlotCount struct {
+	Total int `json:"total"`
+	Busy  int `json:"busy"`
 }
 
 // HostJobReport is one running or held job of nibfin-host.
@@ -296,6 +307,9 @@ func (r NibfinHostReport) withStatus(st runners.HostStatus) NibfinHostReport {
 	}
 	if r.Name == "" {
 		r.Name = st.Name
+	}
+	if v := st.Verification; v != nil {
+		r.Verification = &HostSlotCount{Total: max(v.Total, 0), Busy: max(v.Busy, 0)}
 	}
 	seen := map[string]bool{}
 	for i := range r.Slots {
