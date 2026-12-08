@@ -188,3 +188,24 @@ func TestNibfinHostReadsNeedTheCaller(t *testing.T) {
 		t.Errorf("bad id = %v", err)
 	}
 }
+
+// Verification slots print apart from the Runner slots, and only when
+// reported.
+func TestStatusVerificationSlotsText(t *testing.T) {
+	yes := true
+	text := func(host *op.HostSlotCount, queue *op.HostSlotCount) string {
+		var b strings.Builder
+		writeNibfinHost(&b, status.NibfinReport{Host: op.HostPresent}, &op.NibfinHostReport{Installed: &yes, Verification: host})
+		writeWorkers(&b, status.NibfinReport{Workers: []status.WorkerReport{{URL: "u", Queue: &status.WorkerQueue{HostsTotal: 1, Verification: queue}}}})
+		return b.String()
+	}
+	got := text(&op.HostSlotCount{Total: 2, Busy: 1}, &op.HostSlotCount{Total: 5, Busy: 3})
+	for _, want := range []string{"\n  verification slots: 1 busy of 2\n", "hosts: 0 of 1 online; verification slots: 3 busy of 5\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("lacks %q:\n%s", want, got)
+		}
+	}
+	if got := text(nil, nil); strings.Contains(got, "verification") {
+		t.Errorf("absent:\n%s", got)
+	}
+}

@@ -97,7 +97,7 @@ func (r *hostRemove) Plan(ctx context.Context) (Plan, error) {
 		busy = fmt.Sprintf("%d of them busy; running jobs finish first", st.Busy(p.name))
 	}
 	set := removeSettingsStep(p.name)
-	set.Detail, set.Current, set.Next, set.NoChange = n.dir()+"/settings.json; "+busy, fmt.Sprint(have), fmt.Sprint(left), have == left
+	set.Detail, set.Current, set.Next, set.NoChange = n.dir()+"/settings.json; "+busy+"; verification slots are kept", fmt.Sprint(have), fmt.Sprint(left), have == left
 	plan.Steps = append(plan.Steps, set)
 	if in.Running() && (!set.NoChange || live && !st.TotalsMatch(r.cur)) {
 		plan.Steps = append(plan.Steps, Step{ID: idService, Action: "restart", Target: n.service(), Detail: "applies the slots at once; running jobs keep running and finish", Current: "active", Next: "active"})

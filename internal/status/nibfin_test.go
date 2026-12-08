@@ -118,16 +118,18 @@ func presentHost() op.HostReport {
 		Host:      op.HostInfo{Describe: "fake", Running: true},
 		Providers: []op.ProviderReport{{Provider: "claude", LoggedIn: true}},
 		NibfinHost: &op.NibfinHostReport{Installed: boolp(true), Service: "active", Image: imgA, Worker: hostWorkerURL, Name: "box",
-			Link:  &op.HostLink{State: "connected", Since: "2026-12-01T10:00:00Z"},
-			Slots: []op.HostSlot{{Provider: "claude", Total: 2, Busy: 1}},
-			Jobs:  []op.HostJobReport{{ID: jobRunning, Repo: "O/R", Issue: 7, Stage: "deliver", Provider: "claude", State: "running", StartedAt: "2026-12-01T10:05:00Z"}}},
+			Link:         &op.HostLink{State: "connected", Since: "2026-12-01T10:00:00Z"},
+			Slots:        []op.HostSlot{{Provider: "claude", Total: 2, Busy: 1}},
+			Verification: &op.HostSlotCount{Total: 1, Busy: 1},
+			Jobs:         []op.HostJobReport{{ID: jobRunning, Repo: "O/R", Issue: 7, Stage: "deliver", Provider: "claude", State: "running", StartedAt: "2026-12-01T10:05:00Z"}}},
 	}
 }
 
 func hostWorker() *fakeWorker {
 	return &fakeWorker{url: hostWorkerURL, owner: "octo", ownerType: "User",
 		status: ws.WorkerStatus{Queued: 3, Running: 1,
-			Hosts: []ws.WorkerHost{{Name: "box", Login: "octo", Online: true, Slots: map[string]int{"claude": 2}, Busy: 1}, {Name: "old", Login: "octo"}},
+			Verification: &op.HostSlotCount{Total: 2, Busy: 1},
+			Hosts:        []ws.WorkerHost{{Name: "box", Login: "octo", Online: true, Slots: map[string]int{"claude": 2}, Busy: 1, Verification: new(int)}, {Name: "old", Login: "octo"}},
 			Records: []ws.JobRecord{
 				{Repo: "o/r", Issue: 7, Stage: "shape", Host: "box", StartedAt: "2026-12-01T09:00:00Z", EndedAt: "2026-12-01T09:10:00Z", Result: "success"},
 				{Repo: "o/r", Issue: 8, Stage: "scope", Host: "box", StartedAt: "2026-12-01T09:20:00Z", EndedAt: "2026-12-01T09:30:00Z", Result: "JOB_FAILED"},
@@ -189,6 +191,12 @@ func TestWorkerPathHostSource(t *testing.T) {
 	q := wr["queue"].(map[string]any)
 	if q["queued"] != float64(3) || q["hostsOnline"] != float64(1) || q["hostsTotal"] != float64(2) || wr["owner"] != "octo" || len(wr["records"].([]any)) != 3 {
 		t.Errorf("worker = %v", wr)
+	}
+	// Verification slots travel beside the Runner slots, never among them.
+	qv := q["verification"].(map[string]any)
+	hv := m["host"].(map[string]any)["nibfinHost"].(map[string]any)["verification"].(map[string]any)
+	if qv["total"] != float64(2) || qv["busy"] != float64(1) || hv["total"] != float64(1) || wr["hosts"].([]any)[0].(map[string]any)["verification"] != float64(0) {
+		t.Errorf("verification = %v %v", wr, hv)
 	}
 	// Expected outcome 1: both slots, the busy Issue and its stage.
 	nh := m["host"].(map[string]any)["nibfinHost"].(map[string]any)
@@ -257,7 +265,7 @@ func TestWorkerPathGistSource(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			setup(t, workerRoutes())
 			gw := &fakeWorker{url: gistWorkerURL, owner: "acme", ownerType: "Organization",
-				live: ws.WorkerLive{HostsOnline: 1, HostsTotal: 3, Queued: 2}, regs: []ws.Registration{{Repo: "O/R"}}}
+				live: ws.WorkerLive{HostsOnline: 1, HostsTotal: 3, Queued: 2, Verification: &op.HostSlotCount{Total: 4}}, regs: []ws.Registration{{Repo: "O/R"}}}
 			tc.probe.report = op.HostReport{NibfinHost: &op.NibfinHostReport{Slots: []op.HostSlot{}, Jobs: []op.HostJobReport{}, Error: tc.probe.err}}
 			useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42, SetupAccount: tc.setUp}, probe: tc.probe, gist: []nibfinWorker{gw}})
 
@@ -274,6 +282,9 @@ func TestWorkerPathGistSource(t *testing.T) {
 				wr := n["workers"].([]any)[0].(map[string]any)
 				if wr["queue"].(map[string]any)["queued"] != float64(2) || len(wr["repos"].([]any)) != 1 || wr["statusError"].(map[string]any)["code"] != tc.code {
 					t.Errorf("worker = %v", wr)
+				}
+				if v := wr["queue"].(map[string]any)["verification"].(map[string]any); v["total"] != float64(4) {
+					t.Errorf("live verification = %v", v)
 				}
 				if tc.probe.keyReads != 0 || len(gw.keys) != 0 {
 					t.Errorf("host key read %d, sent %q", tc.probe.keyReads, gw.keys)

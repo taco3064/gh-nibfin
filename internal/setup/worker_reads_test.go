@@ -213,3 +213,42 @@ func TestTimeOf(t *testing.T) {
 		}
 	}
 }
+
+// Verification slots are read from /status and /live when the Worker sends
+// them, 0 for a negative number and nil when absent or not a number.
+func TestWorkerVerificationSlots(t *testing.T) {
+	host := func(name string, v any) map[string]any {
+		h := map[string]any{"name": name, "online": true}
+		if v != nil {
+			h["verification"] = v
+		}
+		return h
+	}
+	w, _ := readsWorker(t, map[string]any{
+		"/status": map[string]any{"verification": map[string]any{"total": 2, "busy": -1},
+			"hosts": []any{host("a", 2), host("b", -3), host("c", nil), host("d", "two")}},
+		"/live": map[string]any{"verification": map[string]any{"total": -2, "busy": 1}},
+	})
+	st, err := w.HostStatus(context.Background(), "k")
+	if err != nil || st.Verification == nil || *st.Verification != (op.HostSlotCount{Total: 2}) || len(st.Hosts) != 4 || st.Invalid != 0 {
+		t.Fatalf("status = %+v %v", st, err)
+	}
+	if a, b := st.Hosts[0].Verification, st.Hosts[1].Verification; a == nil || *a != 2 || b == nil || *b != 0 || st.Hosts[2].Verification != nil || st.Hosts[3].Verification != nil {
+		t.Errorf("hosts = %+v", st.Hosts)
+	}
+	if l, err := w.Live(context.Background()); err != nil || l.Verification == nil || *l.Verification != (op.HostSlotCount{Busy: 1}) {
+		t.Errorf("live = %+v %v", l, err)
+	}
+	for _, v := range []any{nil, "x", map[string]any{"total": 1}} {
+		body := map[string]any{}
+		if v != nil {
+			body["verification"] = v
+		}
+		w, _ := readsWorker(t, map[string]any{"/status": body, "/live": body})
+		st, err1 := w.HostStatus(context.Background(), "k")
+		l, err2 := w.Live(context.Background())
+		if err1 != nil || err2 != nil || st.Verification != nil || l.Verification != nil {
+			t.Errorf("%v: %+v %+v %v %v", v, st.Verification, l.Verification, err1, err2)
+		}
+	}
+}

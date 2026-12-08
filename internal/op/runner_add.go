@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/taco3064/gh-nibfin/internal/host"
+	"github.com/taco3064/gh-nibfin/internal/runners"
 )
 
 // RunnerAddParams are the inputs of runner add. Terminal and Interact are
@@ -19,9 +20,12 @@ type RunnerAddParams struct {
 	Org string `json:"org,omitempty"`
 	// Worker is the organization's Worker URL, for a member who cannot read
 	// the record in the admin's gist; it needs Org.
-	Worker   string     `json:"worker,omitempty"`
-	Terminal *Terminal  `json:"-"`
-	Interact Interactor `json:"-"`
+	Worker string `json:"worker,omitempty"`
+	// VerificationSlots sets how many verification slots the host's
+	// nibfin-host has, apart from Runners; nil keeps the current count.
+	VerificationSlots *int       `json:"verificationSlots,omitempty"`
+	Terminal          *Terminal  `json:"-"`
+	Interact          Interactor `json:"-"`
 }
 
 const (
@@ -64,6 +68,9 @@ func (a *runnerAdd) validate() error {
 	}
 	if a.p.Count < 1 {
 		return Errorf(CodeInvalidArgument, "count must be at least 1, got %d", a.p.Count)
+	}
+	if v := a.p.VerificationSlots; v != nil && (*v < 0 || *v > runners.MaxSlots) {
+		return Errorf(CodeInvalidArgument, "verification slots must be from 0 to %d, got %d", runners.MaxSlots, *v)
 	}
 	a.prov = p
 	return nil

@@ -41,6 +41,7 @@ const (
 	idUnit     = "unit"
 	idService  = "service"
 	idNibfin   = "nibfin-host"
+	idVerify   = "verification"
 )
 
 func socketStep(where string) Step {
@@ -49,6 +50,27 @@ func socketStep(where string) Step {
 
 func imageStep(ref string) Step {
 	return Step{ID: idImage, Action: "pull image", Target: ref, Next: "present"}
+}
+
+// verifyStep is the item that sets the verification slots.
+func verifyStep() Step {
+	return Step{ID: idVerify, Action: "set verification slots", Target: "settings.json"}
+}
+
+// verificationState is the verification slot count set holds, as a preview
+// and a read back show it.
+func verificationState(set *runners.HostSettings) string {
+	n, has, ok := 0, false, true
+	if set != nil {
+		n, has, ok = set.VerificationSlots()
+	}
+	switch {
+	case !ok:
+		return "invalid"
+	case !has:
+		return fmt.Sprintf("%d (default)", runners.DefaultVerificationSlots)
+	}
+	return fmt.Sprint(n)
 }
 
 // registerName is the name the host registers under: the host name and a hash
@@ -90,6 +112,9 @@ func (a *hostAdd) Plan(ctx context.Context) (Plan, error) {
 		}
 		later := Step{ID: idNibfin, Action: actAddRunners, Target: fmt.Sprintf("%s ×%d", a.prov.name, a.p.Count),
 			Detail: "nibfin-host, its Worker registration and the login are checked after the start", Next: "running", AfterStart: true}
+		if v := a.p.VerificationSlots; v != nil {
+			later.Target += fmt.Sprintf(", verification slots %d", *v)
+		}
 		plan.Steps = append(plan.Steps, start, later)
 		Checked(ctx, start, later)
 		return plan, nil
@@ -221,8 +246,19 @@ func (a *hostAdd) planRunning(ctx context.Context) ([]Step, []string, error) {
 		// (Proposal R6.3); its .wslconfig memory cap protects the VM.
 		next.Set("limits", json.RawMessage(`{"enabled":false}`))
 	}
+	var verify []Step
+	kept := ", verification slots"
+	if v := a.p.VerificationSlots; v != nil {
+		kept = ""
+		item := verifyStep()
+		item.Detail = "apart from Runners; written with the slots into " + n.dir() + "/settings.json"
+		item.Current, item.Next = verificationState(a.cur), fmt.Sprint(*v)
+		item.NoChange = item.Current == item.Next
+		verify = []Step{item}
+		next.SetVerificationSlots(*v)
+	}
 	a.next = next
-	set := Step{ID: idSettings, Action: "set slots", Target: a.prov.name, Detail: n.dir() + "/settings.json; other providers, models and limits are kept",
+	set := Step{ID: idSettings, Action: "set slots", Target: a.prov.name, Detail: n.dir() + "/settings.json; other providers, models" + kept + " and limits are kept",
 		Current: fmt.Sprint(cur), Next: fmt.Sprint(cur + a.p.Count)}
 	if a.cur == nil {
 		set.Current = "absent"
@@ -238,7 +274,7 @@ func (a *hostAdd) planRunning(ctx context.Context) ([]Step, []string, error) {
 	if !in.Running() {
 		svc.Action = "start"
 	}
-	steps = append(steps, set, unit, svc)
+	steps = append(append(append(steps, set), verify...), unit, svc)
 	Checked(ctx, steps[reported:]...)
 	a.steps = steps
 	return steps, a.hostAdvice(pr, next.Total()), nil
@@ -344,7 +380,15 @@ func (a *hostAdd) Apply(ctx context.Context, plan Plan) error {
 			a.key = key
 			return n.write(ctx, CodeRunnerInstallFailed, "host-key", []byte(key+"\n"), key)
 		}},
-		{idSettings, func() error { return n.write(ctx, CodeRunnerInstallFailed, "settings.json", a.next.Encode(), "") }},
+		{idSettings, func() error {
+			write := func() error { return n.write(ctx, CodeRunnerInstallFailed, "settings.json", a.next.Encode(), "") }
+			// The one write also sets the verification slots, so its item
+			// progresses with it.
+			if s, ok := byID[idVerify]; ok {
+				return Track(ctx, s, write)
+			}
+			return write()
+		}},
 		{idUnit, func() error {
 			_, err := n.script(ctx, CodeRunnerInstallFailed, "install "+n.unitPath(), nfUnitScript, strings.NewReader(a.unit), "")
 			return err
@@ -426,6 +470,22 @@ func (a *hostAdd) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 		why = "settings.json does not name the instance " + profile.Name()
 	}
 	checks.Set(setStep, in.Settings != nil && slots >= want && in.Settings.Worker == a.next.Worker && instanceOK, fmt.Sprint(slots), why)
+	stored, has, valid := 0, false, false
+	if in.Settings != nil {
+		stored, has, valid = in.Settings.VerificationSlots()
+	}
+	if valid && !has {
+		stored = runners.DefaultVerificationSlots
+	}
+	verifyOK := true
+	if want := a.p.VerificationSlots; want != nil {
+		verifyOK = has && valid && stored == *want
+		state := "absent"
+		if has {
+			state = verificationState(in.Settings)
+		}
+		checks.Set(verifyStep(), verifyOK, state, fmt.Sprintf("settings.json does not have %d verification slots", *want))
+	}
 	unitOK := in.HasUnit && in.Unit == a.unit
 	checks.Set(Step{ID: idUnit, Action: "install unit", Target: n.unitPath()}, unitOK, map[bool]string{true: "current", false: "absent or different"}[unitOK], "the quadlet unit is absent or different")
 	svcStep := Step{ID: idService, Action: "restart", Target: n.service()}
@@ -447,6 +507,9 @@ func (a *hostAdd) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 	keyStep := Step{ID: idHostKey, Action: "register host", Target: a.next.Name}
 	checks.Set(keyStep, keyOK, map[bool]string{true: "registered", false: "not accepted by the Worker"}[keyOK], "the Nibfin Worker does not accept this host's key")
 	r["slots"], r["worker"], r["name"] = slots, a.next.Worker, a.next.Name
+	if valid {
+		r["verificationSlots"] = stored
+	}
 	if st, ok := n.status(ctx); ok {
 		r["link"] = st.Worker.State
 	}
@@ -457,6 +520,8 @@ func (a *hostAdd) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 		return r, Errorf(CodeNotLoggedIn, "%s is not logged in after runner add", a.prov.name)
 	case !in.Running() || !unitOK || !keyOK || slots < want || !instanceOK:
 		return r, Errorf(CodeRunnerMissing, "nibfin-host is not running with %d %s slots registered with %s after runner add", want, a.prov.name, a.next.Worker)
+	case !verifyOK:
+		return r, Errorf(CodeRunnerMissing, "settings.json does not have %d verification slots after runner add", *a.p.VerificationSlots)
 	}
 	return r, nil
 }

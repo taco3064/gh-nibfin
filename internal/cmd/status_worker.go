@@ -54,6 +54,9 @@ func writeNibfinHost(w io.Writer, n status.NibfinReport, h *op.NibfinHostReport)
 	for _, s := range h.Slots {
 		fmt.Fprintf(w, "  slots %s: %d busy of %d\n", clean(s.Provider), s.Busy, s.Total)
 	}
+	if v := h.Verification; v != nil {
+		fmt.Fprintf(w, "  verification slots: %d busy of %d\n", v.Busy, v.Total)
+	}
 	for _, j := range h.Jobs {
 		fmt.Fprintf(w, "  job %s  %s  %s since %s%s\n", jobSubject(j.Repo, j.Issue, j.SHA), clean(j.Stage), clean(j.State), clean(j.StartedAt), heldCode(j.Code))
 	}
@@ -89,7 +92,11 @@ func writeWorkers(w io.Writer, n status.NibfinReport) {
 		}
 		fmt.Fprintf(w, "Worker %s%s\n", clean(wr.URL), owner)
 		if q := wr.Queue; q != nil {
-			fmt.Fprintf(w, "  queue: %d queued, %d running; hosts: %d of %d online\n", q.Queued, q.Running, q.HostsOnline, q.HostsTotal)
+			verification := ""
+			if v := q.Verification; v != nil {
+				verification = fmt.Sprintf("; verification slots: %d busy of %d", v.Busy, v.Total)
+			}
+			fmt.Fprintf(w, "  queue: %d queued, %d running; hosts: %d of %d online%s\n", q.Queued, q.Running, q.HostsOnline, q.HostsTotal, verification)
 		}
 		writeQueue(w, wr)
 		writeErr(w, "  queue", wr.QueueError)

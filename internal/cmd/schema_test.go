@@ -188,6 +188,7 @@ func TestCommandSchemaOfTheCLI(t *testing.T) {
 	wantFlags := []dashboard.Flag{
 		{Name: "count", Type: "int", Default: "2", Usage: "number of Runners", Param: "count"},
 		{Name: "org", Type: "string", Usage: "register with this organization's Nibfin Worker (you are an active member)", Param: "org"},
+		{Name: "verification-slots", Type: "int", Usage: "verification slots of this host's nibfin-host, apart from Runners (default 1 on a new host; without the flag the current count is kept)", Param: "verificationSlots"},
 		{Name: "worker", Type: "string", Usage: "the organization's Nibfin Worker URL, given once with --org when your gists have no record of it", Param: "worker"},
 		{Name: "yes", Type: "bool", Default: "false", Usage: "apply the plan without asking to confirm"},
 	}
@@ -225,7 +226,7 @@ func TestSchemaNamesMatchThePlanRoute(t *testing.T) {
 	rec := func(name string, p any) op.Operation { got[name] = p; return recordingOp{} }
 	fake := dashboard.Ops{
 		RunnerAdd: func(p op.RunnerAddParams) op.Operation {
-			return rec("RunnerAdd", op.RunnerAddParams{Provider: p.Provider, Count: p.Count, Org: p.Org, Worker: p.Worker})
+			return rec("RunnerAdd", op.RunnerAddParams{Provider: p.Provider, Count: p.Count, Org: p.Org, Worker: p.Worker, VerificationSlots: p.VerificationSlots})
 		},
 		RunnerRemove: func(p op.RunnerRemoveParams) op.Operation { return rec("RunnerRemove", p) },
 		Login:        func(p op.LoginParams) op.Operation { return rec("Login", op.LoginParams{Provider: p.Provider}) },

@@ -120,7 +120,7 @@ func startFull(t *testing.T, commands []Command, watch func(context.Context, fun
 			if o := h.next(); o.apply != nil {
 				return &loginOp{fakeOp: o, ia: p.Interact}
 			}
-			return entry(op.RunnerAddParams{Provider: p.Provider, Count: p.Count})
+			return entry(op.RunnerAddParams{Provider: p.Provider, Count: p.Count, VerificationSlots: p.VerificationSlots})
 		},
 		RunnerRemove: func(p op.RunnerRemoveParams) op.Operation { return entry(p) },
 		Login: func(p op.LoginParams) op.Operation {
@@ -517,6 +517,7 @@ func TestEveryCommandReachesItsEntry(t *testing.T) {
 	for _, c := range []struct{ command, body string }{
 		{"runner-add", `{"provider":"codex","count":3}`},
 		{"runner-add", `{"provider":"claude"}`},
+		{"runner-add", `{"provider":"claude","verificationSlots":0}`},
 		{"runner-remove", `{"provider":"claude","count":2,"deleteLogin":true}`},
 		{"runner-remove", `{"provider":"codex"}`},
 		{"login", `{"provider":"claude"}`},
@@ -541,6 +542,7 @@ func TestEveryCommandReachesItsEntry(t *testing.T) {
 	want := []any{
 		op.RunnerAddParams{Provider: "codex", Count: 3},
 		op.RunnerAddParams{Provider: "claude", Count: op.DefaultRunnerAddCount},
+		op.RunnerAddParams{Provider: "claude", Count: op.DefaultRunnerAddCount, VerificationSlots: new(int)},
 		op.RunnerRemoveParams{Provider: "claude", Count: 2, DeleteLogin: true},
 		op.RunnerRemoveParams{Provider: "codex"},
 		op.LoginParams{Provider: "claude"},

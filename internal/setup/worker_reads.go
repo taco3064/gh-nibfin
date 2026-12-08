@@ -27,6 +27,9 @@ type WorkerStatus struct {
 	Queued  int
 	Running int
 	Records []JobRecord
+	// Verification are the Worker's verification slots, nil when it reports
+	// none.
+	Verification *op.HostSlotCount
 	// Invalid counts the hosts and records left out because a field is not
 	// what the Worker documents.
 	Invalid int
@@ -75,6 +78,9 @@ type WorkerHost struct {
 	// Slots are its slots per provider while it is online.
 	Slots map[string]int
 	Busy  int
+	// Verification is how many verification slots it has, nil when the
+	// Worker reports none.
+	Verification *int
 }
 
 // JobRecord is one finished job of the last 24 hours (R4.58).
@@ -102,6 +108,9 @@ type WorkerLive struct {
 	Slots   map[string]op.HostSlot
 	Queued  int
 	Running int
+	// Verification are the Worker's verification slots, nil when it reports
+	// none.
+	Verification *op.HostSlotCount
 }
 
 // Registration is one repository registered with the Worker.
@@ -141,10 +150,13 @@ func (rw RecordedWorker) HostStatus(ctx context.Context, key string) (WorkerStat
 			Online bool           `json:"online"`
 			Slots  map[string]int `json:"slots"`
 			Busy   int            `json:"busy"`
+			// Decoded apart, so a wrong value does not fail the whole answer.
+			Verification json.RawMessage `json:"verification"`
 		} `json:"hosts"`
-		Queued  int `json:"queued"`
-		Running int `json:"running"`
-		Records []struct {
+		Queued       int             `json:"queued"`
+		Running      int             `json:"running"`
+		Verification json.RawMessage `json:"verification"`
+		Records      []struct {
 			Repo      string  `json:"repo"`
 			Issue     int     `json:"issue"`
 			SHA       string  `json:"sha"`
@@ -165,6 +177,7 @@ func (rw RecordedWorker) HostStatus(ctx context.Context, key string) (WorkerStat
 		return WorkerStatus{}, err
 	}
 	out := WorkerStatus{Queued: max(r.Queued, 0), Running: max(r.Running, 0), Hosts: []WorkerHost{}, Records: []JobRecord{}}
+	out.Verification = readSlotCount(r.Verification)
 	for _, h := range r.Hosts {
 		if !readNamePattern.MatchString(h.Name) || h.Login != "" && !loginPattern.MatchString(h.Login) || h.Busy < 0 {
 			out.Invalid++
@@ -176,7 +189,7 @@ func (rw RecordedWorker) HostStatus(ctx context.Context, key string) (WorkerStat
 				slots[p] = n
 			}
 		}
-		out.Hosts = append(out.Hosts, WorkerHost{Name: h.Name, Login: h.Login, Online: h.Online, Slots: slots, Busy: h.Busy})
+		out.Hosts = append(out.Hosts, WorkerHost{Name: h.Name, Login: h.Login, Online: h.Online, Slots: slots, Busy: h.Busy, Verification: readCount(h.Verification)})
 	}
 	for _, rec := range r.Records {
 		start, ok1 := millis(rec.StartedAt)
@@ -194,6 +207,30 @@ func (rw RecordedWorker) HostStatus(ctx context.Context, key string) (WorkerStat
 	out.Diagnostics, invalidDiagnostics = readList(r.Diagnostics, readDiagnostic)
 	out.InvalidItems = invalidJobs + invalidDiagnostics
 	return out, nil
+}
+
+// readCount reads a number of verification slots, 0 when negative; nil when
+// the Worker sends none or something that is not a number.
+func readCount(raw json.RawMessage) *int {
+	var n *int
+	if json.Unmarshal(raw, &n) != nil || n == nil {
+		return nil
+	}
+	*n = max(*n, 0)
+	return n
+}
+
+// readSlotCount reads the verification slots' total and busy numbers, each 0
+// when negative; nil when the Worker sends none or not both numbers.
+func readSlotCount(raw json.RawMessage) *op.HostSlotCount {
+	var c struct {
+		Total *int `json:"total"`
+		Busy  *int `json:"busy"`
+	}
+	if json.Unmarshal(raw, &c) != nil || c.Total == nil || c.Busy == nil {
+		return nil
+	}
+	return &op.HostSlotCount{Total: max(*c.Total, 0), Busy: max(*c.Busy, 0)}
 }
 
 // readList reads a list of the Worker's answer entry by entry with read,
@@ -294,8 +331,9 @@ func (rw RecordedWorker) Live(ctx context.Context) (WorkerLive, error) {
 			Total int `json:"total"`
 			Busy  int `json:"busy"`
 		} `json:"slots"`
-		Queued  int `json:"queued"`
-		Running int `json:"running"`
+		Queued       int             `json:"queued"`
+		Running      int             `json:"running"`
+		Verification json.RawMessage `json:"verification"`
 	}
 	if err := rw.w.send(ctx, http.MethodGet, "/live", "", nil, &r); err != nil {
 		return WorkerLive{}, err
@@ -307,6 +345,7 @@ func (rw RecordedWorker) Live(ctx context.Context) (WorkerLive, error) {
 			out.Slots[p] = op.HostSlot{Provider: p, Total: max(s.Total, 0), Busy: max(s.Busy, 0)}
 		}
 	}
+	out.Verification = readSlotCount(r.Verification)
 	return out, nil
 }
 
