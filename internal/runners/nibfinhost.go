@@ -555,6 +555,8 @@ var unitSafe = regexp.MustCompile(`^[A-Za-z0-9/._@:+-]+$`)
 // at the same paths, started at boot by the user manager's default.target.
 // It sets no pull policy, so the digest image is pulled at boot when it is
 // missing, and no Restart=, so nothing retries on a timer.
+// It allows 5 minutes to start, as the first start of a new image under
+// keep-id remaps its layers and can pass systemd's default of 90 s.
 func Quadlet(q QuadletSpec) (string, error) {
 	for _, v := range []string{q.Image, q.Dir, q.Socket} {
 		if !unitSafe.MatchString(v) || strings.Contains(v, "%") {
@@ -576,6 +578,8 @@ func Quadlet(q QuadletSpec) (string, error) {
 		"Volume=" + q.Socket + ":/run/podman/podman.sock\n" +
 		"Environment=NIBFIN_HOST_DIR=" + q.Dir + "\n" +
 		"Environment=CONTAINER_HOST=unix:///run/podman/podman.sock\n\n" +
+		"[Service]\n" +
+		"TimeoutStartSec=300\n\n" +
 		"[Install]\n" +
 		"WantedBy=default.target\n", nil
 }

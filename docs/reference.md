@@ -531,7 +531,9 @@ different users never replace each other:
   `UserNS=keep-id:uid=1000,gid=1000`, `SecurityLabelDisable=true`, the
   directory mounted at the same path, the user's Podman socket
   (`/podman/podman.sock`) as `CONTAINER_HOST`, and
-  `WantedBy=default.target`, so it starts at boot. It sets no pull policy and
+  `WantedBy=default.target`, so it starts at boot. The service has 5 minutes
+  to start (`TimeoutStartSec=300`), since the first start of a new image can
+  take longer than the systemd default of 90 s. It sets no pull policy and
   no `Restart=`. The service is `nibfin-host-U.service`.
 
 `runner add` plans the host items below (the `.wslconfig` key and the

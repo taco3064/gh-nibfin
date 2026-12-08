@@ -68,7 +68,7 @@ func TestQuadlet(t *testing.T) {
 	}
 	for _, want := range []string{"ContainerName=nibfin-host-7\n", "Image=ghcr.io/taco3064/nibfin@sha256:ab\n", "Exec=nibfin host run\n", "UserNS=keep-id:uid=1000,gid=1000\n", "SecurityLabelDisable=true\n",
 		"Volume=/home/u/.local/share/nibfin/host/7:/home/u/.local/share/nibfin/host/7\n", "Volume=/run/user/1000/podman/podman.sock:/run/podman/podman.sock\n",
-		"Environment=NIBFIN_HOST_DIR=/home/u/.local/share/nibfin/host/7\n", "Environment=CONTAINER_HOST=unix:///run/podman/podman.sock\n", "WantedBy=default.target\n"} {
+		"Environment=NIBFIN_HOST_DIR=/home/u/.local/share/nibfin/host/7\n", "Environment=CONTAINER_HOST=unix:///run/podman/podman.sock\n", "[Service]\nTimeoutStartSec=300\n", "WantedBy=default.target\n"} {
 		if !strings.Contains(u, want) {
 			t.Errorf("unit lacks %q:\n%s", want, u)
 		}
