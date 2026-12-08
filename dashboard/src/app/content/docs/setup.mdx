@@ -443,22 +443,29 @@ Removing `pause` is the go-ahead: read the Issue, then remove the label, or run
 
 <Card title="In this section">
 
-How `init` makes Nibfin wait for CI. For every repository you set up.
+How `init` protects the default branch, and when it requires CI checks. For every repository you set up.
 
 </Card>
 
-Nibfin merges only after the checks the base branch requires have passed; a
-branch that requires none is merged without waiting for CI. So
 [`gh nibfin init`](../cli/#init) makes sure a repository ruleset protects the
 default branch: a pull request before merging (no approvals needed, stale
-approvals dismissed on push, every conversation resolved), your CI jobs as
-required status checks, no force pushes and no deletion. When a ruleset already
-applies, init adds only what is missing and keeps everything else; otherwise
-it creates the ruleset "Nibfin protected default branch". Running init again
-changes nothing once everything is in place.
+approvals dismissed on push, every conversation resolved), no force pushes and
+no deletion. When a ruleset already applies, init adds only what is missing and
+keeps everything else; otherwise it creates the ruleset "Nibfin protected
+default branch". Running init again changes nothing once everything is in
+place.
 
-The required checks are the job names from the latest pull request run of each
-workflow that runs on every pull request. Init does not guess them:
+Required status checks depend on the repository's delivery mode. GitHub holds
+a merge until the checks the base branch requires have passed, so init adds
+your CI jobs as required status checks only when `.nibfin.json` on the default
+branch sets `"waitForCi": true` (traditional mode). In after-merge mode, the
+default, init adds none and keeps any the repository already requires. A
+`.nibfin.json` that cannot be parsed, or a `waitForCi` that is not a boolean,
+counts as after-merge mode, and init reports it.
+
+In traditional mode, the required checks are the job names from the latest
+pull request run of each workflow that runs on every pull request. Init does
+not guess them:
 
 - **No CI job found.** When your CI has not run on a pull request yet, the
   ruleset requires no status checks and init says so. Open a pull request, let
@@ -467,10 +474,10 @@ workflow that runs on every pull request. Init does not guess them:
 - **A filtered workflow.** A workflow limited by paths or branches can be
   skipped, and a skipped required check blocks the merge, so init names it
   instead of requiring it.
-- **A private repository without rulesets.** When your plan has no rulesets
-  for private repositories, init writes no ruleset or branch protection and
-  says so; everything else is set up. Nibfin then merges without waiting for
-  CI.
+- **A private repository without rulesets.** In either mode, when your plan has
+  no rulesets for private repositories, init writes no ruleset or branch
+  protection and says so; everything else is set up. Nibfin then merges without
+  waiting for CI.
 
 ## Required reviews
 

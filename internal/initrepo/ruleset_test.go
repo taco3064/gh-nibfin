@@ -2,6 +2,7 @@ package initrepo
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"reflect"
@@ -98,8 +99,20 @@ func baseActions(checks string) []string {
 		"require status check " + checks, "block force push", "block deletion"}
 }
 
-func TestInitRulesetCreate(t *testing.T) {
+// traditional is a fake GitHub whose default branch asks Nibfin to wait for
+// CI, so init adds the CI jobs as required status checks.
+func traditional() *fakeGitHub { return withConfig(`{"waitForCi": true}`) }
+
+// withConfig is a fake GitHub with content as .nibfin.json on its default
+// branch.
+func withConfig(content string) *fakeGitHub {
 	f := newFake("app")
+	f.commits["c0"][configFile] = content
+	return f
+}
+
+func TestInitRulesetCreate(t *testing.T) {
+	f := traditional()
 	f.ciChecks.Checks = append(f.ciChecks.Checks, templates.RequiredCheck{Context: "verify (ubuntu-latest)", IntegrationID: 15368})
 	stubWorker(t, f)
 	var events []string
@@ -180,7 +193,7 @@ func TestInitRulesetCreate(t *testing.T) {
 }
 
 func TestInitRulesetComplete(t *testing.T) {
-	f := newFake("app")
+	f := traditional()
 	// Ruleset 7 requires up to date, one approval, rebase only and CI, and
 	// restricts deletion; ruleset 9 applies too but has a higher id.
 	f.rulesets[7] = repoRuleset(true)
@@ -251,7 +264,7 @@ func TestInitRulesetComplete(t *testing.T) {
 func TestInitRulesetCompleteMissingRule(t *testing.T) {
 	// A ruleset without a pull_request or required_status_checks rule gets
 	// them whole, with Nibfin's parameters.
-	f := newFake("app")
+	f := traditional()
 	f.rulesets[4] = clone(map[string]any{"name": "basic", "target": "branch", "enforcement": "active", "source_type": sourceRepo, "source": "o/app",
 		"bypass_actors": []any{}, "rules": []any{map[string]any{"type": ruleNoForce}, map[string]any{"type": ruleDelete}}})
 	stubWorker(t, f)
@@ -270,7 +283,7 @@ func TestInitRulesetCompleteMissingRule(t *testing.T) {
 }
 
 func TestInitRulesetInherited(t *testing.T) {
-	f := newFake("app")
+	f := traditional()
 	org := protected(repoRuleset(false))
 	org["source_type"], org["source"], org["name"] = "Organization", "o", "org rules"
 	f.rulesets[3] = org
@@ -287,7 +300,7 @@ func TestInitRulesetInherited(t *testing.T) {
 }
 
 func TestInitRulesetNoChecks(t *testing.T) {
-	f := newFake("app")
+	f := traditional()
 	f.ciChecks = templates.CheckNames{Skipped: []templates.SkippedWorkflow{
 		{Name: "Docs", Path: ".github/workflows/docs.yml", Reason: templates.SkipFiltered},
 		{Name: "CI", Path: ".github/workflows/ci.yml", Reason: templates.SkipNoRun},
@@ -344,7 +357,7 @@ func TestInitRulesetNoChecks(t *testing.T) {
 
 	// A status check the user set themselves: no note that none was found,
 	// and the item names it.
-	f = newFake("app")
+	f = traditional()
 	f.ciChecks = templates.CheckNames{}
 	f.rulesets[7] = protected(repoRuleset(false))
 	stubWorker(t, f)
@@ -426,7 +439,7 @@ func (c createdThen422) DoWithContext(ctx context.Context, method, p string, bod
 }
 
 func TestInitRulesetCreateConflict(t *testing.T) {
-	f := newFake("app")
+	f := traditional()
 	stubWorker(t, f)
 	newClient = func(string) (Client, error) { return createdThen422{f}, nil }
 	if _, r, err := run(t); err != nil || !ruleChecks(t, r)[rulesetPRItem].Confirmed {
@@ -434,7 +447,7 @@ func TestInitRulesetCreateConflict(t *testing.T) {
 	}
 
 	// A 422 with the rules still missing fails.
-	f = newFake("app")
+	f = traditional()
 	f.fail = map[string]error{"POST repos/o/app/rulesets": httpErr(422, "Validation Failed")}
 	stubWorker(t, f)
 	if _, _, err := run(t); op.Code(err) != op.CodeGitHubAPIFailed || !strings.Contains(err.Error(), "https://github.com/o/app/settings/rules") {
@@ -442,7 +455,7 @@ func TestInitRulesetCreateConflict(t *testing.T) {
 	}
 
 	// Created meanwhile: nothing is written.
-	f = newFake("app")
+	f = traditional()
 	stubWorker(t, f)
 	o := New(Params{Repo: "github.com/o/app"})
 	ctx := context.Background()
@@ -460,7 +473,7 @@ func TestInitRulesetCreateConflict(t *testing.T) {
 }
 
 func TestInitRulesetReadBack(t *testing.T) {
-	f := newFake("app")
+	f := traditional()
 	stubWorker(t, f)
 	o := New(Params{Repo: "github.com/o/app"})
 	ctx := context.Background()
@@ -515,4 +528,139 @@ func TestInitRulesetReadBack(t *testing.T) {
 	if c := checks[rulesetDeleteItem]; !c.Confirmed {
 		t.Errorf("deletion = %+v", c)
 	}
+}
+
+// noChecksSearch fails the test when init looks for CI jobs.
+func noChecksSearch(t *testing.T) {
+	requiredChecks = func(context.Context, templates.RESTClient, string, string) (templates.CheckNames, error) {
+		t.Error("init looked for CI jobs")
+		return templates.CheckNames{}, nil
+	}
+}
+
+func TestInitRulesetAfterMerge(t *testing.T) {
+	const detail = "the repository uses after-merge delivery (no \"waitForCi\": true in .nibfin.json on main), so init adds no required status check; merges do not wait for PR CI"
+	for name, tc := range map[string]struct {
+		config string // "" is no file
+		note   string // part of the note about the file, "" for none
+	}{
+		"no file":      {},
+		"false":        {config: `{"waitForCi": false}`},
+		"no key":       {config: `{"tools": {}}`},
+		"other case":   {config: `{"WaitForCI": true}`},
+		"not JSON":     {config: "{", note: "unexpected end of JSON input"},
+		"not object":   {config: "[true]", note: "it is not a JSON object"},
+		"null":         {config: "null", note: "it is not a JSON object"},
+		"string value": {config: `{"waitForCi": "true"}`, note: "waitForCi is not a boolean"},
+		"null value":   {config: `{"waitForCi": null}`, note: "waitForCi is not a boolean"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake("app")
+			if tc.config != "" {
+				f = withConfig(tc.config)
+			}
+			stubWorker(t, f)
+			noChecksSearch(t)
+			p, r, err := run(t)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s := rulesetSteps(p)[3]
+			if s.ID != rulesetChecksItem || !s.NoChange || s.Action != afterMergeAction || s.Current != noCIState || s.Next != noCIState || s.Detail != detail {
+				t.Errorf("status check item = %+v", s)
+			}
+			var rs map[string]any
+			for _, x := range f.rulesets {
+				rs = x
+			}
+			if got := rulesOf(rs); len(got) != 3 || got[ruleStatus] != nil {
+				t.Errorf("rules = %v", got)
+			}
+			if c := ruleChecks(t, r)[rulesetChecksItem]; !c.Confirmed || c.Action != afterMergeAction || c.State != afterMergeAbsent {
+				t.Errorf("status check = %+v", c)
+			}
+			// Beside the note every run has, only an unparseable file adds one.
+			if tc.note == "" {
+				if len(p.Notes) != 1 {
+					t.Errorf("notes = %q", p.Notes)
+				}
+				return
+			}
+			prefix := ".nibfin.json on main of github.com/o/app cannot be parsed ("
+			if len(p.Notes) != 2 || !slices.ContainsFunc(p.Notes, func(n string) bool {
+				return strings.HasPrefix(n, prefix) && strings.Contains(n, tc.note) && strings.Contains(n, "init adds no required status check")
+			}) {
+				t.Errorf("notes = %q", p.Notes)
+			}
+		})
+	}
+}
+
+// Checks the repository requires already stay, and none is added to them.
+func TestInitRulesetAfterMergeKeepsChecks(t *testing.T) {
+	f := newFake("app")
+	f.rulesets[7] = repoRuleset(false)
+	before := clone(f.rulesets[7])
+	stubWorker(t, f)
+	noChecksSearch(t)
+	p, r, err := run(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := rulesetSteps(p)[3]
+	if !s.NoChange || s.Action != afterMergeAction || s.Current != "present" || s.Next != "present" || !strings.HasSuffix(s.Detail, "those already required are kept as they are") {
+		t.Errorf("status check item = %+v", s)
+	}
+	if got, want := rulesOf(f.rulesets[7])[ruleStatus], rulesOf(before)[ruleStatus]; !reflect.DeepEqual(got, want) {
+		t.Errorf("status checks = %v, want %v", got, want)
+	}
+	if c := ruleChecks(t, r)[rulesetChecksItem]; !c.Confirmed || c.Action != afterMergeAction || c.State != afterMergeKept {
+		t.Errorf("status check = %+v", c)
+	}
+	if res := r["ruleset"].(map[string]any); !slices.Equal(res["requiredChecks"].([]string), []string{"CI"}) {
+		t.Errorf("result = %v", res)
+	}
+}
+
+// A .nibfin.json GitHub answers with no readable content is reported; a
+// failed read stops init before any write.
+func TestInitRulesetConfigRead(t *testing.T) {
+	key := "GET repos/o/app/contents/" + configFile
+	for name, answer := range map[string]any{
+		"a directory": []any{map[string]string{"name": "x"}},
+		"no encoding": map[string]string{"encoding": "none"},
+	} {
+		f := newFake("app")
+		stubWorker(t, f)
+		client := &configAnswer{f, answer}
+		newClient = func(string) (Client, error) { return client, nil }
+		p, _, err := run(t)
+		if err != nil || !slices.ContainsFunc(p.Notes, func(n string) bool { return strings.Contains(n, "cannot be parsed") }) ||
+			rulesetSteps(p)[3].Action != afterMergeAction {
+			t.Errorf("%s: %v, %q", name, err, p.Notes)
+		}
+	}
+	for name, failure := range map[string]error{"server error": httpErr(500, "boom"), "no answer": io.ErrUnexpectedEOF} {
+		f := traditional()
+		f.fail, f.persist = map[string]error{key: failure}, true
+		stubWorker(t, f)
+		_, _, err := run(t)
+		if op.Code(err) != op.CodeRepoUnreadable || !strings.Contains(err.Error(), configFile) || len(f.writes()) != 0 {
+			t.Errorf("%s: %v, writes %q", name, err, f.writes())
+		}
+	}
+}
+
+// configAnswer answers the read of .nibfin.json with answer.
+type configAnswer struct {
+	*fakeGitHub
+	answer any
+}
+
+func (c *configAnswer) DoWithContext(ctx context.Context, method, p string, body io.Reader, response any) error {
+	if strings.Contains(p, "/contents/"+configFile) {
+		b, _ := json.Marshal(c.answer)
+		return json.Unmarshal(b, response)
+	}
+	return c.fakeGitHub.DoWithContext(ctx, method, p, body, response)
 }

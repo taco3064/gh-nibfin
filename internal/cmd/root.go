@@ -345,12 +345,15 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 		"merging\" off in the repository rulesets and the branch protection on the default branch,\n" +
 		"with every other rule kept (it lists inherited organization or enterprise rulesets as a\n" +
 		"note with their link); and a repository ruleset on the default branch that requires a\n" +
-		"pull request (0 approvals, stale approvals dismissed on push, conversations resolved),\n" +
-		"the CI jobs that ran on the latest pull request as required status checks (without up\n" +
-		"to date), and blocks force pushes and deletion: it creates one when none applies and\n" +
-		"otherwise adds only what is missing to the repository ruleset, keeping everything else\n" +
-		"(with no CI job found it requires no checks and says so; on a private repository whose\n" +
-		"plan has no rulesets it writes nothing and says so).\n\n" +
+		"pull request (0 approvals, stale approvals dismissed on push, conversations resolved)\n" +
+		"and blocks force pushes and deletion: it creates one when none applies and otherwise\n" +
+		"adds only what is missing to the repository ruleset, keeping everything else (on a\n" +
+		"private repository whose plan has no rulesets it writes nothing and says so).\n\n" +
+		"Only when .nibfin.json on the default branch sets \"waitForCi\": true does it also add\n" +
+		"the CI jobs that ran on the latest pull request as required status checks, without up\n" +
+		"to date (with no CI job found it adds none and says so). Otherwise (after-merge mode,\n" +
+		"the default) it adds no required status check and keeps those the repository already\n" +
+		"has; a .nibfin.json that cannot be parsed counts as after-merge mode and is reported.\n\n" +
 		"When old Nibfin workflow files are on the default branch, init opens one PR from\n" +
 		"nibfin-maint/remove-workflows that only deletes them (deleting them needs the workflow\n" +
 		"scope: gh auth refresh -s workflow).\n\n" +
