@@ -64,6 +64,21 @@ be restored: `setup` gives the App's settings link; delete the App there and run
 You can also run it from the [Dashboard](../setup/#dashboard): the Runner view's
 **Nibfin App and Worker** card opens `setup`, with an `org` field.
 
+## Hosting
+
+The organization's admins, or the owner of a personal Worker, can let a hosting
+operator run the Worker's verification work on the operator's own host. The
+operator does not need to be a member.
+
+1. An admin runs [`gh nibfin host code --org ORG`](../cli/) and gives the
+   operator the code. It works once, within one hour.
+2. The operator, whose host already has Runners, runs
+   `gh nibfin runner add --worker URL --code CODE`.
+
+`gh nibfin host list --org ORG` shows every host registered to the Worker, and
+`gh nibfin host revoke` removes one. The Dashboard's Runner view offers the
+same commands.
+
 ## Members
 
 <Aside type="note">
