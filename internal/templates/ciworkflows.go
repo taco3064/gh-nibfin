@@ -73,6 +73,10 @@ func candidate(p string) bool {
 	return dir == Dir+"/" && name != "" && !strings.HasPrefix(name, "nibfin-")
 }
 
+// ErrContent is the error of ReadFile when GitHub answered with file content
+// it cannot decode.
+var ErrContent = errors.New("unreadable file content")
+
 // ReadFile reads the file at path p of repo through the contents API. ref
 // names a branch, tag or commit; empty means the default branch. A missing
 // file gives found=false and no error. repo is HOST/OWNER/REPO; client must
@@ -103,11 +107,11 @@ func readFile(ctx context.Context, client RESTClient, base, p, ref string) ([]by
 		return nil, false, err
 	}
 	if c.Encoding != "base64" {
-		return nil, false, fmt.Errorf("unexpected content encoding %q", c.Encoding)
+		return nil, false, fmt.Errorf("%w: unexpected content encoding %q", ErrContent, c.Encoding)
 	}
 	raw, err := base64.StdEncoding.DecodeString(strings.NewReplacer("\n", "", "\r", "").Replace(c.Content))
 	if err != nil {
-		return nil, false, fmt.Errorf("decode the content: %w", err)
+		return nil, false, fmt.Errorf("%w: %w", ErrContent, err)
 	}
 	return raw, true, nil
 }

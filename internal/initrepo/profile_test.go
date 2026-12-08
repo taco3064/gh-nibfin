@@ -8,6 +8,7 @@ import (
 
 	"github.com/taco3064/gh-nibfin/internal/op"
 	"github.com/taco3064/gh-nibfin/internal/profile"
+	"github.com/taco3064/gh-nibfin/internal/templates"
 )
 
 // With a test profile init registers with the profile's Worker and leaves old
@@ -52,9 +53,14 @@ func TestProfileInit(t *testing.T) {
 		}
 	}
 	for _, c := range f.calls {
-		if strings.Contains(c, "/contents") || strings.Contains(c, "/pulls") || strings.Contains(c, "/git/") {
+		oldFile := slices.ContainsFunc(templates.OldWorkflows(), func(p string) bool { return strings.HasSuffix(c, "/contents/"+p) })
+		if oldFile || strings.Contains(c, "/pulls") || strings.Contains(c, "/git/") {
 			t.Errorf("call %s", c)
 		}
+	}
+	// The delivery mode is read as for any other init.
+	if !slices.Contains(f.calls, "GET "+f.base()+"/contents/"+configFile) {
+		t.Errorf("calls = %q", f.calls)
 	}
 	for _, n := range p.Notes {
 		if strings.Contains(n, "#3") {

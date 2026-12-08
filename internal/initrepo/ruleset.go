@@ -13,12 +13,14 @@ import (
 	"github.com/taco3064/gh-nibfin/internal/workflowpr"
 )
 
-// Init makes sure the default branch has the protection Nibfin relies on to
-// wait for CI before it reviews and merges, in one repository ruleset:
+// Init makes sure the default branch has the protection Nibfin relies on, in
+// one repository ruleset:
 //
 //   - a pull request before merging, with stale approvals dismissed on push and
 //     every conversation resolved (any approval count holds, so it adds none);
-//   - the repository's CI jobs as required status checks, without up to date;
+//   - in traditional delivery mode only ("waitForCi": true in .nibfin.json on
+//     the default branch), the repository's CI jobs as required status checks,
+//     without up to date;
 //   - no force pushes;
 //   - no deletion.
 //
@@ -28,7 +30,10 @@ import (
 // new ruleset when there is none; nothing else in a ruleset changes and the
 // allowed merge methods stay unrestricted, since the repository's own
 // setting decides them. Each rule is its own item in the preview, the
-// progress and the read-back. Init does not guess CI job names: when it finds
+// progress and the read-back. In the default after-merge mode init adds no
+// required status check, since GitHub would keep every merge waiting on PR CI;
+// checks already required stay, and the status check item says why none is
+// added. In traditional mode init does not guess CI job names: when it finds
 // none it requires no status checks, and its status check item and a note
 // tell the user to set one. On a private repository whose plan has no
 // rulesets it writes nothing, not even branch protection, and says so in one
@@ -255,10 +260,14 @@ func complete(rules []rule, m missingRules) []rule {
 
 // rulesetPlan is the ruleset item as planned.
 type rulesetPlan struct {
-	noPlan  bool // the plan of the private repository has no rulesets
-	found   templates.CheckNames
-	have    effective
-	missing missingRules
+	noPlan bool // the plan of the private repository has no rulesets
+	// afterMerge is the delivery mode that adds no status check; branch is
+	// the default branch whose configuration decides the mode.
+	afterMerge bool
+	branch     string
+	found      templates.CheckNames
+	have       effective
+	missing    missingRules
 	// target is the repository ruleset that gets the missing parts; 0 when
 	// init creates one.
 	target    int64
@@ -279,6 +288,10 @@ const (
 )
 
 const (
+	afterMergeAction = "no required status check added (after-merge mode)"
+	afterMergeAbsent = "not added: after-merge mode"
+	afterMergeKept   = "kept: after-merge mode, none added"
+
 	noCIAction    = "no required status check"
 	noCIState     = "not set"
 	noPlanAction  = "no ruleset created"
@@ -295,11 +308,15 @@ type rulesetRule struct {
 }
 
 func (p rulesetPlan) rules() []rulesetRule {
+	checks := "require status check " + strings.Join(p.contexts(), ", ")
+	if p.afterMerge {
+		checks = afterMergeAction
+	}
 	return []rulesetRule{
 		{rulesetPRItem, "require pull request (0 approvals)", func(m missingRules) bool { return m.pullRequest }},
 		{rulesetStaleItem, "dismiss stale approvals on push", func(m missingRules) bool { return m.pullRequest || m.stale }},
 		{rulesetThreadItem, "require all conversations resolved", func(m missingRules) bool { return m.pullRequest || m.thread }},
-		{rulesetChecksItem, "require status check " + strings.Join(p.contexts(), ", "), func(m missingRules) bool { return len(m.checks) > 0 }},
+		{rulesetChecksItem, checks, func(m missingRules) bool { return len(m.checks) > 0 }},
 		{rulesetNoForceItem, "block force push", func(m missingRules) bool { return m.noForce }},
 		{rulesetDeleteItem, "block deletion", func(m missingRules) bool { return m.deletion }},
 	}
@@ -315,6 +332,17 @@ func (p rulesetPlan) contexts() []string {
 		}
 	}
 	return out
+}
+
+// afterMergeDetail says why init adds no status check in after-merge mode.
+// Checks required already are still enforced by GitHub, so only without any
+// does it say that merges do not wait.
+func (p rulesetPlan) afterMergeDetail() string {
+	then := "merges do not wait for PR CI"
+	if len(p.have.contexts) > 0 {
+		then = "those already required are kept as they are"
+	}
+	return fmt.Sprintf("the repository uses after-merge delivery (no \"waitForCi\": true in %s on %s), so init adds no required status check; %s", configFile, p.branch, then)
 }
 
 // noCI is whether init found no CI job and none is required already, so the
@@ -342,6 +370,12 @@ func (p rulesetPlan) steps() []op.Step {
 	for _, r := range p.rules() {
 		s := op.Step{ID: r.id, Action: r.action, Target: target}
 		switch {
+		case r.id == rulesetChecksItem && p.afterMerge:
+			state := noCIState
+			if len(p.have.contexts) > 0 {
+				state = "present"
+			}
+			s.Detail, s.Current, s.Next, s.NoChange = p.afterMergeDetail(), state, state, true
 		case r.id == rulesetChecksItem && p.noCI():
 			s.Action, s.Detail, s.Current, s.Next, s.NoChange = noCIAction, p.noCIDetail(), noCIState, noCIState, true
 		case !r.lacks(p.missing):
@@ -359,10 +393,11 @@ func (p rulesetPlan) steps() []op.Step {
 
 func (i *initRepo) rulesetsURL() string { return i.settingsURL() + "/rules" }
 
-// planRuleset reads the rules on the default branch and the repository's CI
-// jobs, and chooses the ruleset that gets what is missing.
+// planRuleset reads the rules on the default branch, the repository's
+// delivery mode and, in traditional mode, its CI jobs, and chooses the
+// ruleset that gets what is missing.
 func (i *initRepo) planRuleset(ctx context.Context) (rulesetPlan, error) {
-	p := rulesetPlan{name: "default branch", url: i.rulesetsURL()}
+	p := rulesetPlan{name: "default branch", url: i.rulesetsURL(), branch: i.info.DefaultBranch}
 	rules, noPlan, err := i.allBranchRules(ctx)
 	if err != nil {
 		return p, err
@@ -372,9 +407,20 @@ func (i *initRepo) planRuleset(ctx context.Context) (rulesetPlan, error) {
 		p.notes = []string{fmt.Sprintf("the plan of the private repository %s has no rulesets (GitHub answers 403), so init creates no ruleset and no branch protection, and Nibfin reviews and merges without waiting for CI; upgrade the plan or make the repository public, then run gh nibfin init again", i.p.Repo)}
 		return p, nil
 	}
-	op.Checking(ctx, "CI jobs")
-	if p.found, err = requiredChecks(ctx, i.client, i.p.Repo, i.info.DefaultBranch); err != nil {
+	op.Checking(ctx, configFile)
+	afterMerge, note, err := i.deliveryMode(ctx)
+	if err != nil {
 		return p, err
+	}
+	p.afterMerge = afterMerge
+	if note != "" {
+		p.notes = append(p.notes, note)
+	}
+	if !p.afterMerge {
+		op.Checking(ctx, "CI jobs")
+		if p.found, err = requiredChecks(ctx, i.client, i.p.Repo, i.info.DefaultBranch); err != nil {
+			return p, err
+		}
 	}
 	p.have = summarize(rules)
 	p.missing = p.have.missing(p.found.Checks)
@@ -400,7 +446,7 @@ func (i *initRepo) planRuleset(ctx context.Context) (rulesetPlan, error) {
 		p.name = rulesetName
 	}
 
-	if len(p.found.Checks) == 0 && len(p.have.contexts) == 0 {
+	if !p.afterMerge && p.noCI() {
 		p.notes = append(p.notes, fmt.Sprintf("no CI job of %s that runs on every pull request was found, so the ruleset requires no status checks and Nibfin merges without waiting for CI; run gh nibfin init again after CI has run on a pull request, or add the checks at %s", i.p.Repo, p.url))
 	}
 	for _, w := range p.found.Skipped {
@@ -522,6 +568,12 @@ func (i *initRepo) readBackRuleset(ctx context.Context, checks *op.Checks, r op.
 	for k, rule := range p.rules() {
 		s := steps[k]
 		switch {
+		case rule.id == rulesetChecksItem && p.afterMerge:
+			state := afterMergeAbsent
+			if len(contexts) > 0 {
+				state = afterMergeKept
+			}
+			checks.Set(s, true, state, "")
 		case rule.id == rulesetChecksItem && p.noCI():
 			checks.Set(s, true, noCIState+": no CI job found, set the required status check yourself at "+p.url, "")
 		case rule.lacks(m):

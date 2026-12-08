@@ -350,10 +350,10 @@ The repository settings are:
   from the organization or enterprise that requires it is not changed: init
   lists it as a note with its settings link;
 - a repository ruleset that protects the default branch the way Nibfin relies
-  on, so Nibfin waits for CI before it reviews and merges: a pull request
-  before merging (0 approvals, stale approvals dismissed on push, every
-  conversation resolved), the repository's CI jobs as required status checks
-  (without "up to date"), force pushes blocked and deletion restricted. A rule
+  on: a pull request before merging (0 approvals, stale approvals dismissed on
+  push, every conversation resolved), force pushes blocked, deletion
+  restricted and, in traditional delivery mode only, the repository's CI jobs
+  as required status checks (without "up to date"). A rule
   or setting counts as present when any active rule on the default branch
   provides it, inherited ones included. When a repository ruleset applies,
   init adds only what is missing to the one with the lowest id and keeps
@@ -361,6 +361,12 @@ The repository settings are:
   default branch" on `~DEFAULT_BRANCH` with no bypass actors. It never
   restricts the allowed merge methods: the repository setting above decides
   them.
+  - Required status checks are added only when `.nibfin.json` on the default
+    branch sets `"waitForCi": true` (traditional delivery mode). In after-merge
+    mode, the default, init adds none and keeps any the repository already
+    requires. A `.nibfin.json` that cannot be parsed, or a `waitForCi` that is
+    not a boolean, counts as after-merge mode and is reported in a note. The
+    next two points apply to traditional mode.
   - The required checks are the job names, as GitHub reports them (matrix
     values expanded), of the latest pull request run of each active workflow
     that runs on every pull request into the default branch. A workflow with
