@@ -1,19 +1,9 @@
 name: Website
-# Deploys the public website (dashboard/src/app/) to GitHub Pages. Runs only when the
-# site, the shared components or the npm project change, so a Go-only merge does not
-# redeploy it. It triggers on push, so Nibfin waits for it as CD.
+# Deploys the public website (dashboard/src/app/) to GitHub Pages. Called by deploy.yml,
+# the verification line's deploy stage (.nibfin.json verify.deploy).
 on:
-  push:
-    branches: [main]
-    paths:
-      - dashboard/src/app/**
-      - dashboard/src/components/**
-      - dashboard/src/lib/**
-      - dashboard/src/styles/**
-      - dashboard/astro.config.mjs
-      - dashboard/package.json
-      - dashboard/package-lock.json
-      - .github/workflows/website.yml
+  workflow_call:
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
