@@ -467,7 +467,9 @@ The plan reads the latest image and the nibfin-core commit it was built from, th
   and save; GitHub has no API for this. When only the installation has not
   approved it, the manual item prints the installed-Apps page
   (`https://github.com/settings/installations`, or the organization's) to
-  accept the new permissions. Manual items are read back as not confirmed
+  accept the new permissions. The two items carry the codes
+  `app_permissions_missing` and `installation_not_approved` and a next step
+  (`blocked` in `--json`). Manual items are read back as not confirmed
   until done, and make upgrade exit with `not_applied`; they write nothing.
   What a side does not report is a note.
 
@@ -1108,7 +1110,12 @@ also for `localhost`), and an `Origin` header, when present, must be exactly
   plan applies: after the machine starts (such as the slots `runner add`
   chooses), after `setup`'s Cloudflare sign-in, or once `init` registers the
   repository. The dialog marks it "Known
-  during apply". A Secret's states
+  during apply". A step may also carry `blocked: {"code", "next"}`: a change
+  this session does not apply, because only a person can (`upgrade`'s App
+  permission items); `code` names why and `next` is the step to take. The
+  dialog marks it "Needs you" and, when the read-back does not confirm it,
+  shows a failure with the code and next step. A step without it has no
+  `blocked` key. A Secret's states
   are only `set` or `absent`. `notes` are advice and steps only you can take,
   such as the web-UI setting of `init`, absent when there are none; they are
   not items.

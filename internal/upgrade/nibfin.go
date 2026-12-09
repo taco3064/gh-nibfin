@@ -302,12 +302,7 @@ func (u *hosted) Plan(ctx context.Context) (op.Plan, error) {
 	op.Checked(ctx, u.steps...)
 	plan.Steps = append(plan.Steps, u.steps...)
 	plan.Notes = u.notes
-	plan.ReadOnly = true
-	for _, s := range op.Changes(u.steps) {
-		if !u.manual[s.ID] {
-			plan.ReadOnly = false
-		}
-	}
+	plan.ReadOnly = len(op.Appliable(u.steps)) == 0
 	plan.Confirm = !plan.ReadOnly
 	return plan, nil
 }
@@ -415,8 +410,10 @@ func (u *hosted) permissionSteps(ctx context.Context, wp *workerPlan) ([]op.Step
 // gapSteps are the manual items of the owner id's App (app-permissions:<id>)
 // and its installation (approve:<id>) for the gaps g.
 func gapSteps(id string, g setup.Gaps) (app, approve op.Step) {
-	app = op.Step{ID: "app-permissions:" + id, Action: "add in the App settings", Target: g.Settings, Detail: "the App lacks " + strings.Join(g.App, ", ") + "; open the page, tick them under Permissions & events and save (GitHub has no API for this)", Current: "missing", Next: "present"}
-	approve = op.Step{ID: "approve:" + id, Action: "approve the new permissions", Target: g.Approve, Detail: "the installation has not approved " + strings.Join(g.Install, ", ") + "; open the page, choose the Nibfin App and accept the new permissions", Current: "not approved", Next: "approved"}
+	app = op.Step{ID: "app-permissions:" + id, Action: "add in the App settings", Target: g.Settings, Detail: "the App lacks " + strings.Join(g.App, ", ") + "; open the page, tick them under Permissions & events and save (GitHub has no API for this)", Current: "missing", Next: "present",
+		Blocked: &op.Blocked{Code: op.CodeAppPermissionsMissing, Next: "open " + g.Settings + ", tick " + strings.Join(g.App, ", ") + " under Permissions & events and save, then run gh nibfin upgrade again"}}
+	approve = op.Step{ID: "approve:" + id, Action: "approve the new permissions", Target: g.Approve, Detail: "the installation has not approved " + strings.Join(g.Install, ", ") + "; open the page, choose the Nibfin App and accept the new permissions", Current: "not approved", Next: "approved",
+		Blocked: &op.Blocked{Code: op.CodeInstallationNotApproved, Next: "open " + g.Approve + ", choose the Nibfin App and accept the new permissions, then run gh nibfin upgrade again"}}
 	return app, approve
 }
 

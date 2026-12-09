@@ -287,6 +287,22 @@ func TestHostedPermissions(t *testing.T) {
 	if op.Code(err) != op.CodeNotApplied || c.asked || !p.ReadOnly || len(p.Changes()) != 2 {
 		t.Fatalf("permissions: %v %+v", err, p)
 	}
+	if p.Confirm {
+		t.Errorf("blocked-only plan asks to confirm")
+	}
+	codes := map[string]string{}
+	for _, st := range p.Changes() {
+		if st.Blocked == nil || st.Blocked.Next == "" {
+			t.Fatalf("change without a code and next step: %+v", st)
+		}
+		codes[st.ID] = st.Blocked.Code + " " + st.Blocked.Next
+	}
+	if c := codes["app-permissions:42"]; !strings.HasPrefix(c, op.CodeAppPermissionsMissing+" open https://github.com/settings/apps/nibfin-octo/permissions") {
+		t.Errorf("app item %q", c)
+	}
+	if c := codes["approve:42"]; !strings.HasPrefix(c, op.CodeInstallationNotApproved+" open https://github.com/settings/installations") {
+		t.Errorf("approve item %q", c)
+	}
 	links := r["links"].([]string)
 	if len(links) != 2 || links[0] != "https://github.com/settings/apps/nibfin-octo/permissions" {
 		t.Errorf("links %v", links)

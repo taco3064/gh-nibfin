@@ -5,6 +5,8 @@ import commands from '@/app/data/commands.json'
 import {
   afterPlan,
   applyAtOnce,
+  blockedChanges,
+  changingCount,
   elapsedSeconds,
   endedSummary,
   fieldsOf,
@@ -15,6 +17,7 @@ import {
   requiredText,
   runReducer,
   summary,
+  unconfirmedBlocked,
   unknownSummary,
   type Command,
   type Plan,
@@ -487,5 +490,42 @@ describe('runner add verification slots', () => {
 
   it('sends 0 when it is entered', () => {
     expect(requestBody(fields, { ...initialValues(fields), provider: 'claude', verificationSlots: '0' })).toMatchObject({ ok: true, body: { verificationSlots: 0 } })
+  })
+})
+
+describe('blocked changes', () => {
+  const step = (id: string, extra: object = {}) => ({ id, action: 'a', target: id, noChange: false, afterStart: false, ...extra })
+  const blocked = { code: 'app_permissions_missing', next: 'open the page, tick it, then run gh nibfin upgrade again' }
+  const mixed: Plan = {
+    operation: 'upgrade',
+    steps: [step('image'), step('app-permissions:1', { blocked }), step('unit', { noChange: true })],
+    confirm: true,
+    readOnly: false,
+  }
+
+  it('counts a changed item as one to apply and lists only the blocked ones', () => {
+    expect(changingCount(mixed)).toBe(2)
+    expect(blockedChanges(mixed).map((s) => s.id)).toEqual(['app-permissions:1'])
+  })
+
+  it('stores a plan with a changed item so the dialog shows Apply', () => {
+    expect(afterPlan({ ok: true, value: { id: 'P1', plan: mixed } }, false).action?.type).toBe('planned')
+  })
+
+  it('reads back a plan of blocked changes only and keeps them unconfirmed with their code and next step', () => {
+    const only: Plan = { ...mixed, steps: [step('app-permissions:1', { blocked })], confirm: false, readOnly: true }
+    const next = afterPlan({ ok: true, value: { plan: only, result: { items: [{ id: 'app-permissions:1', action: 'a', target: 't', state: 'missing', confirmed: false }] } } }, false)
+    expect(next.action?.type).toBe('readBack')
+    const rows = [{ id: 'app-permissions:1', action: 'a', target: 't', step: only.steps![0], progress: 'waiting' as const }]
+    expect(unconfirmedBlocked(rows)).toHaveLength(1)
+    expect(unconfirmedBlocked(rows)[0].blocked).toEqual(blocked)
+    const done = [{ ...rows[0], check: { id: 'app-permissions:1', action: 'a', target: 't', state: 'present', confirmed: true } }]
+    expect(unconfirmedBlocked(done)).toEqual([])
+  })
+
+  it('has no blocked change when every item needs no change', () => {
+    const none: Plan = { operation: 'upgrade', steps: [step('image', { noChange: true })], confirm: false, readOnly: true }
+    expect(blockedChanges(none)).toEqual([])
+    expect(changingCount(none)).toBe(0)
   })
 })

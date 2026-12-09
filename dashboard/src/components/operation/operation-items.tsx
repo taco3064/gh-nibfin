@@ -1,4 +1,4 @@
-import { ArrowRight, Check, CircleAlert, CircleCheck, CircleHelp, Clock, LoaderCircle, X } from 'lucide-react'
+import { ArrowRight, Check, CircleAlert, CircleCheck, CircleHelp, Clock, LoaderCircle, UserRound, X } from 'lucide-react'
 
 import { tones, type Tone } from '@/components/issue/tones'
 import { Badge } from '@/components/ui/badge'
@@ -92,12 +92,17 @@ function ItemRow({ row, phase }: { row: Row; phase: Phase }) {
               No change needed
             </Tag>
           )}
+          {s?.blocked && !s.noChange && (
+            <Tag tone="warning" icon={UserRound} slot="blocked">
+              Needs you
+            </Tag>
+          )}
           {s?.afterStart && (
             <Tag tone="info" icon={Clock} slot="after-start">
               Known during apply
             </Tag>
           )}
-          {(row.progress !== 'waiting' || (phase === 'applying' && !s?.noChange && !s?.afterStart)) && <ProgressTag row={row} />}
+          {(row.progress !== 'waiting' || (phase === 'applying' && !s?.noChange && !s?.afterStart && !s?.blocked)) && <ProgressTag row={row} />}
           {phase === 'finished' && !(s?.afterStart && !row.check) && <ReadBackTag row={row} />}
         </div>
       </div>
@@ -105,6 +110,11 @@ function ItemRow({ row, phase }: { row: Row; phase: Phase }) {
       {s?.afterStart && !row.check && (phase === 'applying' || phase === 'finished') && (
         <p data-slot="placeholder" className="text-sm break-words text-muted-foreground">
           Placeholder: the items known during apply are listed on their own as they report.
+        </p>
+      )}
+      {s?.blocked && !s.noChange && (
+        <p data-slot="item-blocked" className="text-sm break-words text-warning">
+          <code className="font-semibold">{s.blocked.code}</code>: {s.blocked.next}
         </p>
       )}
       {phase !== 'finished' && <Transition row={row} />}

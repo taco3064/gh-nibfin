@@ -14,6 +14,7 @@ import {
 import {
   afterPlan,
   applyAtOnce,
+  blockedChanges,
   changingCount,
   elapsedSeconds,
   fieldsOf,
@@ -23,6 +24,7 @@ import {
   requestBody,
   runReducer,
   summary,
+  unconfirmedBlocked,
   type Command,
   type FieldValue,
   type OpResult,
@@ -343,7 +345,10 @@ function OperationContent({
   const sum = summary(state)
   const plan = state.plan
   const changing = plan ? changingCount(plan) : 0
+  const needYou = plan ? blockedChanges(plan).length : 0
+  const toApply = changing - needYou
   const kept = plan ? (plan.steps ?? []).length - changing : 0
+  const unapplied = phase === 'finished' ? unconfirmedBlocked(state.rows) : []
   const refused = state.refused
   const canRetry = refused === undefined || refused.status === 409
   // A login waiting for the person may be ended by closing; any other
@@ -445,7 +450,12 @@ function OperationContent({
               </Message>
             )}
             <p data-slot="plan-count" className="text-sm">
-              <span className="font-semibold tabular-nums">{changing}</span> {changing === 1 ? 'item changes' : 'items change'}
+              <span className="font-semibold tabular-nums">{toApply}</span> {toApply === 1 ? 'item changes' : 'items change'}
+              {needYou > 0 && (
+                <span>
+                  , <span className="font-semibold tabular-nums">{needYou}</span> need{needYou === 1 ? 's' : ''} you
+                </span>
+              )}
               {kept > 0 && (
                 <span className="text-muted-foreground">
                   , <span className="tabular-nums">{kept}</span> already in place
@@ -482,6 +492,18 @@ function OperationContent({
                 {state.ending === 'readOnly' && sum.kind === 'confirmed' ? `Nothing to change. ${sum.text}` : sum.text}
               </span>
             </Message>
+            {unapplied.length > 0 && (
+              <Message tone="danger" icon={CircleAlert} slot="blocked" role="alert">
+                <p className="font-medium">These changes are not applied from this session. Someone has to make them.</p>
+                <ul className="mt-1 flex flex-col gap-1">
+                  {unapplied.map((s) => (
+                    <li key={s.id} data-blocked={s.id}>
+                      <span className="font-medium">{s.action}</span> {s.target}: <code className="font-semibold">{s.blocked?.code}</code>: {s.blocked?.next}
+                    </li>
+                  ))}
+                </ul>
+              </Message>
+            )}
             {state.error && sum.kind !== 'unknown' && (
               <Message tone="danger" icon={CircleAlert} slot="final-error" role="alert">
                 <ErrorLine error={state.error} />
