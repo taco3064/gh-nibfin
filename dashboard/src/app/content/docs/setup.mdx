@@ -1,13 +1,13 @@
 ---
 title: Setup and management
-description: Runners, the Claude login and its connectors, collaborators' Runners, working with several people, required reviews, the Dashboard and .nibfin.json.
+description: Runners, verification slots, the Claude login and its connectors, collaborators' Runners, hosting, working with several people, required reviews, the Dashboard and .nibfin.json.
 ---
 
 import { Card, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 
 This page covers running Nibfin day to day: the Runners that do the work, what a
 Job can reach through the Claude login and how to limit it, adding your team,
-how reviews fit in, the local Dashboard, and the per-repository
+letting a hosting operator run your verification work, how reviews fit in, the local Dashboard, and the per-repository
 `.nibfin.json`. The [CLI commands](../cli/) page lists every command's flags and
 arguments.
 
@@ -59,6 +59,28 @@ Runners and add Runners for the other.
 gist of your own GitHub account. The record holds no key, secret or token. The other
 commands read it with your `gh` login, so they find the Worker without a Cloudflare
 sign-in. If you delete the gist, run `setup` again to write it.
+
+### Verification slots
+
+A verification slot is a place on your nibfin-host where a
+[`verify`](#verify) stage declared with `run` executes. Verification slots are
+separate from Runners and are never counted as Runners.
+
+- A host has one verification slot by default. Set the number with
+  [`gh nibfin runner add <claude|codex> --verification-slots N`](../cli/#runner-add),
+  from 0 to 64. With 0 the host takes no verification work. Without the option the
+  current number is kept. The same command also adds Runners, two unless `--count`
+  says otherwise.
+- Verification containers have a lower CPU priority than agent Jobs, so agents go
+  first when the host is busy.
+- No agent runs in a verification slot, and no AI provider login is used or mounted.
+- Your Worker sends a `run` stage to any of its connected hosts with a free
+  verification slot, whether the host is yours, another member's or a
+  [hosting operator's](#hosting).
+- A repository has one verification round at a time. Different repositories can run
+  in parallel.
+- [`gh nibfin status`](../cli/#status) and the [Dashboard](#dashboard) show
+  verification slots apart from Runners.
 
 ### Always on
 
@@ -395,8 +417,9 @@ gh nibfin runner add claude --org ORG --worker URL
   `--worker` out.
 - Members need no Cloudflare account. Their `gh` login needs the `read:org` scope:
   `gh auth refresh -s read:org`.
-- One nibfin-host serves one Worker. If the host already has Runners on your own
-  Worker, remove them first.
+- A nibfin-host's Runners work for one Worker. To move Runners from your own Worker
+  to the organization's, remove them first. Other Workers can still connect to the
+  host [for verification only](#hosting).
 
 :::caution[Only for teams that trust each other]
 A collaborator's host runs the repository's code and uses the collaborator's own
@@ -408,6 +431,79 @@ with that.
 On Windows nibfin-host runs in a WSL-based VM, and WSL can read and write the
 Windows user folder. gh nibfin does not change that setting.
 :::
+
+## Hosting
+
+<Card title="In this section">
+
+How a Worker's owner lets a hosting operator run verification work on the operator's host, how the operator connects it, and what that host sees. For both sides of a hosting arrangement.
+
+</Card>
+
+A nibfin-host can connect to several Workers. A Worker's owner can use this to have a
+hosting operator run the Worker's verification work, the [`verify`](#verify) stages
+declared with `run`, on the operator's host. For now such a connection runs
+verification jobs only, never agent Jobs.
+
+### For the Worker's owner
+
+Only the personal account that owns the Worker, or an active admin of the
+organization that owns it, runs these commands. For an organization's Worker, add
+`--org ORG`.
+
+<Steps>
+
+1. **Create a registration code** with
+   [`gh nibfin host code [--org ORG]`](../cli/#host-code). The code works once,
+   within one hour, and is shown only once.
+
+2. **Give the operator the code** and the operator's command line, which the same
+   result shows. The operator does not need to be a member of your organization.
+
+</Steps>
+
+- [`gh nibfin host list [--org ORG]`](../cli/#host-list) shows every host
+  registered to the Worker: its `<user id>:<name>`, the login that registered it or
+  created its code, whether it registered by `code` or by `gh` login, whether it is
+  online and when it was created.
+- [`gh nibfin host revoke <user id>:<name> [--org ORG]`](../cli/#host-revoke)
+  revokes a host. Its key stops working, and its unfinished jobs are queued again.
+- The [Dashboard](#dashboard) offers the same commands on the Worker's card.
+
+:::caution[What the operator's host sees]
+The operator's host reads your repository's code at the commit being verified, runs
+your `run` command and holds its log. Give a code only to an operator you would let
+read that code.
+
+- The verification container gets no GitHub token and mounts no login.
+- Each connected Worker's jobs, logs and tool cache are kept apart from the others'.
+- Your deployment credentials stay in GitHub, because `deploy` accepts only
+  `workflow`.
+:::
+
+### For the hosting operator
+
+Your nibfin-host needs [Runners](#adding-runners) of its own first. Then connect it
+to the owner's Worker with the code, or use **Host another Worker…** in the
+[Dashboard](#dashboard):
+
+```sh wrap
+gh nibfin runner add --worker URL --code CODE
+```
+
+- Your own Worker, providers and other connections are kept, and your `gh` token is
+  never sent to the owner's Worker.
+- The connection runs only verification jobs for now, in this host's
+  [verification slots](#verification-slots). With 0 slots it gets no work.
+- The connection shares those slots with your own verification work, in the order
+  jobs arrive.
+- Removing the host's last Runner stops the hosting connections too. Their settings
+  are kept, and a later `runner add` resumes them.
+- When a code has registered the host but the host's key is lost, the code is spent.
+  The owner revokes that host and creates a new code. A revoked host also needs a
+  new code.
+- A Worker or nibfin-host image from before hosting needs
+  [`gh nibfin upgrade`](../cli/#upgrade).
 
 ## Working with several people
 
@@ -555,6 +651,11 @@ this host. Below are your Worker's queue and the busy periods of the last 24 hou
 queue lists every queued and running Job with its repository, stage, host and why it
 waits, and warns about a setting your Worker cannot use. From here you run `setup`, add and remove Runners, log in and `upgrade`.
 
+A **Verification slots** card shows how many of this host's
+[verification slots](#verification-slots) are busy, apart from the Runners. For
+[hosting](#hosting), the Worker's card has **Registration code…**, **Hosts…** and
+**Revoke host…**, and an installed nibfin-host has **Host another Worker…**.
+
 ### Operations
 
 Every change opens a dialog built from the command's own arguments. It shows a
@@ -672,7 +773,8 @@ value takes one of two forms:
   `workflow_dispatch` and waits for its result. It runs on GitHub's runners, as the
   workflow's own `runs-on` says.
 - `{ "run": "<command>" }`: the command runs on your nibfin-host in a verification
-  slot, with the [`tools`](#tools) versions. See [Runners](#runners) for your hosts.
+  slot, with the [`tools`](#tools) versions. See
+  [Verification slots](#verification-slots) for which hosts can run it.
 
 `deploy` is your production deployment and accepts only `workflow`, so the deployment
 credentials stay in GitHub.

@@ -58,6 +58,9 @@ it.
 - **Order.** `test`, then `deploy`, then `e2e`. Each stage starts only after the one
   before it passes, and a stage you do not declare is skipped. `deploy` is your
   production deployment.
+- **Where it runs.** A `workflow` stage runs on GitHub's runners. A `run` stage runs in
+  a [verification slot](../setup/#verification-slots) of any connected host of your
+  Worker: yours, a member's or a [hosting operator's](../setup/#hosting).
 - **What a round covers.** It runs on the newest commit of the default branch when it
   starts, and so covers every merge since the last verified commit.
 - **A new merge during a round.** `test` or `e2e` is interrupted at once. A running
