@@ -41,7 +41,7 @@ import { cn } from '@/lib/utils'
 
 import { LoginPanel } from './login-panel'
 import { OperationFields, type FieldInputs } from './operation-fields'
-import { Notes, OperationItems } from './operation-items'
+import { BlockedMessage, Notes, OperationItems } from './operation-items'
 
 type Fetch = typeof fetch
 
@@ -492,18 +492,7 @@ function OperationContent({
                 {state.ending === 'readOnly' && sum.kind === 'confirmed' ? `Nothing to change. ${sum.text}` : sum.text}
               </span>
             </Message>
-            {unapplied.length > 0 && (
-              <Message tone="danger" icon={CircleAlert} slot="blocked" role="alert">
-                <p className="font-medium">These changes are not applied from this session. Someone has to make them.</p>
-                <ul className="mt-1 flex flex-col gap-1">
-                  {unapplied.map((s) => (
-                    <li key={s.id} data-blocked={s.id}>
-                      <span className="font-medium">{s.action}</span> {s.target}: <code className="font-semibold">{s.blocked?.code}</code>: {s.blocked?.next}
-                    </li>
-                  ))}
-                </ul>
-              </Message>
-            )}
+            <BlockedMessage steps={unapplied} />
             {state.error && sum.kind !== 'unknown' && (
               <Message tone="danger" icon={CircleAlert} slot="final-error" role="alert">
                 <ErrorLine error={state.error} />

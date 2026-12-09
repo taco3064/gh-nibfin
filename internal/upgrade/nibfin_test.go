@@ -320,6 +320,36 @@ func TestHostedPermissions(t *testing.T) {
 	}
 }
 
+func TestHostedPermissionsWithImageChange(t *testing.T) {
+	w := &fakeWorker{url: "https://w", id: 42, login: "Octo", build: latestCommit, access: ownerAccess()}
+	h := &fakeNibfinHost{worker: "https://w", image: "old"}
+	s := &fakeSide{setUp: true, host: h, records: []workerRef{w}, gaps: map[string]setup.Gaps{
+		"https://w": {App: []string{"workflows: write"}, Install: []string{"issues: write"}, Settings: "https://github.com/settings/apps/nibfin-octo/permissions", Approve: "https://github.com/settings/installations"},
+	}}
+	useSide(t, s)
+	c, p, _, _ := runHosted(t, Params{})
+	if p.ReadOnly || !p.Confirm || !c.asked {
+		t.Fatalf("mixed plan must confirm: readOnly=%v confirm=%v asked=%v", p.ReadOnly, p.Confirm, c.asked)
+	}
+	blocked := 0
+	for _, st := range p.Changes() {
+		if st.Blocked != nil {
+			blocked++
+		}
+	}
+	if blocked != 2 {
+		t.Errorf("blocked changes = %d, want 2: %+v", blocked, p.Steps)
+	}
+	if h.pulls != 1 || len(h.applied) == 0 {
+		t.Errorf("the appliable change was not applied: %+v", h)
+	}
+	for _, id := range h.applied {
+		if strings.HasPrefix(id, "app-permissions:") || strings.HasPrefix(id, "approve:") {
+			t.Errorf("blocked item applied: %v", h.applied)
+		}
+	}
+}
+
 func TestHostedStops(t *testing.T) {
 	ctx := context.Background()
 	s := &fakeSide{}
