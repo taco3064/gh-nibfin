@@ -66,18 +66,19 @@ You can also run it from the [Dashboard](../setup/#dashboard): the Runner view's
 
 ## Hosting
 
-The organization's admins, or the owner of a personal Worker, can let a hosting
-operator run the Worker's verification work on the operator's own host. The
-operator does not need to be a member.
+An active admin of the organization can let a hosting operator run the Worker's
+verification work on the operator's own host. The operator does not need to be a
+member.
 
-1. An admin runs [`gh nibfin host code --org ORG`](../cli/) and gives the
-   operator the code. It works once, within one hour.
-2. The operator, whose host already has Runners, runs
-   `gh nibfin runner add --worker URL --code CODE`.
+- [`gh nibfin host code --org ORG`](../cli/#host-code) creates a one-time
+  registration code for the operator.
+- [`gh nibfin host list --org ORG`](../cli/#host-list) shows every host registered
+  to the Worker.
+- [`gh nibfin host revoke <user id>:<name> --org ORG`](../cli/#host-revoke) revokes
+  one.
 
-`gh nibfin host list --org ORG` shows every host registered to the Worker, and
-`gh nibfin host revoke` removes one. The Dashboard's Runner view offers the
-same commands.
+Before you give out a code, read [Hosting](../setup/#hosting): it describes what the
+operator's host sees and how the operator connects it.
 
 ## Members
 
