@@ -45,6 +45,14 @@ export interface Step {
   next?: string
   noChange: boolean
   afterStart: boolean
+  blocked?: Blocked | null
+}
+
+// Blocked marks a change this session does not apply: only a person can,
+// outside the Dashboard. code names why; next is the step the user takes.
+export interface Blocked {
+  code: string
+  next: string
 }
 
 export interface Plan {
@@ -432,6 +440,17 @@ export function elapsedSeconds(start: number | undefined, now: number): number {
 // changingCount is the number of plan items that change something.
 export function changingCount(plan: Plan): number {
   return (plan.steps ?? []).filter((s) => !s.noChange).length
+}
+
+// blockedChanges are the plan items that change something but that no apply
+// does: a person has to make them.
+export function blockedChanges(plan: Plan): Step[] {
+  return (plan.steps ?? []).filter((s) => !s.noChange && s.blocked)
+}
+
+// unconfirmedBlocked are the blocked changes the read-back did not confirm.
+export function unconfirmedBlocked(rows: readonly Row[]): Step[] {
+  return rows.flatMap((r) => (r.step && !r.step.noChange && r.step.blocked && !r.check?.confirmed ? [r.step] : []))
 }
 
 export type SummaryKind = 'confirmed' | 'notConfirmed' | 'failed' | 'unknown' | 'ended'

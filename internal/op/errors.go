@@ -32,11 +32,17 @@ const (
 	CodeGitHubError          = "github_error"
 	CodeAuthUnavailable      = "auth_unavailable"
 	CodeNotApplied           = "not_applied"
-	CodeNoRunners            = "no_runners"
-	CodeGitHubAPIFailed      = "github_api_failed"
-	CodeRunnerInstallFailed  = "runner_install_failed"
-	CodeRunnerMissing        = "runner_missing"
-	CodeRunnerRemoveFailed   = "runner_remove_failed"
+	// CodeAppPermissionsMissing marks a change the owner must make: the
+	// Nibfin App lacks permissions or events this version needs.
+	CodeAppPermissionsMissing = "app_permissions_missing"
+	// CodeInstallationNotApproved marks a change the owner must make: the
+	// installation has not accepted the App's new permissions.
+	CodeInstallationNotApproved = "installation_not_approved"
+	CodeNoRunners               = "no_runners"
+	CodeGitHubAPIFailed         = "github_api_failed"
+	CodeRunnerInstallFailed     = "runner_install_failed"
+	CodeRunnerMissing           = "runner_missing"
+	CodeRunnerRemoveFailed      = "runner_remove_failed"
 	// CodeAutostartFailed is a refused autostart entry registration or
 	// removal, a launchctl failure, or a .wslconfig gh nibfin cannot edit.
 	CodeAutostartFailed = "autostart_failed"

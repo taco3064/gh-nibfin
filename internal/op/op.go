@@ -25,6 +25,19 @@ type Step struct {
 	// AfterStart is true when the target or its state is only known after
 	// the machine starts.
 	AfterStart bool `json:"afterStart"`
+	// Blocked is set on a change this session does not apply: only a person
+	// can, outside gh nibfin (or another person). Nothing applies it;
+	// read-back reports whether it is in place now.
+	Blocked *Blocked `json:"blocked,omitempty"`
+}
+
+// Blocked says why a change is not applied by the operation and what the
+// user does next.
+type Blocked struct {
+	// Code is an op error code naming the reason.
+	Code string `json:"code"`
+	// Next is the step the user takes next.
+	Next string `json:"next"`
 }
 
 // Plan is the structured preview of an operation.
@@ -49,6 +62,17 @@ func Changes(steps []Step) []Step {
 	out := []Step{}
 	for _, s := range steps {
 		if !s.NoChange {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// Appliable returns the changes the operation applies: those without Blocked.
+func Appliable(steps []Step) []Step {
+	out := []Step{}
+	for _, s := range Changes(steps) {
+		if s.Blocked == nil {
 			out = append(out, s)
 		}
 	}
