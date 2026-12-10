@@ -72,9 +72,9 @@ function CommandsNote({ commands }: { commands: CommandsState }) {
   )
 }
 
-// SetupCard opens setup, which creates the account's Nibfin App and deploys
-// its Nibfin Worker; a run again repairs only what is missing. open is
-// undefined until the command schema lists setup.
+// SetupCard opens setup, which installs the Nibfin App on the account or an
+// organization; a run again only reports an installed App. open is undefined
+// until the command schema lists setup.
 function SetupCard({ open }: { open?: Opener }) {
   return (
     <Card className="gap-4 border-border-subtle py-4" data-card="setup">
@@ -83,12 +83,12 @@ function SetupCard({ open }: { open?: Opener }) {
           <CardTitle>
             <h2 className="flex items-center gap-2 text-base">
               <CloudCog aria-hidden="true" className="size-5 shrink-0" />
-              Nibfin App and Worker
+              Nibfin App
             </h2>
           </CardTitle>
           <CardDescription className="break-words">
-            Create your Nibfin App on GitHub and deploy its Worker to your Cloudflare account. Running it again fixes only what is
-            missing; each run asks for one Cloudflare approval.
+            Install the Nibfin App on your account or organization and choose the repositories it covers. Running it again only reports
+            what is installed.
           </CardDescription>
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
@@ -130,7 +130,7 @@ function NoRunnerGuide({ host, open, setup }: { host: HostReport; open?: Opener;
         <ol className="flex flex-col gap-4">
           <Step n={1}>
             <p>
-              Run <code className={code}>gh nibfin setup</code> once for your account: it creates your Nibfin App and deploys its Worker.
+              Run <code className={code}>gh nibfin setup</code> once: it installs the Nibfin App on your account or organization.
             </p>
             <p className="text-sm text-muted-foreground">Already done? Go on with step 2.</p>
             {setup && (
