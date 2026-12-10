@@ -188,7 +188,7 @@ func TestCommandSchemaOfTheCLI(t *testing.T) {
 	wantFlags := []dashboard.Flag{
 		{Name: "code", Type: "string", Usage: "one-time host registration code of the --worker owner: connect this host's nibfin-host to that Worker for verification jobs, adding no Runners", Param: "code"},
 		{Name: "count", Type: "int", Default: "2", Usage: "number of Runners", Param: "count"},
-		{Name: "org", Type: "string", Usage: "register with this organization's Nibfin Worker (you are an active member)", Param: "org"},
+		{Name: "org", Type: "string", Usage: "register this host for this organization (you are an active member)", Param: "org"},
 		{Name: "verification-slots", Type: "int", Usage: "verification slots of this host's nibfin-host, apart from Runners (default 1 on a new host; without the flag the current count is kept)", Param: "verificationSlots"},
 		{Name: "worker", Type: "string", Usage: "with --org or --code, a Nibfin Worker URL; both wait for the next release", Param: "worker"},
 		{Name: "yes", Type: "bool", Default: "false", Usage: "apply the plan without asking to confirm"},

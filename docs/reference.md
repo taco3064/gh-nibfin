@@ -163,7 +163,7 @@ shown again. A command that cannot ask you stops with `auth_unavailable`,
 ## Init
 
 `gh nibfin init [-R OWNER/REPO] [--yes]` prepares one repository for Nibfin: it
-registers it with your own Nibfin Worker and applies the repository settings
+registers it with the Nibfin Worker and applies the repository settings
 Nibfin relies on (Proposal R5.35–R5.37, R5.87, R5.89). It writes no file,
 Secret or variable and installs no Runner.
 
@@ -304,13 +304,10 @@ the Dashboard the field starts empty, which keeps the current count.
 
 ### nibfin-host
 
-`runner add` runs once `gh nibfin setup` ran (the gh user's own Nibfin App
-exists), with `--org`, or when this host already has nibfin-host settings for
-the gh user. Otherwise it stops before any write with `worker_missing`: run
-`gh nibfin setup` first, or give `--org`. Without setup or `--org`, a stopped
-podman machine cannot be asked for the settings, so it stops with
-`machine_stopped`: start the machine (`podman machine start`) or give
-`--org`. With setup or `--org` it starts the machine itself.
+`runner add` manages the gh user's own nibfin-host on this host. In this
+build it cannot register a host with the shared Nibfin Worker, so it stops
+before any write (see below); with a stopped podman machine it does so without
+starting the machine.
 
 `runner remove` needs nibfin-host settings for the gh user on this host;
 without them it stops with `no_runners` (add Runners first:
@@ -460,7 +457,8 @@ nibfin-host to the code's Worker. In this build it stops with the same
 `gh nibfin runner add <claude|codex>` (`no_runners` otherwise); a stopped
 podman machine stops with `machine_stopped`. It takes no provider, `--org`,
 `--verification-slots` or `--count` other than the default, and refuses a URL
-that is not a Nibfin Worker URL or is this host's own Worker. It:
+that is not a Nibfin Worker URL or is the Worker this host is registered
+with. It:
 
 1. registers the host under its existing name with the code, without sending
    your gh token to that Worker;
@@ -472,8 +470,8 @@ that is not a Nibfin Worker URL or is this host's own Worker. It:
 4. restarts nibfin-host; running jobs keep running.
 
 nibfin-host runs only verification jobs for such a connection, in this host's
-verification slots: with 0 slots it gets no work. Your own Worker, other
-connections, providers, limits and image are kept. The read-back also reports
+verification slots: with 0 slots it gets no work. The host's own
+registration, other connections, providers, limits and image are kept. The read-back also reports
 the connection's link, or `not reported` with an image that does not serve
 connections (`gh nibfin upgrade`).
 
@@ -530,7 +528,7 @@ never starts the podman machine, pulls an image, creates a volume or writes to
 GitHub, and it shows labels, comments and runs as GitHub returns them, without
 deriving a cause or advice.
 
-Status reads this host's nibfin-host and your Nibfin Worker (see
+Status reads this host's nibfin-host and the Nibfin Worker (see
 [nibfin-host and the Nibfin Worker](#nibfin-host-and-the-nibfin-worker)).
 
 Every view shows the runner host:
@@ -887,8 +885,8 @@ also for `localhost`), and an `Origin` header, when present, must be exactly
   chooses), after `setup`'s authorization, or once `init` registers the
   repository. The dialog marks it "Known
   during apply". A step may also carry `blocked: {"code", "next"}`: a change
-  this session does not apply, because only a person can (`upgrade`'s App
-  permission items); `code` names why and `next` is the step to take. The
+  this session does not apply, because only a person can (no operation of
+  this build reports one); `code` names why and `next` is the step to take. The
   dialog marks it "Needs you" and, when the read-back does not confirm it,
   shows a failure with the code and next step. A step without it has no
   `blocked` key. A Secret's states
@@ -1110,10 +1108,8 @@ The nibfin-e2e release flow runs it at the commit its evidence names, with the
 image digest the full e2e run verified, and publishes the files as a Release
 (Proposal R8.7, R8.8, R8.36); gh-nibfin itself never tags or publishes.
 
-A pinned build uses only that digest in `setup`, `runner add` and `upgrade`, and
-`upgrade` deploys the Worker built from that image and compares each Worker's
-`/live` build with that image's nibfin-core commit; `status`'s `latestImage` is
-the pinned image. The digest is still verified with `gh attestation verify`.
+A pinned build uses only that digest in `runner add` and `upgrade`, and
+`status`'s `latestImage` is the pinned image. The digest is still verified with `gh attestation verify`.
 A build without a pinned digest (`go build`, `gh extension install .`, the CI
 builds) is a development build and takes the latest signed `main` image from
 GHCR, as before (R8.38).

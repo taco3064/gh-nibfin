@@ -196,7 +196,7 @@ function RegistrationLine({ data, loading }: { data: RepoViewData; loading: Load
     return (
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm" data-slot="registered" data-registered="no">
         <StateBadge tone="warning" icon={TriangleAlert} label="Not registered" />
-        <span className="text-muted-foreground">Init registers it with your Nibfin Worker.</span>
+        <span className="text-muted-foreground">Init registers it with the Nibfin Worker.</span>
       </p>
     )
   }

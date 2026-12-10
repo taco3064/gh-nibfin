@@ -188,7 +188,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			"with no_runners. It registers the host under its name with the code, never sending your gh\n" +
 			"token there, keeps the key only in host-keys/<connection id> (mode 0600), adds one\n" +
 			"connection to settings.json and restarts nibfin-host. That connection runs verification\n" +
-			"jobs only; your own Worker, other connections and settings are kept. It takes no provider,\n" +
+			"jobs only; this host's own registration, other connections and settings are kept. It takes no provider,\n" +
 			"--org, --verification-slots or other --count. A nibfin-host image that serves connections\n" +
 			"is needed; gh nibfin upgrade updates it. When a run lost the key (the code is then spent),\n" +
 			"the owner revokes the host (gh nibfin host revoke) and gives a new code.",
@@ -215,7 +215,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	declareAPI(runnerAdd, "runner-add")
 	runnerAdd.Flags().IntVar(&addCount, "count", op.DefaultRunnerAddCount, "number of Runners")
 	declareParam(runnerAdd, "count", "count")
-	runnerAdd.Flags().StringVar(&addOrg, "org", "", "register with this organization's Nibfin Worker (you are an active member)")
+	runnerAdd.Flags().StringVar(&addOrg, "org", "", "register this host for this organization (you are an active member)")
 	declareParam(runnerAdd, "org", "org")
 	runnerAdd.Flags().StringVar(&addWorker, "worker", "", "with --org or --code, a Nibfin Worker URL; both wait for the next release")
 	declareParam(runnerAdd, "worker", "worker")
@@ -227,7 +227,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 
 	hostCmd := &cobra.Command{
 		Use:   "host",
-		Short: "Manage the hosts registered to your Nibfin Worker",
+		Short: "Manage the hosts registered to the Nibfin Worker",
 		// As for runner: a missing or unknown subcommand fails.
 		RunE: func(c *cobra.Command, _ []string) error {
 			return op.Errorf(op.CodeInvalidArgument, "%q requires a subcommand: code, list or revoke", c.CommandPath())
@@ -237,17 +237,17 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	// Each host command acts on the caller's Worker, or with --org on an
 	// organization's.
 	addHostOrgFlag := func(c *cobra.Command, v *string) {
-		c.Flags().StringVar(v, "org", "", "the Nibfin Worker of this organization, which you are an active admin of (default: your own)")
+		c.Flags().StringVar(v, "org", "", "act on the hosts of this organization, which you are an active admin of (default: your own account's)")
 		declareParam(c, "org", "org")
 	}
-	const ownerNote = "\n\nThis command waits for the next release: it does not work with the shared Nibfin Worker\nin this build and stops with worker_missing before any write. Only the Worker's owner, or\nwith --org an active admin, can run it."
+	const ownerNote = "\n\nThis command waits for the next release: it does not work with the shared Nibfin Worker\nin this build and stops with worker_missing before any write. It acts on your own account's\nhosts, or with --org on those of an organization you are an active admin of."
 
 	var codeOrg string
 	var codeYes bool
 	hostCode := &cobra.Command{
 		Use:   "code",
 		Short: "Create a one-time host registration code",
-		Long: "Create a one-time registration code of your Nibfin Worker and show it, with its expiry\n" +
+		Long: "Create a one-time host registration code of the Nibfin Worker and show it, with its expiry\n" +
 			"and the command the hosting operator runs. The code works once, within one hour. It is\n" +
 			"shown only in this result: gh nibfin stores it nowhere. The operator does not need to be a\n" +
 			"member of your organization. A host registered with it runs verification jobs only." + ownerNote,
@@ -263,8 +263,8 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	var listOrg string
 	hostList := &cobra.Command{
 		Use:   "list",
-		Short: "List the hosts registered to your Nibfin Worker",
-		Long: "List every host registered to your Nibfin Worker: <user id>:<name>, the login that\n" +
+		Short: "List the hosts registered to the Nibfin Worker",
+		Long: "List every host registered to the Nibfin Worker: <user id>:<name>, the login that\n" +
 			"registered it (or created its code), code or gh for how it registered, online or offline,\n" +
 			"and when it was created. It only reads." + ownerNote,
 		RunE: func(c *cobra.Command, _ []string) error {
@@ -289,8 +289,8 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	var revokeYes bool
 	hostRevoke := &cobra.Command{
 		Use:   "revoke <user id>:<name>",
-		Short: "Revoke a host of your Nibfin Worker",
-		Long: "Revoke a host registered to your Nibfin Worker, named as gh nibfin host list shows it.\n" +
+		Short: "Revoke a host registered to the Nibfin Worker",
+		Long: "Revoke a host registered to the Nibfin Worker, named as gh nibfin host list shows it.\n" +
 			"Its key stops working, the Worker closes its connections and queues its unfinished jobs\n" +
 			"again. A host that is already gone needs no change. Revoking this machine's own host stops\n" +
 			"its link until runner add registers it again." + ownerNote,

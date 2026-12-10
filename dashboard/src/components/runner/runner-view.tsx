@@ -147,7 +147,7 @@ function NoRunnerGuide({ host, open, setup }: { host: HostReport; open?: Opener;
               Run <code className={code}>gh nibfin runner add &lt;claude|codex&gt;</code> to add Runners to this
               host&apos;s nibfin-host.
             </p>
-            <p className="text-sm text-muted-foreground">The first run installs nibfin-host and registers this host with your Nibfin Worker.</p>
+            <p className="text-sm text-muted-foreground">The first run installs nibfin-host and registers this host with the Nibfin Worker.</p>
             {open && (
               <div className="flex flex-wrap gap-2 pt-1">
                 {list.map((p) => (
