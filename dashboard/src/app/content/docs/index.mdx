@@ -17,8 +17,87 @@ hero:
       variant: minimal
 ---
 
+import { Card } from '@astrojs/starlight/components'
+
 import { IssueFlow } from '@/app/components/IssueFlow'
 import { LiveSummary } from '@/app/components/LiveSummary'
+
+## Why it does not run away
+
+Handing many Issues to agents at once can go wrong in familiar ways. Tejas Kumar
+describes meeting them in
+[AI Software Factories Were a Mistake: We're Not There Yet](https://tej.as/blog/ai-software-factories-were-a-mistake)
+([Internet Archive copy](https://web.archive.org/web/20261208103633/https://tej.as/blog/ai-software-factories-were-a-mistake)).
+Each point below quotes that article, then says what Nibfin does.
+
+<Card title="1. Status is what the agent says">
+
+> “I honestly can't tell whether a thing is done, not done, half done or _full_ done.”
+>
+> — Tejas Kumar, [the article](https://tej.as/blog/ai-software-factories-were-a-mistake)
+
+**Nibfin:** state is what really happened on GitHub: labels, branches, pull requests
+and the result of each run. An Issue is `delivered` after a lawful merge that meets the
+repository's delivery mode: the merge itself by default, or a passing CD in
+[traditional mode](how-it-works/#traditional-mode). A failed Job adds `pending`.
+
+</Card>
+
+<Card title="2. Dispatch has no limit">
+
+> “My factory had no limit and reached 70.”
+>
+> — Tejas Kumar, [the article](https://tej.as/blog/ai-software-factories-were-a-mistake)
+
+**Nibfin:** agents work only in the [Runner slots](setup/#runners) you add, one Job
+each, and an Issue waits while its native `Blocked by` Issues are open. Both bound how
+much is in progress at once.
+
+</Card>
+
+<Card title="3. Questions arrive without context">
+
+> “And I have _absolutely no context_.”
+>
+> — Tejas Kumar, [the article](https://tej.as/blog/ai-software-factories-were-a-mistake)
+
+**Nibfin:** the question stays on the Issue. [`pending`](how-it-works/#pending-and-pause)
+comes with a comment giving the background and, where a decision is needed, numbered
+options to choose from.
+
+</Card>
+
+<Card title="4. Verification cannot keep up">
+
+> “A factory is a machine for producing work faster than I can validate it!!”
+>
+> — Tejas Kumar, [the article](https://tej.as/blog/ai-software-factories-were-a-mistake)
+
+**Nibfin:** verification is [independent](how-it-works/#the-stages) and follows only
+the specification. A separate validator checks each implementation plan, a fresh
+Acceptor checks the change before the pull request opens, and the review judges it
+against the Issue and that plan.
+
+</Card>
+
+<Card title="5. Features keep being added">
+
+> “I once added many features just because I could and I wouldn't repeat it.”
+>
+> — Tejas Kumar, [the article](https://tej.as/blog/ai-software-factories-were-a-mistake)
+
+**Nibfin:** every Issue traces to one specification source. Scope splits approved
+requirements into Issues, each one pointing back to the request it came from, and the
+work stays within the Issue and its approved plan.
+
+</Card>
+
+You can check this on Nibfin's own work. GitHub shows how many Issues are open right
+now in [nibfin-core](https://github.com/taco3064/nibfin-core/issues),
+[gh-nibfin](https://github.com/taco3064/gh-nibfin/issues),
+[nibfin-e2e](https://github.com/taco3064/nibfin-e2e/issues) and
+[nibfin-plugin](https://github.com/taco3064/nibfin-plugin/issues). The
+[live summary](#live-on-its-own-repositories) below counts the work as it happens.
 
 ## What Nibfin is
 
