@@ -431,15 +431,3 @@ func FollowNibfinHost(ctx context.Context, user int64, send func(NibfinHostRepor
 	}
 	return Wrap(CodePodmanFailed, werr)
 }
-
-// Worker is the Worker URL the nibfin-host settings name, "" without one.
-func (p *NibfinHostProbe) Worker() string {
-	if p.n == nil {
-		return ""
-	}
-	set, err := p.n.settings()
-	if err != nil || set == nil {
-		return ""
-	}
-	return set.Worker
-}
