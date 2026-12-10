@@ -25,6 +25,7 @@ const pages = [
   { name: 'organization', path: 'organization/' },
   { name: 'cli', path: 'cli/' },
   { name: 'live', path: 'live/' },
+  { name: 'extended-uses', path: 'extended-uses/' },
   { name: 'measured-results', path: 'measured-results/' },
 ]
 
@@ -113,6 +114,7 @@ const siteDiagrams = [
   },
   { page: 'how-it-works/', name: 'architecture', caption: 'Where Nibfin runs', items: 10, first: 'gh nibfin: setup, runner add, init', shown: ['TB', 'stacked'] },
   { page: './', name: 'home-flow', caption: 'Who acts at each step', items: 6, first: 'Issue: scope or request label', shown: ['LR', 'TB'] },
+  { page: 'extended-uses/', name: 'self-repair', caption: 'Illustration: an error fixes itself', items: 6, first: 'Error in the website', shown: ['LR', 'TB'] },
 ]
 
 for (const theme of themes) {
@@ -244,7 +246,7 @@ test('keyboard reaches the skip link first', async ({ page }) => {
   expect(errors).toEqual([])
 })
 
-const navLabels = ['Home', 'Quick start', 'How it works', 'Setup and management', 'Organization', 'CLI commands', 'Live', 'Measured results']
+const navLabels = ['Home', 'Quick start', 'How it works', 'Setup and management', 'Organization', 'CLI commands', 'Live', 'Extended uses', 'Measured results']
 
 test('mobile menu', async ({ page }) => {
   for (const theme of themes) {
