@@ -3,7 +3,7 @@ package status
 import (
 	"context"
 	"encoding/json"
-	"errors"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -11,6 +11,7 @@ import (
 
 	"github.com/cli/go-gh/v2/pkg/api"
 
+	"github.com/taco3064/gh-nibfin/internal/nibfinapp"
 	"github.com/taco3064/gh-nibfin/internal/op"
 	ws "github.com/taco3064/gh-nibfin/internal/setup"
 )
@@ -68,23 +69,20 @@ func (w *fakeWorker) Registrations(context.Context) ([]ws.Registration, error) {
 	return w.regs, w.regsErr
 }
 
-// routeFixture is what routing reads.
+// routeFixture is what routing reads. The one Worker is gist's first, else
+// the one of at, else a Worker with nothing to report.
 type routeFixture struct {
 	caller    op.Caller
 	callerErr error
 	probe     *fakeProbe
 	gist      []nibfinWorker
-	invalid   []string
-	gistErr   error
 	at        map[string]*fakeWorker
-	atErr     error
-	gistReads int
 }
 
 func useRoute(t *testing.T, f *routeFixture) *routeFixture {
 	t.Helper()
-	oldC, oldP, oldL, oldA := readCaller, probeHost, listWorkers, workerAt
-	t.Cleanup(func() { readCaller, probeHost, listWorkers, workerAt = oldC, oldP, oldL, oldA })
+	oldC, oldP, oldW := readCaller, probeHost, sharedWorker
+	t.Cleanup(func() { readCaller, probeHost, sharedWorker = oldC, oldP, oldW })
 	readCaller = func(context.Context) (op.Caller, error) { return f.caller, f.callerErr }
 	probeHost = func(_ context.Context, user int64) nibfinProbe {
 		if user != f.caller.ID {
@@ -92,20 +90,14 @@ func useRoute(t *testing.T, f *routeFixture) *routeFixture {
 		}
 		return f.probe
 	}
-	listWorkers = func(context.Context) ([]nibfinWorker, []string, error) {
-		f.gistReads++
-		return f.gist, f.invalid, f.gistErr
-	}
-	workerAt = func(_ context.Context, url string) (nibfinWorker, error) {
-		if f.atErr != nil {
-			return nil, f.atErr
+	sharedWorker = func() nibfinWorker {
+		if len(f.gist) > 0 {
+			return f.gist[0]
 		}
-		w, ok := f.at[url]
-		if !ok {
-			t.Errorf("workerAt(%q)", url)
-			return nil, errors.New("unknown Worker")
+		for _, w := range f.at {
+			return w
 		}
-		return w, nil
+		return &fakeWorker{url: hostWorkerURL}
 	}
 	return f
 }
@@ -165,11 +157,11 @@ func TestWorkerPathHostSource(t *testing.T) {
 	fx := setup(t, workerRoutes())
 	w := hostWorker()
 	probe := &fakeProbe{state: op.HostPresent, worker: hostWorkerURL, report: presentHost(), key: "hk-secret"}
-	rf := useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42}, probe: probe, at: map[string]*fakeWorker{hostWorkerURL: w}})
+	useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42}, probe: probe, at: map[string]*fakeWorker{hostWorkerURL: w}})
 
 	res := run(t, "")
-	if rf.gistReads != 0 || len(w.keys) != 1 || w.keys[0] != "hk-secret" {
-		t.Errorf("gist reads %d, keys %q", rf.gistReads, w.keys)
+	if len(w.keys) != 1 || w.keys[0] != "hk-secret" {
+		t.Errorf("keys %q", w.keys)
 	}
 	b, _ := json.Marshal(res)
 	if strings.Contains(string(b), "hk-secret") {
@@ -228,7 +220,7 @@ func TestWorkerPathRepoView(t *testing.T) {
 	setup(t, workerRoutes())
 	w := hostWorker()
 	probe := &fakeProbe{state: op.HostPresent, worker: hostWorkerURL, report: presentHost(), key: "hk"}
-	useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42, SetupAccount: true}, probe: probe, at: map[string]*fakeWorker{hostWorkerURL: w}})
+	useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42}, probe: probe, at: map[string]*fakeWorker{hostWorkerURL: w}})
 
 	res := run(t, "github.com/o/r")
 	m := decodeRes(t, res)
@@ -252,22 +244,21 @@ func TestWorkerPathGistSource(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		probe *fakeProbe
-		setUp bool
 		note  string
 		code  string
 	}{
-		{"absent with setup", &fakeProbe{state: op.HostAbsent}, true, "run gh nibfin runner add", op.CodeHostMissing},
-		{"absent with a record", &fakeProbe{state: op.HostAbsent}, false, "run gh nibfin runner add", op.CodeHostMissing},
-		{"stopped machine", &fakeProbe{state: op.HostUnknown, err: op.AsError(op.Errorf(op.CodeMachineStopped, "fake is stopped; start it (podman machine start)"))}, true, "could not be read", op.CodeMachineStopped},
-		{"podman missing", &fakeProbe{state: op.HostUnknown, err: op.AsError(op.Errorf(op.CodePodmanMissing, "no podman"))}, false, "could not be read", op.CodePodmanMissing},
-		{"read failure", &fakeProbe{state: op.HostUnknown, err: op.AsError(op.Errorf(op.CodePodmanFailed, "permission denied"))}, true, "could not be read", op.CodePodmanFailed},
+		{"absent with setup", &fakeProbe{state: op.HostAbsent}, "run gh nibfin runner add", op.CodeHostMissing},
+		{"absent with a record", &fakeProbe{state: op.HostAbsent}, "run gh nibfin runner add", op.CodeHostMissing},
+		{"stopped machine", &fakeProbe{state: op.HostUnknown, err: op.AsError(op.Errorf(op.CodeMachineStopped, "fake is stopped; start it (podman machine start)"))}, "could not be read", op.CodeMachineStopped},
+		{"podman missing", &fakeProbe{state: op.HostUnknown, err: op.AsError(op.Errorf(op.CodePodmanMissing, "no podman"))}, "could not be read", op.CodePodmanMissing},
+		{"read failure", &fakeProbe{state: op.HostUnknown, err: op.AsError(op.Errorf(op.CodePodmanFailed, "permission denied"))}, "could not be read", op.CodePodmanFailed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			setup(t, workerRoutes())
 			gw := &fakeWorker{url: gistWorkerURL, owner: "acme", ownerType: "Organization",
 				live: ws.WorkerLive{HostsOnline: 1, HostsTotal: 3, Queued: 2, Verification: &op.HostSlotCount{Total: 4}}, regs: []ws.Registration{{Repo: "O/R"}}}
 			tc.probe.report = op.HostReport{NibfinHost: &op.NibfinHostReport{Slots: []op.HostSlot{}, Jobs: []op.HostJobReport{}, Error: tc.probe.err}}
-			useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42, SetupAccount: tc.setUp}, probe: tc.probe, gist: []nibfinWorker{gw}})
+			useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42}, probe: tc.probe, gist: []nibfinWorker{gw}})
 
 			for _, view := range []string{"", "github.com/o/r"} {
 				res := run(t, view)
@@ -367,90 +358,75 @@ func TestWorkerPathJobs(t *testing.T) {
 	}
 }
 
-// Without nibfin-host and without a Worker to read, status is the gist
-// source with what is missing, and the gh user it cannot read leaves the
-// host unknown.
-func TestRouteWithoutWorkers(t *testing.T) {
-	missing := []string{"this gh account has no Nibfin App and no Worker record", "gh nibfin setup", "gh nibfin runner add"}
-	for _, tc := range []struct {
-		name string
-		f    *routeFixture
-		host string
-		code string
-		says []string
-	}{
-		{"nothing set up", &routeFixture{caller: op.Caller{ID: 42}, probe: &fakeProbe{state: op.HostAbsent}}, op.HostAbsent, op.CodeWorkerMissing, missing},
-		{"unknown host, nothing set up", &routeFixture{caller: op.Caller{ID: 42}, probe: &fakeProbe{state: op.HostUnknown, err: op.AsError(op.Errorf(op.CodeMachineStopped, "stopped"))}}, op.HostUnknown, op.CodeWorkerMissing, missing},
-		{"gist scope missing", &routeFixture{caller: op.Caller{ID: 42}, probe: &fakeProbe{state: op.HostAbsent}, gistErr: op.Errorf(op.CodeScopeMissing, "no gist")}, op.HostAbsent, op.CodeScopeMissing, []string{"no gist"}},
-		{"gist failure", &routeFixture{caller: op.Caller{ID: 42}, probe: &fakeProbe{state: op.HostAbsent}, gistErr: op.Errorf(op.CodeGitHubAPIFailed, "boom")}, op.HostAbsent, op.CodeGitHubAPIFailed, []string{"boom"}},
-		{"caller failure", &routeFixture{callerErr: op.Errorf(op.CodeGitHubAPIFailed, "boom")}, op.HostUnknown, op.CodeGitHubAPIFailed, []string{"boom"}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			useRoute(t, tc.f)
-			rt := route(context.Background())
-			n := rt.report
-			if n.Path != PathWorker || n.Source != SourceGist || n.Host != tc.host || ecode(n.Error) != tc.code || n.Note == "" {
-				t.Fatalf("route = %+v %v", n, n.Error)
-			}
-			for _, s := range tc.says {
-				if !strings.Contains(n.Error.Error(), s) {
-					t.Errorf("%q lacks %q", n.Error, s)
-				}
-			}
-			if tc.host == op.HostUnknown && n.HostError == nil {
-				t.Errorf("no hostError: %+v", n)
-			}
-		})
-	}
-}
-
-func TestRouteGistErrors(t *testing.T) {
-	useRoute(t, &routeFixture{caller: op.Caller{ID: 42, SetupAccount: true}, probe: &fakeProbe{state: op.HostAbsent}, gistErr: op.Errorf(op.CodeScopeMissing, "no gist")})
+// Without nibfin-host status reads the shared Worker's public counts; the
+// gh user it cannot read leaves the host unknown.
+func TestRouteWithoutHost(t *testing.T) {
+	down := op.Errorf(op.CodeWorkerError, "down")
+	gw := &fakeWorker{url: gistWorkerURL, liveErr: down, regsErr: down}
+	useRoute(t, &routeFixture{caller: op.Caller{ID: 42}, probe: &fakeProbe{state: op.HostAbsent}, gist: []nibfinWorker{gw}})
 	n := ReadNibfin(context.Background())
-	if n.Path != PathWorker || n.Source != SourceGist || ecode(n.Error) != op.CodeScopeMissing || len(n.Workers) != 0 {
-		t.Errorf("setup, no gist = %+v", n)
+	if n.Path != PathWorker || n.Source != SourceGist || n.Error != nil || n.Note == "" {
+		t.Fatalf("report = %+v %v", n, n.Error)
 	}
-	useRoute(t, &routeFixture{caller: op.Caller{ID: 42}, probe: &fakeProbe{state: op.HostAbsent}, invalid: []string{"bad record"}})
-	n = ReadNibfin(context.Background())
-	if n.Path != PathWorker || ecode(n.Error) != op.CodeWorkerMissing || !strings.Contains(n.Error.Error(), "bad record") {
-		t.Errorf("invalid record = %+v", n)
-	}
-	useRoute(t, &routeFixture{caller: op.Caller{ID: 42, SetupAccount: true}, probe: &fakeProbe{state: op.HostAbsent}})
-	n = ReadNibfin(context.Background())
-	if ecode(n.Error) != op.CodeWorkerMissing || !strings.Contains(n.Error.Error(), "setup") {
-		t.Errorf("setup, no record = %+v", n)
-	}
-	if _, _, err := registration(&n, "o/r"); ecode(err) != op.CodeWorkerMissing {
-		t.Errorf("registration = %v", err)
-	}
-	gw := &fakeWorker{url: gistWorkerURL, liveErr: op.Errorf(op.CodeWorkerError, "down"), regsErr: op.Errorf(op.CodeWorkerError, "down")}
-	useRoute(t, &routeFixture{caller: op.Caller{ID: 42, SetupAccount: true}, probe: &fakeProbe{state: op.HostAbsent}, gist: []nibfinWorker{gw}})
-	n = ReadNibfin(context.Background())
 	if w := n.Workers[0]; ecode(w.QueueError) != op.CodeWorkerError || ecode(w.ReposError) != op.CodeWorkerError || w.Queue != nil || len(w.Repos) != 0 {
 		t.Errorf("worker = %+v", w)
 	}
 	if reg, ok, err := registration(&n, "o/r"); reg != nil || ok || ecode(err) != op.CodeWorkerError {
 		t.Errorf("registration = %v %v %v", reg, ok, err)
 	}
+	useRoute(t, &routeFixture{callerErr: op.Errorf(op.CodeGitHubAPIFailed, "boom")})
+	n = ReadNibfin(context.Background())
+	if n.Host != op.HostUnknown || n.HostError == nil || ecode(n.Error) != op.CodeGitHubAPIFailed {
+		t.Errorf("caller failure = %+v %v", n, n.Error)
+	}
+	if _, _, err := registration(&NibfinReport{}, "o/r"); ecode(err) != op.CodeWorkerMissing {
+		t.Errorf("registration without a Worker = %v", err)
+	}
 }
+
+// The shared Worker's reads that have not moved say so, without a request,
+// while its public counts are read from the built-in URL without a
+// credential.
+func TestSharedWorkerReads(t *testing.T) {
+	var sent []string
+	old := nibfinapp.HTTPClient.Transport
+	t.Cleanup(func() { nibfinapp.HTTPClient.Transport = old })
+	nibfinapp.HTTPClient.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+		sent = append(sent, r.URL.String()+" "+r.Header.Get("Authorization"))
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"hosts":{"online":1,"total":2},"queued":3,"verification":{"total":2,"busy":-1}}`))}, nil
+	})
+	oldC, oldP := readCaller, probeHost
+	t.Cleanup(func() { readCaller, probeHost = oldC, oldP })
+	readCaller = func(context.Context) (op.Caller, error) { return op.Caller{ID: 42}, nil }
+	for _, probe := range []*fakeProbe{{state: op.HostAbsent}, {state: op.HostPresent, key: "hk-secret"}} {
+		sent = nil
+		probeHost = func(context.Context, int64) nibfinProbe { return probe }
+		n := ReadNibfin(context.Background())
+		w := n.Workers[0]
+		if w.URL != nibfinapp.Current().WorkerURL || ecode(w.ReposError) != op.CodeWorkerMissing || !strings.Contains(w.ReposError.Error(), "next release") {
+			t.Errorf("%s: %+v", probe.state, w)
+		}
+		if probe.state == op.HostPresent {
+			if ecode(w.StatusError) != op.CodeWorkerMissing || len(sent) != 0 {
+				t.Errorf("host source: %+v, sent %q", w, sent)
+			}
+			continue
+		}
+		if w.Queue == nil || w.Queue.Queued != 3 || w.Queue.HostsTotal != 2 || *w.Queue.Verification != (op.HostSlotCount{Total: 2}) ||
+			!slices.Equal(sent, []string{nibfinapp.Current().WorkerURL + "/live "}) {
+			t.Errorf("gist source: %+v, sent %q", w.Queue, sent)
+		}
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestHostWorkerFailures(t *testing.T) {
 	present := func() *fakeProbe { return &fakeProbe{state: op.HostPresent, worker: hostWorkerURL, key: "hk"} }
-	// No Worker in the settings.
-	p := present()
-	p.worker = ""
-	useRoute(t, &routeFixture{caller: op.Caller{ID: 42}, probe: p})
-	n := ReadNibfin(context.Background())
-	if w := n.Workers[0]; ecode(w.StatusError) != op.CodeWorkerMissing || ecode(w.ReposError) != op.CodeWorkerMissing {
-		t.Errorf("no Worker = %+v", w)
-	}
-	// The Worker's owner cannot be read.
-	useRoute(t, &routeFixture{caller: op.Caller{ID: 42}, probe: present(), atErr: op.Errorf(op.CodeGitHubAPIFailed, "boom")})
-	if w := ReadNibfin(context.Background()).Workers[0]; ecode(w.QueueError) != op.CodeGitHubAPIFailed {
-		t.Errorf("owner = %+v", w)
-	}
 	// The key cannot be read: no GET /status.
-	p = present()
+	p := present()
 	p.keyErr = op.Errorf(op.CodePodmanFailed, "cat failed")
 	w := hostWorker()
 	useRoute(t, &routeFixture{caller: op.Caller{ID: 42}, probe: p, at: map[string]*fakeWorker{hostWorkerURL: w}})
@@ -467,7 +443,7 @@ func TestHostWorkerFailures(t *testing.T) {
 	w = hostWorker()
 	w.status.Invalid = 2
 	useRoute(t, &routeFixture{caller: op.Caller{ID: 42}, probe: present(), at: map[string]*fakeWorker{hostWorkerURL: w}})
-	n = ReadNibfin(context.Background())
+	n := ReadNibfin(context.Background())
 	if wr := n.Workers[0]; ecode(wr.StatusError) != op.CodeWorkerError || len(wr.Records) != 3 || wr.Records[0].Stage != "scope" {
 		t.Errorf("invalid = %+v", wr)
 	}
@@ -542,18 +518,15 @@ func ecode(e *op.Error) string {
 	return e.Code
 }
 
-// Without setup and without nibfin-host status still reports the Issues and
-// says what is missing; it reads no Actions and no workflow files.
-func TestStatusWithoutSetup(t *testing.T) {
+// Without nibfin-host status still reports the Issues and the Worker; it
+// reads no Actions and no workflow files.
+func TestStatusWithoutHost(t *testing.T) {
 	for _, view := range []string{"", "github.com/o/r"} {
 		fx := setup(t, workerRoutes())
-		fx.route.caller.SetupAccount = false
 		res := run(t, view)
 		m := decodeRes(t, res)
 		n := m["nibfin"].(map[string]any)
-		e := n["error"].(map[string]any)
-		if m["schemaVersion"] != float64(3) || n["path"] != "worker" || n["source"] != "gist" || n["host"] != "absent" ||
-			e["code"] != op.CodeWorkerMissing || !strings.Contains(e["message"].(string), "gh nibfin setup or gh nibfin runner add") {
+		if m["schemaVersion"] != float64(3) || n["path"] != "worker" || n["source"] != "gist" || n["host"] != "absent" || n["error"] != nil {
 			t.Errorf("%q: nibfin = %v", view, n)
 		}
 		var is map[string]any
@@ -574,8 +547,8 @@ func TestStatusWithoutSetup(t *testing.T) {
 
 func TestRealProbe(t *testing.T) {
 	p := realProbe{&op.NibfinHostProbe{State: op.HostAbsent}}
-	if s, e := p.State(); s != op.HostAbsent || e != nil || p.Worker() != "" {
-		t.Errorf("probe = %v %v %q", s, e, p.Worker())
+	if s, e := p.State(); s != op.HostAbsent || e != nil {
+		t.Errorf("probe = %v %v", s, e)
 	}
 	if _, err := p.Key(context.Background()); op.Code(err) != op.CodeWorkerMissing {
 		t.Errorf("key = %v", err)

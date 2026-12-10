@@ -190,7 +190,7 @@ func TestCommandSchemaOfTheCLI(t *testing.T) {
 		{Name: "count", Type: "int", Default: "2", Usage: "number of Runners", Param: "count"},
 		{Name: "org", Type: "string", Usage: "register with this organization's Nibfin Worker (you are an active member)", Param: "org"},
 		{Name: "verification-slots", Type: "int", Usage: "verification slots of this host's nibfin-host, apart from Runners (default 1 on a new host; without the flag the current count is kept)", Param: "verificationSlots"},
-		{Name: "worker", Type: "string", Usage: "the organization's Nibfin Worker URL, given once with --org when your gists have no record of it; with --code, the Worker URL to host", Param: "worker"},
+		{Name: "worker", Type: "string", Usage: "with --org or --code, a Nibfin Worker URL; both wait for the next release", Param: "worker"},
 		{Name: "yes", Type: "bool", Default: "false", Usage: "apply the plan without asking to confirm"},
 	}
 	if add.API != "runner-add" || !reflect.DeepEqual(add.Flags, wantFlags) {

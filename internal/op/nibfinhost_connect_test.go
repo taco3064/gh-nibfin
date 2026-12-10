@@ -42,7 +42,7 @@ func (w *fakeHosting) KeyValid(_ context.Context, key string) (bool, error) { re
 func connectFixture(t *testing.T) (*nfFake, *fakeSide) {
 	t.Helper()
 	n := newNFFake(t, &fakeHost{volumes: map[string]bool{}, loggedIn: map[string]bool{}})
-	side := useSide(t, true)
+	side := useSide(t)
 	side.hosting = &fakeHosting{valid: map[string]bool{}}
 	return n, side
 }

@@ -35,7 +35,7 @@ func TestHostAddVerificationSlots(t *testing.T) {
 	ctx := context.Background()
 	f := &fakeHost{volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true}}
 	n := newNFFake(t, f)
-	side := useSide(t, true)
+	side := useSide(t)
 	side.worker.valid = map[string]bool{}
 	add := func(v *int) (Step, bool, Step, Result) {
 		t.Helper()
@@ -96,7 +96,7 @@ func TestHostAddVerificationReadBack(t *testing.T) {
 	ctx := context.Background()
 	f := &fakeHost{volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true}}
 	n := newNFFake(t, f)
-	side := useSide(t, true)
+	side := useSide(t)
 	side.worker.valid = map[string]bool{}
 	o := RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1, VerificationSlots: slots(2)})
 	p, err := o.Plan(ctx)
@@ -124,7 +124,7 @@ func TestVerificationSlotsKept(t *testing.T) {
 	ctx := context.Background()
 	f := &fakeHost{volumes: map[string]bool{}, loggedIn: map[string]bool{}}
 	n := newNFFake(t, f)
-	useSide(t, false)
+	useSide(t)
 	n.installed(t, `{"worker":"`+nfWorker+`","user":42,"name":"box","image":"`+nfImage+`","providers":{"claude":{"slots":2}},"verificationSlots":3}`, nfImage)
 	n.put(filepath.Join(n.stub, "status"), `{"slots":{"claude":{"total":2,"busy":0}},"jobs":[]}`)
 	n.put(filepath.Join(n.stub, "feed"), `{"jobs":[]}`)
@@ -184,7 +184,7 @@ func TestHostAddVerificationOnAStoppedMachine(t *testing.T) {
 	f := &fakeHost{vm: true, wsl: true, idleSet: true, stopped: true, volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true},
 		entry: host.Autostart{Kind: host.KindTask, Name: "Nibfin", Present: true, Current: true}}
 	n := newNFFake(t, f)
-	useSide(t, true)
+	useSide(t)
 	p, r, err := Run(context.Background(), RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1, VerificationSlots: slots(2)}), &yes{})
 	if err != nil {
 		t.Fatalf("runner add: %v\n%v", err, r)

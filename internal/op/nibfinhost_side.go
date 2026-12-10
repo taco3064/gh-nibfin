@@ -3,16 +3,15 @@ package op
 import "context"
 
 // NibfinSide is how the nibfin-host operations reach what internal/setup
-// knows: the current gh user and their setup, their Nibfin Worker, and the
-// latest attested image. op cannot import setup or image (both import op),
+// knows: the current gh user, the Nibfin Worker, and the latest attested
+// image. op cannot import setup or image (both import op),
 // so internal/cmd sets Nibfin; without it runner add, runner remove and
 // login stop with invalid_argument.
 var Nibfin NibfinSide
 
 // NibfinSide is set by internal/cmd; tests replace it.
 type NibfinSide interface {
-	// Caller reads the current gh user and whether setup has run for them
-	// (their own Nibfin App exists).
+	// Caller reads the current gh user.
 	Caller(ctx context.Context) (Caller, error)
 	// Worker finds the Worker a host registers with (see WorkerQuery).
 	Worker(ctx context.Context, q WorkerQuery) (HostWorker, error)
@@ -28,11 +27,6 @@ type NibfinSide interface {
 type Caller struct {
 	Login string
 	ID    int64
-	// SetupAccount is true when setup has run for the user.
-	SetupAccount bool
-	// AppName is the default name of the user's App, which SetupAccount
-	// is told by.
-	AppName string
 }
 
 // WorkerQuery says which Worker a host uses.

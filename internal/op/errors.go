@@ -32,17 +32,11 @@ const (
 	CodeGitHubError          = "github_error"
 	CodeAuthUnavailable      = "auth_unavailable"
 	CodeNotApplied           = "not_applied"
-	// CodeAppPermissionsMissing marks a change the owner must make: the
-	// Nibfin App lacks permissions or events this version needs.
-	CodeAppPermissionsMissing = "app_permissions_missing"
-	// CodeInstallationNotApproved marks a change the owner must make: the
-	// installation has not accepted the App's new permissions.
-	CodeInstallationNotApproved = "installation_not_approved"
-	CodeNoRunners               = "no_runners"
-	CodeGitHubAPIFailed         = "github_api_failed"
-	CodeRunnerInstallFailed     = "runner_install_failed"
-	CodeRunnerMissing           = "runner_missing"
-	CodeRunnerRemoveFailed      = "runner_remove_failed"
+	CodeNoRunners            = "no_runners"
+	CodeGitHubAPIFailed      = "github_api_failed"
+	CodeRunnerInstallFailed  = "runner_install_failed"
+	CodeRunnerMissing        = "runner_missing"
+	CodeRunnerRemoveFailed   = "runner_remove_failed"
 	// CodeAutostartFailed is a refused autostart entry registration or
 	// removal, a launchctl failure, or a .wslconfig gh nibfin cannot edit.
 	CodeAutostartFailed = "autostart_failed"
@@ -68,35 +62,12 @@ const (
 	// CodeNotOrgAdmin is setup --org by a caller who is not an active admin
 	// of the organization.
 	CodeNotOrgAdmin = "not_org_admin"
-	// CodeCloudflareLoginFailed is a wrangler device login, or the read of
-	// its token, that did not succeed.
-	CodeCloudflareLoginFailed = "cloudflare_login_failed"
-	// CodeCloudflareAccountAmbiguous is a Cloudflare login that sees several
-	// accounts when CLOUDFLARE_ACCOUNT_ID does not pick one of them.
-	CodeCloudflareAccountAmbiguous = "cloudflare_account_ambiguous"
-	// CodeCloudflareAPIFailed is a refused Cloudflare API call; the message
-	// carries Cloudflare's own error code.
-	CodeCloudflareAPIFailed = "cloudflare_api_failed"
-	// CodeAppManifestFailed is a GitHub App manifest flow whose callback or
-	// code conversion failed.
-	CodeAppManifestFailed = "app_manifest_failed"
-	// CodeWorkerDeployFailed is a wrangler deploy or secret write that
-	// failed; the message keeps wrangler's error output.
-	CodeWorkerDeployFailed = "worker_deploy_failed"
 	// CodeWorkerError is a Nibfin Worker endpoint that refused or failed;
 	// the message carries the Worker's own code.
 	CodeWorkerError = "worker_error"
-	// CodeAppKeyLost is a Nibfin App whose private key no Worker holds any
-	// more: it cannot be restored, so the App must be deleted and set up
-	// again.
-	CodeAppKeyLost = "app_key_lost"
-	// CodeWorkerMissing is a command that needs the current account's Nibfin
-	// Worker when the Cloudflare account has none: no workers.dev subdomain,
-	// no Worker nibfin-<user id>, or a Worker that records no App.
+	// CodeWorkerMissing is a command that needs the Nibfin Worker when it
+	// cannot reach it: its calls have not moved to the shared Worker yet.
 	CodeWorkerMissing = "worker_missing"
-	// CodeNotOrgMember is runner add --org by a caller who is not an active
-	// member of the organization.
-	CodeNotOrgMember = "not_org_member"
 	// CodeHostLogMissing is a job log nibfin-host does not have: an unknown
 	// job, or one older than the 7 days nibfin-host keeps logs.
 	CodeHostLogMissing = "host_log_missing"

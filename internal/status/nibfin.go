@@ -7,22 +7,22 @@ import (
 	"time"
 
 	"github.com/taco3064/gh-nibfin/internal/op"
-	"github.com/taco3064/gh-nibfin/internal/profile"
 	ws "github.com/taco3064/gh-nibfin/internal/setup"
 )
 
 // This file decides which Nibfin Worker data status reads and reads it
 // (Proposal R5.43–R5.50, R5.89, R5.90).
 //
-// status never signs in to Cloudflare: with the gh user's nibfin-host here
-// it reads the Worker its settings name with its host key; without it, the
-// Workers of the gh user's record gist, only what needs no host key.
+// With the gh user's nibfin-host here status reads the Worker with the host's
+// key; without it, only what needs no host key. The Worker is the shared one
+// whose URL is built into gh nibfin; of it, only the public counts can be
+// read yet.
 
 // SchemaVersion is the version of the status --json format. The format
 // before it was versioned counts as 1.
 const SchemaVersion = 3
 
-// workerGitHub is the only GitHub host with Nibfin Workers, whose
+// workerGitHub is the only GitHub host with the Nibfin Worker, whose
 // registrations name repositories there.
 const workerGitHub = ws.GitHubHost
 
@@ -34,13 +34,13 @@ const (
 )
 
 // NibfinReport is how status found the data it shows: the nibfin-host
-// state of this host and the Workers it read.
+// state of this host and the Worker it read.
 type NibfinReport struct {
 	// Path is always worker: the data comes from nibfin-host and the Nibfin
 	// Worker.
 	Path string `json:"path"`
-	// Source is host (this host's nibfin-host and its Worker) or gist (the
-	// Workers of the gh user's record gist).
+	// Source is host (read with this host's nibfin-host) or gist (read
+	// without a nibfin-host here; the value keeps its name for the format).
 	Source string `json:"source,omitempty"`
 	// Host is present, absent or unknown: whether this host was read and
 	// has the gh user's nibfin-host. HostError says why it is unknown.
@@ -48,7 +48,7 @@ type NibfinReport struct {
 	HostError *op.Error `json:"hostError,omitempty"`
 	// Note says, on the gist source, why the job records are not read.
 	Note string `json:"note,omitempty"`
-	// Error is a routing or record lookup failure.
+	// Error is a routing failure.
 	Error *op.Error `json:"error,omitempty"`
 	// Workers are the Workers read.
 	Workers []WorkerReport `json:"workers,omitempty"`
@@ -176,36 +176,14 @@ type IssueJob struct {
 
 // Tests replace these.
 var (
-	readCaller  = func(ctx context.Context) (op.Caller, error) { return ws.HostSide{}.Caller(ctx) }
-	probeHost   = func(ctx context.Context, user int64) nibfinProbe { return realProbe{op.ProbeNibfinHost(ctx, user)} }
-	listWorkers = func(ctx context.Context) ([]nibfinWorker, []string, error) {
-		gh, err := ws.GitHub()
-		if err != nil {
-			return nil, nil, err
-		}
-		r, err := ws.ListRecords(ctx, gh)
-		if err != nil {
-			return nil, nil, err
-		}
-		out := make([]nibfinWorker, len(r.Workers))
-		for i, w := range r.Workers {
-			out[i] = w
-		}
-		return out, r.Invalid, nil
-	}
-	workerAt = func(ctx context.Context, url string) (nibfinWorker, error) {
-		gh, err := ws.GitHub()
-		if err != nil {
-			return nil, err
-		}
-		return ws.WorkerAt(ctx, gh, url)
-	}
+	readCaller   = func(ctx context.Context) (op.Caller, error) { return ws.HostSide{}.Caller(ctx) }
+	probeHost    = func(ctx context.Context, user int64) nibfinProbe { return realProbe{op.ProbeNibfinHost(ctx, user)} }
+	sharedWorker = func() nibfinWorker { return ws.SharedWorker{} }
 )
 
 // nibfinProbe is this host's nibfin-host read (op.NibfinHostProbe).
 type nibfinProbe interface {
 	State() (string, *op.Error)
-	Worker() string
 	Report(ctx context.Context) op.HostReport
 	Key(ctx context.Context) (string, error)
 }
@@ -213,11 +191,10 @@ type nibfinProbe interface {
 type realProbe struct{ p *op.NibfinHostProbe }
 
 func (r realProbe) State() (string, *op.Error)               { return r.p.State, r.p.Error }
-func (r realProbe) Worker() string                           { return r.p.Worker() }
 func (r realProbe) Report(ctx context.Context) op.HostReport { return r.p.Report(ctx) }
 func (r realProbe) Key(ctx context.Context) (string, error)  { return r.p.Key(ctx) }
 
-// nibfinWorker is one Worker (setup.RecordedWorker).
+// nibfinWorker is the Worker (setup.SharedWorker).
 type nibfinWorker interface {
 	URL() string
 	OwnerLogin() string
@@ -235,14 +212,11 @@ type routing struct {
 	// callerOK is whether caller was read.
 	callerOK bool
 	probe    nibfinProbe
-	// workers are the gist source's Workers.
-	workers []nibfinWorker
 }
 
-// route reads the gh user, this host's nibfin-host and, when needed, the
-// record gist, and decides the source: the user's nibfin-host here (source
-// host), else the Workers of their record gist (source gist). A gist source
-// without any Worker to read carries an error that says what is missing.
+// route reads the gh user and this host's nibfin-host, and decides the
+// source: the user's nibfin-host here (source host), else the Worker without
+// a host key (source gist).
 func route(ctx context.Context) *routing {
 	rt := &routing{report: NibfinReport{Path: PathWorker, Source: SourceGist, Host: op.HostUnknown}}
 	c, err := readCaller(ctx)
@@ -262,23 +236,7 @@ func route(ctx context.Context) *routing {
 		rt.report.Source = SourceHost
 		return rt
 	}
-	workers, invalid, err := listWorkers(ctx)
-	rt.workers = workers
 	rt.report.Note = gistNote(state, herr)
-	switch {
-	case err != nil:
-		rt.report.Error = op.AsError(err)
-	case len(invalid) > 0:
-		rt.report.Error = op.AsError(op.Errorf(op.CodeWorkerMissing, "%s; run gh nibfin setup again to rewrite them", strings.Join(invalid, "; ")))
-	case len(workers) == 0 && !c.SetupAccount:
-		who := "this gh account"
-		if prof := profile.Name(); prof != "" {
-			who = "the profile " + prof
-		}
-		rt.report.Error = op.AsError(op.Errorf(op.CodeWorkerMissing, "%s has no Nibfin App and no Worker record; run gh nibfin setup or gh nibfin runner add first", who))
-	case len(workers) == 0:
-		rt.report.Error = op.AsError(op.Errorf(op.CodeWorkerMissing, "no Nibfin Worker record in your gists; run gh nibfin setup"))
-	}
 	return rt
 }
 
@@ -303,43 +261,30 @@ func (rt *routing) noRecords() *op.Error {
 	return op.AsError(op.Errorf(code, "%s", rt.report.Note))
 }
 
-// readWorkers reads the Workers into the report: on the host source the
-// Worker of this host's settings with its host key, on the gist source every
-// recorded Worker without it.
+// readWorkers reads the Worker into the report: on the host source with this
+// host's key, on the gist source without it.
 func (rt *routing) readWorkers(ctx context.Context) {
 	rt.report.Workers = []WorkerReport{}
 	if rt.report.Source == SourceHost {
 		rt.report.Workers = append(rt.report.Workers, rt.hostWorker(ctx))
 		return
 	}
-	for _, w := range rt.workers {
-		wr := WorkerReport{URL: w.URL(), Owner: w.OwnerLogin(), OwnerType: w.OwnerType(), StatusError: rt.noRecords()}
-		if l, err := w.Live(ctx); err != nil {
-			wr.QueueError = op.AsError(err)
-		} else {
-			wr.Queue = &WorkerQueue{Queued: l.Queued, Running: l.Running, HostsOnline: l.HostsOnline, HostsTotal: l.HostsTotal, Verification: l.Verification}
-		}
-		wr.Repos, wr.ReposError = registrations(ctx, w)
-		rt.report.Workers = append(rt.report.Workers, wr)
+	w := sharedWorker()
+	wr := WorkerReport{URL: w.URL(), Owner: w.OwnerLogin(), OwnerType: w.OwnerType(), StatusError: rt.noRecords()}
+	if l, err := w.Live(ctx); err != nil {
+		wr.QueueError = op.AsError(err)
+	} else {
+		wr.Queue = &WorkerQueue{Queued: l.Queued, Running: l.Running, HostsOnline: l.HostsOnline, HostsTotal: l.HostsTotal, Verification: l.Verification}
 	}
+	wr.Repos, wr.ReposError = registrations(ctx, w)
+	rt.report.Workers = append(rt.report.Workers, wr)
 }
 
-// hostWorker reads the Worker this host's nibfin-host settings name.
+// hostWorker reads the Worker with this host's key.
 func (rt *routing) hostWorker(ctx context.Context) WorkerReport {
-	url := rt.probe.Worker()
+	w := sharedWorker()
+	url := w.URL()
 	wr := WorkerReport{URL: url, Repos: []Registration{}}
-	fail := func(err error) WorkerReport {
-		e := op.AsError(err)
-		wr.QueueError, wr.StatusError, wr.ReposError = e, e, e
-		return wr
-	}
-	if url == "" {
-		return fail(op.Errorf(op.CodeWorkerMissing, "this host's nibfin-host settings name no Nibfin Worker; run gh nibfin runner add"))
-	}
-	w, err := workerAt(ctx, url)
-	if err != nil {
-		return fail(err)
-	}
 	wr.Owner, wr.OwnerType = w.OwnerLogin(), w.OwnerType()
 	wr.Repos, wr.ReposError = registrations(ctx, w)
 	key, err := rt.probe.Key(ctx)

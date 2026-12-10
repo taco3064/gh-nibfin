@@ -16,24 +16,16 @@ import (
 func TestProfileInit(t *testing.T) {
 	t.Setenv(profile.Env, "e2e")
 
-	// Not set up: stop, naming the App looked for.
+	// A repository on another host.
 	f := newFake("app")
 	stub(t, f)
-	_, _, err := run(t)
-	if op.Code(err) != op.CodeWorkerMissing || !strings.Contains(err.Error(), `"Nibfin o e2e"`) || !strings.Contains(err.Error(), "gh nibfin setup") || len(f.writes()) != 0 {
-		t.Errorf("not set up: %v, writes %q", err, f.writes())
-	}
-
-	// A repository on another host.
-	f = newFake("app")
-	stub(t, f)
 	newClient = func(string) (Client, error) { return f, nil }
-	_, _, err = op.Run(context.Background(), New(Params{Repo: "ghe.example.com/o/app"}), yes{})
+	_, _, err := op.Run(context.Background(), New(Params{Repo: "ghe.example.com/o/app"}), yes{})
 	if op.Code(err) != op.CodeInvalidArgument || !strings.Contains(err.Error(), "profile e2e") || len(f.writes()) != 0 {
 		t.Errorf("other host: %v, writes %q", err, f.writes())
 	}
 
-	// Set up: registered and set, while old workflow files and an earlier
+	// With a Worker: registered and set, while old workflow files and an earlier
 	// init PR are neither read nor touched.
 	f = newFake("app")
 	f.commits["c0"] = map[string]string{"README.md": "hi", issueP: "old issue", jobP: "old job"}

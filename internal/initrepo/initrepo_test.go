@@ -16,7 +16,6 @@ import (
 	"github.com/cli/go-gh/v2/pkg/api"
 
 	"github.com/taco3064/gh-nibfin/internal/op"
-	"github.com/taco3064/gh-nibfin/internal/profile"
 	"github.com/taco3064/gh-nibfin/internal/templates"
 	"github.com/taco3064/gh-nibfin/internal/workflowpr"
 )
@@ -67,11 +66,6 @@ type fakeGitHub struct {
 	persist       bool // keeps each fail failing, past the retries of a create
 	calls         []string
 	n             int
-	// appOwner is the owner id of the App under the user's default slug, 0
-	// when there is none (an account without setup); appStatus answers
-	// that read with an error status instead.
-	appOwner  int64
-	appStatus int
 	// user is the current gh user's login, o when empty.
 	user string
 }
@@ -170,15 +164,6 @@ func (f *fakeGitHub) serve(method string, u *url.URL, in map[string]any) (any, e
 	switch {
 	case method == http.MethodGet && p == "user":
 		return map[string]any{"login": f.login(), "id": userID}, nil
-	case method == http.MethodGet && strings.HasPrefix(p, "apps/"):
-		if f.appStatus != 0 {
-			return nil, httpErr(f.appStatus, "fake")
-		}
-		slug := "nibfin-" + strings.ToLower(f.login()) + profile.Suffix()
-		if f.appOwner == 0 || p != "apps/"+slug {
-			return nil, httpErr(404, "Not Found")
-		}
-		return map[string]any{"id": 9, "slug": slug, "client_id": "Iv1", "owner": map[string]any{"login": f.login(), "id": f.appOwner}}, nil
 	case method == http.MethodGet && p == base:
 		r := map[string]any{
 			"id": repoID, "full_name": "o/" + f.name, "default_branch": f.defaultBranch, "private": f.private,
@@ -333,7 +318,7 @@ func (f *fakeGitHub) prJSON(pr *fakePR) map[string]any {
 }
 
 // stub puts the fake GitHub behind init, with the CI jobs of f as the search
-// result. On its own it is an account without setup (see stubWorker).
+// result. stubWorker adds a Worker that answers.
 func stub(t *testing.T, f *fakeGitHub) {
 	t.Helper()
 	oldClient, oldChecks := newClient, requiredChecks

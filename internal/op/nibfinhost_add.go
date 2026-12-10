@@ -104,6 +104,11 @@ func (a *hostAdd) Plan(ctx context.Context) (Plan, error) {
 	Checked(ctx, hostSteps...)
 	a.stopped = a.host.NeedsStart()
 	if a.stopped {
+		// The Worker is asked for before the machine is started, so a
+		// command that cannot register this host stops before any write.
+		if _, err := Nibfin.Worker(ctx, WorkerQuery{Org: a.p.Org, URL: a.p.Worker}); err != nil {
+			return plan, err
+		}
 		// Nothing can be asked of a stopped machine; Apply plans the rest
 		// once it has started it.
 		start := hostStep(where, true)
