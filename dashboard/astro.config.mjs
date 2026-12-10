@@ -70,6 +70,7 @@ export default defineConfig({
         { label: 'Organization', slug: 'organization' },
         { label: 'CLI commands', slug: 'cli' },
         { label: 'Live', slug: 'live' },
+        { label: 'Measured results', slug: 'measured-results' },
       ],
     }),
   ],

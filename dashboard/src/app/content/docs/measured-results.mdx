@@ -1,0 +1,55 @@
+---
+title: Measured results
+description: The author's own weekly output before and with Nibfin, as merged pull requests and changed lines, also per NT$1,000 of monthly subscription.
+tableOfContents: false
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components'
+import { before, figure, perThousandText, ratioText, withNibfin } from '@/app/lib/measured-results'
+
+This is the author of Nibfin's own measurement: the same developer with the same
+tool, Claude Code, before and with Nibfin. The figures were measured on 2026-12-10.
+
+<CardGrid>
+  <Card title="Merged pull requests per NT$1,000">
+    **About {ratioText('mergedPullRequests')} times** as many a week with Nibfin.
+  </Card>
+  <Card title="Lines changed per NT$1,000">
+    **About {ratioText('linesChanged')} times** as many a week with Nibfin.
+  </Card>
+</CardGrid>
+
+## Per week
+
+Both periods are weekly medians on the default branch. The per-NT$1,000 rows divide a
+weekly median by the monthly subscription in thousands of New Taiwan dollars.
+
+<div class="measured-figures">
+
+| Measure | Before | With Nibfin |
+| --- | --- | --- |
+| Monthly plan | NT${figure(before.monthlyPlan)} | NT${figure(withNibfin.monthlyPlan)} |
+| Merged pull requests | about {figure(before.mergedPullRequests)} | about {figure(withNibfin.mergedPullRequests)} |
+| Lines changed | about {figure(before.linesChanged)} | about {figure(withNibfin.linesChanged)} |
+| Pull requests per NT$1,000 | {perThousandText(before, 'mergedPullRequests')} | {perThousandText(withNibfin, 'mergedPullRequests')} |
+| Lines per NT$1,000 | {perThousandText(before, 'linesChanged')} | {perThousandText(withNibfin, 'linesChanged')} |
+
+</div>
+
+## What was compared
+
+All five repositories are public.
+
+- **Before, 2026-07 to 2026-10:** [taco3064/blueprint](https://github.com/taco3064/blueprint).
+- **With Nibfin, 2026-11-02 to 2026-12-10:** the four Nibfin repositories,
+  [nibfin-core](https://github.com/taco3064/nibfin-core),
+  [gh-nibfin](https://github.com/taco3064/gh-nibfin),
+  [nibfin-e2e](https://github.com/taco3064/nibfin-e2e) and
+  [nibfin-plugin](https://github.com/taco3064/nibfin-plugin).
+
+## How to read the figures
+
+- **One developer's own measurement.** The author measured their own work; it is not an
+  independent study.
+- **Excluded:** lock files, build output, snapshots and automatic deploy commits.
+- **Medians, not averages,** because one week contained a rewrite.

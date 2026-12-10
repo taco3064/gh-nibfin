@@ -25,6 +25,7 @@ const pages = [
   { name: 'organization', path: 'organization/' },
   { name: 'cli', path: 'cli/' },
   { name: 'live', path: 'live/' },
+  { name: 'measured-results', path: 'measured-results/' },
 ]
 
 type Theme = (typeof themes)[number]
@@ -243,7 +244,7 @@ test('keyboard reaches the skip link first', async ({ page }) => {
   expect(errors).toEqual([])
 })
 
-const navLabels = ['Home', 'Quick start', 'How it works', 'Setup and management', 'Organization', 'CLI commands', 'Live']
+const navLabels = ['Home', 'Quick start', 'How it works', 'Setup and management', 'Organization', 'CLI commands', 'Live', 'Measured results']
 
 test('mobile menu', async ({ page }) => {
   for (const theme of themes) {
@@ -731,7 +732,7 @@ test('the Setup and CLI sections open with a summary and fold advanced detail', 
     )
   const errors = await open(page, 'setup/', 'dark', 1280)
   const setup = await sectionsOpenWithSummary()
-  expect(setup.map((s) => s.id)).toEqual(['runners', 'the-claude-login-and-connectors', 'collaborators-runners', 'working-with-several-people', 'default-branch-protection', 'required-reviews', 'dashboard', 'nibfinjson'])
+  expect(setup.map((s) => s.id)).toEqual(['runners', 'the-claude-login-and-connectors', 'collaborators-runners', 'hosting', 'working-with-several-people', 'default-branch-protection', 'required-reviews', 'dashboard', 'nibfinjson'])
   for (const s of setup) expect(s, s.id).toEqual({ id: s.id, summary: true })
   const folded = page.locator('.sl-markdown-content details')
   await expect(folded.locator('> summary')).toHaveText(['Example rule in .rulesync/rules/', 'Example settings.json', 'How image updates, upgrade and runner remove treat these settings'])
@@ -801,5 +802,42 @@ test('the rounded-border scan exempts only the Expressive Code frame', async ({ 
   for (const sel of borderScanExceptions) await expect(page.locator(sel).first(), sel).toBeAttached()
   expect(await unevenRoundedBorders(page)).toEqual([])
   expect((await unevenRoundedBorders(page, undefined, [])).length, 'frame parts without the exception').toBeGreaterThan(0)
+  expect(errors).toEqual([])
+})
+
+const article = 'https://tej.as/blog/ai-software-factories-were-a-mistake'
+const nibfinRepos = ['nibfin-core', 'gh-nibfin', 'nibfin-e2e', 'nibfin-plugin']
+
+test('home leads with why it does not run away', async ({ page }) => {
+  const errors = await open(page, './', 'dark', 1280)
+  const content = page.locator('.sl-markdown-content')
+  await expect(content.locator('h2').first()).toHaveText('Why it does not run away')
+  await expect(content.locator('article.card')).toHaveCount(5)
+  await expect(content.locator('article.card blockquote')).toHaveCount(5)
+  await expect(content.getByRole('link', { name: 'AI Software Factories Were a Mistake: We’re Not There Yet' })).toHaveAttribute('href', article)
+  await expect(content.getByRole('link', { name: 'Internet Archive copy' })).toHaveAttribute('href', `https://web.archive.org/web/20261208103633/${article}`)
+  for (const repo of nibfinRepos) {
+    await expect(content.getByRole('link', { name: repo, exact: true })).toHaveAttribute('href', `https://github.com/taco3064/${repo}/issues`)
+  }
+  // Every link into How it works and Setup reaches an anchor that exists.
+  const anchors = await content.locator('article.card a[href*="/#"], article.card a[href^="how-it-works/#"], article.card a[href^="setup/#"]').evaluateAll((as) => as.map((a) => a.getAttribute('href')!))
+  expect(anchors.length).toBeGreaterThan(0)
+  for (const href of new Set(anchors)) {
+    const [path, id] = href.split('#')
+    await page.goto(path)
+    await expect(page.locator(`[id="${id}"]`), href).toHaveCount(1)
+  }
+  expect(errors).toEqual([])
+})
+
+test('measured results names its repositories and derived ratios', async ({ page }) => {
+  const errors = await open(page, 'measured-results/', 'dark', 1280)
+  const content = page.locator('.sl-markdown-content')
+  for (const repo of ['blueprint', ...nibfinRepos]) {
+    await expect(content.getByRole('link', { name: repo === 'blueprint' ? 'taco3064/blueprint' : repo, exact: true })).toHaveAttribute('href', `https://github.com/taco3064/${repo}`)
+  }
+  await expect(content).toContainText('About 10 times')
+  await expect(content).toContainText('About 2.8 times')
+  await expect(content.getByRole('row', { name: /Pull requests per NT\$1,000/ })).toContainText('44')
   expect(errors).toEqual([])
 })

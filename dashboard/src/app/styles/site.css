@@ -213,3 +213,13 @@ a[aria-current='page']:hover {
 .sl-markdown-content :is(.card, [data-slot='summary']) .body > * {
   margin: 0;
 }
+
+/* A card with several blocks, such as a quote and its answer, keeps them apart. */
+.sl-markdown-content .card .body > * + * {
+  margin-top: 0.75rem;
+}
+
+/* The measured figures never break inside a number on a narrow screen. */
+.sl-markdown-content .measured-figures td {
+  overflow-wrap: normal;
+}
