@@ -78,7 +78,7 @@ func TestPlanProgressLogin(t *testing.T) {
 func planNibfin(t *testing.T, f *fakeHost) *nfFake {
 	t.Helper()
 	n := newNFFake(t, f)
-	useSide(t, true).worker.valid = map[string]bool{}
+	useSide(t).worker.valid = map[string]bool{}
 	return n
 }
 

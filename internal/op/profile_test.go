@@ -42,8 +42,7 @@ func (n *nfFake) content(t *testing.T, s set) string {
 
 func useProfileSide(t *testing.T) *fakeSide {
 	t.Helper()
-	side := useSide(t, true)
-	side.caller.AppName = "Nibfin Octo e2e"
+	side := useSide(t)
 	side.worker = &fakeWorkerHost{url: profileWorker, valid: map[string]bool{}, next: "hk-e2e"}
 	return side
 }
@@ -171,7 +170,7 @@ func TestProfileKeepsAutostartForTheOtherSet(t *testing.T) {
 				entry: host.Autostart{Kind: host.KindTask, Name: "Nibfin", Present: true, Current: true}}
 			n := newNFFake(t, f)
 			t.Setenv(profile.Env, tc.profile)
-			useSide(t, false)
+			useSide(t)
 			mine := n.set(runners.HostKey(nfUser))
 			n.put(filepath.Join(mine.dir, "settings.json"), baseSettings)
 			n.put(filepath.Join(mine.dir, "host-key"), "hk-1\n")
@@ -211,9 +210,7 @@ func TestProfileStopsNameTheProfile(t *testing.T) {
 	checkStop(t, "remove without lookup", claudeRemove(), CodeInvalidArgument, "profile e2e")
 	checkStop(t, "login without lookup", login(), CodeInvalidArgument, "profile e2e")
 
-	side := useProfileSide(t)
-	side.caller.SetupAccount = false
-	checkStop(t, "add", claudeAdd(), CodeWorkerMissing, "profile e2e", `"Nibfin Octo e2e"`, "gh nibfin setup")
+	useProfileSide(t)
 	checkStop(t, "remove", claudeRemove(), CodeNoRunners, "profile e2e", "gh nibfin runner add claude")
 	checkStop(t, "login", login(), CodeNoRunners, "profile e2e", "gh nibfin runner add claude")
 	checkStop(t, "login of any provider", Login(LoginParams{}), CodeNoRunners, "gh nibfin runner add <claude|codex>")
@@ -225,7 +222,6 @@ func TestProfileStopsNameTheProfile(t *testing.T) {
 	}
 
 	f.stopped = true
-	checkStop(t, "add on a stopped machine", claudeAdd(), CodeMachineStopped, "profile e2e", "podman machine start", "--org")
 	checkStop(t, "remove on a stopped machine", claudeRemove(), CodeMachineStopped, "profile e2e", "podman machine start")
 	f.stopped = false
 

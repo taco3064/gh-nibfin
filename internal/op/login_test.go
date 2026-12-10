@@ -625,7 +625,7 @@ func useLoginHost(t *testing.T, f *fakeHost, providers ...string) {
 	}
 	f.hostLines = []string{profileLine("42", slotSettings(providers...))}
 	useHost(t, f)
-	useSide(t, false)
+	useSide(t)
 }
 
 // podmanWrites fails when a volume was created or a container ran.

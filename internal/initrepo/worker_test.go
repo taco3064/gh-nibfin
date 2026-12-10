@@ -7,26 +7,24 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/taco3064/gh-nibfin/internal/nibfinapp"
 	"github.com/taco3064/gh-nibfin/internal/op"
-	"github.com/taco3064/gh-nibfin/internal/setup"
 	"github.com/taco3064/gh-nibfin/internal/templates"
 )
 
 const workerURL = "https://nibfin-7.octo.workers.dev"
 
-// fakeFinder is setup's lookup of the Worker record in the caller's gist.
-// It records its reads in the fake GitHub's calls as "GET FIND", so their
+// fakeFinder is a lookup of the Worker. It records its reads in the fake GitHub's calls as "GET FIND", so their
 // order against GitHub's writes can be checked.
 type fakeFinder struct {
 	gh      *fakeGitHub
-	account setup.Account
 	findErr error
 	finds   int
 	w       *fakeWorker
 }
 
 func (f *fakeFinder) Step() op.Step {
-	return op.Step{ID: "worker", Action: "find", Target: "Nibfin Worker " + f.account.WorkerName(), Next: "found"}
+	return op.Step{ID: "worker", Action: "find", Target: "Nibfin Worker " + workerURL, Next: "found"}
 }
 
 func (f *fakeFinder) Find(context.Context) (worker, error) {
@@ -38,10 +36,9 @@ func (f *fakeFinder) Find(context.Context) (worker, error) {
 	return f.w, nil
 }
 
-// fakeWorker is the account's Nibfin Worker.
+// fakeWorker is the Nibfin Worker.
 type fakeWorker struct {
 	gh        *fakeGitHub
-	slug, why string
 	statusErr error
 	repos     []string
 	puts      []string
@@ -50,11 +47,9 @@ type fakeWorker struct {
 
 func (w *fakeWorker) URL() string { return workerURL }
 
-func (w *fakeWorker) AppSlug(context.Context) (string, string, error) {
-	return w.slug, w.why, w.statusErr
+func (w *fakeWorker) Repos(context.Context) ([]string, error) {
+	return slices.Clone(w.repos), w.statusErr
 }
-
-func (w *fakeWorker) Repos(context.Context) ([]string, error) { return slices.Clone(w.repos), nil }
 
 func (w *fakeWorker) Register(_ context.Context, owner, name string) error {
 	w.gh.calls = append(w.gh.calls, "REGISTER "+owner+"/"+name)
@@ -71,25 +66,17 @@ type workerFixture struct {
 	finders int
 }
 
-// stubWorker is stub for an account that ran setup: the App under the
-// default slug is the user's.
+// stubWorker is stub with a Worker that answers.
 func stubWorker(t *testing.T, f *fakeGitHub) *workerFixture {
 	t.Helper()
-	f.appOwner = userID
 	stub(t, f)
 	wf := &workerFixture{}
-	wf.worker = &fakeWorker{gh: f, slug: "nibfin-o"}
+	wf.worker = &fakeWorker{gh: f}
 	wf.finder = &fakeFinder{gh: f, w: wf.worker}
 	old := newFinder
 	t.Cleanup(func() { newFinder = old })
-	newFinder = func(a setup.Account, gh setup.RESTClient) finder {
+	newFinder = func() finder {
 		wf.finders++
-		// The lookup reads with the client init built, which a test may wrap.
-		client, _ := newClient("github.com")
-		if a.ID() != userID || !strings.EqualFold(a.Login(), f.login()) || gh != setup.RESTClient(client) {
-			t.Errorf("finder for %s %d on %v", a.Login(), a.ID(), gh)
-		}
-		wf.finder.account = a
 		return wf.finder
 	}
 	return wf
@@ -125,7 +112,6 @@ func noFileWrites(t *testing.T, f *fakeGitHub) {
 }
 
 func TestInitRoute(t *testing.T) {
-	// The default-slug App of the user: the Worker is looked up.
 	f := newFake("app")
 	wf := stubWorker(t, f)
 	p, err := New(Params{Repo: "github.com/o/app", Interact: ia{}}).Plan(context.Background())
@@ -136,50 +122,30 @@ func TestInitRoute(t *testing.T) {
 		t.Errorf("not registered: %v", allActions(p))
 	}
 
-	// Without setup (no App, another owner's App or a 403) init stops before
-	// any write and looks up no Worker, also for a collaborator.
-	for _, tc := range []struct {
-		name string
-		set  func(f *fakeGitHub)
-	}{
-		{"no App", func(f *fakeGitHub) {}},
-		{"other owner", func(f *fakeGitHub) { f.appOwner = 12 }},
-		{"403", func(f *fakeGitHub) { f.appStatus = 403 }},
-		{"no admin", func(f *fakeGitHub) { f.admin = false }},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newFake("app")
-			stub(t, f)
-			tc.set(f)
-			old := newFinder
-			t.Cleanup(func() { newFinder = old })
-			newFinder = func(setup.Account, setup.RESTClient) finder {
-				t.Error("lookup without setup")
-				return nil
-			}
-			_, _, err := run(t)
-			if op.Code(err) != op.CodeWorkerMissing || !strings.Contains(err.Error(), `"Nibfin o"`) || !strings.Contains(err.Error(), "gh nibfin setup") ||
-				strings.Contains(err.Error(), "profile") || len(f.writes()) != 0 {
-				t.Errorf("%v, writes %q", err, f.writes())
-			}
-		})
+	// Registering with the shared Worker does not work yet: init stops in
+	// Plan, before any write.
+	for _, admin := range []bool{true, false} {
+		f = newFake("app")
+		f.admin = admin
+		stub(t, f)
+		old := newFinder
+		newFinder = func() finder { return pendingFinder{} }
+		_, _, err = run(t)
+		newFinder = old
+		if op.Code(err) != op.CodeWorkerMissing || !strings.Contains(err.Error(), "init does not work with the shared Nibfin Worker") || len(f.writes()) != 0 {
+			t.Errorf("admin %v: %v, writes %q", admin, err, f.writes())
+		}
+	}
+	if st := (pendingFinder{}).Step(); st.ID != workerItem || !strings.Contains(st.Target, nibfinapp.Current().WorkerURL) {
+		t.Errorf("worker item %+v", st)
 	}
 
-	// Another GitHub error keeps its code and stops before any write.
-	f = newFake("app")
-	f.appStatus = 502
-	stubWorker(t, f)
-	if _, _, err := runWorker("app"); op.Code(err) != op.CodeGitHubAPIFailed || len(f.writes()) != 0 {
-		t.Errorf("502: %v, writes %q", err, f.writes())
-	}
-
-	// Another host stops without reading the App.
+	// Another host stops before any write.
 	f = newFake("app")
 	stubWorker(t, f)
 	newClient = func(string) (Client, error) { return f, nil }
 	_, _, err = op.Run(context.Background(), New(Params{Repo: "ghe.example.com/o/app"}), yes{})
-	if op.Code(err) != op.CodeInvalidArgument || !strings.Contains(err.Error(), "github.com") || len(f.writes()) != 0 ||
-		slices.ContainsFunc(f.calls, func(c string) bool { return strings.HasPrefix(c, "GET apps/") }) {
+	if op.Code(err) != op.CodeInvalidArgument || !strings.Contains(err.Error(), "github.com") || len(f.writes()) != 0 {
 		t.Errorf("other host: %v, %q", err, f.calls)
 	}
 }
@@ -205,8 +171,8 @@ func TestInitWorkerFirstRun(t *testing.T) {
 	if !p.Confirm || !steps[oldItem].NoChange || !steps[registerItem].AfterStart {
 		t.Errorf("plan %+v", p)
 	}
-	// The Worker is found in Plan, read-only, from the gist record: no image,
-	// no sign-in and nothing Cloudflare.
+	// The Worker is found in Plan, read-only: no image, no sign-in and
+	// nothing Cloudflare.
 	if w := steps["worker"]; !w.NoChange || w.Current != "found: "+workerURL || w.AfterStart {
 		t.Errorf("worker item %+v", w)
 	}
@@ -374,7 +340,7 @@ func TestInitWorkerNotAdmin(t *testing.T) {
 	if w := f.writes(); !reflect.DeepEqual(w, []string{"REGISTER o/app"}) {
 		t.Errorf("writes %q", w)
 	}
-	link := "https://github.com/apps/nibfin-o/installations/new"
+	link := nibfinapp.InstallURL()
 	if r["install"].(map[string]string)["url"] != link || r["admin"] != false {
 		t.Errorf("result %v", r)
 	}
@@ -384,20 +350,6 @@ func TestInitWorkerNotAdmin(t *testing.T) {
 	}
 	if _, ok := r["labels"]; ok {
 		t.Errorf("settings read back: %v", r)
-	}
-
-	// Without a slug the reason is shown, not a guessed link.
-	f = newFake("app")
-	f.admin = false
-	wf := stubWorker(t, f)
-	wf.worker.slug, wf.worker.why = "", "the Nibfin Worker does not report its App; run gh nibfin setup to update it"
-	_, r, err = runWorker("app")
-	if err != nil {
-		t.Fatal(err)
-	}
-	notes = r[op.ResultNotes].([]string)
-	if _, ok := r["install"]; ok || !slices.ContainsFunc(notes, func(n string) bool { return strings.Contains(n, "does not report its App") }) {
-		t.Errorf("no slug: %v", r)
 	}
 }
 
@@ -413,15 +365,15 @@ func TestInitWorkerOtherOwner(t *testing.T) {
 		t.Errorf("plan notes %q", p.Notes)
 	}
 	notes := r[op.ResultNotes].([]string)
-	if r["install"] == nil || !slices.ContainsFunc(notes, func(n string) bool { return strings.Contains(n, "install your Nibfin App on o/app") }) {
+	if r["install"] == nil || !slices.ContainsFunc(notes, func(n string) bool { return strings.Contains(n, "install the Nibfin App on o/app") }) {
 		t.Errorf("result %v", r)
 	}
 }
 
 func TestInitWorkerFailures(t *testing.T) {
-	// No Worker record, or a gh login without the gist scope: init stops in
-	// Plan, before confirmation, and nothing is written.
-	for _, code := range []string{op.CodeWorkerMissing, op.CodeScopeMissing} {
+	// A Worker that cannot be found: init stops in Plan, before
+	// confirmation, and nothing is written.
+	for _, code := range []string{op.CodeWorkerMissing, op.CodeWorkerError} {
 		f := newFake("app")
 		wf := stubWorker(t, f)
 		wf.finder.findErr = op.Errorf(code, "no Worker record")

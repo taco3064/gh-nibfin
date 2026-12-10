@@ -17,14 +17,13 @@ var (
 	installWait = 15 * time.Minute
 )
 
-// waitInstalled waits, after the install page opened and the Worker record
-// was written, until the Worker's owner GET /app/status reports the App as
-// installed (Proposal R5.81, R5.88). It reads the status every installPoll
-// up to installWait. A failed read does not end the wait; the next tick
-// tries again. On the time limit, or a Ctrl-C on the terminal, it stops
-// waiting and returns nil: the install item stays "install page opened" and
-// the read-back reports it as not confirmed. Only a cancelled ctx (the
-// Dashboard's request ended) is an error.
+// waitInstalled waits, after the install page opened, until the Worker reads
+// the App back as installed (Proposal R5.80). It reads every installPoll up
+// to installWait. A failed read does not end the wait; the next tick tries
+// again. On the time limit, or a Ctrl-C on the terminal, it stops waiting and
+// returns nil: the install item stays "install page opened" and the read-back
+// reports it as not confirmed. Only a cancelled ctx (the Dashboard's request
+// ended) is an error.
 func (s *setup) waitInstalled(ctx context.Context) error {
 	step := s.steps[idInstall]
 	limit := waitText(installWait)
@@ -46,9 +45,9 @@ func (s *setup) waitInstalled(ctx context.Context) error {
 	defer tick.Stop()
 	var last error
 	for {
-		st, err := s.worker().status(wctx)
-		if err == nil && st.Key == keyUsable && *st.Installed {
-			s.installSeen(ctx, step, st.RepositorySelection)
+		in, err := s.installation(wctx, s.io())
+		if err == nil && in.Installed {
+			s.installSeen(ctx, step, installedState(in))
 			return nil
 		}
 		switch {
@@ -65,21 +64,10 @@ func (s *setup) waitInstalled(ctx context.Context) error {
 	}
 }
 
-// installSeen ends the wait on an installation the Worker reports.
-// Proposal R5.82 expects All repositories; a narrower choice is the
-// person's, so it is named but not refused.
-func (s *setup) installSeen(ctx context.Context, step op.Step, selection string) {
-	s.outcome[idInstall] = "installed on all repositories"
-	message := "the Nibfin App is installed on all repositories"
-	if selection == "selected" {
-		s.outcome[idInstall] = "installed on selected repositories"
-		message = "the Nibfin App is installed on selected repositories only; " + allRepositoriesHint(s.owner)
-	}
-	if s.p.Terminal != nil {
-		fmt.Fprintln(s.p.Terminal.Err, message)
-	} else {
-		s.p.Interact.Step(op.LoginStep{Provider: providerGitHub, Kind: op.StepSucceeded, Message: message})
-	}
+// installSeen ends the wait on an installation the Worker reads back.
+func (s *setup) installSeen(ctx context.Context, step op.Step, state string) {
+	s.outcome = state
+	s.io().Report(providerGitHub, op.StepSucceeded, "the Nibfin App is "+state)
 	op.Done(ctx, step)
 }
 
@@ -88,7 +76,7 @@ func (s *setup) installSeen(ctx context.Context, step op.Step, selection string)
 func (s *setup) stopWaiting(ctx context.Context, step op.Step, interrupted bool, limit string, last error) error {
 	if ctx.Err() != nil {
 		err := op.Errorf(op.CodeCancelled, "setup cancelled while waiting for the Nibfin App to be installed")
-		s.failed(providerGitHub, err)
+		s.io().Report(providerGitHub, op.StepFailed, err.Error())
 		op.Failed(ctx, step, err)
 		return err
 	}
@@ -97,25 +85,12 @@ func (s *setup) stopWaiting(ctx context.Context, step op.Step, interrupted bool,
 		why = "you stopped waiting before the installation was seen"
 	}
 	if last != nil {
-		why += "; the last status read failed: " + last.Error()
-	}
-	message := "the installation is not confirmed: " + why
-	if s.p.Terminal != nil {
-		fmt.Fprintln(s.p.Terminal.Err, message)
-	} else {
-		s.p.Interact.Step(op.LoginStep{Provider: providerGitHub, Kind: op.StepFailed, Message: message})
-	}
-	if last != nil {
+		why += "; the last read failed: " + last.Error()
 		s.notes = append(s.notes, "Setup stopped waiting for the App installation: "+why+".")
 	}
+	s.io().Report(providerGitHub, op.StepFailed, "the installation is not confirmed: "+why)
 	op.Done(ctx, step)
 	return nil
-}
-
-// allRepositoriesHint says which choice Proposal R5.82 expects and where to
-// change it.
-func allRepositoriesHint(o owner) string {
-	return "Nibfin expects All repositories; change the installation's Repository access to All repositories at " + o.installations() + " (Configure)"
 }
 
 // waitText is a wait's length for a message, such as "15 minutes".

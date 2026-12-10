@@ -1,10 +1,9 @@
-// Package profile reads the environment variable that selects a second set of
-// Nibfin parts for the same account or organization: a test profile with its
-// own App, Worker, gist record and nibfin-host (Proposal R5.80, R8.30). Every
-// name of that set carries the suffix "-<profile>" (the App name " <profile>",
-// which GitHub's slug turns into the same suffix), so the two sets never read
-// or write each other. Without the variable, or with it empty, every name is
-// the one it always was.
+// Package profile reads the environment variable that selects a test profile:
+// the staging Nibfin App and Worker, and a second set of nibfin-host for the
+// same gh account (Proposal R8.30). Every name of that set carries the suffix
+// "-<profile>", so the two sets never read or write each other. Without the
+// variable, or with it empty, the production App and Worker are used and every
+// name is the one it always was.
 //
 // Only the environment chooses the profile: no command option, help text,
 // Dashboard control or public documentation offers it (R8.31).
@@ -22,10 +21,9 @@ import (
 // Env is the environment variable that selects the profile.
 const Env = "NIBFIN_PROFILE"
 
-// pattern is a profile name. Seven characters keep the App name "Nibfin
-// <19-digit id> <profile>" within GitHub's 34, and without dashes
-// "<id>-<profile>" splits in only one way. The characters are safe in URLs,
-// file names, unit names and script arguments.
+// pattern is a profile name: short, and without dashes so that "<id>-<profile>"
+// splits in only one way. The characters are safe in URLs, file names, unit
+// names and script arguments.
 var pattern = regexp.MustCompile(`^[a-z0-9]{1,7}$`)
 
 // Valid reports whether name is a profile name.

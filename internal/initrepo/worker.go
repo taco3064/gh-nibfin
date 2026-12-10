@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/taco3064/gh-nibfin/internal/nibfinapp"
 	"github.com/taco3064/gh-nibfin/internal/op"
 	"github.com/taco3064/gh-nibfin/internal/profile"
 	"github.com/taco3064/gh-nibfin/internal/setup"
@@ -15,16 +16,18 @@ import (
 	"github.com/taco3064/gh-nibfin/internal/workflowpr"
 )
 
-// This file registers the repository with the account's own Nibfin Worker,
-// found through the record in its secret gist, and plans the repository
-// settings and the cleanup PR (Proposal R5.35–R5.37, R5.87, R5.89).
+// This file registers the repository with the Nibfin Worker and plans the
+// repository settings and the cleanup PR (Proposal R5.35–R5.37, R5.87).
+// Registering with the shared Worker does not work yet, so init stops in
+// Plan before any write.
 
 // CleanupBranch is the branch of the PR that deletes old Nibfin workflow
 // files.
 const CleanupBranch = "nibfin-maint/remove-workflows"
 
-// Item ids; the Worker item comes from setup's lookup.
+// Item ids.
 const (
+	workerItem   = "worker"
 	registerItem = "register"
 	oldItem      = "old-workflows"
 )
@@ -36,9 +39,8 @@ const (
 	noAdminSetting = "init changes no repository setting"
 )
 
-// finder and worker are setup's Worker lookup as init uses it: the
-// Worker comes from the record in the caller's secret gist, read with the
-// gh login, without any Cloudflare sign-in (R5.36, R5.89).
+// finder finds the Worker the repository is registered with, and worker is
+// that Worker as init uses it.
 type finder interface {
 	Step() op.Step
 	Find(ctx context.Context) (worker, error)
@@ -46,36 +48,29 @@ type finder interface {
 
 type worker interface {
 	URL() string
-	AppSlug(ctx context.Context) (slug, why string, err error)
 	Repos(ctx context.Context) ([]string, error)
 	Register(ctx context.Context, owner, name string) error
 }
 
-// newFinder builds the lookup for the account on the gh client; tests
-// replace it.
-var newFinder = func(a setup.Account, gh setup.RESTClient) finder {
-	return setupFinder{&setup.Finder{Account: a}, gh}
+// newFinder builds the lookup; tests replace it.
+var newFinder = func() finder { return pendingFinder{} }
+
+// pendingFinder stops init: the shared Worker's registration is not used yet.
+type pendingFinder struct{}
+
+func (pendingFinder) Step() op.Step {
+	return op.Step{ID: workerItem, Action: "find", Target: "Nibfin Worker " + nibfinapp.Current().WorkerURL, Next: "found"}
 }
 
-type setupFinder struct {
-	*setup.Finder
-	gh setup.RESTClient
-}
-
-func (f setupFinder) Find(ctx context.Context) (worker, error) {
-	w, err := f.Finder.Find(ctx, f.gh)
-	if err != nil {
-		return nil, err
-	}
-	return w, nil
+func (pendingFinder) Find(context.Context) (worker, error) {
+	return nil, nibfinapp.NotMoved("init")
 }
 
 // workerPath is what Plan read about the Worker, the registration and the old
 // workflow files, for Apply and ReadBack.
 type workerPath struct {
-	account setup.Account
-	finder  finder
-	admin   bool
+	finder finder
+	admin  bool
 	// otherOwner is true when the repository belongs to another account,
 	// where the App reaches it only once installed there.
 	otherOwner bool
@@ -89,35 +84,25 @@ type workerPath struct {
 	cleanup *workflowpr.PR
 	steps   []op.Step // the cleanup PR's items
 
-	// worker is the Worker Plan found; slug, noSlug and registered are
-	// Apply's state. Nothing of it is persisted.
+	// worker is the Worker Plan found; registered is Apply's state. Nothing
+	// of it is persisted.
 	worker     worker
-	slug       string
-	noSlug     string
 	registered bool // already listed before Apply
 }
 
-// route reads the account init works for: the current gh user, who must have
-// run setup. The Nibfin App and Worker exist only through setup on github.com,
-// so a repository on another host and an account without setup stop here,
-// before anything is written.
-func (i *initRepo) route(ctx context.Context) (setup.Account, error) {
-	p := profile.Name()
+// route reads the login of the gh user init works for. The Nibfin App and
+// Worker exist only on github.com, so a repository on another host stops
+// here, before anything is written.
+func (i *initRepo) route(ctx context.Context) (string, error) {
 	if !strings.EqualFold(i.host, setup.GitHubHost) {
-		if p != "" {
-			return setup.Account{}, op.Errorf(op.CodeInvalidArgument, "the profile %s works only with repositories on %s, not on %s", p, setup.GitHubHost, i.host)
+		if p := profile.Name(); p != "" {
+			return "", op.Errorf(op.CodeInvalidArgument, "the profile %s works only with repositories on %s, not on %s", p, setup.GitHubHost, i.host)
 		}
-		return setup.Account{}, op.Errorf(op.CodeInvalidArgument, "Nibfin works only with repositories on %s, not on %s: the Nibfin App and Worker exist only there", setup.GitHubHost, i.host)
+		return "", op.Errorf(op.CodeInvalidArgument, "Nibfin works only with repositories on %s, not on %s: the Nibfin App and Worker exist only there", setup.GitHubHost, i.host)
 	}
-	op.Checking(ctx, "Nibfin App of the gh account")
-	a, setUp, err := setup.SetupAccount(ctx, i.client)
-	if err != nil || setUp {
-		return a, err
-	}
-	if p != "" {
-		return a, op.Errorf(op.CodeWorkerMissing, "the profile %s has no Nibfin App %q of %s; run gh nibfin setup first", p, a.AppName(), a.Login())
-	}
-	return a, op.Errorf(op.CodeWorkerMissing, "the gh account %s has no Nibfin App %q; run gh nibfin setup first", a.Login(), a.AppName())
+	op.Checking(ctx, "gh account")
+	login, _, err := setup.ReadUser(ctx, i.client)
+	return login, err
 }
 
 func (i *initRepo) ownerName() (string, string) {
@@ -125,17 +110,17 @@ func (i *initRepo) ownerName() (string, string) {
 	return owner, name
 }
 
-func (i *initRepo) planWorker(ctx context.Context, plan op.Plan, a setup.Account) (op.Plan, error) {
+func (i *initRepo) planWorker(ctx context.Context, plan op.Plan, login string) (op.Plan, error) {
 	add := func(steps ...op.Step) {
 		plan.Steps = append(plan.Steps, steps...)
 		op.Checked(ctx, steps...)
 	}
 	owner, _ := i.ownerName()
-	w := &workerPath{account: a, finder: newFinder(a, i.client), admin: i.info.Permissions.Admin}
-	w.otherOwner = !strings.EqualFold(owner, a.Login())
-	// The Worker is found first and read-only, so without a usable record
-	// init stops before confirmation and nothing is written (R5.36).
-	op.Checking(ctx, "Nibfin Worker record in your gists")
+	w := &workerPath{finder: newFinder(), admin: i.info.Permissions.Admin}
+	w.otherOwner = !strings.EqualFold(owner, login)
+	// The Worker is found first and read-only, so without one init stops
+	// before confirmation and nothing is written (R5.36).
+	op.Checking(ctx, "Nibfin Worker")
 	found, err := w.finder.Find(ctx)
 	if err != nil {
 		return plan, err
@@ -144,11 +129,11 @@ func (i *initRepo) planWorker(ctx context.Context, plan op.Plan, a setup.Account
 	w.lookup = w.finder.Step()
 	w.lookup.Current, w.lookup.NoChange = "found: "+found.URL(), true
 	add(w.lookup)
-	w.register = op.Step{ID: registerItem, Action: "register", Target: i.info.FullName, Detail: "with the Nibfin Worker " + a.WorkerName() + "; checked when applied", Next: stateRegister, AfterStart: true}
+	w.register = op.Step{ID: registerItem, Action: "register", Target: i.info.FullName, Detail: "with the Nibfin Worker " + found.URL() + "; checked when applied", Next: stateRegister, AfterStart: true}
 	add(w.register)
 
 	if !w.admin {
-		w.notes = []string{"you are not an admin of " + i.info.FullName + ": " + noAdminSetting + "; ask an admin to install your Nibfin App from the link shown once init is applied"}
+		w.notes = []string{"you are not an admin of " + i.info.FullName + ": " + noAdminSetting + "; ask an admin to install the Nibfin App from the link shown once init is applied"}
 	} else {
 		if err := i.planRepoSettings(ctx, add); err != nil {
 			return plan, err
@@ -162,7 +147,7 @@ func (i *initRepo) planWorker(ctx context.Context, plan op.Plan, a setup.Account
 		}
 		w.notes = i.notes()
 		if w.otherOwner {
-			w.notes = append(w.notes, "your Nibfin App reaches only repositories where it is installed; the install link for "+i.info.FullName+" follows once init is applied")
+			w.notes = append(w.notes, "the Nibfin App reaches only repositories where it is installed; the install link for "+i.info.FullName+" follows once init is applied")
 		}
 		if profile.Name() == "" {
 			note, err := i.oldInitPR(ctx)
@@ -284,16 +269,12 @@ func (i *initRepo) oldInitPR(ctx context.Context) (string, error) {
 	return fmt.Sprintf("an earlier init PR #%d (%s) would add Nibfin workflows again; close it", prs[0].Number, prs[0].HTMLURL), nil
 }
 
-// applyWorker asks the Worker Plan found for its App first, so a Worker
-// that does not answer leaves the repository unwritten, then registers the
-// repository and, for an admin, applies the settings and the cleanup PR.
+// applyWorker asks the Worker Plan found for its repositories first, so a
+// Worker that does not answer leaves the repository unwritten, then registers
+// the repository and, for an admin, applies the settings and the cleanup PR.
 func (i *initRepo) applyWorker(ctx context.Context) error {
 	w := i.wk
 	found := w.worker
-	var err error
-	if w.slug, w.noSlug, err = found.AppSlug(ctx); err != nil {
-		return err
-	}
 	listed, err := w.listed(ctx, i.info.FullName)
 	if err != nil {
 		return err
@@ -399,20 +380,16 @@ func (i *initRepo) readBackWorker(ctx context.Context) (op.Result, error) {
 
 // installNote sets the install link when the admin must install the App:
 // for a collaborator without admin rights (R5.87, R5.57) and for an admin
-// of another account's repository. Without a slug it says why instead of
-// guessing a link.
+// of another account's repository.
 func (i *initRepo) installNote(r op.Result) string {
 	w := i.wk
 	if w.admin && !w.otherOwner {
 		return ""
 	}
-	if w.slug == "" {
-		return "no install link for your Nibfin App: " + w.noSlug
-	}
-	link := setup.InstallURL(w.slug)
+	link := nibfinapp.InstallURL()
 	r["install"] = map[string]string{"url": link}
 	if !w.admin {
-		return "ask an admin of " + i.info.FullName + " to install your Nibfin App on it: " + link
+		return "ask an admin of " + i.info.FullName + " to install the Nibfin App on it: " + link
 	}
-	return "install your Nibfin App on " + i.info.FullName + " so Nibfin reaches it: " + link
+	return "install the Nibfin App on " + i.info.FullName + " so Nibfin reaches it: " + link
 }

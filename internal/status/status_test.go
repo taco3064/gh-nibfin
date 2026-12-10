@@ -95,7 +95,7 @@ func setup(t *testing.T, routes map[string]any) *fixture {
 		fx.graph.hosts = append(fx.graph.hosts, host)
 		return fx.graph, nil
 	}
-	fx.route = useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42, SetupAccount: true},
+	fx.route = useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42},
 		probe: &fakeProbe{state: op.HostAbsent, report: op.HostReport{Host: op.HostInfo{Describe: "fake", Running: true}}}})
 	latestImage = func(context.Context) (string, error) { return imgA, nil }
 	newREST = func(host string) (templates.RESTClient, error) { fx.hosts = append(fx.hosts, host); return fx.gh, nil }

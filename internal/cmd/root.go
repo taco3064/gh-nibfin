@@ -47,9 +47,8 @@ var ops = dashboard.Ops{
 	HostRevoke:   setup.HostRevoke,
 }
 
-// The login, its checks and status run the image of the Jobs by digest, and
-// runner add, runner remove and login reach the gh user's setup and Nibfin
-// Worker through setup; the CLI and the Dashboard share both.
+// runner add, runner remove and login reach the gh user and the Nibfin Worker
+// through setup; the CLI and the Dashboard share the wiring.
 func init() {
 	op.Nibfin = setup.HostSide{}
 }
@@ -165,28 +164,21 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			"  runner add <claude|codex> [--count N] [--verification-slots N] [--org ORG [--worker URL]]\n" +
 			"  runner add --worker URL --code CODE\n\n" +
 			"A Runner is one agent slot of nibfin-host: runner add adds --count slots for the provider to\n" +
-			"the nibfin-host of your gh user. Run gh nibfin setup first (once per account), or give --org.\n" +
-			"Without setup, --org or a nibfin-host of yours already on this host, runner add stops before\n" +
-			"any write with worker_missing; on a stopped podman machine without setup or --org it stops\n" +
-			"with machine_stopped: start the machine or give --org.\n\n" +
+			"the nibfin-host of your gh user. Registering with the shared Nibfin Worker is not in this\n" +
+			"build: runner add waits for the next release and stops before any write with worker_missing.\n\n" +
 			"The first run installs nibfin-host from the latest attested image as a rootless Podman\n" +
 			"quadlet, the systemd user service nibfin-host-<user id>.service (unit\n" +
 			"~/.config/containers/systemd/nibfin-host-<user id>.container; settings and host key in\n" +
 			"~/.local/share/nibfin/host/<user id>, under XDG_CONFIG_HOME and XDG_DATA_HOME when set),\n" +
 			"enables podman.socket and linger so it runs after logout and reboot, and registers the host\n" +
-			"with your Nibfin Worker using the gh login. The Worker comes from the record gh nibfin setup\n" +
-			"wrote into your secret gist, so no Cloudflare sign-in is needed. The host key goes only into\n" +
+			"with the Nibfin Worker; this step waits for the next release. The host key goes only into\n" +
 			"host-key (mode 0600).\n" +
 			"Each GitHub user on the host has their own nibfin-host; they never replace each other.\n" +
 			"A Podman without Quadlet stops runner add before any write: install or upgrade Podman.\n" +
 			"Settings you added, such as a provider's model, limits or other providers, are kept.\n" +
 			"--verification-slots sets how many verification slots the nibfin-host has, apart from\n" +
 			"Runners (0 to 64): without it the current count is kept, and a new host has 1.\n\n" +
-			"With --org ORG the host registers with the organization's Worker, which accepts active\n" +
-			"members: an admin who ran setup --org finds it in their gist; a member gives its URL once\n" +
-			"with --worker https://nibfin-<organization id>.<subdomain>.workers.dev, which is kept in\n" +
-			"this host's settings and reused. Another Worker than the one this host's nibfin-host is\n" +
-			"registered with is refused while it has Runners: remove them first, then add again.\n\n" +
+			"With --org ORG the host registers for the organization; this waits for the next release.\n\n" +
 			"A provider's model in nibfin-host's settings.json applies to every kind of work of that\n" +
 			"provider's Runners on this host, ahead of the repository's models entry in .nibfin.json;\n" +
 			"restart nibfin-host after changing it.\n\n" +
@@ -225,7 +217,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	declareParam(runnerAdd, "count", "count")
 	runnerAdd.Flags().StringVar(&addOrg, "org", "", "register with this organization's Nibfin Worker (you are an active member)")
 	declareParam(runnerAdd, "org", "org")
-	runnerAdd.Flags().StringVar(&addWorker, "worker", "", "the organization's Nibfin Worker URL, given once with --org when your gists have no record of it; with --code, the Worker URL to host")
+	runnerAdd.Flags().StringVar(&addWorker, "worker", "", "with --org or --code, a Nibfin Worker URL; both wait for the next release")
 	declareParam(runnerAdd, "worker", "worker")
 	runnerAdd.Flags().Var(&addVerification, "verification-slots", "verification slots of this host's nibfin-host, apart from Runners (default 1 on a new host; without the flag the current count is kept)")
 	declareParam(runnerAdd, "verification-slots", "verificationSlots")
@@ -248,8 +240,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 		c.Flags().StringVar(v, "org", "", "the Nibfin Worker of this organization, which you are an active admin of (default: your own)")
 		declareParam(c, "org", "org")
 	}
-	const ownerNote = "\n\nThe Worker is found in the record gh nibfin setup wrote into your secret gist; it needs\n" +
-		"no Cloudflare sign-in. Only the Worker's owner, or with --org an active admin, can run it."
+	const ownerNote = "\n\nThis command waits for the next release: it does not work with the shared Nibfin Worker\nin this build and stops with worker_missing before any write. Only the Worker's owner, or\nwith --org an active admin, can run it."
 
 	var codeOrg string
 	var codeYes bool
@@ -371,38 +362,25 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	var setupYes bool
 	setupCmd := &cobra.Command{
 		Use:   "setup",
-		Short: "Create your Nibfin App and deploy your Nibfin Worker",
-		Long: "Create the Nibfin App of the current gh account, or with --org of an organization you\n" +
-			"are an active admin of, and deploy its Nibfin Worker into your Cloudflare account. Run it\n" +
-			"once per account or organization; running it again fills in only what is missing.\n\n" +
-			"Every run starts the latest attested Nibfin image on this host's Podman and signs in to\n" +
-			"Cloudflare there with wrangler's device approval: open the URL it shows and approve. The\n" +
-			"sign-in lives only in that container and ends with the run, so each run asks for one\n" +
-			"approval and nothing is stored. When the login sees several Cloudflare accounts, set\n" +
-			"CLOUDFLARE_ACCOUNT_ID to the one the Worker goes to.\n\n" +
-			"On the first run setup creates the account's workers.dev subdomain when it has none,\n" +
-			"opens GitHub's page that creates the Nibfin App from a manifest (click Create GitHub App\n" +
-			"once), deploys the Worker nibfin-<owner id> with the App's private key and webhook secret\n" +
-			"as Worker secrets, and opens the App's install page: choose All repositories and click\n" +
-			"Install. The key and the secret are never written to this host, printed or logged.\n" +
-			"After the install page opens and the Worker record is written, setup waits up to 15\n" +
-			"minutes for the installation, reading the Worker's status every few seconds; Ctrl-C\n" +
-			"stops only the wait. Without the installation the install item is not confirmed:\n" +
-			"finish installing and run setup again.\n\n" +
-			"A run again leaves what is in place as it is and reads it back as \"No change needed\".\n" +
-			"A missing subdomain or Worker is created again; a webhook URL or secret that differs\n" +
-			"from the Worker's is set again by the Worker; an App that is not installed gets its\n" +
-			"install page again and the same wait. A Worker without a usable private key cannot get it\n" +
-			"back: setup stops with app_key_lost and the App's settings link; delete the App there\n" +
-			"and run setup again. When the App recorded in the Worker cannot be found by its slug\n" +
-			"(renamed or deleted), setup names it before it opens the create page: if it still exists,\n" +
-			"close the create page without clicking Create, delete that App and run setup again.\n\n" +
-			"Once the Worker is ready, setup records its URL and the App's slug, id and client id in\n" +
-			"your own secret gist \"Nibfin Worker record (gh nibfin setup; no secrets)\", one file\n" +
-			"nibfin-worker-<owner id>.json per account or organization; a run again updates the same\n" +
-			"gist. It holds no key, secret or token. init and the other commands read it with your gh\n" +
-			"login instead of signing in to Cloudflare. The gh login needs the gist scope; without it\n" +
-			"setup stops with scope_missing before any write: run gh auth refresh -s gist.",
+		Short: "Install the Nibfin App",
+		Long: "Install the Nibfin App, which the Nibfin owner runs, on the current gh account, or with\n" +
+			"--org on an organization you are an active admin of. setup creates no App and no Worker and\n" +
+			"signs in to no other service.\n" +
+			"\n" +
+			"setup opens the App's install page: choose the account, choose the repositories it covers,\n" +
+			"then click Install. It waits up to 15 minutes for the installation, reading it back through\n" +
+			"the Nibfin Worker every few seconds; Ctrl-C stops only the wait. It then prints the account,\n" +
+			"the repositories covered and any permission or event the installation has yet to accept,\n" +
+			"with the link where its admin accepts them. Without the installation the install item is not\n" +
+			"confirmed: finish installing and run setup again. When the App is already installed, running\n" +
+			"setup again only reports.\n" +
+			"\n" +
+			"To read the installation back, setup authorizes the Nibfin App for your account the first\n" +
+			"time: it shows a code and opens GitHub's device page, where you enter it. Authorize as the\n" +
+			"account gh is signed in as; another account is refused and nothing is stored. The token, which\n" +
+			"can do only what the App may do, is kept on this machine in a file with mode 0600 and\n" +
+			"refreshed when it expires; when it can no longer be refreshed, the code is shown again. Your\n" +
+			"gh login token is never sent to the Nibfin Worker.",
 		RunE: func(c *cobra.Command, _ []string) error {
 			p := setup.Params{Org: setupOrg}
 			p.Terminal, p.Interact = loginIO(stdin, stdout, stderr)
@@ -411,7 +389,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	}
 	declareArgs(setupCmd)
 	declareAPI(setupCmd, "setup")
-	setupCmd.Flags().StringVar(&setupOrg, "org", "", "set up for this organization, which you are an active admin of (default: your account)")
+	setupCmd.Flags().StringVar(&setupOrg, "org", "", "install the App on this organization, which you are an active admin of (default: your account)")
 	declareParam(setupCmd, "org", "org")
 	addYesFlag(setupCmd, &setupYes)
 
@@ -441,18 +419,13 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 		return ops.Init(p)
 	})
 	initCmd.Long = "Set up Nibfin in a repository.\n\n" +
-		"init registers the repository with your own Nibfin Worker and writes no file, Secret or\n" +
+		"init registers the repository with the Nibfin Worker and writes no file, Secret or\n" +
 		"variable; it installs no Runner. It works only with repositories on github.com (on another\n" +
-		"host it stops with invalid_argument), and needs gh nibfin setup first: without your Nibfin\n" +
-		"App under its default name \"Nibfin <login>\" it stops with worker_missing before any write\n" +
-		"(an App that was renamed is not recognised). It finds the Worker nibfin-<user id> in the\n" +
-		"record setup wrote into your own secret gist, read with your gh login, so it starts no\n" +
-		"container and signs in to Cloudflare nowhere. Without a usable record it stops with\n" +
-		"worker_missing before any write: run gh nibfin setup, which writes it. A gh login without\n" +
-		"the gist scope stops with scope_missing: run gh auth refresh -s gist. Without admin rights\n" +
-		"init changes no repository setting: it only registers the repository with your Worker and\n" +
-		"prints your App's install link for an admin. For an admin of another account's repository\n" +
-		"it prints the link too.\n\n" +
+		"host it stops with invalid_argument). Registering with the shared Nibfin Worker is not in\n" +
+		"this build: init waits for the next release and stops before any write with worker_missing.\n" +
+		"Without admin rights init changes no repository setting: it only registers the repository and\n" +
+		"prints the App's install link for an admin. For an admin of another account's repository it\n" +
+		"prints the link too.\n\n" +
 		"As an admin it then sets the labels request, scope, shaped, delivered, pause and\n" +
 		"pending; pull request creation limited to collaborators; \"Automatically delete head\n" +
 		"branches\" off; only rebase merge allowed; \"Require branches to be up to date before\n" +
@@ -477,7 +450,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	var upgradeYes bool
 	upgradeCmd := &cobra.Command{
 		Use:   "upgrade",
-		Short: "Upgrade Nibfin on this host and your Workers",
+		Short: "Upgrade Nibfin on this host",
 		RunE: func(c *cobra.Command, _ []string) error {
 			p := upgrade.Params{Repo: upgradeRepo}
 			p.Terminal, p.Interact = loginIO(stdin, stdout, stderr)
@@ -491,28 +464,15 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	upgradeCmd.Long = "Upgrade Nibfin. It takes no version: it moves to the latest attested image: the one this\n" +
 		"release pins, or GHCR's latest attested main image in a build from source.\n\n" +
 		"It changes no repository; -R is ignored. It works when this host runs nibfin-host for\n" +
-		"your gh user, when your own Nibfin App exists, or when your secret gist holds a Nibfin\n" +
-		"Worker record (setup and setup --org write one, so an organization admin without a\n" +
-		"personal setup can upgrade too). With none of them it stops with worker_missing before\n" +
-		"any write: run gh nibfin setup or gh nibfin runner add first. A gh login without the\n" +
-		"gist scope that needs the gists to decide this stops with scope_missing: run gh auth\n" +
-		"refresh -s gist. Then:\n\n" +
+		"your gh user. Without one it waits for the next release and stops with worker_missing\n" +
+		"before any write. Then:\n\n" +
 		"- nibfin-host on this host gets the latest image and the current quadlet unit; its\n" +
 		"  providers, slots, models, scripted slots, verification slots and limits are kept. It is\n" +
 		"  restarted only\n" +
 		"  once no job runs (upgrade waits on nibfin-host's status feed); running jobs keep their\n" +
 		"  image.\n" +
-		"- Each Nibfin Worker of this host and of your gist records is compared with the image:\n" +
-		"  its /live build against the image's nibfin-core commit. A Worker you own (an admin, for\n" +
-		"  an organization) that is behind is redeployed from the image with its settings and\n" +
-		"  secrets kept. That is the only Cloudflare sign-in: with CLOUDFLARE_API_TOKEN set its API\n" +
-		"  token is used without a device approval, otherwise one device approval; set\n" +
-		"  CLOUDFLARE_ACCOUNT_ID when the login sees several accounts. A member's upgrade updates\n" +
-		"  only their own host and says when the Worker is behind: ask an admin to run upgrade.\n" +
-		"- When this version's App needs a permission or event the App lacks, upgrade prints the\n" +
-		"  App's settings page (GitHub has no API for it): tick them under Permissions & events.\n" +
-		"  When only the installation has not approved them, it prints the installations page.\n" +
-		"  Both read back as not confirmed until done."
+		"- No Worker is deployed. Checking the permissions the App's installation has yet to\n" +
+		"  accept waits for the next release; gh nibfin setup shows them."
 
 	var statusRepo string
 	statusCmd := &cobra.Command{
@@ -520,11 +480,9 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 		Short: "Show the runner host, logins and the Issues Nibfin works on",
 		Long: "Show the runner host, logins and the Issues Nibfin works on. It only reads.\n\n" +
 			"Always: the podman machine and its free memory, this machine's nibfin-host with its\n" +
-			"Runner slots and jobs, each provider's login, and your Nibfin Workers with their\n" +
-			"queue, their queued and running jobs and the registered repositories. Without\n" +
-			"nibfin-host here, the Workers come from your gists and the job records are not read.\n" +
-			"Without setup and without nibfin-host, status says to run gh nibfin setup or\n" +
-			"gh nibfin runner add.\n\n" +
+			"Runner slots and jobs, each provider's login, and the Nibfin Worker's queue. The Worker's\n" +
+			"queued and running jobs, job records and registered repositories wait for the next\n" +
+			"release: status says so where they would appear.\n\n" +
 			"Without -R (the person view): your open scope or request Issues across\n" +
 			"repositories, with pause/pending, the pending comment, blockers and Nibfin jobs.\n" +
 			"With -R (the repository view): all open Issues of that repository the same way,\n" +

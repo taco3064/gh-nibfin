@@ -213,9 +213,9 @@ func (s *fakeSide) Worker(_ context.Context, q WorkerQuery) (HostWorker, error) 
 }
 func (s *fakeSide) Image(context.Context) (string, error) { return s.image, nil }
 
-func useSide(t *testing.T, setUp bool) *fakeSide {
+func useSide(t *testing.T) *fakeSide {
 	t.Helper()
-	s := &fakeSide{caller: Caller{Login: "Octo", ID: nfUser, SetupAccount: setUp}, image: nfImage,
+	s := &fakeSide{caller: Caller{Login: "Octo", ID: nfUser}, image: nfImage,
 		worker: &fakeWorkerHost{url: nfWorker, valid: map[string]bool{"hk-1": true}, next: "hk-new"}}
 	old := Nibfin
 	Nibfin = s
@@ -235,7 +235,7 @@ func confirmedAll(t *testing.T, r Result) {
 func TestHostAddFirstInstall(t *testing.T) {
 	f := &fakeHost{volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true}}
 	n := newNFFake(t, f)
-	side := useSide(t, true)
+	side := useSide(t)
 	side.worker.valid = map[string]bool{}
 	p, r, err := Run(context.Background(), RunnerAdd(RunnerAddParams{Provider: "claude", Count: 2}), &yes{})
 	if err != nil {
@@ -350,7 +350,7 @@ func hasEvent(events []string, e string) bool {
 func TestHostAddFailures(t *testing.T) {
 	f := &fakeHost{volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true}}
 	n := newNFFake(t, f)
-	side := useSide(t, true)
+	side := useSide(t)
 	side.worker.checkErr = Errorf(CodeWorkerError, "NOT_MEMBER")
 	if _, _, err := Run(context.Background(), RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1}), &yes{}); Code(err) != CodeWorkerError {
 		t.Errorf("check-in refused: %v", err)
@@ -397,7 +397,7 @@ func TestHostAddMachine(t *testing.T) {
 	f := &fakeHost{vm: true, wsl: true, idleSet: true, stopped: true, volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true},
 		entry: host.Autostart{Kind: host.KindTask, Name: "Nibfin", Present: true, Current: true}}
 	n := newNFFake(t, f)
-	useSide(t, true)
+	useSide(t)
 	p, r, err := Run(context.Background(), RunnerAdd(RunnerAddParams{Provider: "claude", Count: 2}), &yes{})
 	if err != nil {
 		t.Fatalf("runner add: %v\n%v", err, r)
@@ -437,8 +437,7 @@ func TestRunnerRouting(t *testing.T) {
 	Nibfin = nil
 	checkStop(t, "add without lookup", claudeAdd(), CodeInvalidArgument, "Nibfin Worker lookup")
 	checkStop(t, "remove without lookup", claudeRemove(), CodeInvalidArgument, "Nibfin Worker lookup")
-	side := useSide(t, false)
-	checkStop(t, "add without setup", claudeAdd(), CodeWorkerMissing, "gh nibfin setup", "--org", "on fake")
+	side := useSide(t)
 	checkStop(t, "remove without nibfin-host", claudeRemove(), CodeNoRunners, "gh nibfin runner add claude")
 	checkStop(t, "unknown provider to add", RunnerAdd(RunnerAddParams{Provider: "x", Count: 1}), CodeInvalidArgument, "unknown provider")
 	checkStop(t, "unknown provider to remove", RunnerRemove(RunnerRemoveParams{Provider: "x"}), CodeInvalidArgument, "unknown provider")
@@ -447,7 +446,11 @@ func TestRunnerRouting(t *testing.T) {
 	}
 	checkStop(t, "--worker alone", RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1, Worker: nfWorker}), CodeInvalidArgument, "--org")
 	f.stopped = true
-	checkStop(t, "add on a stopped machine", claudeAdd(), CodeMachineStopped, "podman machine start", "--org")
+	// A Worker that cannot be reached stops add in Plan, before the machine
+	// is started.
+	side.workerErr = Errorf(CodeWorkerMissing, "the Worker is not there")
+	checkStop(t, "add on a stopped machine", claudeAdd(), CodeWorkerMissing, "the Worker is not there")
+	side.workerErr = nil
 	checkStop(t, "remove on a stopped machine", claudeRemove(), CodeMachineStopped, "podman machine start")
 	if len(f.calls) != 0 || len(f.events) != 0 || f.starts != 0 {
 		t.Errorf("a stop changed the host: %q %q", f.calls, f.events)
@@ -487,7 +490,7 @@ const twoProviders = `{"worker":"` + nfWorker + `","user":42,"name":"box","image
 func TestHostRemoveSome(t *testing.T) {
 	f := &fakeHost{volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{}}
 	n := newNFFake(t, f)
-	useSide(t, false)
+	useSide(t)
 	n.installed(t, twoProviders, nfImage)
 	n.put(filepath.Join(n.stub, "status"), `{"slots":{"claude":{"total":3,"busy":1},"codex":{"total":1,"busy":0}},"jobs":[{"provider":"claude","state":"running"}]}`)
 	p, r, err := Run(context.Background(), RunnerRemove(RunnerRemoveParams{Provider: "claude", Count: 1}), &yes{})
@@ -533,7 +536,7 @@ func TestHostRemoveSome(t *testing.T) {
 func TestHostRemoveAll(t *testing.T) {
 	f := &fakeHost{volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{}, entry: host.Autostart{Kind: host.KindTask, Name: "Nibfin", Present: true, Current: true}}
 	n := newNFFake(t, f)
-	side := useSide(t, false)
+	side := useSide(t)
 	n.installed(t, `{"worker":"`+nfWorker+`","user":42,"name":"box","image":"`+nfImage+`","providers":{"claude":{"slots":2}}}`, nfImage)
 	running := `{"jobs":[{"provider":"claude","state":"running"}]}`
 	n.put(filepath.Join(n.stub, "status"), running)
@@ -610,7 +613,7 @@ func (failingRevoke) Revoke(context.Context, string) error { return Errorf(CodeW
 func TestHostLogin(t *testing.T) {
 	f := &fakeHost{volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true}}
 	n := newNFFake(t, f)
-	useSide(t, false)
+	useSide(t)
 	n.installed(t, `{"worker":"`+nfWorker+`","user":42,"image":"`+nfImage+`","providers":{"claude":{"slots":1},"scripted":{"slots":1}}}`, nfImage)
 	p, r, err := Run(context.Background(), Login(LoginParams{}), &yes{})
 	if err != nil {
@@ -711,7 +714,7 @@ func TestHostUpgrade(t *testing.T) {
 func TestHostLoginNeedsASlot(t *testing.T) {
 	f := &fakeHost{volumes: map[string]bool{}, loggedIn: map[string]bool{}}
 	n := newNFFake(t, f)
-	useSide(t, false)
+	useSide(t)
 	n.installed(t, `{"worker":"`+nfWorker+`","user":42,"image":"`+nfImage+`","providers":{"codex":{"slots":1}}}`, nfImage)
 	_, _, err := Run(context.Background(), Login(LoginParams{Provider: "claude", Interact: &recInteract{}}), &yes{})
 	if Code(err) != CodeNoRunners || !strings.Contains(err.Error(), "gh nibfin runner add claude") {
@@ -723,7 +726,7 @@ func TestHostLoginNeedsASlot(t *testing.T) {
 func TestHostAddMovesARemovedHost(t *testing.T) {
 	f := &fakeHost{volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true}}
 	n := newNFFake(t, f)
-	side := useSide(t, false)
+	side := useSide(t)
 	// runner remove took it to 0 slots: settings only, no key, no unit.
 	n.put(filepath.Join(n.hostDir(), "settings.json"), `{"worker":"`+nfWorker+`","user":42,"name":"box","image":"`+nfImage+`","providers":{"claude":{"slots":0}}}`)
 	side.worker.url = "https://nibfin-77.acme.workers.dev"
@@ -744,7 +747,7 @@ func TestHostAddMovesARemovedHost(t *testing.T) {
 func TestHostRemoveFeedEndsEarly(t *testing.T) {
 	f := &fakeHost{volumes: map[string]bool{}, loggedIn: map[string]bool{}}
 	n := newNFFake(t, f)
-	side := useSide(t, false)
+	side := useSide(t)
 	n.installed(t, `{"worker":"`+nfWorker+`","user":42,"name":"box","image":"`+nfImage+`","providers":{"claude":{"slots":1}}}`, nfImage)
 	// The feed ends while a job still runs: nothing is stopped or revoked.
 	n.put(filepath.Join(n.stub, "feed"), `{"jobs":[{"provider":"claude","state":"running"}]}`)

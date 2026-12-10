@@ -10,15 +10,15 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/taco3064/gh-nibfin/internal/ghretry"
+	"github.com/taco3064/gh-nibfin/internal/nibfinapp"
 	"github.com/taco3064/gh-nibfin/internal/op"
 )
 
 // This file is hosting (Proposal R5.97, R5.99): the Worker's owner creates a
 // one-time host registration code, lists the hosts registered to the Worker
-// and revokes one, and a hosting operator registers a host with such a code
-// (nibfin-core src/worker/README.md). The CLI and the Dashboard call the
-// same operations.
+// and revokes one (nibfin-core src/worker/README.md). The CLI and the
+// Dashboard call the same operations. They do not work with the shared Worker
+// yet, so each stops in Plan before any write.
 
 // hostNamePattern is the host name the Worker accepts.
 var hostNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
@@ -69,7 +69,7 @@ func plainWord(s string) bool {
 // unsupported explains a Worker too old to have the registration code
 // endpoints, which answers them as unknown routes; any other error stays.
 func unsupported(err error) error {
-	if f := failureOf(err); f != nil && (f.status == http.StatusNotFound || f.status == http.StatusMethodNotAllowed) {
+	if f := nibfinapp.FailureOf(err); f != nil && (f.Status == http.StatusNotFound || f.Status == http.StatusMethodNotAllowed) {
 		return op.Errorf(op.CodeWorkerError, "%w; this Worker does not support registration codes yet: run gh nibfin upgrade", err)
 	}
 	return err
@@ -80,7 +80,7 @@ const maxRegistrationCode = 256
 
 // createCode is POST /hosts/codes. A lost answer leaves only a code nobody
 // has seen, which expires unused, so it is retried like any other call.
-func (w worker) createCode(ctx context.Context) (code, expiresAt string, err error) {
+func (w ownerWorker) createCode(ctx context.Context) (code, expiresAt string, err error) {
 	var r struct {
 		Code      string `json:"code"`
 		ExpiresAt string `json:"expires_at"`
@@ -95,7 +95,7 @@ func (w worker) createCode(ctx context.Context) (code, expiresAt string, err err
 }
 
 // hosts is GET /hosts, every host registered to the Worker.
-func (w worker) hosts(ctx context.Context) ([]RegisteredHost, error) {
+func (w ownerWorker) hosts(ctx context.Context) ([]RegisteredHost, error) {
 	var r struct {
 		Hosts *[]struct {
 			UserID    int64  `json:"user_id"`
@@ -125,13 +125,13 @@ func (w worker) hosts(ctx context.Context) ([]RegisteredHost, error) {
 
 // revokeHost is DELETE /hosts/{user id}/{name}; a host the Worker does not
 // know is already revoked.
-func (w worker) revokeHost(ctx context.Context, userID int64, name string) error {
+func (w ownerWorker) revokeHost(ctx context.Context, userID int64, name string) error {
 	var r struct {
 		State string `json:"state"`
 	}
 	path := "/hosts/" + strconv.FormatInt(userID, 10) + "/" + url.PathEscape(name)
 	err := w.call(ctx, http.MethodDelete, path, &r)
-	if f := failureOf(err); f != nil && f.status == http.StatusNotFound && f.code == "HOST_NOT_FOUND" {
+	if f := nibfinapp.FailureOf(err); f != nil && f.Status == http.StatusNotFound && f.Code == "HOST_NOT_FOUND" {
 		return nil
 	}
 	if err != nil {
@@ -141,62 +141,6 @@ func (w worker) revokeHost(ctx context.Context, userID int64, name string) error
 		return op.Errorf(op.CodeWorkerError, "Nibfin Worker %s%s answered the state %q", w.base, path, r.State)
 	}
 	return nil
-}
-
-// HostingWorker is the customer's Worker a hosting operator registers this
-// host with. It holds no gh token, so none can reach that Worker, and url
-// must be a Nibfin Worker URL of the selected set.
-func (HostSide) HostingWorker(url string) (op.HostingWorker, error) {
-	id, ok := workerOwnerOf(url)
-	if !ok {
-		// The value is not echoed: it may be the code given as the URL.
-		return nil, op.Errorf(op.CodeInvalidArgument, "--worker is not a Nibfin Worker URL (%s)", workerURLForm("<owner id>"))
-	}
-	return hostingWorker{w: worker{base: url}, owner: id}, nil
-}
-
-type hostingWorker struct {
-	w     worker
-	owner int64
-}
-
-func (h hostingWorker) URL() string { return h.w.base }
-
-func (h hostingWorker) OwnerID() int64 { return h.owner }
-
-func (h hostingWorker) KeyValid(ctx context.Context, key string) (bool, error) {
-	return hostWorker{w: h.w}.KeyValid(ctx, key)
-}
-
-// CheckInWithCode is POST /hosts {name, code} without any credential. The
-// code works once, so the request is sent once; no error carries the code.
-func (h hostingWorker) CheckInWithCode(ctx context.Context, name, code string) (string, error) {
-	var r struct {
-		Key string `json:"key"`
-	}
-	err := h.w.send(ghretry.Once(ctx), http.MethodPost, "/hosts", "", map[string]string{"name": name, "code": code}, &r)
-	if err != nil {
-		remedy := ""
-		if f := failureOf(err); f != nil {
-			switch f.code {
-			case "HOST_CODE_INVALID":
-				remedy = "the code is unknown, spent or expired; ask the Worker's owner for a new one (gh nibfin host code)"
-			case "HOST_NAME_TAKEN":
-				remedy = "the Worker already has a host named " + name + " for the code's creator; ask the owner to revoke it (gh nibfin host revoke) or check gh nibfin host list"
-			case "GH_TOKEN_MISSING":
-				remedy = "this Worker does not accept registration codes yet; ask its owner to run gh nibfin upgrade"
-			}
-		}
-		msg := maskCredential(err.Error(), code)
-		if remedy != "" {
-			msg += "; " + remedy
-		}
-		return "", op.Errorf(op.Code(err), "%s", msg)
-	}
-	if !usableKey(r.Key) {
-		return "", op.Errorf(op.CodeWorkerError, "Nibfin Worker %s/hosts returned no usable host key", h.w.base)
-	}
-	return r.Key, nil
 }
 
 // HostCodeParams are the inputs of host code.
@@ -218,30 +162,25 @@ type HostRevokeParams struct {
 	Host string `json:"host"`
 }
 
-// ownedWorker is the Worker the owner commands act on: the caller's own, or
-// with org the organization's, from the caller's gist record.
-func ownedWorker(ctx context.Context, org string) (worker, error) {
-	op.Checking(ctx, "Nibfin Worker")
-	gh, err := newGitHub()
-	if err != nil {
-		return worker{}, err
-	}
-	o, err := readOwner(ctx, gh, org)
-	if op.Code(err) == op.CodeNotOrgAdmin {
-		return worker{}, op.Errorf(op.CodeNotOrgAdmin, "you are not an active admin of the organization %s; only an active admin manages the hosts of its Nibfin Worker", org)
-	}
-	if err != nil {
-		return worker{}, err
-	}
-	w, err := (&Finder{Account: Account{o}}).Find(ctx, gh)
-	return w.w, err
+// ownerWorker is the Worker the owner commands act on, at base, with the
+// credential token.
+type ownerWorker struct{ base, token string }
+
+func (w ownerWorker) call(ctx context.Context, method, path string, out any) error {
+	return nibfinapp.Send(ctx, method, path, w.token, nil, out)
+}
+
+// ownedWorker finds that Worker for command, which acts on the caller's own
+// installation or the organization org's. Tests replace it.
+var ownedWorker = func(_ context.Context, _, command string) (ownerWorker, error) {
+	return ownerWorker{}, nibfinapp.NotMoved(command)
 }
 
 const idHostCode = "host-code"
 
 type hostCode struct {
 	p    HostCodeParams
-	w    worker
+	w    ownerWorker
 	code string
 	// expires is the code's expiry as the Worker answered it.
 	expires string
@@ -259,7 +198,7 @@ func (c *hostCode) step() op.Step {
 func (c *hostCode) Plan(ctx context.Context) (op.Plan, error) {
 	plan := op.Plan{Operation: "host code", Steps: []op.Step{}, Confirm: true}
 	var err error
-	if c.w, err = ownedWorker(ctx, c.p.Org); err != nil {
+	if c.w, err = ownedWorker(ctx, c.p.Org, "host code"); err != nil {
 		return plan, err
 	}
 	plan.Steps = append(plan.Steps, c.step())
@@ -292,7 +231,7 @@ func (c *hostCode) ReadBack(context.Context, op.Plan) (op.Result, error) {
 
 type hostList struct {
 	p HostListParams
-	w worker
+	w ownerWorker
 	// hosts are what Plan read.
 	hosts []RegisteredHost
 }
@@ -308,7 +247,7 @@ func hostReadStep(h RegisteredHost) op.Step {
 func (l *hostList) Plan(ctx context.Context) (op.Plan, error) {
 	plan := op.Plan{Operation: "host list", Steps: []op.Step{}, ReadOnly: true}
 	var err error
-	if l.w, err = ownedWorker(ctx, l.p.Org); err != nil {
+	if l.w, err = ownedWorker(ctx, l.p.Org, "host list"); err != nil {
 		return plan, err
 	}
 	op.Checking(ctx, "hosts of the Nibfin Worker")
@@ -341,7 +280,7 @@ const idHostRevoke = "host-revoke"
 
 type hostRevoke struct {
 	p      HostRevokeParams
-	w      worker
+	w      ownerWorker
 	userID int64
 	name   string
 }
@@ -385,7 +324,7 @@ func (x *hostRevoke) Plan(ctx context.Context) (op.Plan, error) {
 	if x.userID, x.name, err = parseHost(x.p.Host); err != nil {
 		return plan, err
 	}
-	if x.w, err = ownedWorker(ctx, x.p.Org); err != nil {
+	if x.w, err = ownedWorker(ctx, x.p.Org, "host revoke"); err != nil {
 		return plan, err
 	}
 	h, err := x.find(ctx)

@@ -10,13 +10,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/taco3064/gh-nibfin/internal/ghretry"
+	"github.com/taco3064/gh-nibfin/internal/nibfinapp"
 	"github.com/taco3064/gh-nibfin/internal/op"
 )
 
 const (
 	regCode = "nibfinreg_SECRETCODE"
 	expires = "2026-12-08T12:00:00.000Z"
+	userTok = "ghu_owner"
 )
 
 // codeAPI is the Worker's registration code and owner host endpoints.
@@ -45,15 +46,7 @@ func (a *codeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(a.status, map[string]string{"code": a.code, "message": "refused " + string(body)})
 		return
 	}
-	auth := r.Header.Get("Authorization")
-	if r.Method == http.MethodPost && r.URL.Path == "/hosts" {
-		if auth != "" {
-			a.t.Errorf("code check-in with a credential")
-		}
-		reply(201, map[string]string{"host": "box", "key": "ck-1"})
-		return
-	}
-	if auth != "Bearer "+ghTok {
+	if auth := r.Header.Get("Authorization"); auth != "Bearer "+userTok {
 		a.t.Errorf("%s %s with %q", r.Method, r.URL.Path, auth)
 	}
 	switch {
@@ -74,32 +67,45 @@ func (a *codeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// ownerEnv is a setup account whose Worker answers with a codeAPI.
-func ownerEnv(t *testing.T) (*env, *codeAPI) {
-	e := newEnv(t)
-	e.installed()
+// useOwnedWorker lets the host commands reach a Worker that answers with a
+// codeAPI, as they will once they have moved to the shared Worker.
+func useOwnedWorker(t *testing.T) *codeAPI {
+	t.Helper()
 	api := &codeAPI{t: t, hosts: []map[string]any{listedHost("box-1", false), listedHost("rented", true)}}
-	e.workerSrv.Config.Handler = api
-	return e, api
+	oldHTTP, oldOwned := nibfinapp.HTTPClient.Transport, ownedWorker
+	t.Cleanup(func() { nibfinapp.HTTPClient.Transport, ownedWorker = oldHTTP, oldOwned })
+	nibfinapp.HTTPClient.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+		if r.Body == nil {
+			r.Body = http.NoBody
+		}
+		rec := httptest.NewRecorder()
+		api.ServeHTTP(rec, r)
+		return rec.Result(), nil
+	})
+	ownedWorker = func(context.Context, string, string) (ownerWorker, error) {
+		return ownerWorker{base: nibfinapp.Current().WorkerURL, token: userTok}, nil
+	}
+	return api
 }
 
 func TestHostCodeOperation(t *testing.T) {
-	e, api := ownerEnv(t)
+	api := useOwnedWorker(t)
+	base := nibfinapp.Current().WorkerURL
 	p, r, err := op.Run(context.Background(), HostCode(HostCodeParams{}), yes{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !p.Confirm || p.ReadOnly || len(p.Steps) != 1 || p.Steps[0].Target != e.workerSrv.URL {
+	if !p.Confirm || p.ReadOnly || len(p.Steps) != 1 || p.Steps[0].Target != base {
 		t.Errorf("plan %+v", p)
 	}
 	if b, _ := json.Marshal(p); strings.Contains(string(b), regCode) {
 		t.Error("the plan holds the code")
 	}
-	if r["code"] != regCode || r["expiresAt"] != expires || r["worker"] != e.workerSrv.URL {
+	if r["code"] != regCode || r["expiresAt"] != expires || r["worker"] != base {
 		t.Errorf("result %v", r)
 	}
 	notes := strings.Join(r[op.ResultNotes].([]string), "\n")
-	for _, want := range []string{regCode, expires, "gh nibfin runner add --worker " + e.workerSrv.URL + " --code " + regCode} {
+	for _, want := range []string{regCode, expires, "gh nibfin runner add --worker " + base + " --code " + regCode} {
 		if !strings.Contains(notes, want) {
 			t.Errorf("notes lack %q: %s", want, notes)
 		}
@@ -126,27 +132,28 @@ func TestHostCodeOperation(t *testing.T) {
 	}
 }
 
-func TestHostOwnerOfAnOrganization(t *testing.T) {
-	ctx := context.Background()
-	e, _ := ownerEnv(t)
-	e.orgMember("active")
-	if _, err := HostList(HostListParams{Org: "acme"}).Plan(ctx); op.Code(err) != op.CodeNotOrgAdmin || strings.Contains(err.Error(), "setup") {
-		t.Errorf("member: %v", err)
+// The host commands have not moved to the shared Worker: each stops in Plan,
+// naming itself, without a request.
+func TestHostCommandsNotMoved(t *testing.T) {
+	w := newWorld(t)
+	for name, o := range map[string]op.Operation{
+		"host code":   HostCode(HostCodeParams{}),
+		"host list":   HostList(HostListParams{Org: "acme"}),
+		"host revoke": HostRevoke(HostRevokeParams{Host: "42:box"}),
+	} {
+		_, err := o.Plan(context.Background())
+		if op.Code(err) != op.CodeWorkerMissing || !strings.Contains(err.Error(), name+" does not work") {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
-	e.gh.routes["GET user/memberships/orgs/acme"] = ghAnswer{body: map[string]any{"state": "active", "role": "admin"}}
-	if _, err := HostCode(HostCodeParams{Org: "acme"}).Plan(ctx); op.Code(err) != op.CodeWorkerMissing {
-		t.Errorf("admin without a record: %v", err)
-	}
-	e.orgRecorded()
-	p, err := HostCode(HostCodeParams{Org: "acme"}).Plan(ctx)
-	if err != nil || p.Steps[0].Target != e.workerSrv.URL {
-		t.Errorf("admin: %v %+v", err, p)
+	if len(w.requests) != 0 {
+		t.Errorf("requests %v", w.requests)
 	}
 }
 
 func TestHostList(t *testing.T) {
 	ctx := context.Background()
-	_, api := ownerEnv(t)
+	api := useOwnedWorker(t)
 	p, r, err := op.ReadBack(ctx, HostList(HostListParams{}))
 	if err != nil || !p.ReadOnly || len(p.Steps) != 2 {
 		t.Fatalf("list: %v %+v", err, p)
@@ -183,7 +190,7 @@ func TestHostList(t *testing.T) {
 
 func TestHostRevoke(t *testing.T) {
 	ctx := context.Background()
-	_, api := ownerEnv(t)
+	api := useOwnedWorker(t)
 	for _, bad := range []string{"", "box", "0:box", "042:box", "42:", "42:a/b", "x:box"} {
 		if _, err := HostRevoke(HostRevokeParams{Host: bad}).Plan(ctx); op.Code(err) != op.CodeInvalidArgument {
 			t.Errorf("%q: %v", bad, err)
@@ -213,72 +220,14 @@ func TestHostRevoke(t *testing.T) {
 
 func TestRevokeHostAnswers(t *testing.T) {
 	ctx := context.Background()
-	newEnv(t)
-	api := &codeAPI{t: t}
-	srv := httptest.NewServer(api)
-	defer srv.Close()
-	w := worker{base: srv.URL, token: ghTok}
+	api := useOwnedWorker(t)
+	api.hosts = nil
+	w := ownerWorker{token: userTok}
 	if err := w.revokeHost(ctx, 42, "gone"); err != nil || len(api.calls) != 1 {
 		t.Errorf("HOST_NOT_FOUND: %v, calls %v", err, api.calls)
 	}
 	api.status, api.code = 403, "NOT_OWNER"
 	if err := w.revokeHost(ctx, 42, "box"); op.Code(err) != op.CodeWorkerError || !strings.Contains(err.Error(), "NOT_OWNER") {
 		t.Errorf("NOT_OWNER: %v", err)
-	}
-}
-
-func TestHostingWorker(t *testing.T) {
-	ctx := context.Background()
-	e := newEnv(t)
-	ghToken = func() (string, error) {
-		t.Error("the gh token was read for a hosting Worker")
-		return ghTok, nil
-	}
-	for _, bad := range []string{"https://evil.example", regCode, "https://nibfin-77.acme.workers.dev/x"} {
-		if _, err := (HostSide{}).HostingWorker(bad); op.Code(err) != op.CodeInvalidArgument || strings.Contains(err.Error(), regCode) {
-			t.Errorf("%s: %v", bad, err)
-		}
-	}
-	api := &codeAPI{t: t}
-	e.workerSrv.Config.Handler = api
-	e.acceptLocal(orgID)
-	// The retrying client, so a code check-in is seen to be sent once.
-	workerHTTP = &http.Client{Transport: ghretry.Transport(nil)}
-	w, err := (HostSide{}).HostingWorker(e.workerSrv.URL)
-	if err != nil || w.URL() != e.workerSrv.URL || w.OwnerID() != orgID {
-		t.Fatalf("HostingWorker: %v %v", w, err)
-	}
-	key, err := w.CheckInWithCode(ctx, "box", regCode)
-	if err != nil || key != "ck-1" || api.calls[0] != `POST /hosts {"code":"`+regCode+`","name":"box"}` {
-		t.Fatalf("check-in: %q %v %v", key, err, api.calls)
-	}
-	for _, refusal := range []struct {
-		status int
-		code   string
-		want   string
-	}{
-		{401, "HOST_CODE_INVALID", "unknown, spent or expired"},
-		{409, "HOST_NAME_TAKEN", "already has a host named box"},
-		{401, "GH_TOKEN_MISSING", "does not accept registration codes yet"},
-		{500, "BOOM", "BOOM"},
-	} {
-		api.status, api.code, api.calls = refusal.status, refusal.code, nil
-		_, err := w.CheckInWithCode(ctx, "box", regCode)
-		if op.Code(err) != op.CodeWorkerError || !strings.Contains(err.Error(), refusal.want) || strings.Contains(err.Error(), regCode) || len(api.calls) != 1 {
-			t.Errorf("%s: %v, sent %d times", refusal.code, err, len(api.calls))
-		}
-	}
-	// A code host's key is closed out of /status, yet accepted.
-	for _, answer := range []struct {
-		status int
-		code   string
-		valid  bool
-		fails  bool
-	}{{403, "HOST_NOT_ALLOWED", true, false}, {401, "HOST_KEY_INVALID", false, false}, {403, "OTHER", false, true}} {
-		api.status, api.code = answer.status, answer.code
-		ok, err := w.KeyValid(ctx, "ck-1")
-		if ok != answer.valid || (err != nil) != answer.fails {
-			t.Errorf("%s: %v %v", answer.code, ok, err)
-		}
 	}
 }

@@ -93,11 +93,9 @@ func errStopped(h runnerHost, then string) error {
 	return Errorf(CodeMachineStopped, "%s is stopped, so nibfin-host%s on it cannot be read; start it (podman machine start)%s", h.Describe(), ofProfile(), then)
 }
 
-// RunnerAdd is the entry point of runner add. It manages nibfin-host once
-// the gh user has run setup, with --org, or when their nibfin-host is
-// already on this host; otherwise it stops and says to run setup first.
-// With a registration code it connects the user's nibfin-host to the code's
-// Worker instead.
+// RunnerAdd is the entry point of runner add. It manages the gh user's
+// nibfin-host on this host. With a registration code it connects that
+// nibfin-host to the code's Worker instead.
 func RunnerAdd(p RunnerAddParams) Operation {
 	return &router{name: "runner add", choose: func(ctx context.Context) (Operation, error) {
 		if p.Code != "" {
@@ -124,28 +122,7 @@ func RunnerAdd(p RunnerAddParams) Operation {
 		if err != nil {
 			return nil, err
 		}
-		add := &hostAdd{runnerAdd: base, caller: c}
-		if p.Org != "" || c.SetupAccount {
-			return add, nil
-		}
-		if err := base.detect(ctx); err != nil {
-			return nil, err
-		}
-		if base.host.NeedsStart() {
-			return nil, errStopped(base.host, " or give --org, then run gh nibfin runner add again")
-		}
-		own, err := ownHost(ctx, base.host, c.ID)
-		if err != nil {
-			return nil, err
-		}
-		if !own {
-			what := ""
-			if profile.Name() != "" {
-				what = "the profile " + profile.Name() + " has "
-			}
-			return nil, Errorf(CodeWorkerMissing, "%sno Nibfin App %q of %s and no nibfin-host on %s; run gh nibfin setup first, or add the host to an organization's Worker with gh nibfin runner add %s --org <org>", what, c.AppName, c.Login, base.host.Describe(), p.Provider)
-		}
-		return add, nil
+		return &hostAdd{runnerAdd: base, caller: c}, nil
 	}}
 }
 

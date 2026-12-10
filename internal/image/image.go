@@ -30,10 +30,6 @@ const (
 	sourceRef      = "refs/heads/main"
 	tag            = "main"
 	name           = "taco3064/nibfin"
-	// WorkerDir is where the image ships the Nibfin Worker bundle (index.js
-	// and wrangler.jsonc) that gh nibfin setup deploys from inside the
-	// container; the bundle never leaves the container.
-	WorkerDir = "/opt/nibfin/worker"
 )
 
 // Tests replace these.

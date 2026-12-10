@@ -134,9 +134,8 @@ func TestSchemaContract(t *testing.T) {
 		fx := setup(t, routes)
 		down := op.Errorf(op.CodeWorkerError, "down")
 		stopped := op.AsError(op.Errorf(op.CodeMachineStopped, "stopped"))
-		useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42}, invalid: []string{"bad record"},
-			probe: &fakeProbe{state: op.HostUnknown, err: stopped, report: failedHost()},
-			gist:  []nibfinWorker{&fakeWorker{url: gistWorkerURL, liveErr: down, regsErr: down}}})
+		useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42}, probe: &fakeProbe{state: op.HostUnknown, err: stopped, report: failedHost()},
+			gist: []nibfinWorker{&fakeWorker{url: gistWorkerURL, liveErr: down, regsErr: down}}})
 		latestImage = func(context.Context) (string, error) { return "", op.Errorf(op.CodeImageUnverified, "bad") }
 		fx.graph.fail = fmt.Errorf("connection reset")
 		return fx
