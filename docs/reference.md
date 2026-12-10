@@ -353,8 +353,8 @@ before any write, with
 in this build yet; it moves in the next release. gh nibfin setup installs the
 Nibfin App now."
 `--worker` without `--org` or `--code` is `invalid_argument`. `runner remove`
-that leaves the slot count unchanged still works; one that would take the last
-slots stops the same way, since it revokes the host key.
+that leaves at least one slot still works; one that would take the last slots
+stops the same way, since it revokes the host key.
 
 On a first install
 on a WSL podman machine, which cannot apply per-container limits,
