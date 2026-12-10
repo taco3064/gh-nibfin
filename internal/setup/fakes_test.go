@@ -33,6 +33,10 @@ type world struct {
 	t *testing.T
 	// member answers the membership read of the organization acme.
 	member map[string]string
+	// ghStatus fails the gh login's read of a path with that status, and
+	// ghBody answers it in place of the usual account.
+	ghStatus map[string]int
+	ghBody   map[string]any
 
 	installed bool
 	// installAfter installs the App after that many reads, once the install
@@ -56,6 +60,13 @@ type world struct {
 }
 
 func (w *world) DoWithContext(_ context.Context, method, path string, _ io.Reader, out any) error {
+	if status := w.ghStatus[path]; status != 0 {
+		return &api.HTTPError{StatusCode: status}
+	}
+	if body, ok := w.ghBody[path]; ok {
+		b, _ := json.Marshal(body)
+		return json.Unmarshal(b, out)
+	}
 	var body any
 	switch method + " " + path {
 	case "GET user":

@@ -169,9 +169,8 @@ Secret or variable and installs no Runner.
 
 It works only with repositories on github.com, where the Nibfin App and Worker
 exist; on another host it stops with `invalid_argument`. In this build init
-stops while it plans, before anything is read from the repository or written,
-with `worker_missing`: "init does not work with the shared Nibfin Worker
-in this build yet; it moves in the next release. gh nibfin setup installs the
+stops while it plans, before any write, with `worker_missing`: "init does not
+work with the shared Nibfin Worker in this build yet; it moves in the next release. gh nibfin setup installs the
 Nibfin App now."
 
 What init does once it can reach the Worker:

@@ -247,6 +247,39 @@ func TestInstallWaitCancelAndFailedReads(t *testing.T) {
 	}
 }
 
+// A gh account or organization that cannot be read ends setup before anything
+// is opened, requested or stored.
+func TestSetupOwnerRefusals(t *testing.T) {
+	const membership = "user/memberships/orgs/acme"
+	invalid := map[string]any{"login": "not a login", "id": 0}
+	for _, c := range []struct {
+		name, org, code, text string
+		status                map[string]int
+		body                  map[string]any
+	}{
+		{name: "user read fails", code: op.CodeGitHubAPIFailed, text: "read the gh account", status: map[string]int{"user": 500}},
+		{name: "invalid user", code: op.CodeGitHubAPIFailed, text: "not a valid login", body: map[string]any{"user": invalid}},
+		{name: "no organization", org: "acme", code: op.CodeNotFound, text: "acme was not found", status: map[string]int{"orgs/acme": 404}},
+		{name: "organization read fails", org: "acme", code: op.CodeGitHubAPIFailed, text: "read the organization acme", status: map[string]int{"orgs/acme": 500}},
+		{name: "no read:org", org: "acme", code: op.CodeScopeMissing, text: "gh auth refresh -s read:org", status: map[string]int{membership: 403}},
+		{name: "membership read fails", org: "acme", code: op.CodeGitHubAPIFailed, text: "read your membership of acme", status: map[string]int{membership: 500}},
+		{name: "invalid organization", org: "acme", code: op.CodeGitHubAPIFailed, text: "not a valid login", body: map[string]any{"orgs/acme": invalid}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := newWorld(t)
+			w.member = map[string]string{"state": "active", "role": "admin"}
+			w.ghStatus, w.ghBody = c.status, c.body
+			_, _, err := w.run(Params{Org: c.org})
+			if op.Code(err) != c.code || !strings.Contains(err.Error(), c.text) {
+				t.Errorf("%v", err)
+			}
+			if len(w.opened) != 0 || len(w.requests) != 0 {
+				t.Errorf("opened %v, requests %v", w.opened, w.requests)
+			}
+		})
+	}
+}
+
 func TestSetupPlanFailures(t *testing.T) {
 	if _, err := New(Params{}).Plan(context.Background()); op.Code(err) != op.CodeInvalidArgument {
 		t.Errorf("no terminal: %v", err)
