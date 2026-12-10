@@ -432,8 +432,8 @@ the same operation.
 
 In this build they do not work with the shared Nibfin Worker yet: each stops
 while it plans, before any write, with `worker_missing` and "it moves in the
-next release". With `--org`, an organization you are not an active admin of is
-`not_org_admin`.
+next release". That includes `--org`: gh nibfin does not check your membership
+of the organization in this build.
 
 - `host code` creates a registration code and shows it with its expiry and the
   operator's command line. The code works once, within one hour. It is shown
