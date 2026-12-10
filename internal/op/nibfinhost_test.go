@@ -659,7 +659,7 @@ func TestHostUpgrade(t *testing.T) {
 	settings := `{"worker":"` + nfWorker + `","user":42,"name":"box","image":"` + nfImage + `","providers":{"scripted":{"slots":1},"claude":{"slots":2,"model":"opus"}},"limits":{"enabled":false}}`
 	n.installed(t, settings, nfImage)
 	u, found, err := FindNibfinHost(ctx, nfUser)
-	if err != nil || !found || u.Worker() != nfWorker || u.Describe() != "fake" {
+	if err != nil || !found || u.cur.Worker != nfWorker || u.Describe() != "fake" {
 		t.Fatalf("found %v %v", found, err)
 	}
 	// Up to date: nothing changes.

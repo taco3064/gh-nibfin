@@ -89,7 +89,7 @@ func TestProfileHostBesideTheOther(t *testing.T) {
 	broken := strings.Replace(string(settings().Encode()), `"instance": "e2e"`, `"instance": "qa"`, 1)
 	n.put(filepath.Join(mine.dir, "settings.json"), broken)
 	u, found, err := FindNibfinHost(ctx, nfUser)
-	if err != nil || !found || u.Worker() != profileWorker {
+	if err != nil || !found || u.cur.Worker != profileWorker {
 		t.Fatalf("find: %v %v", found, err)
 	}
 	steps, err := u.Plan(ctx, nfImage2)

@@ -45,9 +45,6 @@ func FindNibfinHost(ctx context.Context, user int64) (h *HostUpgradeNibfin, foun
 	return &HostUpgradeNibfin{host: rh, n: n, cur: set}, true, nil
 }
 
-// Worker is the Worker the nibfin-host's settings name.
-func (u *HostUpgradeNibfin) Worker() string { return u.cur.Worker }
-
 // Describe names the host.
 func (u *HostUpgradeNibfin) Describe() string { return u.host.Describe() }
 
