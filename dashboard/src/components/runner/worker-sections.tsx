@@ -578,7 +578,7 @@ function BusyLanes({ n, nh }: { n?: NibfinReport; nh?: NibfinHostReport }) {
 }
 
 // UpgradeCard opens upgrade, which moves this host's nibfin-host to the
-// latest image and redeploys the Workers that are behind.
+// latest image.
 function UpgradeCard({ open }: { open?: Opener }) {
   return (
     <Card className="gap-4 border-border-subtle py-4" data-card="upgrade">
@@ -591,7 +591,7 @@ function UpgradeCard({ open }: { open?: Opener }) {
             </h2>
           </CardTitle>
           <CardDescription className="break-words">
-            Move this host&apos;s nibfin-host to the latest Nibfin image and redeploy your Workers that are behind it. Running jobs keep their image.
+            Move this host&apos;s nibfin-host to the latest Nibfin image. Running jobs keep their image.
           </CardDescription>
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">

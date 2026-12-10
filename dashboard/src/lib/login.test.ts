@@ -87,25 +87,24 @@ describe('loginReducer', () => {
 
   it("ends setup's GitHub steps, which have no read-back item, with their own success", () => {
     const install = { id: 'install', action: 'check or open', target: 'App installation', confirmed: false, state: 'install page opened' }
+    const page = 'https://github.com/apps/nibfin/installations/new'
     const s = run([
-      { type: 'step', step: step('cloudflare', 'open_url', { url: 'https://dash.cloudflare.com/device' }), at: 1 },
-      { type: 'step', step: step('cloudflare', 'succeeded'), at: 2 },
-      { type: 'step', step: step('github', 'open_url', { url: 'http://localhost:1234/start' }), at: 3 },
-      { type: 'step', step: step('github', 'succeeded'), at: 4 },
-      { type: 'step', step: step('github', 'open_url', { url: 'https://github.com/apps/nibfin-octo/installations/new' }), at: 5 },
-      { type: 'step', step: step('github', 'succeeded'), at: 6 },
-      { type: 'outcome', outcome: ok([item('cloudflare', true), install]) },
+      { type: 'step', step: step('nibfin', 'open_url', { url: 'https://github.com/login/device' }), at: 1 },
+      { type: 'step', step: step('nibfin', 'device_code', { code: 'ABCD-1234' }), at: 2 },
+      { type: 'step', step: step('nibfin', 'succeeded'), at: 3 },
+      { type: 'step', step: step('github', 'open_url', { url: page, message: 'choose the repositories' }), at: 4 },
+      { type: 'step', step: step('github', 'succeeded'), at: 5 },
+      { type: 'outcome', outcome: ok([item('nibfin', true), install]) },
     ])
     expect(s.map((x) => [x.provider, x.stage, x.url])).toEqual([
-      ['cloudflare', 'done', 'https://dash.cloudflare.com/device'],
-      ['github', 'done', 'https://github.com/apps/nibfin-octo/installations/new'],
+      ['nibfin', 'done', 'https://github.com/login/device'],
+      ['github', 'done', page],
     ])
     expect(s[0].message).toBeUndefined()
     expect(s[1].message).toBe('Finished: the read-back items show the result.')
-    const notice = run([{ type: 'step', step: step('github', 'open_url', { url: 'http://localhost:1/start', message: 'close the create page first' }), at: 1 }])
-    expect(notice[0].note).toBe('close the create page first')
+    expect(s[1].note).toBe('choose the repositories')
     // A GitHub page still open when setup ends is not reported as done.
-    const open = run([{ type: 'step', step: step('github', 'open_url', { url: 'http://localhost:1/start' }), at: 1 }, { type: 'outcome', outcome: ok([install]) }])
+    const open = run([{ type: 'step', step: step('github', 'open_url', { url: page }), at: 1 }, { type: 'outcome', outcome: ok([install]) }])
     expect(open[0]).toMatchObject({ stage: 'failed', message: 'the login was not read back' })
   })
 
@@ -145,4 +144,5 @@ describe('providerTitle', () => {
 describe('loginTitle', () => {
   it('names a sign-in', () => expect(loginTitle('cloudflare')).toBe('Sign in to Cloudflare'))
   it("names setup's GitHub pages", () => expect(loginTitle('github')).toBe('GitHub pages'))
+  it("names the Nibfin App's authorization", () => expect(loginTitle('nibfin')).toBe('Authorize the Nibfin App'))
 })

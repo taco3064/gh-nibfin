@@ -124,15 +124,15 @@ export const resumeCommand = {
 export const setupCommand = {
   path: 'setup',
   api: 'setup',
-  short: 'Create your Nibfin App and deploy your Nibfin Worker',
-  long: 'Create the Nibfin App of the current gh account, or with --org of an organization you are an active admin of, and deploy its Nibfin Worker into your Cloudflare account.',
+  short: 'Install the Nibfin App',
+  long: 'Install the Nibfin App, which the Nibfin owner runs, on the current gh account, or with\n--org on an organization you are an active admin of. setup creates no App and no Worker and\nsigns in to no other service.\n\nsetup opens the App\'s install page: choose the account, choose the repositories it covers,\nthen click Install. It waits up to 15 minutes for the installation, reading it back through\nthe Nibfin Worker every few seconds; Ctrl-C stops only the wait. It then prints the account,\nthe repositories covered and any permission or event the installation has yet to accept,\nwith the link where its admin accepts them. Without the installation the install item is not\nconfirmed: finish installing and run setup again. When the App is already installed, running\nsetup again only reports.\n\nTo read the installation back, setup authorizes the Nibfin App for your account the first\ntime: it shows a code and opens GitHub\'s device page, where you enter it. Authorize as the\naccount gh is signed in as; another account is refused and nothing is stored. The token, which\ncan do only what the App may do, is kept on this machine in a file with mode 0600 and\nrefreshed when it expires; when it can no longer be refreshed, the code is shown again. Your\ngh login token is never sent to the Nibfin Worker.',
   flags: [
     {
       name: 'org',
       shorthand: '',
       type: 'string',
       default: '',
-      usage: 'set up for this organization, which you are an active admin of (default: your account)',
+      usage: 'install the App on this organization, which you are an active admin of (default: your account)',
       required: false,
       param: 'org',
     },

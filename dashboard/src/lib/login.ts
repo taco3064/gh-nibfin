@@ -21,8 +21,7 @@ export interface LoginState {
   provider: string
   url?: string
   // note is the message of the latest open_url step. Only setup's GitHub
-  // pages show it: it says what to do there, such as the warning before the
-  // create page.
+  // pages show it: it says what to do there.
   note?: string
   // deviceCode is the one-time code the person enters at the URL (Codex).
   deviceCode?: string
@@ -144,7 +143,10 @@ export function providerTitle(p: string): string {
 }
 
 // loginTitle is a login panel's title. setup's github steps are the GitHub
-// pages that create and install the App, not a sign-in.
+// page that installs the App, not a sign-in, and its nibfin steps authorize
+// the Nibfin App to act as the account.
 export function loginTitle(p: string): string {
-  return p === 'github' ? 'GitHub pages' : `Sign in to ${providerTitle(p)}`
+  if (p === 'github') return 'GitHub pages'
+  if (p === 'nibfin') return 'Authorize the Nibfin App'
+  return `Sign in to ${providerTitle(p)}`
 }
