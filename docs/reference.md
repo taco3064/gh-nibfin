@@ -64,7 +64,7 @@ selects the repository view instead (see [Status](#status)). A changing
 command shows its plan and asks to confirm; `--yes` skips the question.
 The plan lists every item the command considers, marking `[no change]` for
 those already in place and `[after start]` for those only known while it
-applies (after the machine starts, after `setup`'s Cloudflare sign-in, or, for
+applies (after the machine starts, after `setup`'s authorization, or, for
 `init`'s registration, once it applies),
 then its notes. While it applies, each item prints
 `started:`, then `done:` or `failed:` on stderr. The result then lists each
@@ -101,192 +101,64 @@ tries and Podman's own error output.
 
 ## Setup
 
-`gh nibfin setup [--org ORG] [--yes]` gives the current gh account, or with
-`--org` an organization the gh login is an active admin of, its own Nibfin
-App and Nibfin Worker (Proposal R5.80–R5.86). It is run once per account or
-organization; running it again fills in only what is missing. It never
-switches the gh account. `--org` checks `GET /user/memberships/orgs/ORG`
-before anything else: a member, a pending admin or a non-member is refused
-with `not_org_admin`, and a gh login that cannot read the membership gets
-`scope_missing` with `gh auth refresh -s read:org`.
+`gh nibfin setup [--org ORG] [--yes]` installs the Nibfin App, which the Nibfin
+owner runs, on the current gh account, or with `--org` on an organization the
+gh login is an active admin of (Proposal R5.80, R5.25). It creates no App and no
+Worker, signs in to no other service, needs no Podman and writes no gist. It
+never switches the gh account. `--org` checks
+`GET /user/memberships/orgs/ORG` before anything else: a member, a pending
+admin or a non-member is refused with `not_org_admin`, and a gh login that
+cannot read the membership gets `scope_missing` with
+`gh auth refresh -s read:org`.
 
-Next, before the image, setup reads the Worker record in the caller's gists
-(see [The Worker record](#the-worker-record)). A gh login whose
-`X-OAuth-Scopes` lacks `gist` stops here with `scope_missing` and
-`gh auth refresh -s gist`, before any write; a token whose scopes GitHub does
-not report goes on.
+The plan lists the owner, the [authorization](#authorization) of the Nibfin App
+and the App's installation. It reaches nobody: without a usable token the
+installation is known only while it applies (`[after start]`). With nothing to
+change, setup only reports. After confirmation (`--yes` skips it) it:
 
-The plan lists the owner, the image and, known only while it applies
-(`[after start]`), the Cloudflare sign-in, the `workers.dev` subdomain, the
-Worker, the App, the Worker secrets, the App's webhook, its installation and
-the Worker record (present, absent, or not usable and to be rewritten).
-After confirmation (`--yes` skips it) it:
+1. Authorizes the Nibfin App when there is no usable token.
+2. Reads the installation from the Nibfin Worker
+   (`GET /installed?account=<login>`).
+3. When the App is not installed, opens its install page
+   (`https://github.com/apps/nibfin/installations/new`): choose the account,
+   choose the repositories, then Install.
+4. Waits for the installation: it reads the Worker every 3 seconds, for up to
+   15 minutes, and shows "waiting for you to install the App". A failed read
+   does not end the wait. On the time limit, or Ctrl-C in a terminal (which
+   stops only the wait; a second Ctrl-C stops setup), the install item stays
+   "install page opened" and is not confirmed: finish installing and run
+   `gh nibfin setup` again. In the Dashboard, a request that ends during the
+   wait ends setup as `cancelled`.
 
-1. Pulls the latest attested Nibfin image ("latest" as defined under
-   [Release build](#release-build); by digest, as `init` pins it)
-   when it is not in local storage and starts one idle container,
-   `nibfin-setup-<owner id>`, on this host's Podman. Every wrangler step runs
-   in it with `podman exec`, and it is removed at the end, on failure and on
-   cancel; a container a crash left is replaced by the next run. A stopped
-   podman machine stops setup before any write (`machine_stopped`).
-2. Signs in to Cloudflare with `wrangler login --device` in that container:
-   open the URL it shows and approve. The sign-in lives only in the
-   container, so every run, a run again included, asks for one approval and
-   nothing is stored; its read-back item says "signed in for this run;
-   nothing stored". setup then reads the login's token with
-   `wrangler auth token --json`, keeps it in memory and uses it only for
-   Cloudflare's API. When the login sees several accounts,
-   `CLOUDFLARE_ACCOUNT_ID` must name one of them; otherwise setup stops with
-   `cloudflare_account_ambiguous` and lists them.
-   With `CLOUDFLARE_API_TOKEN` set in gh's environment (Proposal R5.92),
-   setup skips the device login: it hands the token to the container through
-   stdin into its in-memory `/nibfin-secrets` (readable by the container user
-   only; never an argument or a file on this host), each wrangler step reads
-   it from there, and setup uses it for Cloudflare's API. The plan's sign-in
-   item then says "API token from the environment; no device approval". So a
-   run again completes its Cloudflare steps unattended; the first setup still
-   needs a person to create and install the App. The token needs to edit
-   Workers scripts and read the account and its `workers.dev` subdomain;
-   Cloudflare's own error code is kept when it refuses.
-   The Cloudflare account must have a verified email address; Cloudflare
-   refuses Workers deploys on an account whose email is not verified.
-3. Creates the account's `workers.dev` subdomain when it has none, trying the
-   owner's login, then `<login>-nibfin`, then `<login>-<4 hex digits>` when a
-   name is taken.
-4. Reads the Worker `nibfin-<owner id>` (its plain-text vars and the names of
-   its secrets) and decides:
-   - A Worker that records an App (`NIBFIN_APP_CLIENT_ID`) gets a new
-     `NIBFIN_WEBHOOK_SECRET` when it has none, and is deployed again, keeping
-     its secrets, when its owner vars differ from the current owner. Then
-     setup asks the Worker's owner-only `GET /app/status` (R5.88) with the gh
-     login's token.
-   - A Worker that is absent or records no App leads to a new App, unless an
-     App of this owner exists under the default slug: no Worker holds its key,
-     so setup stops with `app_key_lost`.
-5. When a new App is needed, deploys the Worker first, before any App
-   exists: from the image's bundle (`/opt/nibfin/worker`) with
-   `wrangler deploy --no-bundle --name nibfin-<owner id>`, its owner vars
-   `NIBFIN_OWNER`, `NIBFIN_OWNER_ID` and `NIBFIN_OWNER_TYPE` (plus the
-   `NIBFIN_APP_CLIENT_ID` and `NIBFIN_APP_SLUG` a Worker already records) and
-   no secrets. A Cloudflare account that refuses Workers deploys, for example
-   one whose email address is not verified (Cloudflare code 10034), stops
-   setup here with `worker_deploy_failed`, Cloudflare's reason and "No App
-   was created": fix it and run setup again; nothing needs deleting.
-6. Creates the App: a page on `http://localhost:<port>`
-   posts the App manifest to GitHub's create page
-   (`https://github.com/settings/apps/new`, or the organization's), you click
-   Create GitHub App once, and GitHub redirects to the local callback, which
-   accepts only its random `state`, once. The code is converted at once with
-   `POST /app-manifests/{code}/conversions`. The App is called
-   `Nibfin <login>` (`Nibfin <id>` when that is longer than 34 characters),
-   is public, sends its webhook to `<Worker URL>/webhook` and asks for
-   Contents, Issues, Pull requests, Workflows, Actions and Commit statuses
-   read and write; Checks, Metadata and Administration read; and the events
-   `issues`, `issue_comment`, `pull_request`, `pull_request_review`, `push`,
-   `workflow_run`, `check_suite`, `status` and `issue_dependencies`.
-7. Deploys the Worker again right after the conversion, with the owner vars,
-   the new App's `NIBFIN_APP_CLIENT_ID` and `NIBFIN_APP_SLUG`, and both
-   secrets in the same deployment. When that deploy fails, it is retried
-   once at once, while the key is still in memory. The private key and the webhook secret
-   pass from memory through `podman exec`'s stdin into a file on the
-   container's tmpfs that wrangler's `--secrets-file` reads and that is
-   removed right after. They are never in an argument, printed, logged or
-   written to this host (R1.17).
-8. Opens the App's install page: choose All repositories and click Install.
-9. Once the Worker is ready, records it in the caller's secret gist (below).
-   When setup stops before that, for example with `app_key_lost`, the record
-   is not written.
-10. After the record, waits for the installation: every 3 seconds it reads
-    the Worker's owner `GET /app/status` with the gh login, for up to 15
-    minutes, and shows "waiting for you to install the App". A failed read
-    does not end the wait. The wait ends when the Worker reports the App as
-    installed: on All repositories the install item reads "installed on all
-    repositories"; on selected repositories it is confirmed with a note that
-    Nibfin expects All repositories and where to change the installation's
-    Repository access (R5.82). On the time limit, or Ctrl-C in a terminal
-    (which stops only the wait; a second Ctrl-C stops setup), the install
-    item stays "install page opened" and is not confirmed, with "finish
-    installing the App at … then run gh nibfin setup again". In the
-    Dashboard, a request that ends during the wait ends setup as `cancelled`.
+The read-back reports the `account` (login and type), the `installation` (id and
+`repository_selection`), the `repositories` it covers (`all`, or the names of
+the selected ones, read from GitHub, at most 300, with `complete` false when
+there are more) and, when the installation has not accepted some of the App's
+permissions or events, `pending` with the `accept_url` where its admin accepts
+them; a note says the same. The result never holds a token. Errors keep their
+cause: `auth_unavailable` (the authorization), `github_api_failed` (GitHub) and
+`worker_error` (the Worker's answer).
 
-A run again leaves what is in place as it is, and the read-back reports each
-such item as "No change needed":
+In the Dashboard, the Runner view's "Nibfin App" card opens setup in the
+operation dialog. The authorization and the install page show as steps with
+their URL and code.
 
-- When the Worker's key is usable, a webhook URL or secret that differs from
-  the Worker's, or a secret the App lacks, is set by the Worker's
-  `POST /app/sync` (item "updated"). When GitHub hides the App's secret
-  (`hidden`), no difference can be seen, so setup syncs anyway; that writes
-  the values the App already has, and the item stays "No change needed".
-- An App that is not installed gets its install page again, and setup waits
-  for the installation as in step 10.
-- A Worker without a usable key (`missing`, `invalid` or `rejected`) cannot
-  get it back. When the recorded App still exists, setup stops with
-  `app_key_lost`, the App's settings link and the advice to delete the App
-  (Advanced → Delete GitHub App) and run setup again.
+### Authorization
 
-`NIBFIN_APP_SLUG` is the only state setup adds: the gh login cannot list the
-owner's Apps and `/app/status` does not report the slug. setup uses it only
-after `GET /apps/<slug>` returns the recorded client id. When it does not (a
-404, a 403 or another client id), the App may have been renamed or deleted,
-so setup never opens an install link from that slug and never takes it as
-proof that the App is gone: with a usable key, the install item is not
-confirmed and points to the App settings list
-(`https://github.com/settings/apps`, or the organization's); with an
-unusable key, setup names the recorded App (client id and last known slug)
-before it opens the create page. If that App still exists under another
-name, close the create page without clicking Create, delete that App, and
-run setup again. An App renamed on the create page whose Worker was lost
-later cannot be recognized either; the same advice applies.
+The Nibfin Worker answers for an account only to a user token of the Nibfin App,
+so gh nibfin authorizes the App for your account with GitHub's device flow: it
+shows a code and opens GitHub's device page, where you enter it. Authorize as
+the account gh is signed in as; another account is refused with
+`auth_unavailable` and nothing is stored. The token can do only what the App
+may do, and your gh login token is never sent to the Nibfin Worker.
 
-The result has `app` (the client id, and the slug and settings URL once
-verified), `workerUrl`, `record` (`gist`: the record gist's URL), `items` and
-`notes`; never a key, a secret or a token. Errors keep their cause: `cloudflare_login_failed` (wrangler's login
-or token read), `cloudflare_api_failed` (with Cloudflare's own code),
-`app_manifest_failed` (the callback or the conversion), `worker_deploy_failed`
-(with wrangler's error output), `worker_error` (with the Worker's code, such
-as `NOT_OWNER` or `NOT_ADMIN`) and `app_key_lost`. A deploy that fails before the App
-is created says that no App was created. Only when the deploy right after a
-new App was created fails twice does setup say to delete that App, whose key
-then exists nowhere.
-
-In the Dashboard, the Runner view's "Nibfin App and Worker" card opens setup
-in the operation dialog. Its Cloudflare sign-in and its GitHub pages (the
-create page and the install page) show as steps with their URL and code.
-
-### The Worker record
-
-setup records where the owner's Worker is in one secret gist of the gh login
-(Proposal R5.89), so `init` and the other commands find it with the gh login
-alone instead of a Cloudflare sign-in. The gist has the description
-`Nibfin Worker record (gh nibfin setup; no secrets)` and one file per owner,
-`nibfin-worker-<owner id>.json`, so `setup` and `setup --org` share it and an
-update of one owner's file leaves the others as they are. A file holds:
-
-```json
-{
-  "version": 1,
-  "owner": { "login": "octo", "id": 42, "type": "User" },
-  "workerUrl": "https://nibfin-42.octo.workers.dev",
-  "app": { "slug": "nibfin-octo", "id": 9, "clientId": "Iv23..." }
-}
-```
-
-`app.slug` and `app.id` are written only when verified: from the manifest
-conversion, from the Worker's `/app/status`, or from `GET /apps/<slug>` with
-the same client id. The record never holds the App's private key, the webhook
-secret, a host key or a token (R1.17). A secret gist is unlisted but readable
-by anyone with its link; everything in it is a public identifier.
-
-setup finds the gist by listing `GET /gists?per_page=100&page=N` until a short
-page, keeping the gh user's own secret gists with that description; with more
-than one, the oldest is used and the read-back names the others in a note. The
-first run creates the gist once with `POST /gists` (`public: false`), not
-retried, so a lost answer never leaves two gists; the next run finds the gist
-GitHub created. A run again writes nothing when the owner's file already
-holds the same record ("No change needed") and otherwise updates that one
-file with `PATCH /gists/{id}` ("updated"). A write refused with 403 or 404 is
-`scope_missing` with `gh auth refresh -s gist`. Deleting the gist is safe: the
-next `setup` writes it again; until then `init` stops with `worker_missing`.
+The token pair is kept in `nibfin/auth/<gh user id>.json` under your user
+configuration directory (`~/.config` on Linux, `~/Library/Application
+Support` on macOS, `%AppData%` on Windows), with mode 0600 in a directory with
+mode 0700. The access token is refreshed when it is about to expire. When it
+can no longer be refreshed, or GitHub or the Worker refuses it, the code is
+shown again. A command that cannot ask you stops with `auth_unavailable`,
+"authorization needed".
 
 ## Init
 
@@ -296,38 +168,15 @@ Nibfin relies on (Proposal R5.35–R5.37, R5.87, R5.89). It writes no file,
 Secret or variable and installs no Runner.
 
 It works only with repositories on github.com, where the Nibfin App and Worker
-exist; on another host it stops with `invalid_argument`. It needs
-`gh nibfin setup` first: init reads the current gh user (`GET /user`) and
-`GET /apps/<default slug>`, the slug of the App name `setup` proposes
-(`Nibfin <login>`, lowercase with hyphens). Unless that App exists and the user
-owns it (a 404 or 403, or an App of another owner), init stops with
-`worker_missing` and the advice to run `gh nibfin setup`; any other GitHub
-error stops it with its code. All of these stop before anything is confirmed or
-written. An App renamed on the create page or later is not recognised.
+exist; on another host it stops with `invalid_argument`. In this build init
+stops while it plans, before anything is read from the repository or written,
+with `worker_missing`: "init does not work with the shared Nibfin Worker
+in this build yet; it moves in the next release. gh nibfin setup installs the
+Nibfin App now."
 
-init finds the Worker while it plans, before anything is confirmed: it reads the
-owner's record from the gh user's secret gist
-(see [The Worker record](#the-worker-record)) with the gh login. It pulls no
-image, starts no container and signs in to Cloudflare nowhere (R5.36), so it
-runs unattended with `--yes` and from the Dashboard alike. A gh login whose
-`X-OAuth-Scopes` lacks `gist` stops with `scope_missing` and
-`gh auth refresh -s gist`. Without a record (no gist, or no file for the
-account), init stops with `worker_missing` and the advice to run
-`gh nibfin setup` first, which writes it; a record that cannot be used (bad
-JSON, unknown fields, another owner, or a Worker URL other than
-`https://nibfin-<user id>.<subdomain>.workers.dev`) stops the same way and
-names the gist. Nothing is written before the Worker is found. An account set
-up before the record existed gets the record by running `setup` again.
+What init does once it can reach the Worker:
 
-The plan lists the Worker, found with its URL (`[no change]`), the
-registration (checked when init applies, `[after start]`) and, for an admin
-of the repository, the repository settings below and the old workflow files.
-After confirmation (`--yes` skips it) it:
-
-1. Asks the Worker's owner-only `GET /app/status` for the App's slug (R5.88),
-   reads `GET /repos` and, when the repository is not listed, registers it with
-   `PUT /repos/{owner}/{repo}`. The gh login's token goes only to the Worker's
-   URL, never following a redirect.
+1. Registers the repository with the Nibfin Worker.
 2. As an admin, applies the repository settings below where they differ.
 3. As an admin, when any of the old Nibfin workflow files
    (`nibfin-issue.yml`, `nibfin-shared-runner.yml`, `nibfin-job.yml`,
@@ -390,21 +239,18 @@ The repository settings are:
 GitHub offers Issues "Creation allowed by: Collaborators only" only in the web
 UI, so init prints the repository's Settings link and asks you to set it there.
 
-A collaborator without admin rights on the repository gets only the Worker and
-the registration with their own Worker: init reads and changes no repository
-setting and opens no PR. The result carries
-`install.url`, `https://github.com/apps/<slug>/installations/new`, the
-collaborator's App install page, with a note asking an admin of the repository
-to install it there (R5.57). An admin of another account's repository gets the
-same link as a note, since the App reaches only repositories where it is
-installed. When the Worker reports no slug (its key is not usable, or it is an
-older Worker that does not report its App), init says why and to run
-`gh nibfin setup` instead of guessing a link.
+A collaborator without admin rights on the repository gets only the
+registration: init reads and changes no repository setting and opens no PR. The
+result carries `install.url`,
+`https://github.com/apps/nibfin/installations/new`, the App's install page,
+with a note asking an admin of the repository to install it there (R5.57). An
+admin of another account's repository gets the same link as a note, since the
+App reaches only repositories where it is installed.
 
-The read-back confirms the Worker with its URL, the registration from
-`GET /repos` ("No change needed" when it was already listed) and, for an admin,
-the settings items and the cleanup PR or "none on <default branch>". A rerun
-reads every item as "No change needed".
+The read-back confirms the Worker with its URL, the registration ("No change
+needed" when it was already listed) and, for an admin, the settings items and
+the cleanup PR or "none on <default branch>". A rerun reads every item as "No
+change needed".
 The result has `repo`, `workerUrl`, `registered`, `admin`, `install` when
 present, `cleanupPr` when the PR is open, the settings keys for an admin,
 `items` and `notes`; never a token.
@@ -412,78 +258,29 @@ present, `cleanupPr` when the PR is open, the settings keys for an admin,
 ## Upgrade
 
 `gh nibfin upgrade [-R OWNER/REPO] [--yes]` takes no version: it moves this
-host's nibfin-host and the Workers you own to the latest attested image
-(Proposal R5.38–R5.40, R5.93). In a release build "latest" is the image digest
-that release pins and the Worker built from it (R8.7); see
-[Release build](#release-build). It changes no repository; a given `-R` only gets
-a plan note.
+host's nibfin-host to the latest attested image (Proposal R5.38, R5.93). In a
+release build "latest" is the image digest that release pins (R8.7); see
+[Release build](#release-build). It changes no repository and deploys no
+Worker; a given `-R` only gets a plan note.
 
-It has something to upgrade when this host runs nibfin-host for the gh user,
-when the user's own Nibfin App exists, or when the caller's secret gist holds
-any Nibfin Worker record file, usable or not (only `setup` and `setup --org`
-write one, so an organization admin without a personal setup or a host can
-upgrade too). In that order; the first that holds decides. With none of them it
-stops with `worker_missing` and the advice to run `gh nibfin setup` or
-`gh nibfin runner add` first. When it has to read the gists to decide and cannot,
-it stops with that error's code before anything is written; a login without the
-`gist` scope gets `scope_missing` and `gh auth refresh -s gist`.
+Without a nibfin-host of the gh user on this host, or with one `runner remove`
+took to 0 slots, it stops before anything is written with
+`worker_missing`: "upgrade without a nibfin-host on this machine does not work with the shared Nibfin Worker
+in this build yet; it moves in the next release. gh nibfin setup installs the
+Nibfin App now."
 
-The plan reads the latest image and the nibfin-core commit it was built from, then:
+The plan reads the latest image and plans nibfin-host: `settings.json` gets the
+new `image`, keeping every provider, slot count, `model`, `scripted` slot,
+the verification slot count (`verificationSlots`) and `limits`; the quadlet unit
+is rewritten when it differs; and the service is restarted when its container
+runs another image or anything changed. The restart waits until nibfin-host runs
+no job (it reads `nibfin host status --follow`; no timer), pulls the image
+again if a job's cleanup removed it, then restarts; running jobs keep their
+image. This build does not check the permissions the Nibfin App's installation
+has yet to accept; `gh nibfin setup` shows them.
 
-- **nibfin-host** (when this host runs it for you): `settings.json` gets the
-  new `image`, keeping every provider, slot count, `model`, `scripted` slot,
-  the verification slot count (`verificationSlots`) and `limits`; the quadlet unit is rewritten when it differs; and the service
-  is restarted when its container runs another image or anything changed. The
-  restart waits until nibfin-host runs no job (it reads `nibfin host status
-  --follow`; no timer), pulls the image again if a job's cleanup removed it,
-  then restarts; running jobs keep their image. Without nibfin-host, or with
-  one `runner remove` took to 0 slots (only its settings are left; its Worker
-  is still checked), the plan notes that `runner add` installs one, and plans
-  no host item.
-- **Workers**: the Worker this host's nibfin-host names and every Worker in
-  your gist records, once each. A record file that cannot be used gets a note
-  naming the gist and the file and is skipped. upgrade reads each Worker's
-  `GET /live` `build` (no credential) and compares it with the image's
-  commit; a missing or `null` build counts as behind. Then `GET /app/status`
-  with the gh login decides who you are to it: its owner (an admin, for an
-  organization) gets the item `worker:<owner id>` to redeploy it from the
-  image with its vars and secrets kept (`wrangler deploy` without a secrets
-  file), only when it is behind; a member (403 `NOT_OWNER` or `NOT_ADMIN`)
-  gets a note to ask the owner or an admin to run upgrade, and nothing on the
-  Worker changes. upgrade never creates a Worker: one missing from the
-  Cloudflare account stops with `worker_missing`.
-- **Cloudflare**: only a redeploy signs in, in one idle container
-  `nibfin-upgrade-<user id>` started from the image and removed at the end.
-  With `CLOUDFLARE_API_TOKEN` set its API token is used with no device
-  approval, as in [Setup](#setup); otherwise one device approval.
-  `CLOUDFLARE_ACCOUNT_ID` picks the account when the login sees several.
-- **Permissions** (owner or admin only): what this version's App asks for
-  (the permissions and events `setup` creates the App with) is compared with
-  the App (`GET /apps/{slug}`, public) and with what the installation
-  approved (`/app/status` `permissions` and `events`). A permission is
-  satisfied by an equal or higher level. When the App lacks one, a manual
-  item names it and prints the App's settings page
-  (`…/settings/apps/<slug>/permissions`): tick it under Permissions & events
-  and save; GitHub has no API for this. When only the installation has not
-  approved it, the manual item prints the installed-Apps page
-  (`https://github.com/settings/installations`, or the organization's) to
-  accept the new permissions. The two items carry the codes
-  `app_permissions_missing` and `installation_not_approved` and a next step
-  (`blocked` in `--json`). Manual items are read back as not confirmed
-  until done, and make upgrade exit with `not_applied`; they write nothing.
-  What a side does not report is a note.
-
-The image is pulled only when nibfin-host is installed or a Worker is
-redeployed. A plan with nothing to apply writes nothing. The read-back checks
-the image, nibfin-host's settings, unit, service and running image, each
-redeployed Worker's `/live` `build`, and the permissions again. Cloudflare can
-answer with the old build for a while after a deploy, so a redeployed Worker's
-`/live` is repeated until it reports the image's commit, for up to 3 minutes
-shared by all redeployed Workers; only then is it `not_applied`. A redeploy
-asks Cloudflare to move the Worker's Durable Object, which answers `/live`, to
-the new code within 30 seconds instead of its 5-minute default. The
-permissions are compared after that. The result lists each Worker's URL, build
-and whether you own it, and the links printed; it holds no token or key.
+A plan with nothing to apply writes nothing. The read-back checks the image and
+nibfin-host's settings, unit, service and running image.
 
 ## Runners
 
@@ -553,29 +350,17 @@ restart to apply the slots; running job containers keep running). A Podman
 without a Quadlet generator stops it before any write with
 `unsupported_host`: install or upgrade Podman (Quadlet needs cgroup v2).
 
-The host registers with the Nibfin Worker with `POST /hosts` and the gh token
-under the name `<host name>-<hash of the machine id>`; the key the Worker
-returns is written from stdin into `host-key` and never appears in an
-argument, output or result. A key the Worker refuses (`GET /status` 401) is
-registered again. The Worker is found without a Cloudflare sign-in:
+In this build registering a host does not work with the shared Nibfin Worker
+yet: `runner add`, with or without `--org` and `--worker`, stops while it plans,
+before any write, with
+`worker_missing`: "runner add does not work with the shared Nibfin Worker
+in this build yet; it moves in the next release. gh nibfin setup installs the
+Nibfin App now."
+`--worker` without `--org` or `--code` is `invalid_argument`. `runner remove`
+that leaves the slot count unchanged still works; one that would take the last
+slots stops the same way, since it revokes the host key.
 
-- this host's `settings.json` names it (only a URL of the form
-  `https://nibfin-<owner id>.<subdomain>.workers.dev` is used);
-- otherwise your own record in your secret gist
-  ([The Worker record](#the-worker-record));
-- with `--org ORG`, the organization's Worker, which accepts active members of
-  ORG: your own record for ORG (an admin who ran `setup --org`), else
-  `--worker URL`, which must be `https://nibfin-<ORG id>.<subdomain>.workers.dev`
-  and is checked before any request, else this host's settings. Without them
-  it stops with `worker_missing`: ask an admin of ORG for the Worker URL. A
-  member gives `--worker` once; it is kept in `settings.json` and reused.
-  A caller who is not an active member gets `not_org_member`. `--worker`
-  without `--org` is `invalid_argument`.
-
-Another Worker than the one this host's nibfin-host is registered with is
-refused with `invalid_argument` while it has slots or a host key: remove its
-Runners first (`runner remove` down to 0 revokes and deletes the key), then
-add them with the other Worker. On a first install
+On a first install
 on a WSL podman machine, which cannot apply per-container limits,
 `settings.json` gets `"limits": {"enabled": false}`; an existing `limits` is
 never changed. The command only advises, and writes nothing, about the
@@ -649,10 +434,10 @@ the same operation.
 
 ### The owner's commands
 
-They act on your own Nibfin Worker, or with `--org` on the Worker of an
-organization you are an active admin of (`not_org_admin` otherwise), found in
-the record in your secret gist (`worker_missing` without one). A Worker too
-old for them is reported; run `gh nibfin upgrade`.
+In this build they do not work with the shared Nibfin Worker yet: each stops
+while it plans, before any write, with `worker_missing` and "it moves in the
+next release". With `--org`, an organization you are not an active admin of is
+`not_org_admin`.
 
 - `host code` creates a registration code and shows it with its expiry and the
   operator's command line. The code works once, within one hour. It is shown
@@ -670,7 +455,8 @@ old for them is reported; run `gh nibfin upgrade`.
 ### Hosting another Worker
 
 `gh nibfin runner add --worker URL --code CODE` connects your installed
-nibfin-host to the code's Worker. Add this host first with
+nibfin-host to the code's Worker. In this build it stops with the same
+`worker_missing` message before any write. Add this host first with
 `gh nibfin runner add <claude|codex>` (`no_runners` otherwise); a stopped
 podman machine stops with `machine_stopped`. It takes no provider, `--org`,
 `--verification-slots` or `--count` other than the default, and refuses a URL
@@ -834,33 +620,23 @@ one of three states (`nibfin.host`):
   the nibfin-host read failed. `nibfin.hostError` gives the error with its
   code. An unknown host is never reported as one without nibfin-host.
 
-The state picks where the Worker data comes from (`nibfin.source`):
+The Worker is the shared one whose URL is built into gh nibfin. The state picks
+the source (`nibfin.source`):
 
-- **`host`**, for a `present` host. The Worker this host's nibfin-host
-  settings name is read with its host key (`GET /status`: the hosts, the queue
-  with its jobs, the job records of the last 24 hours and the diagnostics) and
-  with your gh token (`GET /repos`: the registered repositories). The host key
-  is read into memory only, sent only to that Worker's URL and never printed.
-- **`gist`**, otherwise. Every Worker in your record gist is read without a
-  host key: `GET /live` for the queue and the hosts online, and `GET /repos`.
-  Job records, the queued and running jobs and the diagnostics are not read;
-  `nibfin.note` says why: "this machine has no nibfin-host yet; run gh nibfin
-  runner add to see the job records, the queued and running jobs and the
-  Worker's diagnostics" for an absent host, or that this machine's nibfin-host
-  could not be read, with the error, for an unknown one. When the gh user
-  cannot be read, the host is `unknown` and no Worker is read.
+- **`host`**, for a `present` host. In this build the Worker's hosts, queue,
+  jobs, job records, diagnostics and registered repositories cannot be read:
+  `queueError`, `statusError` and `reposError` say so with `worker_missing`.
+- **`gist`**, otherwise (the value keeps its name for the format). The queue and
+  the hosts online are read with `GET /live`, without a credential.
+  Registrations are not read (`reposError`), nor are job records, the queued
+  and running jobs and the diagnostics; `nibfin.note` says why: "this machine
+  has no nibfin-host yet; run gh nibfin runner add to see the job records, the
+  queued and running jobs and the Worker's diagnostics" for an absent host, or
+  that this machine's nibfin-host could not be read, with the error, for an
+  unknown one. When the gh user cannot be read, the host is `unknown` and
+  `nibfin.error` says why.
 
-When there is no Worker to read, `nibfin.error` says what is missing and the
-rest of the report is still printed. Without `setup` for your gh account (no
-Nibfin App), without nibfin-host and without a record it is `worker_missing`:
-"this gh account has no Nibfin App and no Worker record; run gh nibfin setup
-or gh nibfin runner add first" (under `--profile` it names the profile). After
-`setup`, a gist without a record is "no Nibfin Worker record in your gists;
-run gh nibfin setup". A GitHub error while reading the gist, such as a gh login
-without the `gist` scope, and a record that is not valid are reported there
-too.
-
-Status never signs in to Cloudflare.
+status asks for no authorization.
 
 The report holds:
 
@@ -938,7 +714,7 @@ Worker https://nibfin-42.octo.workers.dev (octo)
 
 `jobs` is `[]` for an empty queue. It is absent on the gist source, after a
 failed `GET /status` (`queueError` and `statusError` say why) and from a Worker
-built before the list, which `gh nibfin upgrade` redeploys; the counts are then
+built before the list; the counts are then
 shown without an error and nothing says that the queue is empty. A job or
 diagnostic with a field that is not valid is left out and counted in
 `jobsError` (`worker_error`); the job records and each Issue's jobs are not
@@ -1030,7 +806,7 @@ What the views show comes from `status` (see
 - the Repositories view shows whether the repository is registered and three
   lights: Nibfin runs (the last job's result), Image (nibfin-host's image
   against the latest; a release build's latest is its pinned image) and Worker connection (nibfin-host's link, or whether
-  the gist's Worker answered). It offers `init` with the repository filled in,
+  the Nibfin Worker answered). It offers `init` with the repository filled in,
   through the operation dialog, and shows a dependency graph of its open
   Issues: each points to its blockers, including closed ones and those in
   other repositories. Search and stage, paused, pending and blocked filters
@@ -1108,7 +884,7 @@ also for `localhost`), and an `Origin` header, when present, must be exactly
   state; `noChange` marks an item already in place, which nothing applies;
   `afterStart` marks an item whose target or state is only known while the
   plan applies: after the machine starts (such as the slots `runner add`
-  chooses), after `setup`'s Cloudflare sign-in, or once `init` registers the
+  chooses), after `setup`'s authorization, or once `init` registers the
   repository. The dialog marks it "Known
   during apply". A step may also carry `blocked: {"code", "next"}`: a change
   this session does not apply, because only a person can (`upgrade`'s App
