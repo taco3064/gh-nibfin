@@ -32,7 +32,7 @@ For each installation of the Nibfin App:
 | What was read of each repository's offline limit | Until the repository leaves the installation or the App is removed |
 | The App's bot account and whether the installation is suspended | Until the App is removed |
 | Projects and their Proposals: the project's name and repositories, every version of its Proposal with each version's editor (GitHub id and login), the time and the changed ids | Until the App is removed. A project that loses its last repository is kept, but nobody can read it any more; it is deleted with the App |
-| Station command records from Nibfin MCP: the command, its value, the station, the user who issued it, the times and the result | 24 hours. Only the person who issued the command reads it. Removed with the App at the latest |
+| Station command records from Nibfin MCP: the command, its value, the station, the user who issued it, the times and the result (the `gh nibfin` preview or read-back, at most 64 KiB). Only a station with the MCP command relay creates such records | 24 hours. Only the person who issued the command reads it. Removed with the App at the latest |
 | Daily counts (below) | 400 days, also after the App is removed |
 
 The Worker also keeps the bookkeeping of its queue.
