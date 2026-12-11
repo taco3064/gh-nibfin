@@ -127,7 +127,7 @@ func (w *world) serve(r *http.Request) (*http.Response, error) {
 		return reply(200, map[string]any{"total_count": max(w.total, len(w.repos)), "repositories": page})
 	case r.URL.Host == strings.TrimPrefix(nibfinapp.Current().WorkerURL, "https://") && r.URL.Path == "/installed":
 		return w.installation(r)
-	case w.api != nil && r.URL.Host == strings.TrimPrefix(nibfinapp.Current().WorkerURL, "https://") && strings.HasPrefix(r.URL.Path, "/installations"):
+	case w.api != nil && r.URL.Host == strings.TrimPrefix(nibfinapp.Current().WorkerURL, "https://") && (strings.HasPrefix(r.URL.Path, "/installations") || r.URL.Path == "/exclusion"):
 		if r.Body == nil {
 			r.Body = http.NoBody
 		}

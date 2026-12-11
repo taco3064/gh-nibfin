@@ -29,6 +29,11 @@ type ResumeParams struct {
 	// Reply is a decision in the person's own words, posted as written; ""
 	// is none.
 	Reply string `json:"reply,omitempty"`
+	// Terminal and Interact are how an Option or Reply authorizes the
+	// Nibfin App when there is no usable token; at most one is set. Neither
+	// is serialised.
+	Terminal *Terminal  `json:"-"`
+	Interact Interactor `json:"-"`
 }
 
 // Resume is the entry point of resume: it removes the pause and pending
@@ -39,5 +44,5 @@ func Resume(p ResumeParams) Operation {
 	if p.Option == 0 && p.Reply == "" {
 		return l
 	}
-	return &decisionOp{label: l, option: p.Option, reply: p.Reply}
+	return &decisionOp{label: l, option: p.Option, reply: p.Reply, io: AuthIO{Terminal: p.Terminal, Interact: p.Interact}}
 }

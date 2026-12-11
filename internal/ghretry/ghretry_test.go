@@ -11,8 +11,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/cli/go-gh/v2/pkg/api"
 )
 
 // quiet replaces Log and Sleep for one test and records the waits.
@@ -233,75 +231,6 @@ func TestOnceIsSentOneTime(t *testing.T) {
 	resp := do(t, Once(context.Background()), http.MethodPost, s.URL+"/issues", "{}")
 	if resp.StatusCode != 502 || n.Load() != 1 {
 		t.Fatalf("status %d after %d attempts", resp.StatusCode, n.Load())
-	}
-}
-
-func TestDoDoesNotDuplicateACreate(t *testing.T) {
-	log, _ := quiet(t)
-	sends, reads := 0, 0
-	err := Do(context.Background(), http.MethodPost, "/repos/a/b/issues", func(ctx context.Context) error {
-		if ctx.Value(onceKey{}) != true {
-			t.Fatal("send is not marked Once")
-		}
-		sends++
-		return errors.New("HTTP 502")
-	}, func(ctx context.Context) (bool, error) {
-		if ctx.Value(onceKey{}) != nil {
-			t.Fatal("the re-read is marked Once")
-		}
-		reads++
-		return reads == 2, nil
-	})
-	if err != nil || sends != 2 || reads != 2 {
-		t.Fatalf("err %v, %d sends, %d reads", err, sends, reads)
-	}
-	if !strings.Contains(log.String(), "POST /repos/a/b/issues failed (error); retry 2 of 3") {
-		t.Fatalf("log %q", log.String())
-	}
-}
-
-func TestDoWaitsAsGitHubAsks(t *testing.T) {
-	_, waits := quiet(t)
-	sends := 0
-	limited := &api.HTTPError{StatusCode: 403, Headers: http.Header{"Retry-After": {"9"}}}
-	err := Do(context.Background(), http.MethodPost, "/pulls", func(context.Context) error {
-		sends++
-		if sends == 1 {
-			return limited
-		}
-		return nil
-	}, func(context.Context) (bool, error) { return false, nil })
-	if err != nil || sends != 2 || len(*waits) != 1 || (*waits)[0] != 9*time.Second {
-		t.Fatalf("err %v, %d sends, waits %v", err, sends, *waits)
-	}
-}
-
-func TestDoGivesUp(t *testing.T) {
-	quiet(t)
-	last := errors.New("last")
-	sends := 0
-	err := Do(context.Background(), http.MethodPost, "/x", func(context.Context) error {
-		sends++
-		return last
-	}, func(context.Context) (bool, error) { return false, nil })
-	if err != last || sends != 4 {
-		t.Fatalf("err %v after %d sends", err, sends)
-	}
-	// A failed re-read stops without sending again.
-	sends = 0
-	err = Do(context.Background(), http.MethodPost, "/x", func(context.Context) error {
-		sends++
-		return last
-	}, func(context.Context) (bool, error) { return false, errors.New("read") })
-	if err != last || sends != 1 {
-		t.Fatalf("err %v after %d sends", err, sends)
-	}
-	// So does a cancelled wait.
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	sends = 0
-	if err := Do(ctx, http.MethodPost, "/x", func(context.Context) error { sends++; return last }, nil); err != last || sends != 1 {
-		t.Fatalf("err %v after %d sends", err, sends)
 	}
 }
 

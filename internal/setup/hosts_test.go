@@ -33,6 +33,10 @@ func (a *hostAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			key = "hk-code"
 		}
 		reply(201, map[string]string{"host": "box", "key": key})
+	case "GET /exclusion":
+		reply(200, map[string]any{"url": "https://github.com/acme/app/issues/3", "pending": true, "state": "needs-person", "you": map[string]any{"login": "Octo"}})
+	case "POST /exclusion":
+		reply(200, map[string]any{"written": true, "read_back": map[string]any{"decision": map[string]any{"confirmed": true}, "labels": map[string]any{"confirmed": true}}})
 	case "GET /installations/5/status":
 		reply(403, map[string]string{"code": "HOST_NOT_ALLOWED"})
 	case "DELETE /installations/5/hosts/self":
@@ -87,6 +91,19 @@ func TestHostSide(t *testing.T) {
 	want := []string{"GET /installations Bearer ghu_1", "POST /installations/5/hosts Bearer ghu_1", "POST /installations/5/hosts ", "GET /installations/5/status Bearer hk-code", "DELETE /installations/5/hosts/self Bearer hk-code"}
 	if strings.Join(api.calls, ";") != strings.Join(want, ";") {
 		t.Errorf("calls %q", api.calls)
+	}
+
+	// The exclusion routes take the App user token, never a host key, and
+	// nothing without one.
+	api.calls = nil
+	if e, err := (HostSide{}).ReadExclusion(ctx, op.AuthIO{}, "acme/app", 3); err != nil || e.State != op.ExclusionNeedsPerson {
+		t.Errorf("exclusion %+v %v", e, err)
+	}
+	if a, err := (HostSide{}).AnswerExclusion(ctx, op.AuthIO{}, op.ExclusionReply{Repo: "acme/app", Issue: 3, Ref: "r", Option: 1}); err != nil || !a.ReadBack.Labels.Confirmed {
+		t.Errorf("answer %+v %v", a, err)
+	}
+	if got := strings.Join(api.calls, ";"); got != "GET /exclusion Bearer ghu_1;POST /exclusion Bearer ghu_1" {
+		t.Errorf("calls %q", got)
 	}
 
 	newGitHub = func() (RESTClient, error) { return nil, op.Errorf(op.CodeAuthUnavailable, "no") }

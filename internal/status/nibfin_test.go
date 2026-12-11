@@ -3,6 +3,7 @@ package status
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"slices"
@@ -54,6 +55,17 @@ type fakeWorker struct {
 	listErr       error
 	buildErr      error
 	keys          []string
+	// exclusions are the exclusion states by OWNER/REPO#N; an Issue without
+	// one has no pending label. exclusionReads are those asked for.
+	exclusions     map[string]op.Exclusion
+	exclusionErr   error
+	exclusionReads []string
+}
+
+func (w *fakeWorker) Exclusion(_ context.Context, repo string, issue int) (op.Exclusion, error) {
+	key := fmt.Sprintf("%s#%d", repo, issue)
+	w.exclusionReads = append(w.exclusionReads, key)
+	return w.exclusions[key], w.exclusionErr
 }
 
 func (w *fakeWorker) URL() string { return w.url }

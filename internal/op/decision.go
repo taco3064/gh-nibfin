@@ -2,46 +2,16 @@ package op
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
-
-	"github.com/cli/go-gh/v2/pkg/api"
-
-	"github.com/taco3064/gh-nibfin/internal/ghretry"
-	"github.com/taco3064/gh-nibfin/internal/repair"
 )
 
-// decisionAPI is the part of the REST API resume --option and --reply use,
-// with the current gh login.
-type decisionAPI interface {
-	User(ctx context.Context) (ghUser, error)
-	// Get reads one REST path into v.
-	Get(ctx context.Context, path string, v any) error
-	// CreateCommentID comments once (R4.38) and returns the comment's id.
-	CreateCommentID(ctx context.Context, repo string, number int, body string) (int64, error)
-}
-
-// newDecisionAPI returns the REST client of host; tests replace it.
-var newDecisionAPI = func(host string) (decisionAPI, error) {
-	c, err := api.NewRESTClient(api.ClientOptions{Host: host, Transport: ghretry.Transport(nil)})
-	if err != nil {
-		return nil, Errorf(CodeAuthUnavailable, "no gh login for %s: %v", host, err)
-	}
-	return restGitHub{c}, nil
-}
-
-func (g restGitHub) Get(ctx context.Context, path string, v any) error {
-	return g.c.DoWithContext(ctx, http.MethodGet, path, nil, v)
-}
-
-// decisionBody is the decision comment for option n: Core's marker line
-// and one fixed sentence. It quotes nothing from the record.
-func decisionBody(n int) string {
-	return repair.FormatDecision(n) + "\nChose option " + strconv.Itoa(n) + "."
-}
+// exclusionHost is the only GitHub host with the Nibfin Worker.
+const exclusionHost = "github.com"
 
 // replyBody is the comment a reply posts: the text trimmed as JavaScript
 // trims, inner line endings as given.
@@ -49,70 +19,27 @@ func replyBody(reply string) string {
 	return strings.TrimFunc(reply, func(r rune) bool { return unicode.IsSpace(r) || r == 0xFEFF })
 }
 
-// decisionOp is resume --option N or --reply TEXT: it answers the repair
-// record that covers the Issue's stop with a decision comment (R4.51,
-// R9.54), then removes pause and pending as resume does. --option N writes
-// the marked decision for option N, which Core maps to that option;
-// --reply writes the person's own words as one ordinary comment without a
-// marker, which Core hands to Shape as written.
-type decisionOp struct {
-	label  *labelOp
-	option int
-	// reply is --reply as given; "" for --option.
-	reply string
+var (
+	markedDecision = regexp.MustCompile(`^<!-- nibfin:decision option=([1-9][0-9]*) -->$`)
+	bareDecision   = regexp.MustCompile(`^[1-9][0-9]*$`)
+)
 
-	// Resolved by Plan.
-	planned bool
-	ref     issueRef
-	url     string
-	api     decisionAPI
-	user    ghUser
-	record  repair.Report
-	// body is the comment the decision posts.
-	body string
-	// skip is the current user's own comment that already is the planned
-	// decision and the newest decision candidate after the record; 0 when
-	// the comment is written.
-	skip int64
-	// expect is the decision comment the read-back looks for: the one
-	// Apply wrote, or skip.
-	expect int64
-}
-
-func (d *decisionOp) issuePath() string {
-	return fmt.Sprintf("repos/%s/%s/issues/%d", d.ref.Owner, d.ref.Name, d.ref.Number)
-}
-
-func (d *decisionOp) repo() string { return d.ref.Host + "/" + d.ref.Owner + "/" + d.ref.Name }
-
-// flag is the flag that gives the decision.
-func (d *decisionOp) flag() string {
-	if d.reply != "" {
-		return "--reply"
+// replyOption is the option Core reads a reply as: a reply that is only a
+// number, or one that starts with the decision marker. 0 is the person's own
+// words.
+func replyOption(body string) int {
+	first, _, _ := strings.Cut(body, "\n")
+	v := ""
+	if m := markedDecision.FindStringSubmatch(replyBody(first)); m != nil {
+		v = m[1]
+	} else if bareDecision.MatchString(body) {
+		v = body
 	}
-	return "--option"
-}
-
-// matches reports whether comment c, whose option ParseDecision read as
-// option, is the current user's planned decision: the same option for
-// --option, the same text (line endings aside) for --reply.
-func (d *decisionOp) matches(c repair.Comment, option int) bool {
-	if c.AuthorID != d.user.ID {
-		return false
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return 0
 	}
-	if d.reply != "" {
-		return repair.Normalize(c.Body) == repair.Normalize(d.body)
-	}
-	return option == d.option
-}
-
-// ownLatest is the id of the newest decision candidate after the record
-// when it is the current user's planned decision; 0 otherwise.
-func (d *decisionOp) ownLatest(s repair.Snapshot) int64 {
-	if c, n, ok := s.Candidate(); ok && d.matches(c, n) {
-		return c.ID
-	}
-	return 0
+	return n
 }
 
 // printable drops control characters from record text, which is partly
@@ -137,27 +64,207 @@ func printableText(s string) string {
 	}, strings.ReplaceAll(s, "\r\n", "\n"))
 }
 
-// newest describes the newest decision candidate after the record, the
-// comment Core takes as the decision when its author can write.
-func newest(s repair.Snapshot) string {
-	c, n, ok := s.Candidate()
+// said describes the newest decision comment after the record, which Core
+// takes as the decision when its author can write.
+func said(n *ExclusionDecision) string {
 	switch {
-	case !ok:
+	case n == nil:
 		return "no decision"
-	case n == 0:
-		return "a reply by " + c.Author
+	case n.Option == nil:
+		return "a reply by " + printable(n.Author)
 	}
-	return fmt.Sprintf("option %d by %s", n, c.Author)
+	return fmt.Sprintf("option %d by %s", *n.Option, printable(n.Author))
+}
+
+// decisionOp is resume --option N or --reply TEXT: it answers the repair
+// record that covers the Issue's stop (R4.51, R9.54) through the Worker,
+// which writes the decision comment, removes pause and pending as resume does
+// and reads both back (R5.20).
+type decisionOp struct {
+	// label describes the label change as resume plans it.
+	label  *labelOp
+	option int
+	// reply is --reply as given; "" for --option.
+	reply string
+	// io is how Apply authorizes the Nibfin App when it must.
+	io AuthIO
+
+	// Resolved by Plan.
+	planned bool
+	ref     issueRef
+	url     string
+	// body is the reply as posted; "" for --option.
+	body string
+	// authorize is the authorization item, nil with a usable token.
+	authorize *Step
+	// view is what the Worker read before the answer.
+	view Exclusion
+
+	// readBack is the answer's read-back, nil without an answer. lost is
+	// true when the answer was sent and none came back.
+	readBack *ExclusionReadBack
+	lost     bool
+}
+
+// flag is the flag that gives the decision.
+func (d *decisionOp) flag() string {
+	if d.reply != "" {
+		return "--reply"
+	}
+	return "--option"
+}
+
+// repo is OWNER/REPO.
+func (d *decisionOp) repo() string { return d.ref.Owner + "/" + d.ref.Name }
+
+// chosen is the option the decision names, 0 for words of one's own.
+func (d *decisionOp) chosen() int {
+	if d.reply != "" {
+		return replyOption(d.body)
+	}
+	return d.option
+}
+
+// decisionStep is the plan item of the decision comment. For --reply its
+// Detail is the comment body, with control characters other than line breaks
+// dropped for the terminal. Without a read of the record it is known only
+// after the authorization.
+func (d *decisionOp) decisionStep() Step {
+	st := Step{ID: "decision:" + d.url, Action: "add comment", Target: d.url}
+	login := d.view.You.Login
+	if d.reply != "" {
+		st.Detail = printableText(d.body)
+	} else {
+		st.Detail = "decision for option " + strconv.Itoa(d.option)
+		for _, o := range d.view.Options {
+			if o.Number == d.option {
+				st.Detail = fmt.Sprintf("decision for option %d, %q", o.Number, o.Title)
+				if o.Recommended {
+					st.Detail += " (recommended)"
+				}
+			}
+		}
+	}
+	if login == "" {
+		st.AfterStart = true
+		return st
+	}
+	n := d.chosen()
+	st.Next = "a reply by " + printable(login)
+	if n != 0 {
+		st.Next = fmt.Sprintf("option %d by %s", n, printable(login))
+	}
+	newest := d.view.Newest
+	st.Current = said(newest)
+	// The Worker gives no text, so a repeated reply in one's own words shows
+	// as a change; the Worker then writes nothing.
+	if n != 0 && newest != nil && newest.Option != nil && *newest.Option == n && strings.EqualFold(newest.Author, login) {
+		st.NoChange = true
+		st.Detail = "already your newest decision: " + st.Detail
+	}
+	return st
+}
+
+// labelsOf are label nodes of the names.
+func labelsOf(names []string) []labelNode {
+	out := make([]labelNode, len(names))
+	for k, n := range names {
+		out[k] = labelNode{Name: n}
+	}
+	return out
+}
+
+// labelStep is the plan item of the label change, built as resume builds it.
+func (d *decisionOp) labelStep() Step {
+	if d.view.You.Login == "" {
+		return Step{ID: "issue:" + d.url, Action: "remove label", Target: d.url, Next: d.label.target(), AfterStart: true}
+	}
+	var names []string
+	if d.view.Paused {
+		names = append(names, "pause")
+	}
+	if d.view.Pending {
+		names = append(names, "pending")
+	}
+	return d.label.step(issueState{url: d.url, current: d.label.state(labelsOf(names)), labelIDs: names, names: names})
+}
+
+// workerCode is the Worker's code of a refusal, "" when err is none.
+func workerCode(err error) string {
+	var w interface{ WorkerCode() string }
+	if errors.As(err, &w) {
+		return w.WorkerCode()
+	}
+	return ""
+}
+
+// mapExclusion gives a Worker refusal its op cause.
+func (d *decisionOp) mapExclusion(err error) error {
+	msg := ""
+	if err != nil {
+		msg = printable(err.Error())
+	}
+	switch workerCode(err) {
+	case "RECORD_CHANGED":
+		return Errorf(CodeNotApplied, "the repair record of %s changed; run gh nibfin status again", d.url)
+	case "NOT_PENDING", "NOT_WAITING_FOR_CHOICE", "OPTION_UNKNOWN", "REPLY_INVALID", "WRITE_PERMISSION_REQUIRED":
+		return Errorf(CodeInvalidArgument, "%s: %s", d.url, msg)
+	case "ISSUE_HISTORY_TOO_LONG":
+		return Errorf(CodeWorkerError, "%s; see %s", msg, d.url)
+	case "ISSUE_NOT_FOUND":
+		return Errorf(CodeNotFound, "not found: %s", d.url)
+	}
+	return err
+}
+
+// read reads the exclusion state and refuses, before any write, an answer
+// that must not be written (R9.54, R9.56).
+func (d *decisionOp) read(ctx context.Context, io AuthIO) error {
+	view, err := Exclusions.ReadExclusion(ctx, io, d.repo(), d.ref.Number)
+	if err != nil {
+		if errors.Is(err, ErrAuthNeeded) {
+			return err
+		}
+		return d.mapExclusion(err)
+	}
+	if !view.Pending {
+		return Errorf(CodeInvalidArgument, "%s has no pending label, so there is no repair record to answer; use resume without %s", d.url, d.flag())
+	}
+	if view.State != ExclusionWaitingForChoice {
+		state := "act"
+		if view.State == ExclusionRepairing {
+			state = "repairing"
+		}
+		return Errorf(CodeInvalidArgument, "%s is in the %s repair state (%s), not choose; only choose has options to answer", d.url, state, printable(view.Reason))
+	}
+	if !view.You.CanAnswer {
+		return Errorf(CodeInvalidArgument, "answering needs write permission on %s", d.repo())
+	}
+	if d.reply == "" {
+		var nums []string
+		listed, recommended := false, ""
+		for _, o := range view.Options {
+			nums = append(nums, strconv.Itoa(o.Number))
+			listed = listed || o.Number == d.option
+			if o.Recommended {
+				recommended = strconv.Itoa(o.Number)
+			}
+		}
+		if !listed {
+			return Errorf(CodeInvalidArgument, "%d is not an option of %s; the options are %s (recommended: %s)", d.option, d.url, strings.Join(nums, ", "), recommended)
+		}
+	}
+	d.view = view
+	return nil
 }
 
 // Plan checks the decision (exactly one of --option N, N ≥ 1, and a reply
-// that is not blank) and that there is exactly one Issue, plans the label
-// change as resume does, and reads the repair state: it must be choose,
-// with option N for --option. The comment is a no-change item only when
-// the newest decision candidate after the record is the current user's own
-// planned decision.
+// that is not blank) and that there is exactly one Issue, then reads the
+// exclusion state: it must wait for a choice, with option N for --option. The
+// plan reaches nobody: without a usable token Apply authorizes and reads.
 func (d *decisionOp) Plan(ctx context.Context) (Plan, error) {
 	p := Plan{Operation: d.label.name}
+	d.planned, d.authorize, d.view, d.readBack, d.lost = false, nil, Exclusion{}, nil, false
 	switch {
 	case d.option != 0 && d.reply != "":
 		return p, Errorf(CodeInvalidArgument, "--option and --reply cannot be used together; answer with one of them")
@@ -167,8 +274,6 @@ func (d *decisionOp) Plan(ctx context.Context) (Plan, error) {
 		}
 	case d.option < 1:
 		return p, Errorf(CodeInvalidArgument, "--option must be 1 or more, got %d", d.option)
-	default:
-		d.body = decisionBody(d.option)
 	}
 	refs, err := parseIssueRefs(d.label.params.Repo, d.label.params.Issues)
 	if err != nil {
@@ -177,190 +282,142 @@ func (d *decisionOp) Plan(ctx context.Context) (Plan, error) {
 	if len(refs) != 1 {
 		return p, Errorf(CodeInvalidArgument, "%s answers one Issue; %d were given", d.flag(), len(refs))
 	}
-	p, err = d.label.Plan(ctx)
-	if err != nil {
-		return p, err
-	}
 	d.ref = refs[0]
-	is := d.label.issues[0]
-	d.url = is.url
-	pending := false
-	for _, n := range is.names {
-		pending = pending || strings.EqualFold(n, "pending")
+	if d.ref.Host != exclusionHost {
+		return p, Errorf(CodeInvalidArgument, "%s works only with repositories on %s, not on %s: the Nibfin Worker exists only there", d.flag(), exclusionHost, d.ref.Host)
 	}
-	if d.api, err = newDecisionAPI(d.ref.Host); err != nil {
-		return p, err
+	if Exclusions == nil {
+		return p, Errorf(CodeInvalidArgument, "%s: no access to the Nibfin Worker", d.flag())
 	}
-	if d.user, err = d.api.User(ctx); err != nil {
-		return p, err
-	}
-	s, err := d.read(ctx)
-	if err != nil {
-		return p, err
-	}
-	rep, ok := s.Evaluate(pending)
-	if !ok {
-		return p, Errorf(CodeInvalidArgument, "%s has no pending label, so there is no repair record to answer; use resume without %s", d.url, d.flag())
-	}
-	if rep.State != repair.StateChoose {
-		return p, Errorf(CodeInvalidArgument, "%s is in the %s repair state (%s), not choose; only choose has options to answer", d.url, rep.State, printable(rep.Reason))
-	}
-	if _, ok := optionTitle(rep, d.option); d.reply == "" && !ok {
-		return p, Errorf(CodeInvalidArgument, "%d is not an option of %s; the options are %s", d.option, d.url, optionList(rep))
-	}
-	d.record = rep
-	d.skip = d.ownLatest(s)
+	d.url = fmt.Sprintf("https://%s/%s/issues/%d", d.ref.Host, d.repo(), d.ref.Number)
+	p.Repo = d.ref.Host + "/" + d.repo()
 
-	st := d.planStep()
-	st.Current = newest(s)
-	if d.skip != 0 {
-		st.NoChange = true
-		st.Detail = "already your newest decision: " + st.Detail
+	err = d.read(ctx, AuthIO{})
+	switch {
+	case errors.Is(err, ErrAuthNeeded):
+		d.authorize = &Step{ID: "login:nibfin", Action: "authorize", Target: "Nibfin App", Detail: "with a device code; the token is kept on this machine", Current: "not authorized", Next: "authorized"}
+		p.Steps = []Step{*d.authorize}
+	case err != nil:
+		return p, err
+	default:
+		if d.view.URL != "" {
+			d.url = d.view.URL
+		}
+		p.Steps = []Step{}
 	}
-	p.Steps = append([]Step{st}, p.Steps...)
+	p.Steps = append(p.Steps, d.decisionStep(), d.labelStep())
 	d.planned = true
 	return p, nil
 }
 
-func (d *decisionOp) read(ctx context.Context) (repair.Snapshot, error) {
-	s, err := repair.Read(ctx, d.api.Get, d.issuePath())
-	if err != nil {
-		return s, apiError(fmt.Sprintf("read the repair state of %s", d.url), err)
-	}
-	return s, nil
-}
-
-func optionTitle(rep repair.Report, n int) (string, bool) {
-	for _, o := range rep.Text.Options {
-		if o.Number == n {
-			t := fmt.Sprintf("option %d, %q", n, o.Title)
-			if o.Recommended {
-				t += " (recommended)"
-			}
-			return t, true
-		}
-	}
-	return "", false
-}
-
-func optionList(rep repair.Report) string {
-	var nums []string
-	rec := ""
-	for _, o := range rep.Text.Options {
-		nums = append(nums, strconv.Itoa(o.Number))
-		if o.Recommended {
-			rec = strconv.Itoa(o.Number)
-		}
-	}
-	return strings.Join(nums, ", ") + " (recommended: " + rec + ")"
-}
-
-// planStep is the plan item of the decision comment as planned. For
-// --reply its Detail is the exact comment body, with control characters
-// other than line breaks dropped for the terminal.
-func (d *decisionOp) planStep() Step {
-	st := Step{ID: "decision:" + d.url, Action: "add comment", Target: d.url}
-	if d.reply != "" {
-		st.Detail = printableText(d.body)
-		// Core reads a reply that is only a number as that option.
-		st.Next = "a reply by " + d.user.Login
-		if n, ok := repair.ParseDecision(d.body); ok {
-			st.Next = fmt.Sprintf("option %d by %s", n, d.user.Login)
-		}
-		return st
-	}
-	title, _ := optionTitle(d.record, d.option)
-	st.Detail = "decision for " + title
-	st.Next = "option " + strconv.Itoa(d.option) + " by " + d.user.Login
-	return st
-}
-
-// Apply reads the repair state again and writes nothing when the record
-// changed. Then it writes the decision comment, unless the current user's
-// own planned decision is still the newest candidate, and removes the
-// labels as resume does. A failed comment leaves the labels alone.
-func (d *decisionOp) Apply(ctx context.Context, p Plan) error {
+// Apply authorizes and reads when Plan could not, then sends the answer once.
+// A refusal writes nothing.
+func (d *decisionOp) Apply(ctx context.Context, _ Plan) error {
 	if !d.planned {
 		return fmt.Errorf("%s: apply before plan", d.label.name)
 	}
-	st := d.planStep()
-	labels := Changes(p.Steps[1:])
-	notStarted := func(err error) error {
-		Failed(ctx, st, err)
-		for _, l := range labels {
-			Failed(ctx, l, Errorf(CodeNotApplied, "not started: %v", err))
+	if d.authorize != nil {
+		Started(ctx, *d.authorize)
+		if err := d.read(ctx, d.io); err != nil {
+			// A refused answer was read with a successful authorization.
+			if c := Code(err); c == CodeInvalidArgument || c == CodeNotFound {
+				Done(ctx, *d.authorize)
+			} else {
+				Failed(ctx, *d.authorize, err)
+			}
+			Failed(ctx, d.decisionStep(), err)
+			Failed(ctx, d.labelStep(), Errorf(CodeNotApplied, "not started: %v", err))
+			return err
 		}
+		Done(ctx, *d.authorize)
+	}
+	st, labels := d.decisionStep(), d.labelStep()
+	items := []Step{labels}
+	if !st.NoChange {
+		items = []Step{st, labels}
+	}
+	b := StartAll(ctx, items)
+	reply := ExclusionReply{Repo: d.repo(), Issue: d.ref.Number, Option: d.option, Reply: d.body}
+	if d.view.Record != nil {
+		reply.Ref = d.view.Record.Ref
+	}
+	answered, err := Exclusions.AnswerExclusion(ctx, d.io, reply)
+	if err != nil {
+		d.lost = workerCode(err) == "" && Code(err) == CodeWorkerError
+		err = d.mapExclusion(err)
+		b.Close(err)
 		return err
 	}
-	s, err := d.read(ctx)
-	if err != nil {
-		return notStarted(err)
-	}
-	rep, ok := s.Evaluate(true)
-	if !ok || rep.State != repair.StateChoose || rep.Record == nil || rep.Record.ID != d.record.Record.ID ||
-		rep.RecordState.For != d.record.RecordState.For {
-		return notStarted(Errorf(CodeNotApplied, "the repair record of %s changed; run gh nibfin status again", d.url))
-	}
-	if _, ok := optionTitle(rep, d.option); d.reply == "" && !ok {
-		return notStarted(Errorf(CodeNotApplied, "the repair record of %s no longer has option %d; run gh nibfin status again", d.url, d.option))
-	}
-	d.expect = d.ownLatest(s)
-	if d.expect == 0 {
-		err := Track(ctx, st, func() error {
-			id, err := d.api.CreateCommentID(ctx, d.repo(), d.ref.Number, d.body)
-			d.expect = id
-			return err
-		})
-		if err != nil {
-			for _, l := range labels {
-				Failed(ctx, l, Errorf(CodeNotApplied, "not started: the decision comment failed"))
-			}
-			return err
-		}
-	}
-	return d.label.Apply(ctx, p)
+	d.readBack = answered.ReadBack
+	b.Close(nil)
+	return nil
 }
 
-// ReadBack reads the labels back as resume does, then the comments: the
-// decision is confirmed only when the newest decision candidate after the
-// record, by anyone, is the expected comment of the current user with the
-// planned option or text.
-func (d *decisionOp) ReadBack(ctx context.Context, p Plan) (Result, error) {
+// ReadBackAfterApplyError reports a lost answer: the labels are read then.
+func (d *decisionOp) ReadBackAfterApplyError() bool { return d.lost }
+
+// ReadBack reports the answer's read-back: the decision is confirmed only
+// when the newest decision comment is the one answered with. Without an
+// answer the labels are read again and the decision is not claimed.
+func (d *decisionOp) ReadBack(ctx context.Context, _ Plan) (Result, error) {
 	if !d.planned {
 		return nil, fmt.Errorf("%s: read back before plan", d.label.name)
 	}
-	r, labelErr := d.label.ReadBack(ctx, p)
+	st, labels := d.decisionStep(), d.labelStep()
 	var checks Checks
-	st := d.planStep()
-	checks.Expect(st)
-	var err error
-	s, rerr := d.read(ctx)
-	switch {
-	case rerr != nil:
-		err = rerr
-	default:
-		c, n, ok := s.Candidate()
-		if ok && c.ID == d.expect && d.matches(c, n) {
-			checks.Set(st, true, newest(s), "")
+	if d.authorize != nil {
+		checks.Expect(*d.authorize)
+	}
+	checks.Expect(st, labels)
+	if d.authorize != nil {
+		checks.Set(*d.authorize, true, "authorized", "")
+	}
+	r := Result{}
+	var remaining []string
+	var decisionErr error
+	switch rb := d.readBack; {
+	case rb != nil:
+		state := said(rb.Decision.Newest)
+		if rb.Decision.Confirmed {
+			checks.Set(st, true, state, "")
 		} else {
-			reason := "the newest decision is " + newest(s)
-			checks.Set(st, false, newest(s), reason)
-			err = Errorf(CodeNotApplied, "%s: your decision on %s is not the newest decision: %s", d.label.name, d.url, reason)
+			reason := "the newest decision is " + state
+			checks.Set(st, false, state, reason)
+			decisionErr = Errorf(CodeNotApplied, "%s: your decision on %s is not the newest decision: %s", d.label.name, d.url, reason)
 		}
+		if !rb.Labels.Confirmed {
+			for _, n := range rb.Labels.Remaining {
+				remaining = append(remaining, printable(n))
+			}
+			if len(remaining) == 0 {
+				remaining = d.label.remove
+			}
+		}
+	case d.lost:
+		view, err := Exclusions.ReadExclusion(ctx, AuthIO{}, d.repo(), d.ref.Number)
+		if err != nil {
+			err = d.mapExclusion(err)
+			return checks.Fill(r, nil, err), err
+		}
+		checks.Set(st, false, "", "could not be read back")
+		decisionErr = Errorf(CodeNotApplied, "%s: your decision on %s could not be read back", d.label.name, d.url)
+		if view.Paused {
+			remaining = append(remaining, "pause")
+		}
+		if view.Pending {
+			remaining = append(remaining, "pending")
+		}
+	default:
+		err := Errorf(CodeNotApplied, "%s: no answer to read back", d.label.name)
+		return checks.Fill(r, nil, err), err
 	}
-	items := checks.List(err)
-	if r == nil {
-		r = Result{}
+	state := d.label.state(labelsOf(remaining))
+	if len(remaining) > 0 {
+		has := "has " + labelNames(labelsOf(remaining))
+		checks.Set(labels, false, state, has)
+		return checks.Fill(r, nil, nil), Errorf(CodeNotApplied, "%s not applied: %s %s", d.label.name, d.url, has)
 	}
-	if rest, ok := r[ResultItems].([]Check); ok {
-		items = append(items, rest...)
-	}
-	r[ResultItems] = items
-	if _, ok := r[ResultNotes]; !ok {
-		r[ResultNotes] = []string{}
-	}
-	if labelErr != nil {
-		return r, labelErr
-	}
-	return r, err
+	r[d.url] = d.label.done
+	checks.Set(labels, true, state, "")
+	return checks.Fill(r, nil, nil), decisionErr
 }

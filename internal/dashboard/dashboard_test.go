@@ -142,7 +142,14 @@ func startFull(t *testing.T, commands []Command, watch func(context.Context, fun
 		HostRevoke: func(p setup.HostRevokeParams) op.Operation { return entry(p) },
 		Status:     func(p op.RepoParams) op.Operation { return entry("status:" + p.Repo) },
 		Pause:      func(p op.IssuesParams) op.Operation { return entry(p) },
-		Resume:     func(p op.ResumeParams) op.Operation { return entry(p) },
+		Resume: func(p op.ResumeParams) op.Operation {
+			// Only an answer can authorize the Nibfin App.
+			if answers := p.Option != 0 || p.Reply != ""; answers != (p.Interact != nil || p.Terminal != nil) {
+				t.Errorf("resume %+v: authorization", p)
+			}
+			p.Terminal, p.Interact = nil, nil
+			return entry(p)
+		},
 		Setup: func(p setup.Params) op.Operation {
 			if p.Interact == nil || p.Terminal != nil {
 				t.Errorf("setup params = %+v", p)

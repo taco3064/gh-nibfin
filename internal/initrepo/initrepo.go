@@ -1,72 +1,37 @@
 // Package initrepo is the init operation of the shared operation layer.
 //
-// It registers the current gh user in a repository on github.com that the
-// Nibfin App covers, with the shared Nibfin Worker, and applies the repository
-// settings Nibfin relies on when the user is its admin, writing no file,
-// Secret or variable and installing no station; a station already on this
-// machine starts serving the repository's installation, and old Nibfin
-// workflow files on the default branch get one PR that deletes them (Proposal
-// R5.35–R5.37, R5.87). Where the App does not cover the repository it stops
-// before any write.
+// The GitHub and Worker parts of init run in the shared Nibfin Worker, so
+// that gh nibfin, the Dashboard and Nibfin MCP share one implementation
+// (Proposal R5.20): it checks that the Nibfin App covers the repository,
+// registers the user and, for an admin, applies the labels, the repository
+// settings and ruleset and opens the PR that deletes old Nibfin workflow files
+// (R5.35–R5.37, R5.87). This package calls it with the App user token
+// (R5.104), previews and reads back what it answers, and then has the user's
+// station on this machine serve the repository's installation (R5.97).
 //
-// It lives outside internal/op because templates imports op for its error
-// codes.
+// It lives outside internal/op, whose station join it uses.
 package initrepo
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
-	"path"
+	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/cli/go-gh/v2/pkg/api"
 
+	"github.com/taco3064/gh-nibfin/internal/appauth"
 	"github.com/taco3064/gh-nibfin/internal/ghretry"
+	"github.com/taco3064/gh-nibfin/internal/nibfinapp"
 	"github.com/taco3064/gh-nibfin/internal/op"
-	"github.com/taco3064/gh-nibfin/internal/templates"
-	"github.com/taco3064/gh-nibfin/internal/workflowpr"
+	"github.com/taco3064/gh-nibfin/internal/profile"
+	"github.com/taco3064/gh-nibfin/internal/setup"
 )
-
-// Branch is the branch older versions of init opened a PR from to add the
-// Nibfin workflows; init asks to close one that is still open.
-const Branch = "nibfin/init"
-
-// Client is the part of go-gh's api.RESTClient init uses. It carries the
-// current gh login; the token never leaves it.
-type Client interface {
-	templates.RESTClient
-	RequestWithContext(ctx context.Context, method, path string, body io.Reader) (*http.Response, error)
-}
-
-// Tests replace these.
-var (
-	newClient = func(host string) (Client, error) {
-		return api.NewRESTClient(api.ClientOptions{Host: host, Transport: ghretry.Transport(nil)})
-	}
-	// requiredChecks finds the CI jobs the default branch ruleset requires.
-	requiredChecks = templates.RequiredChecks
-)
-
-const (
-	policyCollab = "collaborators_only"
-	issuesManual = "Issues → Creation allowed by: Collaborators only (GitHub has no API for it)"
-)
-
-// labels are the labels Nibfin uses, with the colour and description a new
-// one gets. An existing label keeps its own.
-var labels = []struct{ name, color, description string }{
-	{"request", "c5def5", "Nibfin: plan Issues from this request"},
-	{"scope", "1d76db", "Nibfin works on this Issue"},
-	{"shaped", "0e8a16", "Nibfin: the Issue has an approved Shape"},
-	{"delivered", "5319e7", "Nibfin: the Issue's work is delivered"},
-	{"pause", "fbca04", "Nibfin: paused until resumed"},
-	{"pending", "d93f0b", "Nibfin: waiting for a person"},
-}
 
 // Params are the inputs of init. The CLI and the Dashboard set one of
 // Terminal and Interact, through which init authorizes the Nibfin App when it
@@ -80,428 +45,495 @@ type Params struct {
 // New is the entry point of init.
 func New(p Params) op.Operation { return &initRepo{p: p} }
 
-type repoInfo struct {
-	ID            int64   `json:"id"`
-	FullName      string  `json:"full_name"`
-	DefaultBranch string  `json:"default_branch"`
-	Private       bool    `json:"private"`
-	Visibility    string  `json:"visibility"`
-	PRPolicy      *string `json:"pull_request_creation_policy"`
-	DeleteOnMerge bool    `json:"delete_branch_on_merge"`
-	// The merge methods; nil when GitHub does not report one.
-	AllowRebase *bool `json:"allow_rebase_merge"`
-	AllowSquash *bool `json:"allow_squash_merge"`
-	AllowMerge  *bool `json:"allow_merge_commit"`
-	Permissions struct {
-		Admin bool `json:"admin"`
-	} `json:"permissions"`
+// Item ids gh nibfin adds to the Worker's.
+const (
+	loginItem = "login:" + appauth.Provider
+	// planItem stands for the Worker's items, which cannot be read before
+	// the authorization.
+	planItem     = "init"
+	registerItem = "register"
+)
+
+const (
+	stateNoChange = "No change needed"
+	stateRegister = "registered"
+)
+
+// stationJoin is the user's station on this machine serving the installation
+// (op.StationJoin).
+type stationJoin interface {
+	Plan(ctx context.Context) ([]op.Step, error)
+	Apply(ctx context.Context) error
+	ReadBack(ctx context.Context, checks *op.Checks) error
+	State() string
+	Notes() []string
 }
 
-type labelPlan struct {
-	name  string
-	found string // the existing name when it differs in case
-	color string
-	desc  string
-	ok    bool // present as it is
-}
+// Tests replace these.
+var (
+	// newClient carries the current gh login, which never reaches the
+	// Worker.
+	newClient = func(host string) (setup.RESTClient, error) {
+		return api.NewRESTClient(api.ClientOptions{Host: host, Transport: ghretry.Transport(nil)})
+	}
+	// useToken calls use with the App user token of the current gh user.
+	useToken = func(ctx context.Context, gh appauth.GitHub, o appauth.IO, use func(token string) error) error {
+		_, err := appauth.With(ctx, gh, o, use)
+		return err
+	}
+	newJoin = func(user, installation int64, terminal *op.Terminal, interact op.Interactor) stationJoin {
+		return op.JoinStation(user, installation, terminal, interact)
+	}
+)
 
 // initRepo keeps what Plan read for Apply and ReadBack on the same value.
 type initRepo struct {
 	p Params
 
-	// wk is what Plan read about the Worker, the registration and the old
-	// workflow files.
-	wk *workerPath
+	planned bool
+	gh      setup.RESTClient
+	// owner and name are the repository's as GitHub spells them.
+	owner, name string
+	admin       bool
+	login       string
+	user        int64
+	// authorize is the authorization item, nil with a usable token.
+	authorize *op.Step
+	// installation is the one covering the repository, 0 until the
+	// authorization.
+	installation int64
+	// hash and discovery are the Worker's, of the plan being applied.
+	hash, discovery string
+	// steps are the Worker's items.
+	steps []op.Step
+	notes []string
 
-	planned    bool
-	repo       workflowpr.Repo
-	client     Client
-	host       string
-	info       repoInfo
-	scopesRead bool
-
-	labels   []labelPlan
-	settings map[string]any
-
-	// The up-to-date requirement on the default branch.
-	upToDate upToDatePlan
-	// The ruleset on the default branch Nibfin relies on.
-	ruleset rulesetPlan
+	station      stationJoin
+	stationSteps []op.Step
 }
 
-// apiErr is a failed GitHub request; a coded cause keeps its code.
-func apiErr(what string, err error) error {
-	return op.Wrap(op.CodeGitHubAPIFailed, fmt.Errorf("%s: %w", what, err))
+func (i *initRepo) fullName() string { return i.owner + "/" + i.name }
+
+// printable drops control characters from a text of the Worker, which can
+// carry repository content, before it reaches a terminal.
+func printable(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, s)
 }
 
-func (i *initRepo) get(ctx context.Context, p string, out any) error {
-	return i.client.DoWithContext(ctx, http.MethodGet, p, nil, out)
+// clean is printable for every text in a decoded JSON value.
+func clean(v any) any {
+	switch x := v.(type) {
+	case string:
+		return printable(x)
+	case []any:
+		for k := range x {
+			x[k] = clean(x[k])
+		}
+	case map[string]any:
+		for k := range x {
+			x[k] = clean(x[k])
+		}
+	}
+	return v
 }
 
-func (i *initRepo) send(ctx context.Context, method, p string, body, out any) error {
-	b, err := json.Marshal(body)
+func cleanNotes(notes []string) []string {
+	out := make([]string, len(notes))
+	for k, n := range notes {
+		out[k] = printable(n)
+	}
+	return out
+}
+
+// readRepo parses HOST/OWNER/REPO and reads, with the gh login, the gh user
+// and the repository's name and admin permission. The Nibfin App and Worker
+// exist only on github.com, so another host stops before anything is read.
+func (i *initRepo) readRepo(ctx context.Context) error {
+	parts := strings.Split(i.p.Repo, "/")
+	if len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
+		return op.Errorf(op.CodeInvalidRepo, "repository %q is not HOST/OWNER/REPO", i.p.Repo)
+	}
+	if host := parts[0]; !strings.EqualFold(host, setup.GitHubHost) {
+		if p := profile.Name(); p != "" {
+			return op.Errorf(op.CodeInvalidArgument, "the profile %s works only with repositories on %s, not on %s", p, setup.GitHubHost, host)
+		}
+		return op.Errorf(op.CodeInvalidArgument, "Nibfin works only with repositories on %s, not on %s: the Nibfin App and Worker exist only there", setup.GitHubHost, host)
+	}
+	gh, err := newClient(parts[0])
 	if err != nil {
+		return op.Wrap(op.CodeRepoUnreadable, fmt.Errorf("connect to %s: %w", parts[0], err))
+	}
+	i.gh = gh
+	op.Checking(ctx, "gh account")
+	if i.login, i.user, err = setup.ReadUser(ctx, gh); err != nil {
 		return err
 	}
-	return i.client.DoWithContext(ctx, method, p, bytes.NewReader(b), out)
+	op.Checking(ctx, "repository "+i.p.Repo)
+	var info struct {
+		FullName    string `json:"full_name"`
+		Permissions struct {
+			Admin bool `json:"admin"`
+		} `json:"permissions"`
+	}
+	if err := gh.DoWithContext(ctx, http.MethodGet, "repos/"+url.PathEscape(parts[1])+"/"+url.PathEscape(parts[2]), nil, &info); err != nil {
+		return op.Wrap(op.CodeRepoUnreadable, fmt.Errorf("read the repository %s: %w", i.p.Repo, err))
+	}
+	owner, name, ok := strings.Cut(info.FullName, "/")
+	if !ok || owner == "" || name == "" {
+		return op.Errorf(op.CodeRepoUnreadable, "read the repository %s: no name", i.p.Repo)
+	}
+	i.owner, i.name, i.admin = owner, name, info.Permissions.Admin
+	return nil
+}
+
+func (i *initRepo) notInstalled() error {
+	ask := ""
+	if !i.admin {
+		ask = "; ask an admin of " + i.fullName() + " to install it"
+	}
+	return op.Errorf(op.CodeAppNotInstalled, "the Nibfin App is not installed on %s%s: %s", i.fullName(), ask, nibfinapp.InstallURL())
+}
+
+// workerCodes are the Worker's codes that name an op cause; any other keeps
+// the code the Worker client gave.
+var workerCodes = map[string]string{
+	"APP_NOT_INSTALLED":    op.CodeAppNotInstalled,
+	"SCOPE_MISSING":        op.CodeScopeMissing,
+	"REPO_UNREADABLE":      op.CodeRepoUnreadable,
+	"REPO_WRITE_FAILED":    op.CodeRepoWriteFailed,
+	"GITHUB_API_FAILED":    op.CodeGitHubAPIFailed,
+	"WORKFLOWS_UNREADABLE": op.CodeWorkflowsUnreadable,
+	"NOT_APPLIED":          op.CodeNotApplied,
+}
+
+// mapWorker gives a Worker refusal its op cause.
+func mapWorker(err error) error {
+	f := nibfinapp.FailureOf(err)
+	if f == nil {
+		return err
+	}
+	if f.Code == "PLAN_CHANGED" {
+		return op.Errorf(op.CodeNotApplied, "the repository or your rights changed since the plan; run gh nibfin init again")
+	}
+	code, ok := workerCodes[f.Code]
+	if !ok {
+		return err
+	}
+	msg := printable(err.Error())
+	var link string
+	if json.Unmarshal(f.Details["install_url"], &link) == nil && link != "" && !strings.Contains(msg, link) {
+		msg += ": " + printable(link)
+	}
+	return op.Errorf(code, "%s", msg)
+}
+
+// stalled is the failure of a partial answer that did not get further, so
+// calling again would not either.
+func stalled(what string) error {
+	return op.Errorf(op.CodeWorkerError, "the Nibfin Worker could not finish init's %s; run init again", what)
+}
+
+// call runs use with the App user token and maps the Worker's refusal.
+func (i *initRepo) call(ctx context.Context, o appauth.IO, use func(token string) error) error {
+	err := useToken(ctx, i.gh, o, use)
+	if errors.Is(err, appauth.ErrNeeded) {
+		return err
+	}
+	return mapWorker(err)
+}
+
+// workerPlan finds the repository's installation and reads the Worker's plan,
+// continuing while it answers partial. It stops with the install link where
+// the App does not cover the repository, before any write (R5.36, R5.87).
+func (i *initRepo) workerPlan(ctx context.Context, o appauth.IO) (plan nibfinapp.InitPlanAnswer, err error) {
+	err = i.call(ctx, o, func(token string) error {
+		op.Checking(ctx, "installation of the Nibfin App")
+		id, covered, err := nibfinapp.InstalledRepo(ctx, token, i.fullName())
+		if err != nil {
+			return err
+		}
+		if !covered {
+			return i.notInstalled()
+		}
+		i.installation = id
+		op.Checking(ctx, "init plan of the Nibfin Worker")
+		discovery := ""
+		for {
+			if plan, err = nibfinapp.InitPlan(ctx, token, id, i.owner, i.name, discovery); err != nil {
+				return err
+			}
+			if plan.State != nibfinapp.InitPartial {
+				return nil
+			}
+			if plan.Discovery == discovery {
+				return stalled("plan")
+			}
+			discovery = plan.Discovery
+		}
+	})
+	return plan, err
+}
+
+// keep records the Worker's plan for Apply and ReadBack.
+func (i *initRepo) keep(plan nibfinapp.InitPlanAnswer) {
+	i.hash, i.discovery = plan.Hash, plan.Discovery
+	i.steps = make([]op.Step, len(plan.Steps))
+	for k, s := range plan.Steps {
+		i.steps[k] = op.Step{ID: printable(s.ID), Action: printable(s.Action), Target: printable(s.Target), Detail: printable(s.Detail),
+			Current: printable(s.Current), Next: printable(s.Next), NoChange: s.NoChange}
+	}
+	i.notes = cleanNotes(plan.Notes)
 }
 
 func (i *initRepo) Plan(ctx context.Context) (op.Plan, error) {
 	plan := op.Plan{Operation: "init", Repo: i.p.Repo, Steps: []op.Step{}}
 	*i = initRepo{p: i.p}
-	if err := i.connect(); err != nil {
-		return plan, err
-	}
-	op.Checking(ctx, "repository "+i.p.Repo)
 	if err := i.readRepo(ctx); err != nil {
 		return plan, err
 	}
-	login, user, err := i.route(ctx)
-	if err != nil {
+	add := func(steps ...op.Step) {
+		plan.Steps = append(plan.Steps, steps...)
+		op.Checked(ctx, steps...)
+	}
+	// The plan reaches nobody: without a usable token the authorization is
+	// an item of its own, and the Worker's items are read by Apply.
+	answer, err := i.workerPlan(ctx, appauth.IO{})
+	switch {
+	case errors.Is(err, appauth.ErrNeeded):
+		s := op.Step{ID: loginItem, Action: "authorize", Target: "Nibfin App " + nibfinapp.Current().AppSlug, Detail: "with a device code; the token is kept on this machine", Current: "not authorized", Next: "authorized"}
+		i.authorize = &s
+		add(s)
+		add(op.Step{ID: planItem, Action: "plan", Target: i.fullName(), Detail: "read from the Nibfin Worker after the authorization", Next: "planned", AfterStart: true})
+	case err != nil:
+		return plan, err
+	default:
+		i.keep(answer)
+		add(i.steps...)
+	}
+
+	i.station = newJoin(i.user, i.installation, i.p.Terminal, i.p.Interact)
+	if i.stationSteps, err = i.station.Plan(ctx); err != nil {
 		return plan, err
 	}
-	return i.planWorker(ctx, plan, login, user)
+	// The join reports its own items.
+	plan.Steps = append(plan.Steps, i.stationSteps...)
+	plan.Notes = append(slices.Clone(i.notes), i.station.Notes()...)
+	i.planned = true
+	plan.Confirm = true
+	return plan, nil
 }
 
-// The item IDs of the repository settings.
-func labelItem(name string) string   { return "label:" + name }
-func settingItem(name string) string { return "setting:" + name }
-
-// manualNote is the step only the person can take, in the web UI.
-func (i *initRepo) manualNote() string {
-	return "set in the web UI " + i.settingsURL() + ": " + issuesManual
-}
-
-// notes are the plan's and the result's notes: the manual Issues setting,
-// every inherited ruleset that requires branches to be up to date, and what
-// the default branch ruleset could not cover (no CI job found, workflows not
-// required, a plan without rulesets).
-func (i *initRepo) notes() []string {
-	out := append([]string{i.manualNote()}, i.upToDate.notes...)
-	return append(out, i.ruleset.notes...)
-}
-
-// labelSteps are the label items, one per label, each no change when present.
-func (i *initRepo) labelSteps() []op.Step {
-	var steps []op.Step
-	for _, l := range i.labels {
-		steps = append(steps, labelStep(l))
-	}
-	return steps
-}
-
-func labelStep(l labelPlan) op.Step {
-	switch {
-	case l.ok:
-		return op.Step{ID: labelItem(l.name), Action: "create label", Target: l.name, Detail: "already present", Current: "present", Next: "present", NoChange: true}
-	case l.found != "":
-		return op.Step{ID: labelItem(l.name), Action: "rename label", Target: l.found, Detail: "to " + l.name, Current: "named " + l.found, Next: "named " + l.name}
-	}
-	return op.Step{ID: labelItem(l.name), Action: "create label", Target: l.name, Detail: l.desc, Current: "absent", Next: "present"}
-}
-
-// settingSteps are the repository settings init writes in one PATCH.
-func (i *initRepo) settingSteps() []op.Step {
-	policy := "not reported by GitHub"
-	detail := policy
-	if i.info.PRPolicy != nil {
-		policy, detail = *i.info.PRPolicy, "from "+*i.info.PRPolicy
-	}
-	_, change := i.settings["pull_request_creation_policy"]
-	pr := op.Step{ID: settingItem("pull_request_creation_policy"), Action: "set pull requests", Target: policyCollab, Detail: detail, Current: policy, Next: policyCollab, NoChange: !change}
-	if !change {
-		pr.Detail = "already " + policyCollab
-	}
-	_, change = i.settings["delete_branch_on_merge"]
-	del := op.Step{ID: settingItem("delete_branch_on_merge"), Action: "set delete head branches", Target: "false", Detail: "from true", Current: fmt.Sprint(i.info.DeleteOnMerge), Next: "false", NoChange: !change}
-	if !change {
-		del.Detail = "already false"
-	}
-	_, change = i.settings["allow_rebase_merge"]
-	merge := op.Step{ID: settingItem("merge_method"), Action: "allow merge methods", Target: "rebase only", Current: mergeMethods(i.info), Next: "rebase", NoChange: !change}
-	merge.Detail = "from " + merge.Current
-	if !change {
-		merge.Detail = "already rebase only"
-	}
-	return []op.Step{pr, del, merge}
-}
-
-// mergeMethods lists the merge methods the repository allows, as GitHub
-// reports them.
-func mergeMethods(info repoInfo) string {
-	if info.AllowMerge == nil || info.AllowSquash == nil || info.AllowRebase == nil {
-		return "not reported by GitHub"
-	}
-	m := allowedMerges(info)
-	if len(m) == 0 {
-		return "none"
-	}
-	return strings.Join(m, ", ")
-}
-
-// allowedMerges are the methods GitHub reports as allowed.
-func allowedMerges(info repoInfo) []string {
-	m := []string{}
-	for _, x := range []struct {
-		name string
-		on   *bool
-	}{{"merge", info.AllowMerge}, {"squash", info.AllowSquash}, {"rebase", info.AllowRebase}} {
-		if x.on != nil && *x.on {
-			m = append(m, x.name)
-		}
-	}
-	return m
-}
-
-// rebaseOnly reports whether GitHub reports exactly rebase merge allowed.
-func rebaseOnly(info repoInfo) bool {
-	return info.AllowRebase != nil && *info.AllowRebase && info.AllowSquash != nil && !*info.AllowSquash &&
-		info.AllowMerge != nil && !*info.AllowMerge
-}
-
-// connect parses HOST/OWNER/REPO and builds the client for HOST.
-func (i *initRepo) connect() error {
-	repo, host, err := workflowpr.NewRepo(i.p.Repo, func(host string) (templates.RESTClient, error) {
-		c, err := newClient(host)
-		i.client = c
-		return c, err
-	})
-	if err != nil {
+// planAfterAuthorization authorizes, then reads the plan the preview could
+// not show. Only the registration was previewed, so any other change stops
+// here for the user to review it (R5.21).
+func (i *initRepo) planAfterAuthorization(ctx context.Context, o appauth.IO) error {
+	if err := op.Track(ctx, *i.authorize, func() error {
+		return i.call(ctx, o, func(string) error { return nil })
+	}); err != nil {
 		return err
 	}
-	i.repo, i.host = repo, host
-	return nil
-}
-
-func (i *initRepo) readRepo(ctx context.Context) error {
-	var info repoInfo
-	if err := i.get(ctx, i.repo.Base, &info); err != nil {
-		return workflowpr.ReadErr("read the repository "+i.p.Repo, err)
-	}
-	if info.DefaultBranch == "" || info.FullName == "" {
-		return op.Errorf(op.CodeRepoUnreadable, "read the repository %s: no default branch or name", i.p.Repo)
-	}
-	i.info = info
-	return nil
-}
-
-// checkScope reads the scopes of the gh login from X-OAuth-Scopes. A login
-// whose scopes GitHub does not report (a fine-grained token) continues.
-func (i *initRepo) checkScope(ctx context.Context) error {
-	resp, err := i.client.RequestWithContext(ctx, http.MethodGet, "user", nil)
-	if err != nil {
-		return apiErr("read the gh login of "+i.host, err)
-	}
-	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, resp.Body)
-	vals, ok := resp.Header[http.CanonicalHeaderKey("X-OAuth-Scopes")]
-	if !ok {
-		return nil
-	}
-	i.scopesRead = true
-	for _, v := range vals {
-		for _, s := range strings.Split(v, ",") {
-			if strings.TrimSpace(s) == "workflow" {
-				return nil
-			}
-		}
-	}
-	return op.Errorf(op.CodeScopeMissing, "the gh login of %s lacks the workflow scope; run gh auth refresh -s workflow", i.host)
-}
-
-// readLabel returns the label's name as GitHub has it, "" when missing.
-func (i *initRepo) readLabel(ctx context.Context, name string) (string, error) {
-	var got struct {
-		Name string `json:"name"`
-	}
-	err := i.get(ctx, i.repo.Base+"/labels/"+url.PathEscape(name), &got)
-	if workflowpr.IsStatus(err, http.StatusNotFound) {
-		return "", nil
-	}
-	if err != nil {
-		return "", apiErr("read the label "+name+" of "+i.p.Repo, err)
-	}
-	return got.Name, nil
-}
-
-func (i *initRepo) planLabels(ctx context.Context) error {
-	for _, l := range labels {
-		found, err := i.readLabel(ctx, l.name)
+	item := op.Step{ID: planItem, Action: "plan", Target: i.fullName()}
+	if err := op.Track(ctx, item, func() error {
+		answer, err := i.workerPlan(ctx, o)
 		if err != nil {
 			return err
 		}
-		switch {
-		case found == l.name:
-			i.labels = append(i.labels, labelPlan{name: l.name, ok: true})
-		case found == "":
-			i.labels = append(i.labels, labelPlan{name: l.name, color: l.color, desc: l.description})
-		default:
-			i.labels = append(i.labels, labelPlan{name: l.name, found: found})
+		i.keep(answer)
+		for _, s := range op.Changes(i.steps) {
+			if s.ID != registerItem {
+				return op.Errorf(op.CodeNotApplied, "authorized as %s; run gh nibfin init again to review init's plan", i.login)
+			}
 		}
+		return nil
+	}); err != nil {
+		return err
 	}
-	return nil
+	// The station's items depend on the installation.
+	i.station = newJoin(i.user, i.installation, i.p.Terminal, i.p.Interact)
+	var err error
+	i.stationSteps, err = i.station.Plan(ctx)
+	return err
 }
 
-func (i *initRepo) planSettings() {
-	i.settings = map[string]any{}
-	if i.info.PRPolicy == nil || *i.info.PRPolicy != policyCollab {
-		i.settings["pull_request_creation_policy"] = policyCollab
-	}
-	if i.info.DeleteOnMerge {
-		i.settings["delete_branch_on_merge"] = false
-	}
-	if !rebaseOnly(i.info) {
-		i.settings["allow_rebase_merge"] = true
-		i.settings["allow_squash_merge"] = false
-		i.settings["allow_merge_commit"] = false
-	}
-}
-
-func (i *initRepo) settingsURL() string {
-	name := i.info.FullName
-	if name == "" {
-		name = i.repo.Owner + "/" + path.Base(i.p.Repo)
-	}
-	return "https://" + i.host + "/" + name + "/settings"
-}
-
+// Apply runs the Worker's steps of the confirmed plan, then the station join.
 func (i *initRepo) Apply(ctx context.Context, _ op.Plan) error {
 	if !i.planned {
 		return op.Errorf(op.CodeInvalidArgument, "init: Apply needs a Plan on the same operation")
 	}
-	return i.applyWorker(ctx)
-}
-
-// applyRepoSettings writes the labels, the repository settings, the
-// up-to-date requirement and the default branch ruleset, each only where
-// the plan found it differing.
-func (i *initRepo) applyRepoSettings(ctx context.Context) error {
-	for _, l := range i.labels {
-		if l.ok {
-			continue
-		}
-		if err := op.Track(ctx, labelStep(l), func() error { return i.applyLabel(ctx, l) }); err != nil {
+	o := appauth.IO{Terminal: i.p.Terminal, Interact: i.p.Interact}
+	if i.authorize != nil {
+		if err := i.planAfterAuthorization(ctx, o); err != nil {
 			return err
 		}
 	}
-	if len(i.settings) > 0 {
-		if err := op.TrackAll(ctx, op.Changes(i.settingSteps()), func() error {
-			if err := i.send(ctx, http.MethodPatch, i.repo.Base, i.settings, nil); err != nil {
-				return apiErr("update the settings of "+i.p.Repo, err)
-			}
-			return nil
-		}); err != nil {
-			return err
-		}
-	}
-	if err := i.applyUpToDate(ctx); err != nil {
+	if err := i.applyWorker(ctx, o); err != nil {
 		return err
 	}
-	return i.applyRuleset(ctx)
+	return i.station.Apply(ctx)
 }
 
-func (i *initRepo) applyLabel(ctx context.Context, l labelPlan) error {
-	if l.found != "" {
-		if err := i.send(ctx, http.MethodPatch, i.repo.Base+"/labels/"+url.PathEscape(l.found), map[string]any{"new_name": l.name}, nil); err != nil {
-			return apiErr("rename the label "+l.found+" of "+i.p.Repo+" to "+l.name, err)
+// applyWorker applies the confirmed plan, calling again with the same hash
+// while the Worker answers partial and gets further. An item is done only
+// when the Worker says so.
+func (i *initRepo) applyWorker(ctx context.Context, o appauth.IO) error {
+	changes := op.Changes(i.steps)
+	batch := op.StartAll(ctx, changes)
+	done := map[string]bool{}
+	discovery := i.discovery
+	err := i.call(ctx, o, func(token string) error {
+		for {
+			answer, err := nibfinapp.InitApply(ctx, token, i.installation, i.owner, i.name, i.hash, discovery)
+			if err != nil {
+				return err
+			}
+			progressed := answer.Discovery != "" && answer.Discovery != discovery
+			undone := []string{}
+			for _, s := range answer.Steps {
+				id := printable(s.ID)
+				switch {
+				case !s.Done:
+					undone = append(undone, id)
+				case !done[id]:
+					done[id], progressed = true, true
+					batch.Done(id)
+				}
+			}
+			if answer.State == nibfinapp.InitApplied {
+				// A step no longer listed has nothing left to change.
+				for _, id := range undone {
+					if !done[id] {
+						batch.Fail(id, op.Errorf(op.CodeNotApplied, "the Nibfin Worker did not report it done"))
+					}
+				}
+				return nil
+			}
+			if !progressed {
+				return stalled("apply")
+			}
+			if answer.Discovery != "" {
+				discovery = answer.Discovery
+			}
 		}
-		return nil
-	}
-	err := i.send(ctx, http.MethodPost, i.repo.Base+"/labels", map[string]any{"name": l.name, "color": l.color, "description": l.desc}, nil)
-	if workflowpr.IsStatus(err, http.StatusUnprocessableEntity) {
-		// Created meanwhile: success when it now exists.
-		if found, rerr := i.readLabel(ctx, l.name); rerr == nil && strings.EqualFold(found, l.name) {
-			return nil
-		}
-	}
-	if err != nil {
-		return apiErr("create the label "+l.name+" of "+i.p.Repo, err)
-	}
-	return nil
+	})
+	batch.Close(err)
+	return err
 }
 
-// ReadBack reads every item back: the Worker, the registration and, for an
-// admin, the repository settings and the cleanup PR. The items read so far are
-// returned also with an error.
+// readBack asks the Worker what holds, continuing while it answers partial.
+func (i *initRepo) readBack(ctx context.Context) (answer nibfinapp.InitReadBackAnswer, err error) {
+	err = i.call(ctx, appauth.IO{}, func(token string) error {
+		discovery := i.discovery
+		for {
+			if answer, err = nibfinapp.InitReadBack(ctx, token, i.installation, i.owner, i.name, discovery); err != nil {
+				return err
+			}
+			if answer.State != nibfinapp.InitPartial {
+				return nil
+			}
+			if answer.Discovery == discovery {
+				return stalled("read-back")
+			}
+			discovery = answer.Discovery
+		}
+	})
+	return answer, err
+}
+
+// resultKeys are the facts of the Worker's read-back the result passes on.
+var resultKeys = []string{"visibility", "labels", "pullRequestCreation", "deleteBranchOnMerge", "mergeMethods", "ruleset", "upToDate", "manual", "cleanupPr", "install", "registered"}
+
+// ReadBack reads the Worker's steps, then the station's, back. The items read
+// so far are returned also with an error.
 func (i *initRepo) ReadBack(ctx context.Context, _ op.Plan) (op.Result, error) {
 	if !i.planned {
 		return nil, op.Errorf(op.CodeInvalidArgument, "init: ReadBack needs a Plan and an Apply on the same operation")
 	}
-	return i.readBackWorker(ctx)
-}
+	var checks op.Checks
+	if i.authorize != nil {
+		checks.Expect(*i.authorize)
+	}
+	checks.Expect(i.steps...)
+	checks.Expect(i.stationSteps...)
+	// The station placeholder stands for the items planned once the
+	// installation was known.
+	checks.Drop(op.StationItem)
+	r := op.Result{"repo": i.p.Repo, "admin": i.admin, "workerUrl": nibfinapp.Current().WorkerURL}
+	notes := append(slices.Clone(i.notes), i.station.Notes()...)
+	fail := func(err error) (op.Result, error) { return checks.Fill(r, notes, err), err }
 
-// readBackRepo reads the repository again and records its visibility, the
-// manual Issues setting and unread scopes in r.
-func (i *initRepo) readBackRepo(ctx context.Context, r op.Result) error {
-	if err := i.readRepo(ctx); err != nil {
-		return err
+	if i.installation == 0 {
+		return fail(op.Errorf(op.CodeNotApplied, "init did not find the installation of the Nibfin App"))
 	}
-	visibility := i.info.Visibility
-	if visibility == "" {
-		visibility = "public"
-		if i.info.Private {
-			visibility = "private"
-		}
+	r["installation"] = i.installation
+	answer, err := i.readBack(ctx)
+	if err != nil {
+		return fail(err)
 	}
-	r["visibility"] = visibility
-	r["manual"] = map[string]string{"url": i.settingsURL(), "instruction": issuesManual}
-	if !i.scopesRead {
-		r["scopes"] = "unread"
+	if i.authorize != nil {
+		checks.Set(*i.authorize, true, "authorized", "")
 	}
-	return nil
-}
-
-// readBackRepoSettings reads back the labels, the repository settings, the
-// up-to-date requirement and the ruleset after readBackRepo. Differences go
-// to notApplied.
-func (i *initRepo) readBackRepoSettings(ctx context.Context, checks *op.Checks, r op.Result, notApplied *[]string) error {
-	got := []string{}
-	for _, l := range i.labels {
-		s := labelStep(l)
-		found, err := i.readLabel(ctx, l.name)
-		if err != nil {
-			return err
-		}
-		if found != l.name {
-			*notApplied = append(*notApplied, "label "+l.name)
-			state := "absent"
-			if found != "" {
-				state = "named " + found
-			}
-			checks.Set(s, false, state, "label "+l.name+" is "+state)
+	notes = append(cleanNotes(answer.Notes), i.station.Notes()...)
+	for _, key := range resultKeys {
+		var v any
+		if raw, ok := answer.Fields[key]; !ok || json.Unmarshal(raw, &v) != nil || v == nil {
 			continue
 		}
-		checks.Set(s, true, "present", "")
-		got = append(got, found)
+		r[key] = clean(v)
 	}
-	r["labels"] = got
+	// The text output prints the step the user takes in the web UI apart.
+	if m, ok := r["manual"].(map[string]any); ok {
+		url, _ := m["url"].(string)
+		instruction, _ := m["instruction"].(string)
+		r["manual"] = map[string]string{"url": url, "instruction": instruction}
+	}
+	notApplied := i.setChecks(&checks, answer)
 
-	settings := i.settingSteps()
-	if i.info.PRPolicy == nil {
-		r["pullRequestCreation"] = "not reported by GitHub"
-		checks.Set(settings[0], false, "not reported by GitHub", "GitHub does not report pull_request_creation_policy")
-	} else {
-		r["pullRequestCreation"] = *i.info.PRPolicy
-		ok := *i.info.PRPolicy == policyCollab
-		if !ok {
-			*notApplied = append(*notApplied, "pull_request_creation_policy is "+*i.info.PRPolicy)
+	r["station"] = i.station.State()
+	if err := i.station.ReadBack(ctx, &checks); err != nil {
+		if op.Code(err) != op.CodeStationMissing {
+			return fail(err)
 		}
-		checks.Set(settings[0], ok, *i.info.PRPolicy, "pull_request_creation_policy is "+*i.info.PRPolicy)
+		notApplied = append(notApplied, err.Error())
 	}
-	r["deleteBranchOnMerge"] = i.info.DeleteOnMerge
-	if i.info.DeleteOnMerge {
-		*notApplied = append(*notApplied, "delete_branch_on_merge is true")
+	if len(notApplied) > 0 {
+		err := op.Errorf(op.CodeNotApplied, "init of %s reads back different: %s", i.p.Repo, strings.Join(notApplied, "; "))
+		return checks.Fill(r, notes, nil), err
 	}
-	checks.Set(settings[1], !i.info.DeleteOnMerge, fmt.Sprint(i.info.DeleteOnMerge), "delete_branch_on_merge is true")
-	r["mergeMethods"] = allowedMerges(i.info)
-	merges := mergeMethods(i.info)
-	if !rebaseOnly(i.info) {
-		*notApplied = append(*notApplied, "merge methods are "+merges)
-	}
-	checks.Set(settings[2], rebaseOnly(i.info), merges, "merge methods are "+merges+", want rebase only")
+	return checks.Fill(r, notes, nil), nil
+}
 
-	if err := i.readBackUpToDate(ctx, checks, r, notApplied); err != nil {
-		return err
+// setChecks records the Worker's checks and returns what they find different.
+func (i *initRepo) setChecks(checks *op.Checks, answer nibfinapp.InitReadBackAnswer) []string {
+	planned := map[string]op.Step{}
+	for _, s := range i.steps {
+		planned[s.ID] = s
 	}
-	return i.readBackRuleset(ctx, checks, r, notApplied)
+	var notApplied []string
+	for _, c := range answer.Steps {
+		id := printable(c.ID)
+		s, ok := planned[id]
+		if !ok {
+			s = op.Step{ID: id, Action: id}
+		}
+		state, problem := printable(c.State), printable(c.Problem)
+		if id == registerItem && c.Confirmed {
+			state = stateRegister
+			if s.NoChange {
+				state = stateNoChange
+			}
+		}
+		checks.Set(s, c.Confirmed, state, problem)
+		if !c.Confirmed {
+			notApplied = append(notApplied, problem)
+		}
+	}
+	if answer.State != nibfinapp.InitConfirmed && len(notApplied) == 0 {
+		notApplied = append(notApplied, "the Nibfin Worker did not confirm it")
+	}
+	return notApplied
 }

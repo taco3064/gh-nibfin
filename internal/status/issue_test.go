@@ -12,8 +12,7 @@ import (
 	"github.com/cli/go-gh/v2/pkg/api"
 
 	"github.com/taco3064/gh-nibfin/internal/op"
-	"github.com/taco3064/gh-nibfin/internal/repair"
-	"github.com/taco3064/gh-nibfin/internal/templates"
+	ws "github.com/taco3064/gh-nibfin/internal/setup"
 )
 
 // single is a single-Issue answer: item plus state and assignees.
@@ -40,10 +39,13 @@ func TestReadIssueListed(t *testing.T) {
 			map[string]any{"event": "labeled", "created_at": "2026-11-05T00:00:00Z", "actor": map[string]any{"id": 7}, "label": map[string]any{"name": "pending"}},
 		},
 		"repos/a/one/issues/3/comments?per_page=100&page=1": []any{
-			map[string]any{"id": 1, "user": map[string]any{"id": 7}, "body": repair.PendingMarker + "\nwhy", "html_url": "https://github.com/a/one/issues/3#c1", "created_at": "2026-11-05T00:00:01Z"},
+			map[string]any{"id": 1, "user": map[string]any{"id": 7}, "body": marker + "why", "html_url": "https://github.com/a/one/issues/3#c1", "created_at": "2026-11-05T00:00:01Z"},
 		},
 	}
 	fx := setup(t, routes)
+	stopped := exclusion(op.ExclusionNeedsPerson)
+	stopped.Cause = &op.ExclusionCause{URL: "https://github.com/a/one/issues/3#c1"}
+	fx.route.at = map[string]*fakeWorker{hostWorkerURL: {url: hostWorkerURL, exclusions: map[string]op.Exclusion{"a/one#3": stopped}}}
 	fx.graph.repo("a/one", "WRITE").blockers[3] = []map[string]any{blocker("b/two", 9, "OPEN")}
 
 	is, listed, err := readIssue(t, "a/one", 3)
@@ -129,7 +131,7 @@ func TestReadIssueFailure(t *testing.T) {
 	}
 
 	setup(t, nil)
-	newREST = func(string) (templates.RESTClient, error) { return nil, errors.New("no login") }
+	newREST = func(string) (ws.RESTClient, error) { return nil, errors.New("no login") }
 	if _, _, err := readIssue(t, "a/one", 3); err == nil || err.Code != op.CodeAuthUnavailable {
 		t.Errorf("no login = %v", err)
 	}

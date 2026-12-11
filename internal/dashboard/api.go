@@ -140,6 +140,11 @@ func (s *server) build(command string, r *http.Request, ia *interactor) (op.Oper
 		if command == "pause" {
 			return ops.Pause(*p), 0, nil
 		}
+		// An option or a reply is answered through the Nibfin Worker,
+		// which may need the authorization.
+		if rp.Option != 0 || rp.Reply != "" {
+			rp.Interact = ia
+		}
 		return ops.Resume(rp), 0, nil
 	}
 	return nil, http.StatusNotFound, op.Errorf(op.CodeNotFound, "unknown command %q", command)

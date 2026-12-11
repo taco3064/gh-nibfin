@@ -2,588 +2,470 @@ package initrepo
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
-	"maps"
 	"net/http"
-	"net/url"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/cli/go-gh/v2/pkg/api"
-
+	"github.com/taco3064/gh-nibfin/internal/appauth"
+	"github.com/taco3064/gh-nibfin/internal/nibfinapp"
 	"github.com/taco3064/gh-nibfin/internal/op"
-	"github.com/taco3064/gh-nibfin/internal/templates"
-	"github.com/taco3064/gh-nibfin/internal/workflowpr"
+	"github.com/taco3064/gh-nibfin/internal/profile"
+	"github.com/taco3064/gh-nibfin/internal/setup"
 )
 
 const (
-	issueP   = ".github/workflows/nibfin-issue.yml"
-	sharedP  = ".github/workflows/nibfin-shared-runner.yml"
-	jobP     = ".github/workflows/nibfin-job.yml"
-	requestP = ".github/workflows/nibfin-runner-request.yml"
-	// userID is the current gh user's id; repoID the target's id.
-	userID = int64(7)
-	repoID = int64(99)
+	token   = "ghu_test"
+	joinKey = "host-key:5"
+	planURL = "/installations/5/repos/o/r/init/plan"
+	applyU  = "/installations/5/repos/o/r/init/apply"
+	readU   = "/installations/5/repos/o/r/init/readback"
 )
 
-type fakePR struct {
-	number int
-	head   string
-	state  string
+type answer struct {
+	status int
+	body   any
 }
 
-// fakeGitHub is an in-memory GitHub behind the REST paths init uses. The
-// target is o/<name>.
-type fakeGitHub struct {
-	name          string
-	private       bool
-	visibility    string
-	admin         bool
-	prPolicy      *string
-	deleteOnMerge bool
-	merges        map[string]bool // allow_merge_commit, allow_squash_merge, allow_rebase_merge
-	dropMerges    bool            // GitHub does not report them
-	// rulesets by id, each with its source_type; protection is the
-	// required status checks of the default branch, nil when unprotected.
-	rulesets     map[int64]map[string]any
-	protection   *fakeChecks
-	rulesetPUTs  int
-	rulesetPOSTs int
-	// ciChecks is what the CI job search finds.
-	ciChecks      templates.CheckNames
-	labels        []string // names as GitHub has them
-	scopes        *string  // nil: no X-OAuth-Scopes header
-	defaultBranch string
-	commits       map[string]map[string]string
-	parents       map[string][]string // commit SHA -> parent SHAs
-	refs          map[string]string
-	prs           []*fakePR
-	fail          map[string]error
-	persist       bool // keeps each fail failing, past the retries of a create
-	calls         []string
-	n             int
-	// user is the current gh user's login, o when empty.
-	user string
-}
+func ok(body any) answer { return answer{200, body} }
 
-func (f *fakeGitHub) login() string {
-	if f.user == "" {
-		return "o"
+func refuse(status int, code string, details map[string]any) answer {
+	body := map[string]any{"code": code, "message": code + " happened"}
+	for k, v := range details {
+		body[k] = v
 	}
-	return f.user
+	return answer{status, body}
 }
 
-func strp(s string) *string { return &s }
+// fake is GitHub as init reads it with the gh login, the Worker and the
+// station of this machine. log is their writes and the Worker's requests in
+// order.
+type fake struct {
+	t       *testing.T
+	admin   bool
+	repoErr error
+	covered bool
+	// answers are each route's, in order; the last one repeats.
+	answers map[string][]answer
+	bodies  map[string][]map[string]string
+	log     []string
 
-func newFake(name string) *fakeGitHub {
-	return &fakeGitHub{
-		name:          name,
-		admin:         true,
-		prPolicy:      strp("all"),
-		deleteOnMerge: true,
-		merges:        map[string]bool{"allow_merge_commit": true, "allow_squash_merge": true, "allow_rebase_merge": true},
-		rulesets:      map[int64]map[string]any{},
-		ciChecks:      templates.CheckNames{Checks: []templates.RequiredCheck{{Context: "CI", IntegrationID: 15368}}},
-		scopes:        strp("repo, workflow, read:org"),
-		defaultBranch: "main",
-		commits:       map[string]map[string]string{"c0": {"README.md": "hi"}},
-		refs:          map[string]string{"main": "c0"},
-		parents:       map[string][]string{},
+	// needAuth refuses every token request that cannot reach a person, until
+	// one does.
+	needAuth bool
+
+	station, joined bool
+	failReadBack    error
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+type githubFake struct{ f *fake }
+
+func (g githubFake) DoWithContext(_ context.Context, method, p string, _ io.Reader, out any) error {
+	if method != http.MethodGet {
+		g.f.t.Errorf("init sent %s %s with the gh login", method, p)
 	}
+	var v any
+	switch p {
+	case "user":
+		v = map[string]any{"login": "me", "id": 7}
+	case "repos/o/r":
+		if g.f.repoErr != nil {
+			return g.f.repoErr
+		}
+		v = map[string]any{"full_name": "o/r", "permissions": map[string]bool{"admin": g.f.admin}}
+	default:
+		return fmt.Errorf("unexpected read %s", p)
+	}
+	b, _ := json.Marshal(v)
+	return json.Unmarshal(b, out)
 }
 
-func (f *fakeGitHub) base() string { return "repos/o/" + f.name }
-
-func (f *fakeGitHub) writes() []string {
-	var out []string
-	for _, c := range f.calls {
-		if !strings.HasPrefix(c, "GET ") {
-			out = append(out, c)
+func (f *fake) serve(r *http.Request) (*http.Response, error) {
+	if got := r.Header.Get("Authorization"); got != "Bearer "+token {
+		f.t.Errorf("%s with %q", r.URL.Path, got)
+	}
+	a := ok(map[string]any{"installed": f.covered, "installation": map[string]any{"id": 5}, "repos": []string{"o/r"}})
+	if r.URL.Path != "/installed" {
+		var body map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		f.bodies[r.URL.Path] = append(f.bodies[r.URL.Path], body)
+		f.log = append(f.log, r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:])
+		list := f.answers[r.URL.Path]
+		if len(list) == 0 {
+			f.t.Errorf("unexpected request %s", r.URL.Path)
+			list = []answer{refuse(500, "NONE", nil)}
+		}
+		a = list[0]
+		if len(list) > 1 {
+			f.answers[r.URL.Path] = list[1:]
 		}
 	}
-	return out
+	b, _ := json.Marshal(a.body)
+	return &http.Response{StatusCode: a.status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(string(b)))}, nil
 }
 
-func httpErr(code int, msg string) error { return &api.HTTPError{StatusCode: code, Message: msg} }
-
-func (f *fakeGitHub) RequestWithContext(_ context.Context, method, p string, _ io.Reader) (*http.Response, error) {
-	f.calls = append(f.calls, method+" "+p)
-	if method != http.MethodGet || p != "user" {
-		return nil, fmt.Errorf("unexpected request %s %s", method, p)
-	}
-	h := http.Header{}
-	if f.scopes != nil {
-		h.Set("X-OAuth-Scopes", *f.scopes)
-	}
-	return &http.Response{StatusCode: 200, Header: h, Body: io.NopCloser(strings.NewReader("{}"))}, nil
+type fakeStation struct {
+	f            *fake
+	installation int64
+	steps        []op.Step
 }
 
-func (f *fakeGitHub) DoWithContext(_ context.Context, method, p string, body io.Reader, response any) error {
-	u, err := url.Parse(p)
-	if err != nil {
-		return err
-	}
-	key := method + " " + u.Path
-	f.calls = append(f.calls, key)
-	if e := f.fail[key]; e != nil {
-		if !f.persist {
-			delete(f.fail, key)
-		}
-		return e
-	}
-	var in map[string]any
-	if body != nil {
-		if err := json.NewDecoder(body).Decode(&in); err != nil {
-			return err
-		}
-	}
-	out, err := f.serve(method, u, in)
-	if err != nil || response == nil {
-		return err
-	}
-	b, _ := json.Marshal(out)
-	return json.Unmarshal(b, response)
-}
-
-func (f *fakeGitHub) label(name string) int {
-	for i, l := range f.labels {
-		if strings.EqualFold(l, name) {
-			return i
-		}
-	}
-	return -1
-}
-
-func (f *fakeGitHub) serve(method string, u *url.URL, in map[string]any) (any, error) {
-	base := f.base()
-	p := u.Path
+func (j *fakeStation) Plan(context.Context) ([]op.Step, error) {
+	j.steps = nil
 	switch {
-	case method == http.MethodGet && p == "user":
-		return map[string]any{"login": f.login(), "id": userID}, nil
-	case method == http.MethodGet && p == base:
-		r := map[string]any{
-			"id": repoID, "full_name": "o/" + f.name, "default_branch": f.defaultBranch, "private": f.private,
-			"delete_branch_on_merge": f.deleteOnMerge, "permissions": map[string]bool{"admin": f.admin},
-		}
-		if f.visibility != "" {
-			r["visibility"] = f.visibility
-		}
-		if f.prPolicy != nil {
-			r["pull_request_creation_policy"] = *f.prPolicy
-		}
-		if !f.dropMerges {
-			for k, v := range f.merges {
-				r[k] = v
-			}
-		}
-		return r, nil
-	case method == http.MethodPatch && p == base:
-		for k, v := range in {
-			switch k {
-			case "pull_request_creation_policy":
-				f.prPolicy = strp(v.(string))
-			case "delete_branch_on_merge":
-				f.deleteOnMerge = v.(bool)
-			case "allow_merge_commit", "allow_squash_merge", "allow_rebase_merge":
-				f.merges[k] = v.(bool)
-			default:
-				return nil, fmt.Errorf("patch field %s", k)
-			}
-		}
-		return map[string]any{}, nil
-	case strings.HasPrefix(p, base+"/rules/branches/") || strings.HasPrefix(p, base+"/rulesets/") || p == base+"/rulesets" || strings.HasPrefix(p, base+"/branches/"):
-		return f.serveRules(method, u, in)
-	case method == http.MethodGet && strings.HasPrefix(p, base+"/labels/"):
-		if i := f.label(strings.TrimPrefix(p, base+"/labels/")); i >= 0 {
-			return map[string]string{"name": f.labels[i]}, nil
-		}
-		return nil, httpErr(404, "Not Found")
-	case method == http.MethodPost && p == base+"/labels":
-		if f.label(in["name"].(string)) >= 0 {
-			return nil, httpErr(422, "Validation Failed")
-		}
-		if in["color"] == "" || len(in["description"].(string)) > 100 {
-			return nil, fmt.Errorf("label %v", in)
-		}
-		f.labels = append(f.labels, in["name"].(string))
-		return map[string]any{}, nil
-	case method == http.MethodPatch && strings.HasPrefix(p, base+"/labels/"):
-		i := f.label(strings.TrimPrefix(p, base+"/labels/"))
-		if i < 0 {
-			return nil, httpErr(404, "Not Found")
-		}
-		f.labels[i] = in["new_name"].(string)
-		return map[string]any{}, nil
-	case method == http.MethodGet && strings.HasPrefix(p, base+"/contents/"):
-		ref := u.Query().Get("ref")
-		if ref == "" {
-			ref = f.defaultBranch
-		}
-		sha, ok := f.refs[ref]
-		if !ok {
-			sha = ref
-		}
-		content, ok := f.commits[sha][strings.TrimPrefix(p, base+"/contents/")]
-		if !ok {
-			return nil, httpErr(404, "Not Found")
-		}
-		return map[string]string{"encoding": "base64", "content": base64.StdEncoding.EncodeToString([]byte(content))}, nil
-	case method == http.MethodGet && strings.HasPrefix(p, base+"/git/ref/heads/"):
-		sha, ok := f.refs[strings.TrimPrefix(p, base+"/git/ref/heads/")]
-		if !ok {
-			return nil, httpErr(404, "Not Found")
-		}
-		return map[string]any{"object": map[string]string{"sha": sha}}, nil
-	case method == http.MethodGet && strings.HasPrefix(p, base+"/git/commits/"):
-		sha := strings.TrimPrefix(p, base+"/git/commits/")
-		return map[string]any{"sha": sha, "tree": map[string]string{"sha": "tree-" + sha}, "parents": parentsJSON(f.parents[sha])}, nil
-	case method == http.MethodPost && p == base+"/git/trees":
-		files := map[string]string{}
-		for k, v := range f.commits[strings.TrimPrefix(in["base_tree"].(string), "tree-")] {
-			files[k] = v
-		}
-		for _, e := range in["tree"].([]any) {
-			e := e.(map[string]any)
-			if sha, ok := e["sha"]; ok && sha == nil {
-				if _, ok := files[e["path"].(string)]; !ok {
-					return nil, httpErr(422, "delete of a missing file")
-				}
-				delete(files, e["path"].(string))
-				continue
-			}
-			files[e["path"].(string)] = e["content"].(string)
-		}
-		f.n++
-		sha := fmt.Sprintf("t%d", f.n)
-		f.commits["pending-"+sha] = files
-		return map[string]string{"sha": sha}, nil
-	case method == http.MethodPost && p == base+"/git/commits":
-		if in["message"] != cleanupTitle {
-			return nil, fmt.Errorf("message %v", in["message"])
-		}
-		f.n++
-		sha := fmt.Sprintf("c%d", f.n)
-		f.commits[sha] = f.commits["pending-"+in["tree"].(string)]
-		f.parents[sha] = toStrings(in["parents"])
-		return map[string]string{"sha": sha}, nil
-	case method == http.MethodPost && p == base+"/git/refs":
-		name := strings.TrimPrefix(in["ref"].(string), "refs/heads/")
-		if _, ok := f.refs[name]; ok {
-			return nil, httpErr(422, "Reference already exists")
-		}
-		f.refs[name] = in["sha"].(string)
-		return map[string]any{}, nil
-	case method == http.MethodPatch && strings.HasPrefix(p, base+"/git/refs/heads/"):
-		f.refs[strings.TrimPrefix(p, base+"/git/refs/heads/")] = in["sha"].(string)
-		return map[string]any{}, nil
-	case method == http.MethodGet && p == base+"/pulls":
-		head, ok := strings.CutPrefix(u.Query().Get("head"), "o:")
-		if !ok {
-			return nil, fmt.Errorf("query %v", u.Query())
-		}
-		out := []any{}
-		for _, pr := range f.prs {
-			if pr.state == "open" && pr.head == head {
-				out = append(out, f.prJSON(pr))
-			}
-		}
-		return out, nil
-	case method == http.MethodGet && strings.HasPrefix(p, base+"/pulls/"):
-		for _, pr := range f.prs {
-			if p == fmt.Sprintf("%s/pulls/%d", base, pr.number) {
-				return f.prJSON(pr), nil
-			}
-		}
-		return nil, httpErr(404, "Not Found")
-	case method == http.MethodPost && p == base+"/pulls":
-		if in["title"] != cleanupTitle || in["head"] != CleanupBranch {
-			return nil, fmt.Errorf("PR %v", in)
-		}
-		pr := &fakePR{number: 10 + len(f.prs), head: in["head"].(string), state: "open"}
-		f.prs = append(f.prs, pr)
-		return f.prJSON(pr), nil
+	case !j.f.station:
+	case j.installation == 0:
+		j.steps = []op.Step{{ID: op.StationItem, Action: "serve the installation", Target: "nibfin-host", AfterStart: true}}
+	default:
+		j.steps = []op.Step{{ID: joinKey, Action: "register host", Target: "box", NoChange: j.f.joined}}
 	}
-	return nil, fmt.Errorf("unexpected %s %s", method, p)
+	return j.steps, nil
 }
 
-func (f *fakeGitHub) prJSON(pr *fakePR) map[string]any {
-	return map[string]any{
-		"number": pr.number, "html_url": fmt.Sprintf("https://github.com/%s/pull/%d", f.base()[6:], pr.number),
-		"state": pr.state, "head": map[string]string{"ref": pr.head, "sha": f.refs[pr.head]},
+func (j *fakeStation) Apply(context.Context) error {
+	if j.f.station && !j.f.joined {
+		j.f.log = append(j.f.log, "JOIN")
+		j.f.joined = true
 	}
+	return nil
 }
 
-// stub puts the fake GitHub behind init, with the CI jobs of f as the search
-// result. stubWorker adds a Worker that answers.
-func stub(t *testing.T, f *fakeGitHub) {
+func (j *fakeStation) ReadBack(_ context.Context, checks *op.Checks) error {
+	checks.Expect(j.steps...)
+	for _, s := range j.steps {
+		checks.Set(s, j.f.joined && j.f.failReadBack == nil, "registered", "not registered")
+	}
+	return j.f.failReadBack
+}
+
+func (j *fakeStation) State() string {
+	if j.f.station {
+		return op.StationJoined
+	}
+	return op.StationNone
+}
+
+func (j *fakeStation) Notes() []string { return []string{"station note"} }
+
+func newFake(t *testing.T) *fake {
 	t.Helper()
-	oldClient, oldChecks := newClient, requiredChecks
-	t.Cleanup(func() { newClient, requiredChecks = oldClient, oldChecks })
-	newClient = func(host string) (Client, error) {
-		if host != "github.com" {
-			return nil, fmt.Errorf("host %q", host)
+	f := &fake{t: t, admin: true, covered: true, station: true, answers: map[string][]answer{}, bodies: map[string][]map[string]string{}}
+	oldClient, oldToken, oldJoin, oldTransport := newClient, useToken, newJoin, nibfinapp.HTTPClient.Transport
+	t.Cleanup(func() {
+		newClient, useToken, newJoin, nibfinapp.HTTPClient.Transport = oldClient, oldToken, oldJoin, oldTransport
+	})
+	newClient = func(string) (setup.RESTClient, error) { return githubFake{f}, nil }
+	useToken = func(_ context.Context, _ appauth.GitHub, o appauth.IO, use func(string) error) error {
+		if f.needAuth && o.Interact == nil && o.Terminal == nil {
+			return appauth.ErrNeeded
 		}
-		return f, nil
+		f.needAuth = false
+		return use(token)
 	}
-	requiredChecks = func(_ context.Context, _ templates.RESTClient, repo, branch string) (templates.CheckNames, error) {
-		if repo != "github.com/o/"+f.name || branch != f.defaultBranch {
-			return templates.CheckNames{}, fmt.Errorf("checks of %s %s", repo, branch)
-		}
-		return f.ciChecks, nil
+	newJoin = func(_, installation int64, _ *op.Terminal, _ op.Interactor) stationJoin {
+		return &fakeStation{f: f, installation: installation}
 	}
+	nibfinapp.HTTPClient.Transport = roundTrip(f.serve)
+	return f
 }
+
+func step(id string, noChange bool) map[string]any {
+	return map[string]any{"id": id, "action": "do " + id, "target": "o/r", "detail": "d", "current": "c", "next": "n", "noChange": noChange}
+}
+
+func planned(steps ...map[string]any) map[string]any {
+	return map[string]any{"state": "planned", "repo": "o/r", "admin": true, "steps": steps, "notes": []string{"worker note"}, "hash": "abc"}
+}
+
+func done(state string, ids ...string) map[string]any {
+	steps := []any{}
+	for _, id := range ids {
+		steps = append(steps, map[string]any{"id": id, "done": true})
+	}
+	return map[string]any{"state": state, "steps": steps}
+}
+
+func check(id string, confirmed bool, state, problem string) map[string]any {
+	return map[string]any{"id": id, "confirmed": confirmed, "state": state, "problem": problem}
+}
+
+func confirmed(checks ...map[string]any) map[string]any {
+	return map[string]any{"state": "confirmed", "repo": "o/r", "registered": true, "visibility": "public", "labels": []string{"scope"},
+		"manual": map[string]string{"url": "https://github.com/o/r/settings", "instruction": "set it"}, "cleanupPr": "https://github.com/o/r/pull/1",
+		"ruleset": map[string]any{"available": false}, "notes": []string{"worker note"}, "stations": 1, "steps": checks, "discovery": "x"}
+}
+
+// admin is a fake with a plan that registers and creates one label.
+func admin(t *testing.T) *fake {
+	f := newFake(t)
+	f.answers[planURL] = []answer{ok(planned(step("register", false), step("label:scope", false), step("pr", true)))}
+	f.answers[applyU] = []answer{ok(done("applied", "register", "label:scope"))}
+	f.answers[readU] = []answer{ok(confirmed(check("register", true, "registered", ""), check("label:scope", true, "present", ""), check("pr", true, "open", "")))}
+	return f
+}
+
+type interactor struct{}
+
+func (interactor) Step(op.LoginStep)                    {}
+func (interactor) Code(context.Context) (string, error) { return "", nil }
 
 type yes struct{}
 
 func (yes) Confirm(op.Plan) (bool, error) { return true, nil }
 
-func run(t *testing.T) (op.Plan, op.Result, error) {
-	t.Helper()
-	return op.Run(context.Background(), New(Params{Repo: "github.com/o/app"}), yes{})
+func run(repo string) (op.Plan, op.Result, []string, error) {
+	var phases []string
+	ctx := op.WithProgress(context.Background(), func(e op.Event) { phases = append(phases, e.ID+" "+e.Phase) })
+	p, res, err := op.Run(ctx, New(Params{Repo: repo, Interact: interactor{}}), yes{})
+	return p, res, phases, err
 }
 
-// actions lists the changing items; allActions every item.
-func actions(p op.Plan) []string { return names(p.Changes()) }
-
-func allActions(p op.Plan) []string { return names(p.Steps) }
-
-func names(steps []op.Step) []string {
-	var out []string
+func ids(steps []op.Step) []string {
+	out := []string{}
 	for _, s := range steps {
-		out = append(out, s.Action+" "+s.Target)
+		out = append(out, s.ID)
 	}
 	return out
 }
 
-// withOldWorkflows is a fake GitHub whose default branch still has two old
-// Nibfin workflow files.
-func withOldWorkflows() *fakeGitHub {
-	f := newFake("app")
-	f.commits["c0"] = map[string]string{"README.md": "hi", issueP: "old issue", jobP: "old job"}
-	return f
+func items(res op.Result) map[string]op.Check {
+	out := map[string]op.Check{}
+	list, _ := res[op.ResultItems].([]op.Check)
+	for _, c := range list {
+		out[c.ID] = c
+	}
+	return out
 }
 
-func TestInitLabels(t *testing.T) {
-	f := newFake("app")
-	f.labels = []string{"Scope", "pause", "shaped", "REQUEST"}
-	stubWorker(t, f)
-	o := New(Params{Repo: "github.com/o/app"})
-	p, err := o.Plan(context.Background())
+func TestInit(t *testing.T) {
+	f := admin(t)
+	p, res, phases, err := run("github.com/o/r")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got []string
-	for _, a := range actions(p) {
-		if strings.Contains(a, "label") {
-			got = append(got, a)
+	if !p.Confirm || !reflect.DeepEqual(ids(p.Steps), []string{"register", "label:scope", "pr", joinKey}) || !reflect.DeepEqual(p.Notes, []string{"worker note", "station note"}) {
+		t.Errorf("plan = %+v", p)
+	}
+	if !reflect.DeepEqual(f.log, []string{"plan", "apply", "JOIN", "readback"}) || f.bodies[applyU][0]["hash"] != "abc" {
+		t.Errorf("log = %v, %v", f.log, f.bodies)
+	}
+	if want := []string{"register started", "label:scope started", "register done", "label:scope done"}; !reflect.DeepEqual(phases, want) {
+		t.Errorf("progress = %v", phases)
+	}
+	for id, c := range items(res) {
+		if !c.Confirmed {
+			t.Errorf("%s = %+v", id, c)
 		}
 	}
-	if !slices.Equal(got, []string{"rename label REQUEST", "rename label Scope", "create label delivered", "create label pending"}) {
-		t.Errorf("label steps = %q", got)
+	if items(res)["register"].State != "registered" {
+		t.Errorf("register = %+v", items(res)["register"])
 	}
-	// "pending" is created by someone else between Plan and Apply.
-	f.labels = append(f.labels, "pending")
-	if err := o.Apply(context.Background(), p); err != nil {
-		t.Fatal(err)
+	keys := []string{}
+	for k := range res {
+		keys = append(keys, k)
 	}
-	r, err := o.ReadBack(context.Background(), p)
+	slices.Sort(keys)
+	if want := []string{"admin", "cleanupPr", "installation", "items", "labels", "manual", "notes", "registered", "repo", "ruleset", "station", "visibility", "workerUrl"}; !reflect.DeepEqual(keys, want) {
+		t.Errorf("keys = %v", keys)
+	}
+	if _, ok := res["manual"].(map[string]string); !ok || res["installation"] != int64(5) || res["repo"] != "github.com/o/r" {
+		t.Errorf("result = %#v", res)
+	}
+}
+
+func TestInitRerun(t *testing.T) {
+	f := admin(t)
+	f.joined, f.admin = true, false
+	f.answers[planURL] = []answer{ok(planned(step("register", true)))}
+	f.answers[applyU] = []answer{ok(done("applied"))}
+	f.answers[readU] = []answer{ok(confirmed(check("register", true, "registered", "")))}
+	_, res, phases, err := run("github.com/o/r")
+	if err != nil || len(phases) != 0 || items(res)["register"].State != "No change needed" || res["admin"] != false {
+		t.Errorf("rerun = %v, %v, %+v", err, phases, res)
+	}
+}
+
+func TestInitStopsBeforeWriting(t *testing.T) {
+	f := newFake(t)
+	f.covered, f.admin = false, false
+	_, _, _, err := run("github.com/o/r")
+	if op.Code(err) != op.CodeAppNotInstalled || !strings.Contains(err.Error(), "ask an admin of o/r") || !strings.Contains(err.Error(), nibfinapp.InstallURL()) || len(f.log) != 0 {
+		t.Errorf("not installed = %v, %v", err, f.log)
+	}
+	if _, _, _, err := run("ghe.example/o/r"); op.Code(err) != op.CodeInvalidArgument || !strings.Contains(err.Error(), "only there") {
+		t.Errorf("host = %v", err)
+	}
+	if _, _, _, err := run("o/r"); op.Code(err) != op.CodeInvalidRepo {
+		t.Errorf("repo = %v", err)
+	}
+	t.Setenv(profile.Env, "test")
+	if _, _, _, err := run("ghe.example/o/r"); op.Code(err) != op.CodeInvalidArgument || !strings.Contains(err.Error(), "the profile test works only") {
+		t.Errorf("profile host = %v", err)
+	}
+	f.repoErr = fmt.Errorf("HTTP 404")
+	if _, _, _, err := run("github.com/o/r"); op.Code(err) != op.CodeRepoUnreadable {
+		t.Errorf("unreadable = %v", err)
+	}
+}
+
+func partial(discovery string) map[string]any {
+	return map[string]any{"state": "partial", "steps": []any{}, "discovery": discovery}
+}
+
+func TestInitContinuesPartialAnswers(t *testing.T) {
+	f := admin(t)
+	f.answers[planURL] = []answer{ok(partial("d1")), ok(planned(step("register", false), step("label:scope", false)))}
+	f.answers[applyU] = []answer{ok(done("partial", "register")), ok(partial("d2")), ok(done("applied", "label:scope"))}
+	f.answers[readU] = []answer{ok(partial("d3")), ok(confirmed(check("register", true, "registered", ""), check("label:scope", true, "present", "")))}
+	_, _, phases, err := run("github.com/o/r")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(r["labels"].([]string), []string{"request", "scope", "shaped", "delivered", "pause", "pending"}) || slices.Contains(f.labels, "Scope") || slices.Contains(f.labels, "REQUEST") {
-		t.Errorf("labels = %v, %v", r["labels"], f.labels)
+	if f.bodies[planURL][1]["discovery"] != "d1" || f.bodies[applyU][2]["discovery"] != "d2" || f.bodies[applyU][2]["hash"] != "abc" || f.bodies[readU][1]["discovery"] != "d3" {
+		t.Errorf("bodies = %v", f.bodies)
+	}
+	if want := []string{"register started", "label:scope started", "register done", "label:scope done"}; !reflect.DeepEqual(phases, want) {
+		t.Errorf("progress = %v", phases)
 	}
 }
 
-func TestInitSettings(t *testing.T) {
-	f := newFake("app")
-	f.prPolicy = nil // not reported
-	f.deleteOnMerge = false
-	var patch map[string]any
-	stubWorker(t, f)
-	client := newClient
-	newClient = func(host string) (Client, error) {
-		c, err := client(host)
-		return patchSpy{c, &patch}, err
-	}
-	p, r, err := run(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Contains(actions(p), "set pull requests collaborators_only") || slices.Contains(actions(p), "set delete head branches false") {
-		t.Errorf("plan = %q", actions(p))
-	}
-	// The merge methods differ too and go in the same PATCH.
-	if len(patch) != 4 || patch["pull_request_creation_policy"] != policyCollab ||
-		patch["allow_rebase_merge"] != true || patch["allow_squash_merge"] != false || patch["allow_merge_commit"] != false {
-		t.Errorf("patch = %v", patch)
-	}
-	if r["deleteBranchOnMerge"] != false || r["pullRequestCreation"] != policyCollab {
-		t.Errorf("result = %v", r)
-	}
-
-	// A repository that never reports the field reads back as not reported.
-	f2 := newFake("app")
-	stubWorker(t, f2)
-	newClient = func(string) (Client, error) { return dropPolicy{f2}, nil }
-	if _, r, err = run(t); err != nil || r["pullRequestCreation"] != "not reported by GitHub" {
-		t.Errorf("unreported: %v, %v", r, err)
-	}
-}
-
-// patchSpy records the repository PATCH body.
-type patchSpy struct {
-	Client
-	body *map[string]any
-}
-
-func (s patchSpy) DoWithContext(ctx context.Context, method, p string, body io.Reader, response any) error {
-	if method == http.MethodPatch && p == "repos/o/app" {
-		b, _ := io.ReadAll(body)
-		_ = json.Unmarshal(b, s.body)
-		body = strings.NewReader(string(b))
-	}
-	return s.Client.DoWithContext(ctx, method, p, body, response)
-}
-
-// dropPolicy hides pull_request_creation_policy, as a GitHub that does not
-// report it.
-type dropPolicy struct{ *fakeGitHub }
-
-func (d dropPolicy) DoWithContext(ctx context.Context, method, p string, body io.Reader, response any) error {
-	if method != http.MethodGet || p != "repos/o/app" {
-		return d.fakeGitHub.DoWithContext(ctx, method, p, body, response)
-	}
-	var m map[string]any
-	if err := d.fakeGitHub.DoWithContext(ctx, method, p, body, &m); err != nil {
-		return err
-	}
-	delete(m, "pull_request_creation_policy")
-	b, _ := json.Marshal(m)
-	return json.Unmarshal(b, response)
-}
-
-// Without the X-OAuth-Scopes header the scope cannot be checked: init goes on
-// and says so.
-func TestInitScopesUnread(t *testing.T) {
-	f := withOldWorkflows()
-	f.scopes = nil
-	stubWorker(t, f)
-	if _, r, err := run(t); err != nil || r["scopes"] != "unread" || r["cleanupPr"] == nil {
-		t.Errorf("no header: %v, %v", r, err)
-	}
-	f = withOldWorkflows()
-	stubWorker(t, f)
-	if _, r, err := run(t); err != nil || r["scopes"] != nil {
-		t.Errorf("with the header: %v, %v", r, err)
-	}
-}
-
-func TestInitCleanupBranchWithoutPR(t *testing.T) {
-	// A crash after the branch write: the rerun only opens the PR.
-	f := withOldWorkflows()
-	f.fail = map[string]error{"POST repos/o/app/pulls": httpErr(502, "boom")}
-	f.persist = true
-	stubWorker(t, f)
-	if _, _, err := run(t); op.Code(err) != op.CodeRepoWriteFailed {
-		t.Fatalf("first: %v", err)
-	}
-	f.fail, f.persist = map[string]error{}, false
-	head := f.refs[CleanupBranch]
-	p, r, err := run(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if slices.Contains(actions(p), "write branch "+CleanupBranch) || !slices.Contains(actions(p), "open PR "+CleanupBranch+" into main") || f.refs[CleanupBranch] != head || r["cleanupPr"] == nil {
-		t.Errorf("rerun plan = %q, result %v", actions(p), r)
-	}
-}
-
-func TestInitCleanupLeftoverBranchOnAnOlderHead(t *testing.T) {
-	// A branch deleting the files is left from an earlier run (here a crash
-	// before the PR); then the default branch moves on. The rerun rewrites
-	// the branch as one commit on the current head, then opens the PR.
-	f := withOldWorkflows()
-	f.fail = map[string]error{"POST repos/o/app/pulls": httpErr(502, "boom")}
-	f.persist = true
-	stubWorker(t, f)
-	if _, _, err := run(t); op.Code(err) != op.CodeRepoWriteFailed {
-		t.Fatalf("first: %v", err)
-	}
-	f.fail, f.persist = map[string]error{}, false
-	old := f.refs[CleanupBranch]
-	f.commits["c9"] = f.commits["c0"]
-	f.refs["main"] = "c9"
-	f.calls = nil
-	p, _, err := run(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Contains(actions(p), "write branch "+CleanupBranch) || !slices.Contains(actions(p), "open PR "+CleanupBranch+" into main") {
-		t.Errorf("rerun plan = %q", actions(p))
-	}
-	for _, s := range p.Steps {
-		if s.Action == "write branch" && (s.Current != "differs" || s.Detail != "replaces earlier contents of that branch") {
-			t.Errorf("branch step %+v", s)
+func TestInitStopsWithoutProgress(t *testing.T) {
+	for what, url := range map[string]string{"plan": planURL, "apply": applyU, "read-back": readU} {
+		f := admin(t)
+		f.answers[url] = []answer{ok(partial("same"))}
+		_, _, _, err := run("github.com/o/r")
+		if op.Code(err) != op.CodeWorkerError || !strings.Contains(err.Error(), "could not finish init's "+what) || len(f.bodies[url]) > 3 {
+			t.Errorf("%s: %v after %d requests", what, err, len(f.bodies[url]))
 		}
 	}
-	head := f.refs[CleanupBranch]
-	if head == old || !slices.Equal(f.parents[head], []string{"c9"}) || !maps.Equal(f.commits[head], f.commits[old]) {
-		t.Errorf("branch %s with parents %v", head, f.parents[head])
-	}
-	if !slices.Contains(f.writes(), "PATCH repos/o/app/git/refs/heads/"+CleanupBranch) || len(f.prs) != 1 || f.prJSON(f.prs[0])["head"].(map[string]string)["sha"] != head {
-		t.Errorf("writes %q, PRs %+v", f.writes(), f.prs)
+}
+
+// A step the final answer still lists as not done is not reported done.
+func TestInitUndoneStep(t *testing.T) {
+	f := admin(t)
+	f.answers[applyU] = []answer{ok(map[string]any{"state": "applied", "steps": []any{map[string]any{"id": "register", "done": true}, map[string]any{"id": "label:scope", "done": false}}})}
+	_, _, phases, _ := run("github.com/o/r")
+	if !slices.Contains(phases, "label:scope failed") || !slices.Contains(phases, "register done") {
+		t.Errorf("progress = %v", phases)
 	}
 }
 
-// parentsJSON is a commit object's parents as GitHub returns them.
-func parentsJSON(shas []string) []any {
-	out := []any{}
-	for _, s := range shas {
-		out = append(out, map[string]string{"sha": s})
+func TestInitRefusals(t *testing.T) {
+	for code, want := range map[string]string{
+		"PLAN_CHANGED": op.CodeNotApplied, "SCOPE_MISSING": op.CodeScopeMissing, "REPO_UNREADABLE": op.CodeRepoUnreadable,
+		"REPO_WRITE_FAILED": op.CodeRepoWriteFailed, "GITHUB_API_FAILED": op.CodeGitHubAPIFailed, "WORKFLOWS_UNREADABLE": op.CodeWorkflowsUnreadable,
+		"APP_NOT_INSTALLED": op.CodeAppNotInstalled, "REPO_WRITE_REQUIRED": op.CodeWorkerError,
+	} {
+		f := admin(t)
+		f.answers[applyU] = []answer{refuse(409, code, map[string]any{"install_url": "https://github.com/apps/x"})}
+		_, _, phases, err := run("github.com/o/r")
+		if op.Code(err) != want || slices.Contains(f.log, "JOIN") || !slices.Contains(phases, "register failed") {
+			t.Errorf("%s: %v, %v, %v", code, err, f.log, phases)
+		}
+		if code == "APP_NOT_INSTALLED" && !strings.Contains(err.Error(), "https://github.com/apps/x") {
+			t.Errorf("no install link: %v", err)
+		}
+		if code == "PLAN_CHANGED" && !strings.Contains(err.Error(), "changed since the plan; run gh nibfin init again") {
+			t.Errorf("message = %v", err)
+		}
 	}
-	return out
 }
 
-// toStrings converts a decoded JSON array of strings.
-func toStrings(v any) []string {
-	var out []string
-	a, _ := v.([]any)
-	for _, s := range a {
-		str, _ := s.(string)
-		out = append(out, str)
+func TestInitReadsBackDifferent(t *testing.T) {
+	f := admin(t)
+	f.answers[readU] = []answer{refuse(409, "NOT_APPLIED", map[string]any{"visibility": "private", "notes": []string{"n"}, "steps": []any{
+		check("register", true, "registered", ""), check("label:scope", false, "absent", "label scope is absent")}})}
+	_, res, _, err := run("github.com/o/r")
+	if op.Code(err) != op.CodeNotApplied || !strings.Contains(err.Error(), "reads back different: label scope is absent") {
+		t.Fatalf("err = %v", err)
 	}
-	return out
+	if c := items(res)["label:scope"]; c.Confirmed || c.Reason != "label scope is absent" || c.State != "absent" || res["visibility"] != "private" {
+		t.Errorf("result = %+v", res)
+	}
+
+	f = admin(t)
+	f.failReadBack = op.Errorf(op.CodeStationMissing, "the station does not serve installation 5")
+	if _, res, _, err := run("github.com/o/r"); op.Code(err) != op.CodeNotApplied || items(res)[joinKey].Confirmed {
+		t.Errorf("station = %v, %+v", err, res)
+	}
 }
 
-// A refused write names the workflow scope; a branch someone pushed to after
-// the write does not read back as applied.
-func TestInitCleanupWriteAndReadBackFailures(t *testing.T) {
-	f := withOldWorkflows()
-	f.fail = map[string]error{"POST repos/o/app/git/trees": httpErr(404, "Not Found")}
-	stubWorker(t, f)
-	if _, _, err := run(t); op.Code(err) != op.CodeRepoWriteFailed || !strings.Contains(err.Error(), workflowpr.ScopeHint) || f.refs[CleanupBranch] != "" {
-		t.Errorf("refused tree: %v", err)
+func TestInitDropsControlCharacters(t *testing.T) {
+	f := admin(t)
+	s := step("register", false)
+	s["detail"] = "a\x1b[31mb"
+	plan := planned(s)
+	plan["notes"] = []string{"n\x07"}
+	f.answers[planURL] = []answer{ok(plan)}
+	read := confirmed(check("register", false, "x\x1b", "bad\x1b"))
+	read["labels"], read["notes"] = []string{"l\x1b"}, []string{"m\x1b"}
+	f.answers[readU] = []answer{ok(read)}
+	p, res, _, err := run("github.com/o/r")
+	if p.Steps[0].Detail != "a[31mb" || p.Notes[0] != "n" || err == nil || strings.Contains(err.Error(), "\x1b") {
+		t.Errorf("plan = %+v, %v", p, err)
 	}
+	b, _ := json.Marshal(res)
+	if strings.Contains(string(b), `\u001b`) {
+		t.Errorf("result = %s", b)
+	}
+}
 
-	f = withOldWorkflows()
-	stubWorker(t, f)
-	o := New(Params{Repo: "github.com/o/app"})
-	ctx := context.Background()
-	p, err := o.Plan(ctx)
+// Without a usable token the preview has the authorization and a placeholder;
+// Apply continues when the Worker then changes nothing but the registration.
+func TestInitAfterAuthorization(t *testing.T) {
+	f := admin(t)
+	f.needAuth = true
+	f.answers[planURL] = []answer{ok(planned(step("register", false), step("label:scope", true)))}
+	f.answers[applyU] = []answer{ok(done("applied", "register"))}
+	p, res, phases, err := run("github.com/o/r")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := o.Apply(ctx, p); err != nil {
-		t.Fatal(err)
+	if !reflect.DeepEqual(ids(p.Steps), []string{"login:nibfin", "init", op.StationItem}) || !p.Steps[1].AfterStart {
+		t.Errorf("plan = %+v", p.Steps)
 	}
-	f.refs[CleanupBranch] = "c0"
-	r, err := o.ReadBack(ctx, p)
-	if op.Code(err) != op.CodeRepoWriteFailed || itemChecks(t, r)[workflowpr.PRItem].Confirmed {
-		t.Errorf("moved branch: %v, %v", err, r)
+	if !reflect.DeepEqual(f.log, []string{"plan", "apply", "JOIN", "readback"}) {
+		t.Errorf("log = %v", f.log)
+	}
+	if got := items(res); !got["login:nibfin"].Confirmed || !got["register"].Confirmed || !got[joinKey].Confirmed {
+		t.Errorf("items = %+v", got)
+	}
+	if want := []string{"login:nibfin started", "login:nibfin done", "init started", "init done", "register started", "register done"}; !reflect.DeepEqual(phases, want) {
+		t.Errorf("progress = %v", phases)
+	}
+
+	// Any other change was not previewed, so nothing is written.
+	f = admin(t)
+	f.needAuth = true
+	_, _, phases, err = run("github.com/o/r")
+	if op.Code(err) != op.CodeNotApplied || !strings.Contains(err.Error(), "authorized as me; run gh nibfin init again to review init's plan") {
+		t.Errorf("err = %v", err)
+	}
+	if !reflect.DeepEqual(f.log, []string{"plan"}) || !slices.Contains(phases, "init failed") {
+		t.Errorf("log = %v, %v", f.log, phases)
+	}
+
+	f = admin(t)
+	f.needAuth, f.covered = true, false
+	if _, _, _, err := run("github.com/o/r"); op.Code(err) != op.CodeAppNotInstalled {
+		t.Errorf("not installed = %v", err)
+	}
+}
+
+func TestApplyAndReadBackNeedAPlan(t *testing.T) {
+	o := New(Params{})
+	if err := o.Apply(context.Background(), op.Plan{}); op.Code(err) != op.CodeInvalidArgument {
+		t.Error(err)
+	}
+	if _, err := o.ReadBack(context.Background(), op.Plan{}); op.Code(err) != op.CodeInvalidArgument {
+		t.Error(err)
 	}
 }

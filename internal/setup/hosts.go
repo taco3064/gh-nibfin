@@ -62,6 +62,24 @@ func (HostSide) Installations(ctx context.Context, o op.AuthIO) ([]op.Installati
 	return out, err
 }
 
+// ReadExclusion reads the exclusion state of an Issue with the App user token.
+func (HostSide) ReadExclusion(ctx context.Context, o op.AuthIO, repo string, issue int) (e op.Exclusion, err error) {
+	err = withToken(ctx, o, func(token string) (err error) {
+		e, err = nibfinapp.ExclusionRead(ctx, token, repo, issue)
+		return err
+	})
+	return e, err
+}
+
+// AnswerExclusion answers a repair record with the App user token.
+func (HostSide) AnswerExclusion(ctx context.Context, o op.AuthIO, reply op.ExclusionReply) (a op.ExclusionAnswered, err error) {
+	err = withToken(ctx, o, func(token string) (err error) {
+		a, err = nibfinapp.ExclusionAnswer(ctx, token, reply)
+		return err
+	})
+	return a, err
+}
+
 // RegisterHost registers the host with the App user token.
 func (HostSide) RegisterHost(ctx context.Context, o op.AuthIO, id int64, name string) (key string, err error) {
 	err = withToken(ctx, o, func(token string) (err error) {

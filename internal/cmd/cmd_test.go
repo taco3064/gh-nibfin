@@ -189,7 +189,14 @@ func TestHandlersPassArguments(t *testing.T) {
 	ops.Upgrade = func(p upgrade.Params) op.Operation { return rec("upgrade:" + p.Repo) }
 	ops.Status = func(p op.RepoParams) op.Operation { return rec("status:" + p.Repo) }
 	ops.Pause = func(p op.IssuesParams) op.Operation { return rec(p) }
-	ops.Resume = func(p op.ResumeParams) op.Operation { return rec(p) }
+	ops.Resume = func(p op.ResumeParams) op.Operation {
+		// Only an answer can authorize the Nibfin App.
+		if answers := p.Option != 0 || p.Reply != ""; answers != (p.Interact != nil || p.Terminal != nil) {
+			t.Errorf("resume %+v: authorization", p)
+		}
+		p.Terminal, p.Interact = nil, nil
+		return rec(p)
+	}
 
 	for _, args := range [][]string{
 		{"station", "add", "codex", "--jobs", "3"},
