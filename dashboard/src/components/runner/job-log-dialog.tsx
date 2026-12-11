@@ -36,8 +36,10 @@ function JobLog({ id, issue }: { id: string; issue?: IssueRef }) {
   const elsewhere = issue !== undefined
   useEffect(() => {
     let live = true
+    const read = source.jobLog
+    if (!read) return
     const ref = repo === undefined || number === undefined ? undefined : { repo, number }
-    void source.jobLog(id, ref).then((r) => {
+    void read.call(source, id, ref).then((r) => {
       if (live) setLog(r)
     })
     return () => {
@@ -81,6 +83,9 @@ export function JobLogDialog({
   issue?: IssueRef
 }) {
   const [open, setOpen] = useState(false)
+  const offered = useDataSource().jobLog !== undefined
+  // A source without logs offers none.
+  if (!offered) return null
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>

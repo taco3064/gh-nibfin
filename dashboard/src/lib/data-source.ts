@@ -37,8 +37,13 @@ export interface DataSource {
   // read-back decides the result.
   changeIssues(action: Action, urls: readonly string[]): Promise<ChangeOutcome>
   // jobLog is one job's log, through its Issue's run record when issue is
-  // given.
-  jobLog(id: string, issue?: IssueRef): Promise<Outcome<string>>
+  // given. A source without it offers no log.
+  jobLog?(id: string, issue?: IssueRef): Promise<Outcome<string>>
+  // localData is false for a source that reads nothing of the machine the
+  // page runs on (memory, podman machine, provider logins, image, job
+  // logs). The views then show none of those parts, not even as not read
+  // (Proposal R14.17). Absent means true.
+  localData?: false
 }
 
 // PersonSource is what the person and host views are shown from, as
@@ -63,4 +68,9 @@ export const DataSourceContext = createContext<DataSource>(localSource())
 
 export function useDataSource(): DataSource {
   return useContext(DataSourceContext)
+}
+
+// useLocalData is whether the source reads this machine's own data.
+export function useLocalData(): boolean {
+  return useContext(DataSourceContext).localData !== false
 }

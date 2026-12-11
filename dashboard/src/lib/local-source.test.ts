@@ -47,8 +47,8 @@ describe('localSource', () => {
     await source.readStatus('', () => {})
     await source.readStatus('github.com/o/r', () => {}, signal)
     await source.live!(() => {}, signal)
-    await source.jobLog(id)
-    await source.jobLog(id, { repo: 'github.com/o/r', number: 7 })
+    await source.jobLog!(id)
+    await source.jobLog!(id, { repo: 'github.com/o/r', number: 7 })
     expect(sent()).toEqual([
       { path: '/api/commands', method: 'GET', headers: session },
       { path: '/api/commands/status/read', method: 'POST', headers: json, body: '{}' },

@@ -20,6 +20,7 @@ import { SectionLoading } from '@/components/shell/section-loading'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Toggle } from '@/components/ui/toggle'
+import { useLocalData } from '@/lib/data-source'
 import { runBucketLabels } from '@/lib/issue'
 import { useLoading } from '@/lib/loading-context'
 import { localStation } from '@/lib/nibfin'
@@ -43,12 +44,14 @@ export interface SummaryTilesProps {
 // need the person, their runs' conclusions and this machine's station. Each
 // tile shows its own loading or error state.
 export function SummaryTiles({ data, needsYouOnly, onNeedsYouOnly, onShowStation }: SummaryTilesProps) {
+  // The station tile is this machine's: a source without local data has none.
+  const local = useLocalData()
   return (
-    <div role="group" aria-label="Summary" className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-slot="summary">
+    <div role="group" aria-label="Summary" className={`grid grid-cols-2 gap-3 ${local ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`} data-slot="summary">
       <IssuesTile data={data} />
       <NeedsYouTile data={data} on={needsYouOnly} onChange={onNeedsYouOnly} />
       <RunsTile data={data} />
-      <StationTile data={data} onShowStation={onShowStation} />
+      {local && <StationTile data={data} onShowStation={onShowStation} />}
     </div>
   )
 }

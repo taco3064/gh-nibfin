@@ -6,13 +6,14 @@ import { Note } from '@/components/shell/note'
 import { SectionLoading } from '@/components/shell/section-loading'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { useLocalData } from '@/lib/data-source'
 import type { Change } from '@/lib/issue'
 import { LoadingContext } from '@/lib/loading-context'
 import { providerTitle } from '@/lib/login'
 import type { Values } from '@/lib/operation'
 import { hostWorker, jobStates, localStation, recordsNote, stationJobs, verificationSlots, waitingWords, type StationJobs, type VerificationSlots } from '@/lib/nibfin'
 import { elapsed, slotIssueView, type Label, type SlotIssueView } from '@/lib/runner'
-import type { HostJob, HostSlot, NibfinHostReport, NibfinReport, PersonView, ProviderReport, WorkerJob, WorkerReport } from '@/lib/status'
+import type { HostJob, HostSlot, NibfinHostReport, NibfinReport, PersonView, ProviderReport, WorkerJob, WorkerRecord, WorkerReport } from '@/lib/status'
 import { cn, formatTime } from '@/lib/utils'
 
 import { ConcurrencyChart } from './concurrency-chart'
@@ -36,6 +37,7 @@ const linkClass = 'rounded-sm font-medium text-link underline-offset-2 hover:und
 // host that could not be read shows why; no count is invented for it.
 export function WorkerSections({ data, open, has }: { data: PersonView; open?: Opener; has: (api: string) => boolean }) {
   const now = useNow()
+  const localData = useLocalData()
   const host = data.host
   const n = data.nibfin
   const nh = host.nibfinHost
@@ -49,17 +51,20 @@ export function WorkerSections({ data, open, has }: { data: PersonView; open?: O
   }
   return (
     <>
-      <HostCard host={host}>
-        <NibfinHostState n={n} nh={nh} open={has('station-add') ? open : undefined} />
-      </HostCard>
-      {local.kind === 'unknown' && (
+      {localData && (
+        <HostCard host={host}>
+          <NibfinHostState n={n} nh={nh} open={has('station-add') ? open : undefined} />
+        </HostCard>
+      )}
+      {localData && local.kind === 'unknown' && (
         <Note tone="warning" data-note="host-unknown">
           This host&apos;s nibfin-host could not be read, so its station and jobs are not shown; the host card above says why. The Dashboard
           never starts the machine.
         </Note>
       )}
-      {station && (station.total > 0 || station.jobs.length > 0) && <JobsCard station={station} now={now} githubHost={data.githubHost} />}
-      {local.kind !== 'unknown' &&
+      {localData && station && (station.total > 0 || station.jobs.length > 0) && <JobsCard station={station} now={now} githubHost={data.githubHost} />}
+      {localData &&
+        local.kind !== 'unknown' &&
         providers.map((p) => (
           <ProviderSection
             key={p.provider}
@@ -70,7 +75,7 @@ export function WorkerSections({ data, open, has }: { data: PersonView; open?: O
             has={has}
           />
         ))}
-      {verification && <VerificationCard slots={verification} />}
+      {localData && verification && <VerificationCard slots={verification} />}
       {(n?.workers ?? []).map((w, i) => (
         <WorkerCard key={w.installation ?? w.url} worker={w} n={n} first={i === 0} open={open} has={has} />
       ))}
@@ -80,7 +85,7 @@ export function WorkerSections({ data, open, has }: { data: PersonView; open?: O
         </Note>
       )}
       <Last24Hours n={n} nh={nh} />
-      <UpgradeCard open={has('upgrade') ? open : undefined} />
+      {localData && <UpgradeCard open={has('upgrade') ? open : undefined} />}
     </>
   )
 }
@@ -521,6 +526,7 @@ function window24(now: number): { from: string; to: string } {
 // R9.5).
 function Last24Hours({ n, nh }: { n?: NibfinReport; nh?: NibfinHostReport }) {
   const now = useNow()
+  const localData = useLocalData()
   const why = recordsNote(n)
   const w = hostWorker(n)
   const station = nh ? stationJobs(nh) : undefined
@@ -534,10 +540,16 @@ function Last24Hours({ n, nh }: { n?: NibfinReport; nh?: NibfinHostReport }) {
             Last 24 hours
           </h2>
         </CardTitle>
-        <CardDescription>How many jobs ran at once, from the Nibfin Worker&apos;s job records and the jobs running now.</CardDescription>
+        <CardDescription>
+          {localData
+            ? 'How many jobs ran at once, from the Nibfin Worker\u2019s job records and the jobs running now.'
+            : 'The jobs the Nibfin Worker finished, from its job records.'}
+        </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3 px-4 sm:px-6">
-        {why ? (
+        {!localData ? (
+          <WorkerRecords n={n} />
+        ) : why ? (
           <Note tone="warning" data-note="records-error">
             The last 24 hours are not available; this view shows the local state only. {why.code}: {why.message}
           </Note>
@@ -581,5 +593,52 @@ function UpgradeCard({ open }: { open?: Opener }) {
         </div>
       </CardHeader>
     </Card>
+  )
+}
+
+// WorkerRecords lists the jobs each Worker finished in the last 24 hours,
+// newest first, for a view without a local station: the chart of one
+// station's jobs running at once needs this host's own jobs. A Worker whose
+// records were not read says why.
+function WorkerRecords({ n }: { n?: NibfinReport }) {
+  const workers = n?.workers ?? []
+  if (workers.length === 0) {
+    return <p className="text-sm text-muted-foreground" data-state="no-records">No Worker was read.</p>
+  }
+  return (
+    <>
+      {workers.map((w) => {
+        const records: WorkerRecord[] = [...(w.records ?? [])].sort((a, b) => Date.parse(b.endedAt) - Date.parse(a.endedAt))
+        const who = w.owner ?? `installation ${w.installation ?? ''}`
+        if (w.statusError) {
+          return (
+            <Note key={w.installation ?? w.url} tone="warning" data-note="records-error">
+              {who}: the last 24 hours are not available. {w.statusError.code}: {w.statusError.message}
+            </Note>
+          )
+        }
+        return (
+          <div key={w.installation ?? w.url} className="flex flex-col gap-2" data-slot="records">
+            <h3 className="text-sm font-medium">{who}</h3>
+            {records.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No finished jobs in the last 24 hours.</p>
+            ) : (
+              <ul className="flex flex-col divide-y divide-border-subtle rounded-lg border border-border-subtle bg-background">
+                {records.map((r, i) => (
+                  <li key={i} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-2 text-sm">
+                    <span className="font-medium">{r.stage}</span>
+                    <span className="min-w-0 break-all text-muted-foreground">{r.issue ? `${r.repo}#${r.issue}` : r.repo}</span>
+                    <Tag slot="record-result" label={r.result === 'success' ? { text: 'success', tone: 'success' } : { text: r.result, tone: 'danger' }} />
+                    <span className="text-xs text-muted-foreground">
+                      {r.host} · {formatTime(r.endedAt)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )
+      })}
+    </>
   )
 }
