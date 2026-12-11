@@ -37,6 +37,32 @@
       ],
       "additionalProperties": false
     },
+    "op.BudgetReport": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "limitKB": {
+          "type": "integer"
+        },
+        "usedKB": {
+          "type": "integer"
+        },
+        "slice": {
+          "type": "string"
+        },
+        "error": {
+          "$ref": "#/$defs/op.Error"
+        }
+      },
+      "required": [
+        "kind",
+        "limitKB",
+        "usedKB"
+      ],
+      "additionalProperties": false
+    },
     "op.Error": {
       "type": "object",
       "properties": {
@@ -209,6 +235,9 @@
         },
         "availableKB": {
           "type": "integer"
+        },
+        "budget": {
+          "$ref": "#/$defs/op.BudgetReport"
         },
         "error": {
           "$ref": "#/$defs/op.Error"
