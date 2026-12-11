@@ -134,7 +134,10 @@ it, and closes it with `delivered` when the pull request merges.
 [How it works](../how-it-works/) also covers the
 [verification line](../how-it-works/#the-verification-line) you can declare with
 `verify`, and [traditional mode](../how-it-works/#traditional-mode), which waits for
-CI and CD. Follow it with:
+CI and CD. Work Nibfin cannot do by itself, such as a Secret or an admin setting,
+goes in a manual Issue: see
+[Automatic and manual Issues](../how-it-works/#automatic-and-manual-issues). Follow
+it with:
 
 ```sh
 gh nibfin status -R OWNER/REPO
