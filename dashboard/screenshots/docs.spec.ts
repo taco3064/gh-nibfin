@@ -87,5 +87,5 @@ test('Station view', async ({ page }) => {
   await expect(page.locator('[data-card=host]')).toBeVisible()
   await expect(page.locator('[data-provider=codex]')).toBeVisible()
   await expect(page.locator('[data-slot-card]')).toHaveCount(3)
-  await capture(page, w, 'runner')
+  await capture(page, w, 'station')
 })

@@ -54,7 +54,7 @@ export default defineConfig({
     react(),
     starlight({
       title: 'Nibfin',
-      description: 'Nibfin takes a GitHub Issue from scope to a merged, delivered change with AI agents on your own Runners.',
+      description: 'Nibfin takes a GitHub Issue from scope to a merged, delivered change with AI agents on your own stations.',
       logo: { src: './src/assets/nibfin-logo.png', alt: 'Nibfin', replacesTitle: true },
       favicon: '/favicon.png',
       head: [{ tag: 'link', attrs: { rel: 'apple-touch-icon', href: `${base}apple-touch-icon.png` } }],
@@ -72,6 +72,8 @@ export default defineConfig({
         { label: 'Live', slug: 'live' },
         { label: 'Extended uses', slug: 'extended-uses' },
         { label: 'Measured results', slug: 'measured-results' },
+        { label: 'Privacy policy', slug: 'privacy' },
+        { label: 'Support', slug: 'support' },
       ],
     }),
   ],

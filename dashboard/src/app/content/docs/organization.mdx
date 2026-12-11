@@ -1,15 +1,15 @@
 ---
 title: Organization
-description: Give an organization its own Nibfin App and Worker with gh nibfin setup --org, and who may run it.
+description: Install the Nibfin App on an organization once, let each member add a station, and manage hosting.
 ---
 
-import { Aside, Steps } from '@astrojs/starlight/components';
+import { Steps } from '@astrojs/starlight/components';
 
-An organization can own its Nibfin App and Nibfin Worker, instead of a person's
-account. The App is then the organization's on GitHub, and the Worker runs in
-the Cloudflare account of the admin who sets it up.
+An organization installs the shared Nibfin App once. Each member then adds their own
+station. A **station** is installed on your own computer or on any machine you
+manage, and runs the work.
 
-## Who can run it
+## Who can install it
 
 Only an **active admin** of the organization runs
 [`gh nibfin setup --org ORG`](../cli/#setup), with their own gh login. Before it
@@ -30,60 +30,46 @@ changes anything, `setup` reads the gh login's membership of the organization:
 
 <Steps>
 
-1. Run, once per organization:
+1. **An admin installs the App,** once per organization:
 
    ```sh
    gh nibfin setup --org ORG
    ```
 
-   It shows its plan and asks before it changes anything.
+   It opens the App's install page: choose the organization and the repositories
+   the App covers, then click **Install**.
 
-2. Approve the Cloudflare sign-in at the URL `setup` shows. The Worker goes to
-   that Cloudflare account. The sign-in lasts only for this run, so every run
-   asks once and nothing is stored. When the sign-in sees several accounts, set
-   `CLOUDFLARE_ACCOUNT_ID` to the one to use.
+2. **Each member adds a station** on their own machine:
 
-3. On GitHub's page for the organization's new App, click
-   **Create GitHub App** once.
+   ```sh
+   gh nibfin station add claude
+   ```
 
-4. On the App's install page, choose **All repositories** of the organization
-   and click **Install**.
+3. **Each member runs `init`** in the repositories they work on:
+
+   ```sh
+   gh nibfin init -R ORG/REPO
+   ```
 
 </Steps>
 
-The App's private key and webhook secret go only into the Worker's secrets.
-They are never written to the admin's machine or printed. The Worker is named
-`nibfin-<organization id>`, so it never collides with the admin's own Worker in
-the same Cloudflare account.
+An Issue runs on the station of its first Assignee. Running `setup --org ORG` again
+only reports.
 
-Running `setup --org ORG` again checks everything and fixes only what is
-missing. When the Worker no longer holds the App's private key, the key cannot
-be restored: `setup` gives the App's settings link; delete the App there and run
-`setup --org ORG` again.
-
-You can also run it from the [Dashboard](../setup/#dashboard): the Runner view's
-**Nibfin App and Worker** card opens `setup`, with an `org` field.
+You can also run `setup` from the [Dashboard](../setup/#dashboard).
 
 ## Hosting
 
-An active admin of the organization can let a hosting operator run the Worker's
-verification work on the operator's own host. The operator does not need to be a
-member.
+An active admin of the organization can let a hosting operator run the
+organization's verification work on the operator's own station. The operator does
+not need to be a member.
 
-- [`gh nibfin host code --org ORG`](../cli/#host-code) creates a one-time
+- [`gh nibfin station code --org ORG`](../cli/#station-code) creates a one-time
   registration code for the operator.
-- [`gh nibfin host list --org ORG`](../cli/#host-list) shows every host registered
-  to the Worker.
-- [`gh nibfin host revoke <user id>:<name> --org ORG`](../cli/#host-revoke) revokes
-  one.
+- [`gh nibfin station list --org ORG`](../cli/#station-list) shows every station
+  registered in the installation.
+- [`gh nibfin station revoke <user id>:<name> --org ORG`](../cli/#station-revoke)
+  revokes one.
 
 Before you give out a code, read [Hosting](../setup/#hosting): it describes what the
-operator's host sees and how the operator connects it.
-
-## Members
-
-<Aside type="note">
-Members registering their hosts to the organization's Worker with
-`gh nibfin runner add --org ORG` is not available yet. Until it is, members add
-Runners as described in [Setup and management](../setup/#runners).
-</Aside>
+operator's station sees and how the operator connects it.

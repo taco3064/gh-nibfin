@@ -1,0 +1,81 @@
+---
+title: Privacy policy
+description: What the shared Nibfin Worker keeps about your Nibfin App installation, how long it keeps it, how commands identify you and how to delete it.
+---
+
+This page says what Nibfin stores about the people and repositories that use it,
+for how long, and how to delete it.
+
+## Who runs what
+
+- The Nibfin owner runs the **Nibfin App**, a GitHub App, and the **Nibfin
+  Worker**, a Cloudflare Worker with Durable Objects in the Owner's Cloudflare
+  account.
+- GitHub sends the App's webhook events for the repositories where the App is
+  installed to that Worker.
+- Jobs run only on the users' own [stations](../setup/#stations). A station is
+  installed on your own computer or on any machine you manage, and runs the work.
+
+## What the Worker keeps
+
+For each installation of the Nibfin App:
+
+| What | Kept |
+| --- | --- |
+| Registered repositories and who registered them | Until the registration is removed, the repository leaves the installation or the App is removed |
+| Stations, each with the SHA-256 of its key | Until the station is removed or revoked, or the App is removed |
+| Registration codes, as hashes only | A code works once, within one hour; what is stored goes with the App's removal at the latest |
+| Queued and running Jobs, with the Issue title of the delivery that woke them | Until the Job ends, its repository leaves the installation or the App is removed |
+| Job records: repository, Issue or commit, stage, station, start, end and result | Shown for 24 hours, then deleted once their day is counted, normally at the installation's next request after the day ends |
+| What was read of each repository's offline limit | Until the repository leaves the installation or the App is removed |
+| The App's bot account and whether the installation is suspended | Until the App is removed |
+| Daily counts (below) | 400 days, also after the App is removed |
+
+The Worker also keeps the bookkeeping of its queue.
+
+### Daily counts
+
+The Worker counts how much it is used, in numbers only: for each installation and
+UTC day the number of Jobs, Jobs per stage, successes and failures, active
+repositories and active stations. No repository, station, user or Issue is named.
+
+- Each installation's daily counts are kept **400 days**, also after the App is
+  removed from the account: they stop on the removal day and stay until their
+  retention ends.
+- One total per day over all installations is kept and never deleted. It names no
+  installation.
+- Only the Nibfin owner reads the counts, to watch usage and running cost.
+
+## What the Worker does not keep
+
+- Issue bodies or comments. Of an Issue's text it keeps only the title, and only
+  while a Job of that Issue is queued or running.
+- Your code.
+- Your Claude or Codex login. The provider CLI keeps its own login on your
+  station.
+
+## How commands identify you
+
+- `gh nibfin` proves who you are with a Nibfin App user authorization (GitHub's
+  device flow). It can do only what the Nibfin App may do.
+- The token is stored on your machine in a file with mode 0600.
+- The Worker uses it for the request that carries it and does not store it.
+- Your `gh` login token is never sent to the Worker.
+
+## Deleting your data
+
+- **Remove the Nibfin App's installation** from your account or organization, in
+  GitHub's [installed GitHub Apps](https://github.com/settings/installations)
+  settings (an organization has the same page in its own settings). The Worker
+  deletes all of that installation's data at once, **except its daily counts**,
+  which stop on the removal day and stay until their 400 days end.
+- **Remove a repository from the installation**, in the same settings. Every
+  user's registration of it and its queued Jobs are removed.
+- **Remove your station's last provider** with
+  [`gh nibfin station remove`](../cli/#station-remove). It revokes the station's
+  key.
+
+## Contact
+
+Ask questions about this policy, or report a problem, as described on the
+[Support](../support/) page.

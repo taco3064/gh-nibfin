@@ -57,12 +57,41 @@ verification line. It exists only in after-merge mode, and only when the reposit
 declares [`verify`](../setup/#verify). Each commit to the default branch then starts
 it.
 
+### Why verify after the merge
+
+1. **The bottleneck moved.** Agents implement faster than full verification can run.
+   If every pull request waits for the full tests, the deployment and the
+   end-to-end tests before it merges, verification sets the pace of all work, and
+   each waiting change holds up the ones behind it. [Anthropic describes the same
+   pressure at a much larger scale](https://www.anthropic.com/engineering/redesigning-source-control)
+   (2026-10-13).
+2. **What Nibfin does instead.** Before a merge, the Writer and Accept run the
+   repository's fast checks on the change (lint, type check and the related unit
+   tests with the repository's coverage threshold), and a separate review checks it
+   against the approved Shape. The full verification runs after the merge on the
+   newest commit, so one round covers every merge since the last verified commit.
+3. **When verification finds a problem, the same pipeline fixes it.** A failure
+   opens a `request` with the stage, the run link and the commit range. Scope finds
+   the change that most likely caused it, and the fix goes to that Issue's
+   Assignee. The fix is delivered like any other Issue and the next round verifies
+   it. Nobody has to notice the failure or chase it.
+4. **The trade-off.** The default branch can be broken for a while between a bad
+   merge and its fix. Repositories that cannot accept that use
+   [traditional mode](#traditional-mode), which waits for CI and CD before an Issue
+   is delivered.
+
+### How the line runs
+
 - **Order.** `test`, then `deploy`, then `e2e`. Each stage starts only after the one
   before it passes, and a stage you do not declare is skipped. `deploy` is your
   production deployment.
 - **Where it runs.** A `workflow` stage runs on GitHub's runners. A `run` stage runs in
-  a [verification slot](../setup/#verification-slots) of any connected host of your
-  Worker: yours, a member's or a [hosting operator's](../setup/#hosting).
+  a [verification job](../setup/#verification-jobs) of a station, but only one with a
+  free verification job of a user who registered that repository, or a
+  [hosting operator's](../setup/#hosting) station registered with the installation
+  admin's code. A member who only uses other repositories never receives it.
+  [`gh nibfin status`](../cli/#status) lists, for an ordinary member, only the Jobs of
+  repositories they registered; an admin of the installation sees all.
 - **What a round covers.** It runs on the newest commit of the default branch when it
   starts, and so covers every merge since the last verified commit.
 - **A new merge during a round.** `test` or `e2e` is interrupted at once. A running
@@ -135,11 +164,18 @@ row, marked Nothing runs, A stage runs or Delivered. The CI and CD rows apply on
 
 ## Pending and pause
 
-- **`pending`** means Nibfin needs a person. When a Job fails, Nibfin writes a
-  marked comment on the Issue with the error, the Job id and what to do, and adds
-  `pending`. The Job's log is on the host that ran it; see
-  [Recovering from `pending`](../cli/#recovering-from-pending). While it is set nothing runs. Removing `pending` resumes the Issue from
-  its GitHub state, so the stages pick up where they stopped.
+- **`pending`** is Nibfin asking you. When the Proposal does not say enough, a
+  decision is needed, or Nibfin needs something it cannot get itself, it does not
+  guess. It stops on that Issue and leaves a comment with the background and, where a
+  decision is needed, numbered options. This is an expected, normal state: the
+  automation hands a judgment back to a person. Answer, or fill the gap, and remove
+  `pending`, and the work continues from where it stopped: Nibfin reads the Issue's
+  state from GitHub again. While it is set nothing runs for that Issue. See
+  [Answering `pending`](../cli/#answering-pending).
+- **The other kind of `pending`** comes from the environment: an expired login, a
+  usage limit or a problem on a station, such as a Job that failed to start. The
+  comment names the cause code, the message, the Job id and what to do. The Job's log
+  is on the station that ran it.
 - **`pause`** stops an Issue on purpose. `gh nibfin pause <issue>` adds it;
   `gh nibfin resume <issue>` removes `pause` and `pending`. Several Issues can be
   given at once, as numbers or URLs.
@@ -181,7 +217,7 @@ that pull request's Issue.
 
 ## Architecture
 
-The figure shows how an event on GitHub reaches a Job container on your host, and
+The figure shows how an event on GitHub reaches a Job container on your station, and
 where the App private key and the webhook secret are. The points below and the
 Security section describe the same.
 
@@ -190,29 +226,31 @@ Security section describe the same.
 <details>
 <summary>Read as text</summary>
 
-- **The App.** Each account or organization has its own Nibfin App on GitHub, created
-  by `gh nibfin setup`. GitHub sends the events of the repositories where it is
-  installed to your Nibfin Worker as signed webhooks. Nibfin writes its comments,
-  labels and pull requests as the App's bot, `<slug>[bot]`.
-- **The Worker.** Your Nibfin Worker runs in your own Cloudflare account. It checks
-  each webhook's signature, drops events of repositories `gh nibfin init` has not
-  registered, and works out which Issue an event wakes. One Issue has one Job at a
-  time, and repeated wakes merge into one.
-- **What the Worker keeps.** It keeps the registered repositories and hosts, the queue,
-  the running Jobs and the Job records of the last 24 hours. It keeps no delivery
-  state: events only wake an Issue, and Nibfin Core derives what runs next from GitHub.
-- **nibfin-host.** This service runs on your Linux host, or inside the
-  `podman machine` on Windows and macOS. It keeps one outbound connection to your
-  Worker and receives Jobs over it. A Runner is one of its slots: one agent Job at a
-  time for one provider, Claude or Codex.
+- **The App.** All users share one Nibfin App on GitHub, run by the Nibfin owner.
+  [`gh nibfin setup`](../cli/#setup) installs it on your account or organization.
+  GitHub sends the events of the repositories where it is installed to the Nibfin
+  Worker as signed webhooks. Nibfin writes its comments, labels and pull requests as
+  the App's bot, `<slug>[bot]`.
+- **The Worker.** One Nibfin Worker, run by the Owner in the Owner's Cloudflare
+  account, serves every installation. It checks each webhook's signature and works
+  out which Issue an event wakes. One Issue has one Job at a time, and repeated wakes
+  merge into one. You need no Cloudflare account.
+- **What the Worker keeps.** Only what the [Privacy policy](../privacy/) lists, such
+  as the registered repositories, the stations, the queue and the Job records of the
+  last 24 hours. It keeps no delivery state: events only wake an Issue, and Nibfin
+  Core derives what runs next from GitHub.
+- **nibfin-host.** This service is your station, installed on your own computer or on
+  any machine you manage. It runs on your Linux host, or inside the `podman machine`
+  on Windows and macOS. It keeps an outbound connection to the Worker and receives
+  Jobs over it. Work runs only there.
 - **Job containers.** nibfin-host runs each Job in its own rootless Podman container
   from the attested Nibfin image `ghcr.io/taco3064/nibfin`, pulled by digest. Two
-  short kinds of Job start no agent and take no slot: `route`, which works out the next
-  stage, and `finish`, which merges a reviewed pull request or closes a delivered
-  Issue.
-- **First Assignee only.** Only the first Assignee GitHub lists counts: their Worker and
-  hosts run the Issue. While all their hosts are offline the work waits in the Worker's
-  queue, without `pending`, and runs when a host connects.
+  short kinds of Job start no agent and count toward no concurrent jobs: `route`,
+  which works out the next stage, and `finish`, which merges a reviewed pull request
+  or closes a delivered Issue.
+- **First Assignee only.** Only the first Assignee GitHub lists counts: their stations
+  run the Issue. While all their stations are offline the work waits in the Worker's
+  queue, without `pending`, and runs when a station connects.
 - **Your repository.** Nibfin puts no files, Secrets or variables into it. Your own
   optional settings are [`.nibfin.json`](../setup/#nibfinjson) and `.rulesync/`.
 
@@ -220,22 +258,38 @@ Security section describe the same.
 
 ## Security
 
-- **The App's key and secret.** The App private key and the webhook secret exist only as
-  secrets of your Worker, in your Cloudflare account. `setup` never writes them to your
-  machine or prints them.
-- **Job tokens.** The Worker issues a short-lived GitHub token for a Job a host is
-  running. It covers the Job's repository and the other registered repositories of the
-  same App installation. Nibfin uses it to push, open pull requests and merge, and does
-  not pass it to the agents. The agent does run in the same container as Nibfin Core, so
-  this is not full isolation.
-- **Your host.** nibfin-host only connects out to your Worker and opens no inbound port.
-  It authenticates with a host key stored on the host, which
-  `gh nibfin runner remove` revokes when it removes the host's last Runner. Job
-  containers never get the host key, nibfin-host's settings or the Podman socket.
-- **Who can start work.** `init` limits pull request creation to collaborators. Issue
-  events and reviews wake an Issue only when they come from someone with write or admin
-  permission, or from an App installed on the repository; reviews from forks are
-  ignored.
+- **The App's key and secret.** The App private key and the webhook secret exist only
+  as secrets of the Nibfin Worker, in the Owner's Cloudflare account. They are never
+  on your machine.
+- **Command authorization.** `gh nibfin` identifies you to the Worker with a Nibfin App
+  user authorization, limited to the Nibfin App's permissions. The Worker uses it for
+  that request and does not store it. Your `gh` login token is never sent. See the
+  [Privacy policy](../privacy/).
+- **Job tokens.** The Worker issues a short-lived GitHub token for a Job a station is
+  running. It covers the Job's repository and the repositories its user registered in
+  the same App installation. Nibfin uses it to push, open pull requests and merge, and
+  does not pass it to the agents. The agent does run in the same container as Nibfin
+  Core, so this is not full isolation.
+- **Your station.** nibfin-host only connects out to the Worker and opens no inbound
+  port. It authenticates with a key stored on the machine, which
+  `gh nibfin station remove` revokes when it removes the last provider. Job containers
+  never get that key, nibfin-host's settings or the Podman socket.
+- **Who can start work.** An Issue's text is the agent's requirement, so Nibfin is only
+  as trustworthy as whoever writes Issues and pull requests. With collaborators only,
+  what drives the agents is as trustworthy as you typing a prompt on your own machine.
+  `init` limits pull request creation to collaborators and prints the link where you
+  set Issue creation to collaborators only, which GitHub offers only in the web UI.
+  Issue events and reviews wake an Issue only when they come from someone with write or
+  admin permission, or from an App installed on the repository; reviews from forks are
+  ignored. An outsider's Issue starts no work by itself, but once a collaborator labels
+  or assigns it, its text, including any instructions aimed at the agent, becomes the
+  requirement. On a public repository open Issue creation also invites spam. If you
+  relax the setting, Nibfin does not check it again, and this promise no longer holds:
+  that is your choice and your responsibility. Projects that still want outside reports
+  can take them in GitHub Discussions or another channel, and have a collaborator write
+  the Issue in their own words, with a link to the report, without copying the
+  outsider's text as instructions. Outside contributions to the code go through a
+  collaborator in the same way.
 - **Protected paths.** Agents cannot change their own execution policy: a branch that
   changes `.github/workflows/`, `.nibfin.json`, `.nibfin/`, `.rulesync/`, the
   CODEOWNERS files or the configured role skills is stopped before it is pushed.
