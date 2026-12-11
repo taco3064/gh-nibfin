@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useState } from 'react'
 import { FolderGit2, FolderOpen, LoaderCircle, Search } from 'lucide-react'
 
 import { tones } from '@/components/issue/tones'
@@ -176,8 +176,9 @@ function ManualEntry({ onOpen }: { onOpen: (repo: string) => void }) {
   const id = useId()
   const [value, setValue] = useState('')
   const [error, setError] = useState<string>()
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
+  // Called directly by the button and by Enter in the field: a sandboxed frame
+  // without allow-forms (an MCP App) blocks form submission.
+  const submit = () => {
     const v = value.trim()
     if (v === '') {
       setError('Enter a repository.')
@@ -187,7 +188,7 @@ function ManualEntry({ onOpen }: { onOpen: (repo: string) => void }) {
     onOpen(v)
   }
   return (
-    <form onSubmit={submit} className="flex flex-col gap-2" data-slot="manual-entry" noValidate>
+    <div className="flex flex-col gap-2" data-slot="manual-entry">
       <Label htmlFor={`${id}-repo`}>Open another repository</Label>
       <p id={`${id}-help`} className="text-sm text-muted-foreground">
         OWNER/REPO, or HOST/OWNER/REPO for another host. Any repository, also one that does not use Nibfin yet; the view then offers init.
@@ -203,8 +204,14 @@ function ManualEntry({ onOpen }: { onOpen: (repo: string) => void }) {
           autoComplete="off"
           spellCheck={false}
           className="min-w-0 flex-1 basis-56"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              submit()
+            }
+          }}
         />
-        <Button type="submit" data-action="open-repo">
+        <Button type="button" data-action="open-repo" onClick={submit}>
           Open
         </Button>
       </div>
@@ -213,6 +220,6 @@ function ManualEntry({ onOpen }: { onOpen: (repo: string) => void }) {
           {error}
         </p>
       )}
-    </form>
+    </div>
   )
 }
