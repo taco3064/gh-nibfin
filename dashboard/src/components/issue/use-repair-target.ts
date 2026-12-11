@@ -1,10 +1,8 @@
-import { useEffect, useState } from 'react'
-
-import { cachedCommands, commandByApi } from '@/lib/commands'
+import { commandByApi } from '@/lib/commands'
 import { recommendedOption } from '@/lib/issue'
 import { fieldsOf, type Command } from '@/lib/operation'
-import type { ApiError } from '@/lib/session'
 import type { Repair } from '@/lib/status'
+import { useCommands, type CommandsState } from '@/lib/use-commands'
 
 // The resume command's request fields the Repair dialog fills.
 export const issuesKey = 'issues'
@@ -18,29 +16,17 @@ export type RepairTarget =
   | { ready: true; command?: Command; recommended?: number }
   | { ready: false; reason: string }
 
-export type Load = { state: 'loading' } | { state: 'loaded'; commands: Command[] } | { state: 'failed'; error: ApiError }
-
-// useRepairTarget reads the command schema, once per page, only for an
+// useRepairTarget reads the command schema only for an
 // answerable choose record; the advice of an act record needs no command.
 export function useRepairTarget(repair: Repair | undefined, enabled: boolean): RepairTarget {
   const choose = enabled && repair?.state === 'choose'
-  const [load, setLoad] = useState<Load>({ state: 'loading' })
-  useEffect(() => {
-    if (!choose) return
-    let live = true
-    void cachedCommands().then((r) => {
-      if (live) setLoad(r.ok ? { state: 'loaded', commands: r.value } : { state: 'failed', error: r.error })
-    })
-    return () => {
-      live = false
-    }
-  }, [choose])
+  const load = useCommands(choose)
   return resolveRepairTarget(repair, enabled, load)
 }
 
 // resolveRepairTarget is the target for a repair record, given whether the
 // Repair button is enabled and the state of the command schema read.
-export function resolveRepairTarget(repair: Repair | undefined, enabled: boolean, load: Load): RepairTarget {
+export function resolveRepairTarget(repair: Repair | undefined, enabled: boolean, load: CommandsState): RepairTarget {
   if (!enabled || repair?.state !== 'choose') return { ready: true }
   const recommended = recommendedOption(repair)
   if (recommended === undefined) return { ready: false, reason: 'The repair record lists no options.' }

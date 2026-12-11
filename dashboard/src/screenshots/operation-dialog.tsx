@@ -8,7 +8,8 @@ import { createRoot } from 'react-dom/client'
 import { OperationDialog } from '@/components/operation'
 import { ThemeControl } from '@/components/theme-control'
 import { Button } from '@/components/ui/button'
-import { loadCommands } from '@/lib/commands'
+import { DataSourceContext } from '@/lib/data-source'
+import { localSource } from '@/lib/local-source'
 import { applyCspNonce } from '@/lib/nonce'
 import type { Command } from '@/lib/operation'
 import { openSession, readProof } from '@/lib/session'
@@ -83,6 +84,8 @@ const paced: typeof fetch = async (input, init) => {
   return new Response(body, { status: res.status, headers: res.headers })
 }
 
+const source = localSource(paced)
+
 function Harness() {
   const [ready, setReady] = useState<'opening' | 'open' | 'failed'>(proof ? 'opening' : 'failed')
   const [commands, setCommands] = useState<Command[]>([])
@@ -93,7 +96,7 @@ function Harness() {
     if (!proof) return
     void openSession(proof).then(async (r) => {
       if (!r.ok) return setReady('failed')
-      const c = await loadCommands()
+      const c = await localSource().commands()
       if (!c.ok) return setReady('failed')
       setCommands(c.value)
       setReady('open')
@@ -122,13 +125,14 @@ function Harness() {
             ))}
         </div>
         {open && (
-          <OperationDialog
-            command={open}
-            open
-            onOpenChange={(o) => !o && setOpen(null)}
-            onFinished={() => setFinished((n) => n + 1)}
-            fetcher={paced}
-          />
+          <DataSourceContext value={source}>
+            <OperationDialog
+              command={open}
+              open
+              onOpenChange={(o) => !o && setOpen(null)}
+              onFinished={() => setFinished((n) => n + 1)}
+            />
+          </DataSourceContext>
         )}
       </main>
     </div>

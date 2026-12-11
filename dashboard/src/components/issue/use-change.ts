@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
-import { changeIssues, type Action, type Change, type ChangeOutcome } from '@/lib/issue'
+import { useDataSource } from '@/lib/data-source'
+import { type Action, type Change, type ChangeOutcome } from '@/lib/issue'
 
 export interface ChangeState {
   running: Action | null
@@ -12,12 +13,13 @@ export interface ChangeState {
 // Confirmed changes go to onChanged; an unknown outcome sends an empty list
 // so the placing view can read the status again.
 export function useChange(onChanged: (changes: Change[]) => void): ChangeState {
+  const source = useDataSource()
   const [running, setRunning] = useState<Action | null>(null)
   const [outcome, setOutcome] = useState<ChangeOutcome | null>(null)
   const run = async (action: Action, urls: readonly string[]) => {
     setRunning(action)
     setOutcome(null)
-    const o = await changeIssues(action, urls)
+    const o = await source.changeIssues(action, urls)
     setRunning(null)
     setOutcome(o)
     if (o.state === 'done') onChanged(o.changes)

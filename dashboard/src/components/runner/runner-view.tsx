@@ -11,8 +11,8 @@ import type { Command, Values } from '@/lib/operation'
 import { providerPreset } from '@/lib/runner'
 import { noStation } from '@/lib/shell'
 import type { HostReport, PersonView } from '@/lib/status'
+import { useCommands, type CommandsState } from '@/lib/use-commands'
 
-import { useCommands, type CommandsState } from './use-commands'
 import { WorkerSections, type Opener } from './worker-sections'
 
 const code = 'rounded-sm bg-[var(--nf-code-bg)] px-1.5 py-0.5 font-mono text-[0.85em] break-words text-[var(--nf-code)]'

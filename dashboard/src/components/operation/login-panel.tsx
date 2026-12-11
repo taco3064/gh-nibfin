@@ -5,11 +5,10 @@ import { tones } from '@/components/issue/tones'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useDataSource } from '@/lib/data-source'
 import { endsAt, loginTitle, running, safeUrl, type LoginStage, type LoginState } from '@/lib/login'
-import { sendCode, type ApiError } from '@/lib/session'
+import type { ApiError } from '@/lib/session'
 import { cn, formatClock } from '@/lib/utils'
-
-type Fetch = typeof fetch
 
 const steps: { label: string; stages: LoginStage[] }[] = [
   { label: 'Waiting for authorization', stages: ['authorizing'] },
@@ -118,14 +117,13 @@ function DeviceCode({ code }: { code: string }) {
 function CodeForm({
   state,
   planId,
-  fetcher,
   onSent,
 }: {
   state: LoginState
   planId?: string
-  fetcher?: Fetch
   onSent: () => void
 }) {
+  const source = useDataSource()
   const [code, setCode] = useState('')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<ApiError>()
@@ -138,7 +136,7 @@ function CodeForm({
     if (!planId || v === '' || disabled) return
     setSending(true)
     setError(undefined)
-    const r = await sendCode(planId, v, fetcher)
+    const r = await source.sendCode(planId, v)
     setSending(false)
     if (r.ok) {
       setCode('')
@@ -189,12 +187,10 @@ function CodeForm({
 export function LoginPanel({
   state,
   planId,
-  fetcher,
   onCodeSent,
 }: {
   state: LoginState
   planId?: string
-  fetcher?: Fetch
   onCodeSent: (provider: string) => void
 }) {
   const live = running(state)
@@ -220,7 +216,7 @@ export function LoginPanel({
       {state.stage === 'authorizing' && <SignInLink url={state.url} />}
       {state.stage === 'authorizing' && state.deviceCode && !state.codeRequested && <DeviceCode code={state.deviceCode} />}
       {live && state.codeRequested && (
-        <CodeForm state={state} planId={planId} fetcher={fetcher} onSent={() => onCodeSent(state.provider)} />
+        <CodeForm state={state} planId={planId} onSent={() => onCodeSent(state.provider)} />
       )}
       {state.stage === 'authorizing' && (
         <p data-slot="login-timeout" className="text-xs text-muted-foreground">

@@ -4,19 +4,8 @@ import { FileText, LoaderCircle } from 'lucide-react'
 import { Note } from '@/components/shell/note'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { apiGetText, type Outcome } from '@/lib/session'
-
-// IssueRef is the Issue whose run record a log belongs to: repo is
-// HOST/OWNER/REPO.
-export type IssueRef = { repo: string; number: number }
-
-// jobLogPath is the Dashboard route of one job's local log. With an Issue it
-// is the route that serves only the job that Issue names as its run record.
-export function jobLogPath(id: string, issue?: IssueRef): string {
-  if (!issue) return `/api/job-log?id=${encodeURIComponent(id)}`
-  const q = [`repo=${encodeURIComponent(issue.repo)}`, `number=${issue.number}`, `id=${encodeURIComponent(id)}`]
-  return `/api/issue-run-log?${q.join('&')}`
-}
+import { useDataSource, type IssueRef } from '@/lib/data-source'
+import type { Outcome } from '@/lib/session'
 
 // LogError is why a log could not be read, with the original code and message
 // (Proposal R1.14). For a log read through an Issue it also says where the log
@@ -37,17 +26,24 @@ export function LogError({ id, error, elsewhere }: { id: string; error: { code: 
 
 // JobLog reads one job's local log when it mounts. The log holds agent
 // output: it is shown only as text, never as HTML.
-function JobLog({ id, path, elsewhere }: { id: string; path: string; elsewhere: boolean }) {
+// The effect depends on the Issue's parts: openers build a new IssueRef on
+// each render, which must not read the log again.
+function JobLog({ id, issue }: { id: string; issue?: IssueRef }) {
+  const source = useDataSource()
   const [log, setLog] = useState<Outcome<string>>()
+  const repo = issue?.repo
+  const number = issue?.number
+  const elsewhere = issue !== undefined
   useEffect(() => {
     let live = true
-    void apiGetText(path).then((r) => {
+    const ref = repo === undefined || number === undefined ? undefined : { repo, number }
+    void source.jobLog(id, ref).then((r) => {
       if (live) setLog(r)
     })
     return () => {
       live = false
     }
-  }, [path])
+  }, [source, id, repo, number])
   if (!log) {
     return (
       <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground" data-state="reading">
@@ -102,7 +98,7 @@ export function JobLogDialog({
             {title} · job <span className="font-mono break-all">{id}</span>
           </DialogDescription>
         </DialogHeader>
-        {open && <JobLog id={id} path={jobLogPath(id, issue)} elsewhere={issue !== undefined} />}
+        {open && <JobLog id={id} issue={issue} />}
       </DialogContent>
     </Dialog>
   )
