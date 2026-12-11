@@ -198,9 +198,18 @@ export function mcpSource(app: ToolApp, options: McpSourceOptions = {}): DataSou
       id: typeof i.id === 'number' ? i.id : undefined,
       account: text(rec(i.account).login) ?? text(i.account),
     }))
+    // An opening view_hosts without org still answers for the installation it
+    // names in its own result (owner or installation id).
+    const sameInstallation = (o: Opening, inst: { id?: number; account?: string }): boolean => {
+      const same = (a: string | undefined, b: string | undefined) => !!a && !!b && a.toLowerCase() === b.toLowerCase()
+      if (same(text(o.args.org), inst.account)) return true
+      const res = o.result ?? {}
+      if (same(text(res.owner), inst.account)) return true
+      return inst.id !== undefined && res.installation === inst.id
+    }
     const workers: WorkerReport[] = []
     for (const [n, inst] of installations.entries()) {
-      let report = await seeded('view_hosts', (o) => (text(o.args.org) ?? '').toLowerCase() === (inst.account ?? '').toLowerCase())
+      let report = await seeded('view_hosts', (o) => sameInstallation(o, inst))
       if (!report) {
         const r = await callTool(app, 'view_hosts', { org: inst.account }, signal)
         if (r === 'aborted') return { ...aborted, unknown: true }
@@ -371,7 +380,21 @@ export function mcpSource(app: ToolApp, options: McpSourceOptions = {}): DataSou
       }
       const { apply, readback } = r.value
       if (apply === undefined) {
-        return failure('PLAN_CHANGED', 'the repository changed since the preview; preview init again')
+        // The tool answered a new plan: carry it, so the dialog shows what
+        // would change now and the user plans again.
+        const steps = list<Rec>(r.value.steps).map(stepOf)
+        const notes = [...list<string>(r.value.notes), ...(r.value.stations === 0 ? [noStationNote] : [])]
+        const plan: Plan = { operation: 'init', repo: text(e.args.repo) ?? '', steps, notes, confirm: true, readOnly: false }
+        return {
+          ok: false,
+          error: { code: 'PLAN_CHANGED', message: 'the repository changed since the preview; preview init again' },
+          result: {
+            items: steps.map((s) => ({ id: s.id, action: s.action, target: s.target, confirmed: false })),
+            notes,
+            plan,
+            hash: text(r.value.hash),
+          },
+        }
       }
       for (const s of list<Rec>(rec(apply).steps)) {
         const id = text(s.id)
