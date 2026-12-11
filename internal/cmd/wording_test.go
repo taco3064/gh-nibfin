@@ -31,6 +31,8 @@ var allowedWording = []*regexp.Regexp{
 	regexp.MustCompile(`--deny-self-hosted-runners`),
 	// Workflow files of earlier releases, which init still removes.
 	regexp.MustCompile(`nibfin-shared-runner\.yml|nibfin-runner-request\.yml`),
+	// nibfin-core's file name commands/runner.json, quoted as such.
+	regexp.MustCompile(`\b(commands/)?runner\.json\b`),
 	// Field names of settings.json, status.json, the Worker's /status and the
 	// Live data, quoted as such.
 	regexp.MustCompile("`(providers\\.<p>\\.)?slots`|`runners(\\.error)?`"),
