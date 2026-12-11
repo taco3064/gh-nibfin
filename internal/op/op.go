@@ -149,10 +149,6 @@ func Finish(ctx context.Context, o Operation, p Plan, confirmed bool) (Result, e
 	return o.ReadBack(ctx, p)
 }
 
-// DefaultRunnerAddCount is the number of concurrent jobs station add adds when no
-// count is given, on the CLI and in the Dashboard API alike.
-const DefaultRunnerAddCount = 2
-
 // ReadBack plans and reads back without confirming or applying. It is the
 // entry for read-only operations.
 func ReadBack(ctx context.Context, o Operation) (Plan, Result, error) {

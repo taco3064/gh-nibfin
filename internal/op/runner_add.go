@@ -2,9 +2,8 @@ package op
 
 import (
 	"context"
-	"fmt"
 	"io"
-	"strings"
+	"strconv"
 
 	"github.com/taco3064/gh-nibfin/internal/host"
 	"github.com/taco3064/gh-nibfin/internal/runners"
@@ -14,11 +13,16 @@ import (
 // handed to the provider login when it is needed; neither is serialised.
 type StationAddParams struct {
 	Provider string `json:"provider"`
-	Jobs     int    `json:"jobs"`
+	// Jobs is the station's concurrent jobs: "" keeps the current count,
+	// "auto" follows the resource budget, and 1 to 64 fixes it.
+	Jobs string `json:"jobs,omitempty"`
+	// Memory is the memory budget, "auto" or a size; "" keeps it. Dedicated
+	// sets no memory limit. They exclude each other.
+	Memory    string `json:"memory,omitempty"`
+	Dedicated bool   `json:"dedicated,omitempty"`
 	// Code is <installation id>.<code>, the one-time host registration code
 	// an installation's admin made with station code. With it station add makes
-	// sure the provider is on the station, adding Jobs only when the provider
-	// has none yet, and connects the station to that installation as a hosting
+	// sure the provider is on the station and connects the station to that installation as a hosting
 	// connection. The code is never part of a plan or an error.
 	Code string `json:"code,omitempty"`
 	// VerificationJobs sets how many verification jobs the host's
@@ -34,9 +38,6 @@ const (
 	actAddJobs = "add jobs"
 
 	toolsVolume = "nibfin-tools"
-	// memoryPerJobGB is the VM memory one concurrent job is counted with in
-	// the memory advice.
-	memoryPerJobGB = 3
 )
 
 // The scripts of station add's host items. They are constants;
@@ -70,13 +71,31 @@ func (a *runnerAdd) validate() error {
 	if !ok {
 		return Errorf(CodeInvalidArgument, "unknown provider %q; use claude or codex", a.p.Provider)
 	}
-	if a.p.Jobs < 1 {
-		return Errorf(CodeInvalidArgument, "jobs must be at least 1, got %d", a.p.Jobs)
-	}
-	if v := a.p.VerificationJobs; v != nil && (*v < 0 || *v > runners.MaxSlots) {
-		return Errorf(CodeInvalidArgument, "verification jobs must be from 0 to %d, got %d", runners.MaxSlots, *v)
+	if err := CheckStationAdd(a.p); err != nil {
+		return err
 	}
 	a.prov = p
+	return nil
+}
+
+// CheckStationAdd checks the options of station add before anything is read.
+func CheckStationAdd(p StationAddParams) error {
+	if j := p.Jobs; j != "" && j != "auto" {
+		if n, err := strconv.Atoi(j); err != nil || n < 1 || n > runners.MaxSlots || strconv.Itoa(n) != j {
+			return Errorf(CodeInvalidArgument, "jobs must be auto or from 1 to %d, not %q", runners.MaxSlots, j)
+		}
+	}
+	if p.Memory != "" {
+		if p.Dedicated {
+			return Errorf(CodeInvalidArgument, "--memory and --dedicated exclude each other")
+		}
+		if _, err := parseMemory(p.Memory); err != nil {
+			return err
+		}
+	}
+	if v := p.VerificationJobs; v != nil && (*v < 0 || *v > runners.MaxSlots) {
+		return Errorf(CodeInvalidArgument, "verification jobs must be from 0 to %d, got %d", runners.MaxSlots, *v)
+	}
 	return nil
 }
 
@@ -222,48 +241,6 @@ func (a *runnerAdd) applyHostSteps(ctx context.Context, steps []Step) error {
 		}
 	}
 	return nil
-}
-
-// cgroupAdvice says that container limits will fail on a Linux host whose
-// cgroup v2 controllers are not delegated to the user, with how to delegate
-// them and the other remedy; "" when they are.
-func cgroupAdvice(pr hostProbe, remedy string) string {
-	var missing []string
-	for _, c := range []string{"cpu", "memory", "pids"} {
-		if !pr.controllers[c] {
-			missing = append(missing, c)
-		}
-	}
-	what := ""
-	switch {
-	case !pr.cgroupRead:
-		what = "the delegated cgroup controllers cannot be read"
-	case len(missing) > 0:
-		what = "the cgroup v2 controllers " + strings.Join(missing, ", ") + " are not delegated to this user"
-	}
-	if what == "" {
-		return ""
-	}
-	return what + ", so container limits will fail: " +
-		"delegate them with /etc/systemd/system/user@.service.d/delegate.conf containing " +
-		"\"[Service]\" and \"Delegate=cpu cpuset io memory pids\", then run sudo systemctl daemon-reload and log in again or reboot " +
-		"(https://rootlesscontaine.rs/getting-started/common/cgroup2/), " + remedy
-}
-
-// wslMemoryAdvice is the VM memory cap a WSL podman machine needs for n
-// concurrent jobs.
-func wslMemoryAdvice(pr hostProbe, n int) string {
-	need := n * memoryPerJobGB
-	msg := fmt.Sprintf("cap the VM memory with [wsl2] memory= in %%UserProfile%%\\.wslconfig, leaving at least %d GB for %d concurrent jobs (%d GB each), then run wsl --shutdown", need, n, memoryPerJobGB)
-	if pr.memKB > 0 {
-		gb := float64(pr.memKB) / (1 << 20)
-		if pr.memKB < int64(need)<<20 {
-			msg += fmt.Sprintf("; the VM has %.1f GB, below that minimum", gb)
-		} else {
-			msg += fmt.Sprintf("; the VM has %.1f GB", gb)
-		}
-	}
-	return msg
 }
 
 func (a *runnerAdd) probe(ctx context.Context) (hostProbe, error) {

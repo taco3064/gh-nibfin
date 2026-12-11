@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -26,7 +27,7 @@ type shellCall struct {
 }
 
 // defaultProbe is a Linux host with every controller delegated.
-const defaultProbe = "node my.host_01\nmachine 0123abcd\nlinger 0\ncgroup cpuset cpu io memory pids\nmemkb 16000000\n"
+const defaultProbe = "node my.host_01\nmachine 0123abcd\nlinger 0\ncgroup cpuset cpu io memory pids\nmemkb 16000000\nuid 1000\n"
 
 var scriptNames = map[string]string{
 	runners.HostReadScript: "hosts",
@@ -140,4 +141,11 @@ func (r rewrite) RoundTrip(req *http.Request) (*http.Response, error) {
 	req = req.Clone(req.Context())
 	req.URL.Scheme, req.URL.Host = r.u.Scheme, r.u.Host
 	return http.DefaultTransport.RoundTrip(req)
+}
+
+func (f *fakeHost) TotalMemory(context.Context) (int64, error) {
+	if f.computer == 0 {
+		return 0, errors.New("not read")
+	}
+	return f.computer, nil
 }

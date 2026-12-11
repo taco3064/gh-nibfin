@@ -59,7 +59,11 @@ func TestBadInvocationsFail(t *testing.T) {
 		{"station", "add", "claude", "--verification-jobs", "x"},
 		{"station", "remove"},
 		{"station", "remove", "claude", "--jobs", "0"},
-		{"station", "remove", "claude", "--jobs", "-1"},
+		{"station", "add", "claude", "--jobs", "65"},
+		{"station", "add", "claude", "--jobs", ""},
+		{"station", "add", "claude", "--memory", "1G"},
+		{"station", "add", "claude", "--memory", ""},
+		{"station", "add", "claude", "--memory", "8G", "--dedicated"},
 		{"login", "gemini"},
 		{"login", "claude", "codex"},
 		// The test-only provider is set only in a Runner's .env, never offered
@@ -110,8 +114,8 @@ func TestFlagPlacement(t *testing.T) {
 	var j bool
 	root := newRoot(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{}, &j)
 	want := map[string][]string{
-		"station add":    {"code", "jobs", "verification-jobs", "yes"},
-		"station remove": {"delete-login", "jobs", "yes"},
+		"station add":    {"code", "dedicated", "jobs", "memory", "verification-jobs", "yes"},
+		"station remove": {"delete-login", "yes"},
 		"station code":   {"org", "yes"},
 		"station list":   {"json", "org"},
 		"station revoke": {"org", "yes"},
@@ -164,7 +168,7 @@ func TestHandlersPassArguments(t *testing.T) {
 		if p.Terminal != nil || p.Interact == nil {
 			t.Errorf("station add params = %+v", p)
 		}
-		return rec(op.StationAddParams{Provider: p.Provider, Jobs: p.Jobs, VerificationJobs: p.VerificationJobs})
+		return rec(op.StationAddParams{Provider: p.Provider, Jobs: p.Jobs, Memory: p.Memory, Dedicated: p.Dedicated, VerificationJobs: p.VerificationJobs})
 	}
 	ops.StationRemove = func(p op.StationRemoveParams) op.Operation { return rec(p) }
 	ops.Login = func(p op.LoginParams) op.Operation {
@@ -191,7 +195,7 @@ func TestHandlersPassArguments(t *testing.T) {
 		{"station", "add", "codex", "--jobs", "3"},
 		{"station", "add", "claude", "--yes"},
 		{"station", "add", "claude", "--verification-jobs", "0"},
-		{"station", "remove", "claude", "--jobs", "2", "--delete-login"},
+		{"station", "remove", "claude", "--delete-login"},
 		{"station", "remove", "codex", "--yes"},
 		{"login", "claude"},
 		{"login"},
@@ -211,10 +215,10 @@ func TestHandlersPassArguments(t *testing.T) {
 		}
 	}
 	want := []any{
-		op.StationAddParams{Provider: "codex", Jobs: 3},
-		op.StationAddParams{Provider: "claude", Jobs: 2},
-		op.StationAddParams{Provider: "claude", Jobs: 2, VerificationJobs: new(int)},
-		op.StationRemoveParams{Provider: "claude", Jobs: 2, DeleteLogin: true},
+		op.StationAddParams{Provider: "codex", Jobs: "3"},
+		op.StationAddParams{Provider: "claude"},
+		op.StationAddParams{Provider: "claude", VerificationJobs: new(int)},
+		op.StationRemoveParams{Provider: "claude", DeleteLogin: true},
 		op.StationRemoveParams{Provider: "codex"},
 		op.LoginParams{Provider: "claude"},
 		op.LoginParams{},

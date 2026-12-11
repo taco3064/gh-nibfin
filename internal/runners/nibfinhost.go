@@ -1,8 +1,9 @@
 package runners
 
 // This file is the host-side state of nibfin-host (nibfin-core src/host),
-// which runs the agent jobs of a GitHub user on this host. A provider's slot is one
-// concurrent job of it in its settings.json. Each GitHub user id U
+// which runs the agent jobs of a GitHub user on this host. Its settings.json
+// holds one count of concurrent jobs that its providers share (the top-level
+// slots); the older form gave each provider its own. Each GitHub user id U
 // has its own instance, so the hosts of different users never replace each
 // other (R5.75):
 //
@@ -33,6 +34,7 @@ import (
 	"maps"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -46,7 +48,9 @@ import (
 // instance directory (<user id> or <user id>-<profile>): its name,
 // settings.json (base64), whether host-key
 // exists (never its content), the quadlet file (base64), the service's
-// is-active and the image of the running container (base64).
+// is-active and the image of the running container (base64). One more line,
+// "slice", has the unit file of the resource budget slice (base64) and its
+// is-active.
 const HostReadScript = `d="${XDG_DATA_HOME:-$HOME/.local/share}/nibfin/host"
 q="${XDG_CONFIG_HOME:-$HOME/.config}/containers/systemd"
 r="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
@@ -56,6 +60,8 @@ g=0
 for x in "$@"; do [ -x "$x" ] && g=1; done
 s=$(systemctl --user is-active podman.socket 2>/dev/null | head -n 1 | tr -cd 'a-z-')
 printf 'dirs %s %s %s %s %s\n' "$(b "$d")" "$(b "$q")" "$(b "$r")" "$g" "${s:-unknown}"
+l=$(systemctl --user is-active nibfin.slice 2>/dev/null | head -n 1 | tr -cd 'a-z-')
+printf 'slice %s %s\n' "$(f "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/nibfin.slice")" "${l:-unknown}"
 [ -d "$d" ] || exit 0
 for h in "$d"/*; do
   [ -d "$h" ] || continue
@@ -91,6 +97,18 @@ type HostInventory struct {
 	// Socket is podman.socket's is-active.
 	Socket string
 	Hosts  []HostInstance
+	// Slice is the resource budget slice that every station of the user
+	// shares.
+	Slice HostSlice
+}
+
+// HostSlice is the user's systemd slice with the resource budget.
+type HostSlice struct {
+	// Text is its unit file; Present is true when the file exists.
+	Text    string
+	Present bool
+	// Active is the slice's is-active.
+	Active string
 }
 
 // HostInstance is one nibfin-host on this host: a user's, or the one of a
@@ -120,10 +138,20 @@ func (h HostInstance) Running() bool {
 	return h.Active == "active" || h.Active == "activating" || h.Active == "reloading"
 }
 
+// InstanceKey is the instance's key, as HostKey builds it for the selected profile:
+// its directory, unit, service and container carry it.
+func (h HostInstance) InstanceKey() string {
+	k := strconv.FormatInt(h.User, 10)
+	if h.Profile != "" {
+		k += "-" + h.Profile
+	}
+	return k
+}
+
 // NeedsAutostart reports whether the instance needs the host's autostart
-// entry: it has its unit or slots.
+// entry: it has its unit or concurrent jobs.
 func (h HostInstance) NeedsAutostart() bool {
-	return h.HasUnit || h.Settings != nil && h.Settings.Total() > 0
+	return h.HasUnit || h.Settings != nil && h.Settings.Count() > 0
 }
 
 // Find returns user's instance of the selected profile.
@@ -204,6 +232,12 @@ func ParseHosts(out string) (*HostInventory, error) {
 				}
 			}
 			inv.Quadlet, inv.Socket, sawDirs = f[4] == "1", f[5], true
+		case f[0] == "slice" && len(f) == 3 && sawDirs:
+			text, has, err := fileField(f[1])
+			if err != nil {
+				return nil, errors.New("bad slice field")
+			}
+			inv.Slice = HostSlice{Text: string(text), Present: has, Active: f[2]}
 		case f[0] == "host" && len(f) == 7 && sawDirs:
 			if unrelatedDir(f[1]) {
 				continue
@@ -334,9 +368,10 @@ func (p Provider) Model() string {
 }
 
 // HostSettings is nibfin-host's settings.json. gh nibfin owns worker,
-// installation, user, name, image and each provider's slots; every other field, limits
-// among them, is kept as it is. The providers keep their order, which is
-// the order nibfin-host offers them to the Worker.
+// installation, user, name, image, the station's count of concurrent jobs,
+// whether that count is automatic, and the providers' slots; every other
+// field is kept as it is. The providers keep their order, which is the order
+// nibfin-host offers them to the Worker.
 type HostSettings struct {
 	// Worker and Installation are the default connection: the Worker the
 	// host serves and the App installation it is registered in there. Both
@@ -347,7 +382,13 @@ type HostSettings struct {
 	Name         string
 	Image        string
 	Providers    []Provider
-	extra        map[string]json.RawMessage
+	// Jobs is the top-level slots, the one count of concurrent jobs that the
+	// providers share; 0 in the older form, where each provider has its own.
+	Jobs int
+	// JobsAuto says that Jobs follows the resource budget. It is gh nibfin's
+	// own field, jobsAuto; nibfin-host ignores it.
+	JobsAuto bool
+	extra    map[string]json.RawMessage
 }
 
 // ParseSettings reads settings.json.
@@ -372,6 +413,10 @@ func ParseSettings(raw []byte) (*HostSettings, error) {
 			err = json.Unmarshal(v, &s.Image)
 		case "providers":
 			s.Providers, err = parseProviders(v)
+		case "slots":
+			err = json.Unmarshal(v, &s.Jobs)
+		case "jobsAuto":
+			err = json.Unmarshal(v, &s.JobsAuto)
 		default:
 			s.extra[k] = v
 		}
@@ -447,7 +492,8 @@ func (s *HostSettings) InstanceSelected() bool {
 	return json.Unmarshal(s.extra[instanceField], &v) == nil && v == p
 }
 
-// Slots is provider's slot count, 0 when absent.
+// Slots is provider's own slot count in the file, 0 when absent. In the new
+// form it only serves an earlier nibfin-host.
 func (s *HostSettings) Slots(provider string) int {
 	for _, p := range s.Providers {
 		if p.Name == provider {
@@ -457,25 +503,72 @@ func (s *HostSettings) Slots(provider string) int {
 	return 0
 }
 
-// Total is the slot count of every provider, scripted included.
-func (s *HostSettings) Total() int {
+// HasProvider reports whether provider is on the station. The older form
+// counts a provider with 0 slots as absent.
+func (s *HostSettings) HasProvider(provider string) bool {
+	for _, p := range s.Providers {
+		if p.Name == provider {
+			return s.Jobs > 0 || p.Slots > 0
+		}
+	}
+	return false
+}
+
+// ProviderNames are the providers on the station, in their order.
+func (s *HostSettings) ProviderNames() []string {
+	out := []string{}
+	for _, p := range s.Providers {
+		if s.Jobs > 0 || p.Slots > 0 {
+			out = append(out, p.Name)
+		}
+	}
+	return out
+}
+
+// Count is the station's number of concurrent jobs. The older form gives the
+// sum of the providers' slots, at most MaxSlots.
+func (s *HostSettings) Count() int {
+	if s.Jobs > 0 {
+		if len(s.Providers) == 0 {
+			return 0
+		}
+		return s.Jobs
+	}
 	n := 0
 	for _, p := range s.Providers {
 		n += p.Slots
 	}
-	return n
+	return min(n, MaxSlots)
 }
 
-// SetSlots sets provider's slot count, adding the provider at the end when
-// it is new; its other fields stay.
-func (s *HostSettings) SetSlots(provider string, n int) {
-	for i := range s.Providers {
-		if s.Providers[i].Name == provider {
-			s.Providers[i].Slots = n
+// AddProvider appends provider when it is not listed yet.
+func (s *HostSettings) AddProvider(provider string) {
+	for _, p := range s.Providers {
+		if p.Name == provider {
 			return
 		}
 	}
-	s.Providers = append(s.Providers, Provider{Name: provider, Slots: n})
+	s.Providers = append(s.Providers, Provider{Name: provider})
+}
+
+// RemoveProvider removes provider; with the last one the count goes too.
+func (s *HostSettings) RemoveProvider(provider string) {
+	s.Providers = slices.DeleteFunc(slices.Clone(s.Providers), func(p Provider) bool { return p.Name == provider })
+	if len(s.Providers) == 0 {
+		s.Jobs, s.JobsAuto = 0, false
+	}
+}
+
+// Convert turns the older form into the new one: the count is the sum of the
+// providers' slots, at most MaxSlots, providers without slots are left out
+// and the order stays. The count is the user's own, so it is not automatic.
+func (s *HostSettings) Convert() {
+	if s.Jobs > 0 {
+		return
+	}
+	n := s.Count()
+	s.Providers = slices.DeleteFunc(slices.Clone(s.Providers), func(p Provider) bool { return p.Slots <= 0 })
+	s.Jobs, s.JobsAuto = n, false
 }
 
 // Has reports whether the top-level field is set, such as limits.
@@ -492,8 +585,26 @@ func (s *HostSettings) Set(field string, v json.RawMessage) {
 	s.extra[field] = v
 }
 
+// Delete removes a top-level field.
+func (s *HostSettings) Delete(field string) { delete(s.extra, field) }
+
+// Text is a top-level text field, "" when absent or not a text.
+func (s *HostSettings) Text(field string) string {
+	var v string
+	_ = json.Unmarshal(s.extra[field], &v)
+	return v
+}
+
+// Flag is a top-level true or false field; set is false when it is absent.
+func (s *HostSettings) Flag(field string) (value, set bool) {
+	raw, set := s.extra[field]
+	_ = json.Unmarshal(raw, &value)
+	return value, set
+}
+
 // Encode is settings.json: the fields gh nibfin owns first, then the kept
-// ones in name order.
+// ones in name order. In the new form the first provider also gets the whole
+// count as its slots and the others 0, which an earlier nibfin-host reads.
 func (s *HostSettings) Encode() []byte {
 	var b bytes.Buffer
 	b.WriteString("{\n")
@@ -510,6 +621,13 @@ func (s *HostSettings) Encode() []byte {
 	field("user", s.User)
 	field("name", s.Name)
 	field("image", s.Image)
+	shared := s.Jobs > 0 && len(s.Providers) > 0
+	if shared {
+		field("slots", s.Jobs)
+		if s.JobsAuto {
+			field("jobsAuto", true)
+		}
+	}
 	b.WriteString("  \"providers\": {")
 	for i, p := range s.Providers {
 		if i > 0 {
@@ -519,7 +637,14 @@ func (s *HostSettings) Encode() []byte {
 		for k, v := range p.extra {
 			fields[k] = v
 		}
-		fields["slots"], _ = json.Marshal(p.Slots)
+		n := p.Slots
+		if shared {
+			n = 0
+			if i == 0 {
+				n = s.Jobs
+			}
+		}
+		fields["slots"], _ = json.Marshal(n)
 		raw, _ := json.Marshal(fields)
 		name, _ := json.Marshal(p.Name)
 		fmt.Fprintf(&b, "\n    %s: %s", name, raw)
@@ -755,6 +880,11 @@ type HostStatus struct {
 		Since string `json:"since"`
 	} `json:"worker"`
 	Slots map[string]SlotCount `json:"slots"`
+	// Shared is the station's count of concurrent jobs and how many are
+	// busy, and Providers each provider's busy count; both are nil from an
+	// image that does not report them.
+	Shared    *SlotCount              `json:"shared"`
+	Providers map[string]ProviderBusy `json:"providers"`
 	// Verification are the verification slots, apart from the providers';
 	// nil from an image that does not report them.
 	Verification *SlotCount `json:"verification"`
@@ -782,6 +912,12 @@ func (s HostStatus) Connection(id string) (ConnectionStatus, bool) {
 		}
 	}
 	return ConnectionStatus{}, false
+}
+
+// ProviderBusy is how many of the station's concurrent jobs run for one
+// provider.
+type ProviderBusy struct {
+	Busy int `json:"busy"`
 }
 
 // SlotCount is a number of slots, one provider's or the verification ones,
@@ -841,23 +977,32 @@ func (s HostStatus) Running(provider string) int {
 	return n
 }
 
-// Busy is provider's busy slots.
-func (s HostStatus) Busy(provider string) int { return s.Slots[provider].Busy }
+// BusyOf is provider's busy count.
+func (s HostStatus) BusyOf(provider string) int {
+	if p, ok := s.Providers[provider]; ok {
+		return p.Busy
+	}
+	return s.Slots[provider].Busy
+}
 
-// TotalsMatch reports whether the slot totals nibfin-host runs with are the
-// settings' counts.
+// TotalsMatch reports whether the count nibfin-host runs with is the
+// settings'. An earlier status has no shared count: its first provider then
+// has the whole count.
 func (s HostStatus) TotalsMatch(set *HostSettings) bool {
-	for _, p := range set.Providers {
-		if s.Slots[p.Name].Total != p.Slots {
-			return false
-		}
+	n := set.Count()
+	if s.Shared != nil {
+		return s.Shared.Total == n
 	}
-	for name, v := range s.Slots {
-		if v.Total != set.Slots(name) {
-			return false
+	if n == 0 {
+		for _, v := range s.Slots {
+			if v.Total != 0 {
+				return false
+			}
 		}
+		return true
 	}
-	return true
+	names := set.ProviderNames()
+	return len(names) > 0 && s.Slots[names[0]].Total == n
 }
 
 // DecodeStatus reads one status document.

@@ -57,7 +57,7 @@ func TestParseHostsOfBothSets(t *testing.T) {
 	for p, slots := range map[string]int{"": 1, "e2e": 2, "qa": 0} {
 		t.Setenv(profile.Env, p)
 		h, ok := inv.Find(42)
-		if !ok || h.Profile != p || h.Settings.Total() != slots || h.NeedsAutostart() != (slots > 0) {
+		if !ok || h.Profile != p || h.Settings.Count() != slots || h.NeedsAutostart() != (slots > 0) {
 			t.Errorf("%q: %+v %v", p, h, ok)
 		}
 	}

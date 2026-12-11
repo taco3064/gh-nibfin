@@ -55,8 +55,13 @@ type NibfinHostReport struct {
 	// Link is nibfin-host's connection to the Worker, from status.json;
 	// absent while the service is not running.
 	Link *HostLink `json:"link,omitempty"`
-	// Slots are each provider's slots: the total from the settings, busy
-	// from status.json.
+	// Shared is the station's concurrent jobs, which its providers share:
+	// the total from the settings, busy from status.json. JobsAuto is true
+	// when the total follows the resource budget.
+	Shared   *HostSlotCount `json:"shared,omitempty"`
+	JobsAuto bool           `json:"jobsAuto,omitempty"`
+	// Slots are each provider's entry in the older form: the station's total
+	// and the provider's busy count.
 	Slots []HostSlot `json:"slots"`
 	// Verification are the verification slots the running nibfin-host
 	// reports in status.json, apart from Runners; absent when it reports
@@ -82,8 +87,8 @@ type HostSlot struct {
 	Busy     int    `json:"busy"`
 }
 
-// HostSlotCount is a number of verification slots and how many of them are
-// busy.
+// HostSlotCount is a number of concurrent jobs or of verification jobs and
+// how many of them are busy.
 type HostSlotCount struct {
 	Total int `json:"total"`
 	Busy  int `json:"busy"`
@@ -338,8 +343,12 @@ func (n *nfHost) baseReport() NibfinHostReport {
 		return r
 	}
 	r.Image, r.Worker, r.Name = set.Image, set.Worker, set.Name
-	for _, pv := range set.Providers {
-		r.Slots = append(r.Slots, HostSlot{Provider: pv.Name, Total: pv.Slots})
+	names := set.ProviderNames()
+	for _, name := range names {
+		r.Slots = append(r.Slots, HostSlot{Provider: name, Total: set.Count()})
+	}
+	if len(names) > 0 {
+		r.Shared, r.JobsAuto = &HostSlotCount{Total: set.Count()}, set.JobsAuto
 	}
 	return r
 }
@@ -362,7 +371,20 @@ func (r NibfinHostReport) withStatus(st runners.HostStatus) NibfinHostReport {
 	seen := map[string]bool{}
 	for i := range r.Slots {
 		seen[r.Slots[i].Provider] = true
-		r.Slots[i].Busy = st.Slots[r.Slots[i].Provider].Busy
+		r.Slots[i].Busy = st.BusyOf(r.Slots[i].Provider)
+	}
+	if r.Shared != nil {
+		shared := *r.Shared
+		if st.Shared != nil {
+			shared.Busy = max(st.Shared.Busy, 0)
+		} else {
+			// An earlier status counts the busy jobs by provider only.
+			shared.Busy = 0
+			for _, c := range st.Slots {
+				shared.Busy += max(c.Busy, 0)
+			}
+		}
+		r.Shared = &shared
 	}
 	for name, c := range st.Slots {
 		if !seen[name] && providerPattern.MatchString(name) {

@@ -25,7 +25,7 @@ func TestHostRoutes(t *testing.T) {
 	}}}
 	for _, c := range []struct{ command, body string }{
 		{"station-add", `{"code":"c"}`},
-		{"station-add", `{"code":"c","jobs":2}`},
+		{"station-add", `{"code":"c","jobs":"2"}`},
 		{"station-add", `{"provider":"claude"}`},
 		{"station-code", `{"org":"acme"}`},
 		{"station-list", ``},
@@ -35,7 +35,7 @@ func TestHostRoutes(t *testing.T) {
 			t.Errorf("%s %s: %v", c.command, c.body, err)
 		}
 	}
-	want := []any{"c", 2, "c", 2, "", op.DefaultRunnerAddCount, setup.HostCodeParams{Org: "acme"}, setup.HostListParams{}, setup.HostRevokeParams{Host: "42:box"}}
+	want := []any{"c", "", "c", "2", "", "", setup.HostCodeParams{Org: "acme"}, setup.HostListParams{}, setup.HostRevokeParams{Host: "42:box"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("entries got %v, want %v", got, want)
 	}

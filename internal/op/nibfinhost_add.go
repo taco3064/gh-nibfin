@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,13 +18,14 @@ import (
 // hostAdd is station add for nibfin-host (Proposal R5.26–R5.30, R5.79): it
 // installs nibfin-host as a rootless Podman quadlet for the current gh user,
 // registers the host in every App installation where the user registered a
-// repository and raises the provider's jobs. It reuses runnerAdd's host
+// repository, puts the provider on the station and sets the station's count of
+// concurrent jobs and the machine's resource budget. It reuses runnerAdd's host
 // items, provider login and advice.
 type hostAdd struct {
 	*runnerAdd
 	caller Caller
-	// ensure is set for the registration code form: the add only makes sure
-	// the provider is on the station, so a provider with jobs keeps its count.
+	// ensure is set for the registration code form: the connection that
+	// follows puts the station into the boot targets and restarts it.
 	ensure bool
 
 	// What Plan read and decided, which Apply and ReadBack use.
@@ -38,8 +40,14 @@ type hostAdd struct {
 	// migrate is true when settings.json is from before the shared Worker:
 	// its connections are replaced.
 	migrate bool
-	// count is the provider's job count after the run.
-	count int
+	// count is the station's concurrent jobs after the run, auto true when it
+	// follows the budget; budget is the machine's resource budget.
+	count  int
+	auto   bool
+	budget budgetPlan
+	// others are the other stations of this system user whose automatic
+	// count this run rewrites or whose nibfin-host it restarts.
+	others []otherStation
 	// places are the connections of the installations the station serves as
 	// its user's own, the default one first.
 	places []placement
@@ -58,6 +66,7 @@ const (
 	idService  = "service"
 	idNibfin   = "nibfin-host"
 	idVerify   = "verification"
+	idBudget   = "budget"
 )
 
 func socketStep(where string) Step {
@@ -126,11 +135,12 @@ func (a *hostAdd) Plan(ctx context.Context) (Plan, error) {
 		if a.entry.Kind != "" {
 			start.Detail = "through " + entryName(a.entry)
 		}
-		later := Step{ID: idNibfin, Action: actAddJobs, Target: fmt.Sprintf("%s ×%d", a.prov.name, a.p.Jobs),
-			Detail: "nibfin-host, its Worker registration and the login are checked after the start", Next: "running", AfterStart: true}
-		if a.ensure {
-			later.Detail += "; a provider that already has jobs keeps its count"
+		jobs := a.p.Jobs
+		if jobs == "" {
+			jobs = "kept"
 		}
+		later := Step{ID: idNibfin, Action: actAddJobs, Target: fmt.Sprintf("%s, jobs %s", a.prov.name, jobs),
+			Detail: "nibfin-host, its Worker registration, the resource budget and the login are checked after the start", Next: "running", AfterStart: true}
 		if v := a.p.VerificationJobs; v != nil {
 			later.Target += fmt.Sprintf(", verification jobs %d", *v)
 		}
@@ -224,20 +234,8 @@ func (a *hostAdd) planRunning(ctx context.Context) ([]Step, []string, error) {
 	}
 	a.name = name
 
-	cur := 0
-	if a.cur != nil {
-		cur = a.cur.Slots(a.prov.name)
-	}
-	// The registration code form only makes sure the provider is on the
-	// station; the default job count cannot be told from a chosen one. A
-	// provider that keeps its count adds nothing, so the limit does not apply.
-	keep := a.ensure && cur > 0
-	if !keep && cur+a.p.Jobs > runners.MaxSlots {
-		return nil, nil, Errorf(CodeInvalidArgument, "%s has %d jobs on this host; nibfin-host runs at most %d per provider", a.prov.name, cur, runners.MaxSlots)
-	}
-	a.count = cur + a.p.Jobs
-	if keep {
-		a.count = cur
+	if err := a.planCount(ctx, pr); err != nil {
+		return nil, nil, err
 	}
 	// The login is in the provider's items; the installations are read
 	// without asking anyone.
@@ -257,12 +255,17 @@ func (a *hostAdd) planRunning(ctx context.Context) ([]Step, []string, error) {
 		item.NoChange = item.Current == item.Next
 		verify = []Step{item}
 	}
-	set := Step{ID: idSettings, Action: "set jobs", Target: a.prov.name, Detail: n.dir() + "/settings.json; other providers, models" + kept + " and limits are kept",
-		Current: fmt.Sprint(cur), Next: fmt.Sprint(a.count)}
-	if a.cur == nil {
-		set.Current = "absent"
+	set := Step{ID: idSettings, Action: "set jobs", Target: a.prov.name,
+		Detail:  fmt.Sprintf("%s/settings.json; providers %s; containerLimits %t; other providers, models%s and settings are kept", n.dir(), strings.Join(next.ProviderNames(), ", "), a.budget.limits, kept),
+		Current: "absent", Next: countState(a.count, a.auto)}
+	if a.budget.slice {
+		set.Detail += "; cgroupSlice " + sliceName
 	}
-	set.NoChange = keep && !a.migrate
+	if a.cur != nil {
+		set.Current = countState(a.cur.Count(), a.cur.JobsAuto)
+	}
+	same := a.cur != nil && !a.migrate && !a.needAuth && bytes.Equal(a.cur.Encode(), next.Encode())
+	set.NoChange = same
 	if a.migrate {
 		set.Detail += "; replaces the connections of the Worker gh nibfin no longer uses"
 	}
@@ -280,9 +283,14 @@ func (a *hostAdd) planRunning(ctx context.Context) ([]Step, []string, error) {
 		unit.Detail = "rootless Podman quadlet; not started at boot until the station has a connection"
 	}
 	// Nothing to apply: an aligned station that already has the provider is
-	// not restarted.
-	if a.ensure && !a.needAuth && in.Running() && a.cur != nil && unit.NoChange && len(Changes(regs)) == 0 && bytes.Equal(a.cur.Encode(), next.Encode()) {
-		svc.NoChange = true
+	// not restarted, unless its running nibfin-host does not run what the
+	// settings say, as after a run that stopped before its restart.
+	if same && in.Running() && unit.NoChange && len(Changes(regs)) == 0 && (verify == nil || verify[0].NoChange) {
+		st, live := n.status(ctx)
+		svc.NoChange = !live || runsSettings(st, next)
+	}
+	if item, ok := a.budget.step(); ok {
+		steps = append(steps, item)
 	}
 	steps = append(append(append(steps, set), verify...), unit)
 	// Without a connection of its own the station is started by the code's
@@ -290,12 +298,178 @@ func (a *hostAdd) planRunning(ctx context.Context) ([]Step, []string, error) {
 	if !a.ensure || a.needAuth || next.Connected() {
 		steps = append(steps, svc)
 	}
+	others, err := a.planOthers(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	steps = append(steps, others...)
 	Checked(ctx, steps[reported:]...)
 	a.steps = steps
-	if keep {
-		notes = append(notes, fmt.Sprintf("%s keeps its %d jobs; to add more, run gh nibfin station add %s --jobs N without --code", a.prov.name, cur, a.prov.name))
+	return steps, append(notes, a.budget.notes(a.count)...), nil
+}
+
+// runsSettings reports whether the status is of a nibfin-host that runs set's
+// count and providers.
+func runsSettings(st runners.HostStatus, set *runners.HostSettings) bool {
+	for _, p := range set.ProviderNames() {
+		_, shared := st.Providers[p]
+		if _, listed := st.Slots[p]; !shared && !listed {
+			return false
+		}
 	}
-	return steps, append(notes, a.hostAdvice(pr, next.Total())...), nil
+	return st.TotalsMatch(set)
+}
+
+// countState names a station's count of concurrent jobs.
+func countState(n int, auto bool) string {
+	how := "fixed"
+	if auto {
+		how = "automatic"
+	}
+	return fmt.Sprintf("%d (%s)", n, how)
+}
+
+// planCount decides the resource budget and the station's count: --jobs N
+// fixes it, --jobs auto and a count that is already automatic follow the
+// budget, and without --jobs a station keeps its count. A station without one
+// starts automatic.
+func (a *hostAdd) planCount(ctx context.Context, pr hostProbe) error {
+	var given *budgetChoice
+	switch {
+	case a.p.Dedicated:
+		given = &budgetChoice{dedicated: true}
+	case a.p.Memory != "":
+		c, err := parseMemory(a.p.Memory)
+		if err != nil {
+			return err
+		}
+		given = &c
+	}
+	var err error
+	if a.budget, err = planBudget(ctx, a.host, pr, a.n.inv.Slice, given); err != nil {
+		return err
+	}
+	cur := &runners.HostSettings{}
+	if a.cur != nil {
+		cur = a.cur.Clone()
+		cur.Convert()
+	}
+	switch {
+	case a.p.Jobs == "auto":
+		a.auto = true
+	case a.p.Jobs != "":
+		a.count, err = strconv.Atoi(a.p.Jobs)
+		a.auto = false
+		return err
+	default:
+		a.count, a.auto = cur.Count(), cur.JobsAuto || cur.Count() == 0
+	}
+	if a.auto {
+		a.count = a.budget.count(verificationCount(a.cur, a.p.VerificationJobs))
+	}
+	return nil
+}
+
+// otherStation is another station of this system user, of any GitHub user or
+// test profile, whose automatic count this run touches.
+type otherStation struct {
+	key string
+	// from and to are its count before and after; they are equal when only
+	// its nibfin-host must restart.
+	from, to int
+	restart  bool
+}
+
+func (o otherStation) jobsStep() Step {
+	return Step{ID: "jobs:" + o.key, Action: "set jobs", Target: "station " + o.key,
+		Detail: "automatic; the shared resource budget changed", Current: fmt.Sprint(o.from), Next: fmt.Sprint(o.to)}
+}
+
+func (o otherStation) restartStep() Step {
+	return Step{ID: "restart:" + o.key, Action: "restart", Target: "nibfin-host-" + o.key + ".service",
+		Detail: "applies the job count; running jobs keep running", Next: "active"}
+}
+
+// planOthers plans the rewrite and restart of every other station whose count
+// is automatic. It compares state, so a run after an interrupted one plans
+// what is left: a stale count, or a running nibfin-host that still has the
+// old one.
+func (a *hostAdd) planOthers(ctx context.Context) ([]Step, error) {
+	a.others = nil
+	var steps []Step
+	for _, h := range a.n.inv.Hosts {
+		own := h.User == a.caller.ID && h.Profile == profile.Name()
+		if own || h.Settings == nil || !h.Settings.JobsAuto || h.Settings.Count() == 0 {
+			continue
+		}
+		o := otherStation{key: h.InstanceKey(), from: h.Settings.Count(), to: a.budget.count(verificationCount(h.Settings, nil))}
+		if h.Running() {
+			o.restart = o.from != o.to
+			if !o.restart {
+				Checking(ctx, "nibfin-host status of station "+o.key)
+				out, _, err := hostScript(ctx, a.host, CodePodmanFailed, "read nibfin-host status", nfStatusScript, nil, "", o.key)
+				if err == nil {
+					st, err := runners.DecodeStatus([]byte(out))
+					o.restart = err == nil && !st.TotalsMatch(h.Settings)
+				} else if ctx.Err() != nil {
+					return nil, err
+				}
+			}
+		}
+		if o.from == o.to && !o.restart {
+			continue
+		}
+		if o.from != o.to {
+			steps = append(steps, o.jobsStep())
+		}
+		if o.restart {
+			steps = append(steps, o.restartStep())
+		}
+		a.others = append(a.others, o)
+	}
+	return steps, nil
+}
+
+// applyOther rewrites another station's count and restarts its nibfin-host.
+func (a *hostAdd) applyOther(ctx context.Context, o otherStation, byID map[string]Step) error {
+	run := func(what, script string, stdin io.Reader, args ...string) error {
+		_, _, err := hostScriptOutput(ctx, a.host, CodeStationInstallFailed, what, script, stdin, "", append([]string{o.key}, args...)...)
+		return err
+	}
+	if s, ok := byID[o.jobsStep().ID]; ok {
+		if err := Track(ctx, s, func() error {
+			// The settings as they are now, with only the count changed.
+			h, ok, err := a.otherHost(ctx, o.key)
+			if err != nil || !ok || h.Settings == nil || !h.Settings.JobsAuto || h.Settings.Count() == 0 {
+				return err
+			}
+			next := h.Settings.Clone()
+			next.Jobs = o.to
+			return run("write settings.json of nibfin-host-"+o.key, nfWriteScript, bytes.NewReader(next.Encode()), "settings.json")
+		}); err != nil {
+			return err
+		}
+	}
+	if s, ok := byID[o.restartStep().ID]; ok {
+		return Track(ctx, s, func() error {
+			return run("restart nibfin-host-"+o.key+".service", nfServiceScript, nil, "restart")
+		})
+	}
+	return nil
+}
+
+// otherHost reads the station with the key.
+func (a *hostAdd) otherHost(ctx context.Context, key string) (runners.HostInstance, bool, error) {
+	inv, err := readHosts(ctx, a.host)
+	if err != nil {
+		return runners.HostInstance{}, false, err
+	}
+	for _, h := range inv.Hosts {
+		if h.InstanceKey() == key {
+			return h, true, nil
+		}
+	}
+	return runners.HostInstance{}, false, nil
 }
 
 // serviceStep is the item that starts or restarts nibfin-host; a station
@@ -312,7 +486,8 @@ func (a *hostAdd) serviceStep(in runners.HostInstance) Step {
 }
 
 // change applies what station add changes to set: the connections, the host's
-// identity and image and the provider's jobs.
+// identity and image, the provider, the station's count and the resource
+// budget's settings.
 func (a *hostAdd) change(set *runners.HostSettings) error {
 	if a.migrate {
 		conns, err := set.Connections()
@@ -330,10 +505,14 @@ func (a *hostAdd) change(set *runners.HostSettings) error {
 	}
 	set.User, set.Name, set.Image = a.caller.ID, a.name, a.ref
 	set.SelectInstance()
-	set.SetSlots(a.prov.name, a.count)
+	set.Convert()
+	set.AddProvider(a.prov.name)
+	set.Jobs, set.JobsAuto = a.count, a.auto
+	a.budget.apply(set)
 	if a.cur == nil && a.host.WSL() && !set.Has("limits") {
 		// A WSL podman machine cannot apply per-container limits
-		// (Proposal R6.3); its .wslconfig memory cap protects the VM.
+		// (Proposal R6.3). An earlier nibfin-host reads this field; the
+		// current one reads containerLimits.
 		set.Set("limits", json.RawMessage(`{"enabled":false}`))
 	}
 	if v := a.p.VerificationJobs; v != nil {
@@ -467,21 +646,6 @@ func orUnknown(s string) string {
 	return s
 }
 
-// hostAdvice is the non-blocking host advice for nibfin-host: cgroup
-// delegation on a Linux host, the VM memory cap on a WSL machine.
-func (a *hostAdd) hostAdvice(pr hostProbe, slots int) []string {
-	out := []string{}
-	if a.host.Local() {
-		if msg := cgroupAdvice(pr, "or turn the limits off with \"limits\": {\"enabled\": false} in "+a.n.dir()+"/settings.json and run gh nibfin station add again"); msg != "" {
-			out = append(out, msg)
-		}
-	}
-	if a.host.WSL() {
-		out = append(out, wslMemoryAdvice(pr, slots))
-	}
-	return out
-}
-
 // idAuth is the authorization of the Nibfin App, which a plan without a usable
 // token asks for.
 const idAuth = "login:nibfin"
@@ -551,6 +715,9 @@ func (a *hostAdd) Apply(ctx context.Context, plan Plan) error {
 		if err := a.login().Apply(ctx, Plan{Operation: "login", Steps: logins}); err != nil {
 			return err
 		}
+	}
+	if err := do(idBudget, func() error { return a.budget.writeSlice(ctx, n) }); err != nil {
+		return err
 	}
 	io := AuthIO{Terminal: a.p.Terminal, Interact: a.p.Interact}
 	if auth, ok := byID[idAuth]; ok {
@@ -645,15 +812,12 @@ func (a *hostAdd) Apply(ctx context.Context, plan Plan) error {
 		}},
 		{idService, func() error { return n.systemctl(ctx, CodeStationInstallFailed, byID[idService].Action) }},
 	} {
-		// The settings also hold the connections, which change without the
-		// jobs item when the code form keeps the provider's count.
-		if _, ok := byID[idSettings]; !ok && x.id == idSettings && a.ensure {
-			if err := x.fn(); err != nil {
-				return err
-			}
-			continue
-		}
 		if err := do(x.id, x.fn); err != nil {
+			return err
+		}
+	}
+	for _, o := range a.others {
+		if err := a.applyOther(ctx, o, byID); err != nil {
 			return err
 		}
 	}
@@ -720,18 +884,46 @@ func (a *hostAdd) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 	checks.Set(loginStep(a.prov), in2, loggedIn(in2), a.prov.name+" is not logged in")
 	r["login"] = map[string]any{a.prov.name: map[string]bool{"loggedIn": in2}}
 
-	slots := 0
-	if in.Settings != nil {
-		slots = in.Settings.Slots(a.prov.name)
+	sliceOK, err := a.budget.readBack(ctx, n, &checks)
+	if err != nil {
+		return fail(err)
 	}
-	want := a.next.Slots(a.prov.name)
+	count, auto, has2, providers := 0, false, false, []string{}
+	fields := false
+	if set := in.Settings; set != nil {
+		count, auto, has2, providers = set.Count(), set.JobsAuto, set.HasProvider(a.prov.name), set.ProviderNames()
+		limits, _ := set.Flag(fieldContainerLimits)
+		fields = set.Text(fieldCgroupSlice) == a.next.Text(fieldCgroupSlice) && set.Text(fieldCgroupPath) == a.next.Text(fieldCgroupPath) && limits == a.budget.limits
+	}
 	setStep := Step{ID: idSettings, Action: "set jobs", Target: a.prov.name}
-	why := fmt.Sprintf("%s has %d jobs in settings.json, not %d", a.prov.name, slots, want)
+	why := fmt.Sprintf("settings.json has %s concurrent jobs, not %s, or does not have %s and the budget's settings", countState(count, auto), countState(a.count, a.auto), a.prov.name)
 	instanceOK := in.Settings == nil || in.Settings.InstanceSelected()
 	if !instanceOK {
 		why = "settings.json does not name the instance " + profile.Name()
 	}
-	checks.Set(setStep, in.Settings != nil && slots >= want && in.Settings.Worker == a.next.Worker && in.Settings.Installation == a.next.Installation && instanceOK, fmt.Sprint(slots), why)
+	jobsOK := has2 && count == a.count && auto == a.auto && fields
+	checks.Set(setStep, jobsOK && in.Settings.Worker == a.next.Worker && in.Settings.Installation == a.next.Installation && instanceOK, countState(count, auto), why)
+	othersOK := true
+	for _, o := range a.others {
+		h, found := runners.HostInstance{}, false
+		for _, x := range n.inv.Hosts {
+			if x.InstanceKey() == o.key {
+				h, found = x, true
+			}
+		}
+		if s, ok := findID(plan.Steps, o.jobsStep().ID); ok {
+			now := 0
+			if found && h.Settings != nil {
+				now = h.Settings.Count()
+			}
+			checks.Set(s, now == o.to, fmt.Sprint(now), fmt.Sprintf("station %s has %d jobs, not %d", o.key, now, o.to))
+			othersOK = othersOK && now == o.to
+		}
+		if s, ok := findID(plan.Steps, o.restartStep().ID); ok {
+			checks.Set(s, h.Running(), orUnknown(h.Active), "nibfin-host-"+o.key+".service is "+orUnknown(h.Active))
+			othersOK = othersOK && h.Running()
+		}
+	}
 	stored, has, valid := 0, false, false
 	if in.Settings != nil {
 		stored, has, valid = in.Settings.VerificationSlots()
@@ -791,14 +983,15 @@ func (a *hostAdd) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 		}
 		served = append(served, p.installation)
 	}
-	r["slots"], r["worker"], r["name"], r["installations"] = slots, Nibfin.WorkerURL(), a.name, served
+	r["jobs"], r["jobsAuto"], r["providers"], r["budget"] = count, auto, providers, a.budget.report()
+	r["worker"], r["name"], r["installations"] = Nibfin.WorkerURL(), a.name, served
 	if valid {
 		r["verificationSlots"] = stored
 	}
 	if st, ok := n.status(ctx); ok {
 		r["link"] = st.Worker.State
 	}
-	notes := a.hostAdvice(pr, a.next.Total())
+	notes := a.budget.notes(a.count)
 	if !connected && !a.ensure {
 		notes = append([]string{connectsOnInit}, notes...)
 	}
@@ -806,8 +999,12 @@ func (a *hostAdd) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 	switch {
 	case !in2:
 		return r, Errorf(CodeNotLoggedIn, "%s is not logged in after station add", a.prov.name)
-	case !svcOK || !unitOK || !keyOK || slots < want || !instanceOK:
-		return r, Errorf(CodeStationMissing, "nibfin-host is not running with %d %s jobs registered with %s after station add", want, a.prov.name, Nibfin.WorkerURL())
+	case !svcOK || !unitOK || !keyOK || !jobsOK || !instanceOK:
+		return r, Errorf(CodeStationMissing, "nibfin-host is not running with %s and %d concurrent jobs registered with %s after station add", a.prov.name, a.count, Nibfin.WorkerURL())
+	case !sliceOK:
+		return r, Errorf(CodeStationMissing, "%s is not in place after station add", sliceName)
+	case !othersOK:
+		return r, Errorf(CodeStationMissing, "another station of this user does not have its new job count after station add")
 	case !verifyOK:
 		return r, Errorf(CodeStationMissing, "settings.json does not have %d verification jobs after station add", *a.p.VerificationJobs)
 	}

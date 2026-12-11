@@ -186,9 +186,11 @@ func TestCommandSchemaOfTheCLI(t *testing.T) {
 
 	add := byPath["station add"]
 	wantFlags := []dashboard.Flag{
-		{Name: "code", Type: "string", Usage: "one-time registration code of an installation's admin: after making sure the provider is on the station, register the station in that installation for verification jobs; a provider that already has jobs keeps its count", Param: "code"},
-		{Name: "jobs", Type: "int", Default: "2", Usage: "number of the provider's concurrent jobs to add; with --code, the provider's jobs when it has none on the station yet", Param: "jobs"},
-		{Name: "verification-jobs", Type: "int", Usage: "verification jobs the station runs at once, apart from the providers' jobs (default 1 on a new station; without the flag the current count is kept)", Param: "verificationJobs"},
+		{Name: "code", Type: "string", Usage: "one-time registration code of an installation's admin: after making sure the provider is on the station, register the station in that installation for verification jobs", Param: "code"},
+		{Name: "dedicated", Type: "bool", Default: "false", Usage: "this host only runs Nibfin: set no memory limit", Param: "dedicated"},
+		{Name: "jobs", Type: "string", Usage: "the station's concurrent jobs, N (1 to 64) or auto; without the flag the current count is kept, and a new station's is automatic", Param: "jobs"},
+		{Name: "memory", Type: "string", Usage: "memory budget of this machine, SIZE (such as 12G) or auto; without the flag the current one is kept", Param: "memory"},
+		{Name: "verification-jobs", Type: "int", Usage: "verification jobs the station runs at once, apart from the concurrent jobs (default 1 on a new station; without the flag the current count is kept)", Param: "verificationJobs"},
 		{Name: "yes", Type: "bool", Default: "false", Usage: "apply the plan without asking to confirm"},
 	}
 	if add.API != "station-add" || !reflect.DeepEqual(add.Flags, wantFlags) {
@@ -197,7 +199,7 @@ func TestCommandSchemaOfTheCLI(t *testing.T) {
 	if want := []dashboard.Arg{{Name: "provider", Required: true, Allowed: []string{"claude", "codex"}, Param: "provider"}}; !reflect.DeepEqual(add.Args, want) {
 		t.Errorf("station add args = %+v", add.Args)
 	}
-	if !strings.HasPrefix(add.Long, "Add concurrent jobs") || add.Short == "" {
+	if !strings.HasPrefix(add.Long, "Add a provider to your station") || add.Short == "" {
 		t.Errorf("station add texts = %q, %q", add.Short, add.Long)
 	}
 
@@ -234,7 +236,7 @@ func TestSchemaNamesMatchThePlanRoute(t *testing.T) {
 	rec := func(name string, p any) op.Operation { got[name] = p; return recordingOp{} }
 	fake := dashboard.Ops{
 		StationAdd: func(p op.StationAddParams) op.Operation {
-			return rec("StationAdd", op.StationAddParams{Provider: p.Provider, Jobs: p.Jobs, Code: p.Code, VerificationJobs: p.VerificationJobs})
+			return rec("StationAdd", op.StationAddParams{Provider: p.Provider, Jobs: p.Jobs, Memory: p.Memory, Dedicated: p.Dedicated, Code: p.Code, VerificationJobs: p.VerificationJobs})
 		},
 		StationRemove: func(p op.StationRemoveParams) op.Operation { return rec("StationRemove", p) },
 		Login:         func(p op.LoginParams) op.Operation { return rec("Login", op.LoginParams{Provider: p.Provider}) },

@@ -244,6 +244,12 @@
         "link": {
           "$ref": "#/$defs/op.HostLink"
         },
+        "shared": {
+          "$ref": "#/$defs/op.HostSlotCount"
+        },
+        "jobsAuto": {
+          "type": "boolean"
+        },
         "slots": {
           "type": [
             "array",
@@ -946,6 +952,9 @@
         },
         "verification": {
           "type": "integer"
+        },
+        "shared": {
+          "$ref": "#/$defs/op.HostSlotCount"
         }
       },
       "required": [
@@ -1007,6 +1016,9 @@
           "type": "integer"
         },
         "verification": {
+          "$ref": "#/$defs/op.HostSlotCount"
+        },
+        "shared": {
           "$ref": "#/$defs/op.HostSlotCount"
         }
       },
