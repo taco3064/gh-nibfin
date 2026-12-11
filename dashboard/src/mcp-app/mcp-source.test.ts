@@ -122,6 +122,18 @@ describe('readStatus', () => {
     expect(names()).toEqual(['whoami'])
   })
 
+  it('uses an opening view_hosts without org by its owner', async () => {
+    const { app, calls } = fakeApp({
+      view_person: () => person,
+      whoami: () => ok({ login: 'me', installations: [{ id: 7, account: { login: 'Octo-Dev', type: 'Organization' } }] }),
+    })
+    const result = { url: 'u', installation: 7, owner: 'octo-dev', queue: { queued: 0, running: 0, hostsOnline: 1, hostsTotal: 1 }, repos: null }
+    const opening = Promise.resolve({ tool: 'view_hosts', args: {}, result })
+    const r = await mcpSource(app, { opening }).readStatus<PersonView>('', noop)
+    expect(r.ok).toBe(true)
+    expect(calls.filter((c) => c.name === 'view_hosts')).toHaveLength(0)
+  })
+
   it('maps the repository view and accepts github.com/OWNER/REPO', async () => {
     const { app, calls } = fakeApp({
       view_repo: () =>
@@ -205,7 +217,12 @@ describe('init', () => {
     const { app } = fakeApp({ init: [() => ok({ hash, steps: [step('a')] }), () => ok({ hash: 'b'.repeat(64), steps: [step('b')] })] })
     const s = mcpSource(app)
     const p = await s.plan<PlanBody>('init', { repo: 'o/r' }, noop)
-    expect(await s.apply(p.ok ? p.value.id! : '', true, noop)).toMatchObject({ ok: false, error: { code: 'PLAN_CHANGED' } })
+    const a = await s.apply(p.ok ? p.value.id! : '', true, noop)
+    expect(a).toMatchObject({
+      ok: false,
+      error: { code: 'PLAN_CHANGED' },
+      result: { hash: 'b'.repeat(64), items: [{ id: 'b', confirmed: false }], plan: { operation: 'init', steps: [{ id: 'b' }] } },
+    })
   })
 
   it('maps a lost apply answer to unknown', async () => {
