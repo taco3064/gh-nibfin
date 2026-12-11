@@ -51,6 +51,7 @@ var ops = dashboard.Ops{
 // through setup; the CLI and the Dashboard share the wiring.
 func init() {
 	op.Nibfin = setup.HostSide{}
+	op.Exclusions = setup.HostSide{}
 }
 
 var providers = []string{"claude", "codex"}
@@ -441,6 +442,11 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 		"When this machine has your station and it does not serve the repository's installation yet,\n" +
 		"init registers it there, keeps the key in a file with mode 0600 and restarts nibfin-host\n" +
 		"once no job is running.\n\n" +
+		"init's GitHub and Worker steps run in the Nibfin Worker with the Nibfin App's\n" +
+		"authorization, so the Worker must be reachable; the station joins after them. Without a\n" +
+		"usable token the plan shows the authorization, and when the Worker then plans repository\n" +
+		"changes, init stops so you can run it again and review them. Repository changes need the\n" +
+		"App installation's Administration write permission (scope_missing names its settings).\n\n" +
 		"Without admin rights init changes no repository setting: it only registers.\n" +
 		"As an admin it also sets the labels request, scope, shaped, delivered, pause and\n" +
 		"pending; pull request creation limited to collaborators; \"Automatically delete head\n" +
@@ -461,8 +467,8 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 		"repository with only that file counts as after-merge mode, and init reports it with a\n" +
 		"note to move it to .nibfin/settings.json.\n\n" +
 		"When old Nibfin workflow files are on the default branch, init opens one PR from\n" +
-		"nibfin-maint/remove-workflows that only deletes them (deleting them needs the workflow\n" +
-		"scope: gh auth refresh -s workflow).\n\n" +
+		"nibfin-maint/remove-workflows that only deletes them (deleting them needs the App\n" +
+		"installation's Workflows write permission).\n\n" +
 		"GitHub offers Issues \"Creation allowed by: Collaborators only\" only in the web UI;\n" +
 		"init prints the Settings link to set it there."
 	var upgradeRepo string
@@ -504,6 +510,9 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			"job records and diagnostics. Without one, status shows only your installations and\n" +
 			"registrations, read with the Nibfin App's authorization (gh nibfin setup), and says that\n" +
 			"this machine has no station yet.\n\n" +
+			"With or without a station, each pending Issue's repair state is read from the Nibfin\n" +
+			"Worker with the Nibfin App's authorization; without it, on another host or when the\n" +
+			"Worker fails, the Issue says why instead.\n\n" +
 			"Without -R (the person view): your open scope or request Issues across\n" +
 			"repositories, with pause/pending, the pending comment, blockers and Nibfin jobs.\n" +
 			"With -R (the repository view): all open Issues of that repository the same way,\n" +
@@ -577,7 +586,8 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			"  --reply TEXT    posts TEXT, trimmed, as one ordinary comment without a marker;\n"+
 			"                  Nibfin's next Shape run takes it as written. For a long reply\n"+
 			"                  use the shell, for example --reply \"$(cat reply.md)\".\n"+
-			"Use one of them, not both.",
+			"Use one of them, not both. The Nibfin Worker writes the decision with the Nibfin\n"+
+			"App's authorization, and you need write permission on the repository.",
 		func(c *cobra.Command, p op.IssuesParams) (op.Operation, error) {
 			if c.Flags().Changed("option") && option < 1 {
 				return nil, op.Errorf(op.CodeInvalidArgument, "--option must be 1 or more, got %d", option)
@@ -587,7 +597,11 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			if c.Flags().Changed("reply") && strings.TrimSpace(reply) == "" {
 				return nil, op.Errorf(op.CodeInvalidArgument, "--reply is empty; write the decision in your own words")
 			}
-			return ops.Resume(op.ResumeParams{IssuesParams: p, Option: option, Reply: reply}), nil
+			rp := op.ResumeParams{IssuesParams: p, Option: option, Reply: reply}
+			if option != 0 || reply != "" {
+				rp.Terminal, rp.Interact = loginIO(stdin, stdout, stderr)
+			}
+			return ops.Resume(rp), nil
 		})
 	resume.Flags().IntVar(&option, "option", 0, "answer the repair record's options with option N (one Issue)")
 	declareParam(resume, "option", "option")

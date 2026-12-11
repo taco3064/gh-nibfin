@@ -136,3 +136,10 @@ func (b *Batch) Close(err error) {
 		}
 	}
 }
+
+// Done finishes the open item id as done.
+func (b *Batch) Done(id string) {
+	if s, ok := b.take(id); ok {
+		Done(b.ctx, s)
+	}
+}

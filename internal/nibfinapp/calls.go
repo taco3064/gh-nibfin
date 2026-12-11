@@ -112,45 +112,6 @@ func InstalledRepo(ctx context.Context, token, repo string) (id int64, covered b
 	return 0, false, nil
 }
 
-// RegisterRepo records that the user uses Nibfin in owner/name; registering
-// again changes nothing.
-func RegisterRepo(ctx context.Context, token string, id int64, owner, name string) error {
-	path := under(id, "/repos/"+url.PathEscape(owner)+"/"+url.PathEscape(name))
-	var r struct {
-		State string `json:"state"`
-	}
-	if err := Send(ctx, http.MethodPut, path, token, nil, &r); err != nil {
-		return err
-	}
-	if r.State != "registered" {
-		return badAnswer(path, "the repository is not registered")
-	}
-	return nil
-}
-
-// Repos are the user's own registrations in the installation.
-func Repos(ctx context.Context, token string, id int64) ([]string, error) {
-	path := under(id, "/repos")
-	var r struct {
-		Repos *[]struct {
-			Repo string `json:"repo"`
-		} `json:"repos"`
-	}
-	if err := Send(ctx, http.MethodGet, path, token, nil, &r); err != nil {
-		return nil, err
-	}
-	if r.Repos == nil {
-		return nil, badAnswer(path, "it has no list of repositories")
-	}
-	out := []string{}
-	for _, x := range *r.Repos {
-		if op.ValidRepo(x.Repo) {
-			out = append(out, x.Repo)
-		}
-	}
-	return out, nil
-}
-
 // hostKey checks the key of a registration.
 func hostKey(path, key string) (string, error) {
 	if key == "" || strings.ContainsFunc(key, func(c rune) bool { return unicode.IsSpace(c) || !unicode.IsPrint(c) }) {

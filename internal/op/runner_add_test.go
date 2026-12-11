@@ -78,9 +78,3 @@ func TestStationRemoveParamsJSON(t *testing.T) {
 		t.Errorf("json = %s, %v", b, err)
 	}
 }
-
-func TestRepoPath(t *testing.T) {
-	if repoPath("ghe.example/o/r") != "repos/o/r" {
-		t.Error("repo path")
-	}
-}

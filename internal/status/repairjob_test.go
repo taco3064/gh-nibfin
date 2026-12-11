@@ -10,119 +10,109 @@ import (
 	"github.com/cli/go-gh/v2/pkg/api"
 
 	"github.com/taco3064/gh-nibfin/internal/op"
-	"github.com/taco3064/gh-nibfin/internal/repair"
 )
 
 const jobA = "0b8e6c1e-4c1a-4f6e-9a39-2f1b6f0c9d11"
 
-func pendingWith(run string) string {
-	return repair.PendingMarker + "\nStopped.\n\n- Code: `STAGE_BLOCKED`\n- Run: " + run + "\n"
+// exclusion is the Worker's answer on a pending Issue in state.
+func exclusion(state string) op.Exclusion {
+	e := op.Exclusion{URL: "https://github.com/o/r/issues/1", Pending: true, State: state, Reason: "why."}
+	e.You.Login = "me"
+	e.You.CanAnswer = true
+	return e
 }
 
-func recordFor(pending, status, action, extra string) string {
-	return fmt.Sprintf("<!-- nibfin:repair -->\n<!-- nibfin:repair-state for=%s status=%s action=%s handled= -->\nlooked.\n\n- Category: E\n- Reason: why.\n%s- Done: Nothing.\n- Advice: Do it.\n",
-		repair.Digest(pending), status, action, extra)
-}
+const (
+	causeID  = 11
+	recordID = 12
+)
 
-// pendingRoutes is an open Issue a:one#3 with the pending label and the
-// given Core comments (by actor 7).
-func pendingRoutes(state string, labels []string, bodies ...string) map[string]any {
-	cs := []any{}
-	for i, b := range bodies {
-		cs = append(cs, map[string]any{"id": i + 1, "user": map[string]any{"id": 7}, "body": b,
-			"html_url": fmt.Sprintf("https://github.com/a/one/issues/3#c%d", i+1), "created_at": fmt.Sprintf("2026-11-05T00:00:%02dZ", i+1)})
-	}
-	return map[string]any{
-		"repos/a/one/issues/3": single("a/one", 3, state, nil, labels...),
-		"repos/a/one/issues/3/events?per_page=100&page=1": []any{
-			map[string]any{"event": "labeled", "created_at": "2026-11-05T00:00:00Z", "actor": map[string]any{"id": 7}, "label": map[string]any{"name": "pending"}},
-		},
-		"repos/a/one/issues/3/comments?per_page=100&page=1": cs,
-	}
-}
-
-func jobOf(t *testing.T, routes map[string]any) (string, *op.Error) {
+// jobSetup is an open Issue a/one#3 whose exclusion state is state, with a
+// cause and a record comment of the given bodies, "" for none.
+func jobSetup(t *testing.T, state string, labels []string, cause, rec string) (*fixture, *fakeWorker) {
 	t.Helper()
-	setup(t, routes)
+	e := exclusion(state)
+	routes := map[string]any{"repos/a/one/issues/3": single("a/one", 3, "open", nil, labels...)}
+	if cause != "" {
+		e.Cause = &op.ExclusionCause{URL: fmt.Sprintf("https://github.com/a/one/issues/3#issuecomment-%d", causeID)}
+		routes[fmt.Sprintf("repos/a/one/issues/comments/%d", causeID)] = map[string]any{"body": cause}
+	}
+	if rec != "" {
+		e.Record = &op.ExclusionRecord{ID: recordID, URL: "https://github.com/a/one/issues/3#issuecomment-12", Ref: "12:abc"}
+		routes[fmt.Sprintf("repos/a/one/issues/comments/%d", recordID)] = map[string]any{"body": rec}
+	}
+	fx := setup(t, routes)
+	w := &fakeWorker{url: hostWorkerURL, exclusions: map[string]op.Exclusion{"a/one#3": e}}
+	fx.route.at = map[string]*fakeWorker{hostWorkerURL: w}
+	return fx, w
+}
+
+func repairJob(t *testing.T) (string, *op.Error) {
+	t.Helper()
 	return RepairJob(context.Background(), "github.com/a/one", 3)
 }
 
-func TestRepairJobAct(t *testing.T) {
-	got, err := jobOf(t, pendingRoutes("open", []string{"scope", "pending"}, pendingWith("job "+strings.ToUpper(jobA))))
-	if err != nil || got != jobA {
-		t.Errorf("act = %q, %v", got, err)
-	}
-}
+var pendingLabels = []string{"scope", "pending"}
 
-func TestRepairJobChooseFromRecord(t *testing.T) {
-	p := pendingWith("unknown")
-	opts := "\n### Options\n\n1. **A**\n   First.\n   Issue change: none.\n2. **B** (recommended)\n   Second.\n   Issue change: none.\n"
-	rec := recordFor(p, "waiting-for-choice", "options", "- Run: job "+jobA+"\n") + opts
-	setup(t, pendingRoutes("open", []string{"request", "pending"}, p, rec))
-	is, err := readRepair(t)
-	if err != nil || is.Repair == nil || is.Repair.State != repair.StateChoose || is.Repair.Job != jobA {
-		t.Fatalf("withPending = %+v, %v", is.Repair, err)
+func TestRepairJobFromCauseThenRecord(t *testing.T) {
+	jobSetup(t, op.ExclusionNeedsPerson, pendingLabels, "- Run: job "+strings.ToUpper(jobA)+"\n", "- Run: job 1b8e6c1e-4c1a-4f6e-9a39-2f1b6f0c9d11\n")
+	if got, err := repairJob(t); err != nil || got != jobA {
+		t.Errorf("cause = %q, %v", got, err)
 	}
-	got, err2 := RepairJob(context.Background(), "github.com/a/one", 3)
-	if err2 != nil || got != jobA {
-		t.Errorf("choose = %q, %v", got, err2)
+	fx, _ := jobSetup(t, op.ExclusionWaitingForChoice, pendingLabels, "- Run: unknown\n", "- Run: job "+jobA+"\n")
+	if got, err := repairJob(t); err != nil || got != jobA {
+		t.Errorf("record = %q, %v", got, err)
 	}
-}
-
-// readRepair runs withPending the way a repository read does.
-func readRepair(t *testing.T) (Issue, error) {
-	t.Helper()
-	c, err := newREST("github.com")
-	if err != nil {
-		return Issue{}, err
-	}
-	r := &reader{c: c, host: "github.com"}
-	var j issueStateJSON
-	if err := r.get(context.Background(), "repos/a/one/issues/3", &j); err != nil {
-		return Issue{}, err
-	}
-	return r.withPending(context.Background(), "a/one", toIssue(j.issueJSON)), nil
-}
-
-func TestWithPendingOldCommentNamesNoJob(t *testing.T) {
-	setup(t, pendingRoutes("open", []string{"scope", "pending"}, pendingWith("https://github.com/o/r/actions/runs/1")))
-	is, err := readRepair(t)
-	if err != nil || is.Repair == nil || is.Repair.Job != "" {
-		t.Errorf("repair = %+v, %v", is.Repair, err)
+	if len(fx.gh.gets) != 4 {
+		t.Errorf("reads = %v", fx.gh.gets)
 	}
 }
 
 func TestRepairJobNotFound(t *testing.T) {
-	p := pendingWith("job " + jobA)
-	pr := pendingRoutes("open", []string{"scope", "pending"}, p)
-	pr["repos/a/one/issues/3"].(map[string]any)["pull_request"] = map[string]any{}
-	moved := pendingRoutes("open", []string{"scope", "pending"}, p)
-	moved["repos/a/one/issues/3"] = single("a/two", 3, "open", nil, "scope", "pending")
+	run := "- Run: job " + jobA
 	for name, tc := range map[string]struct {
-		routes map[string]any
+		issue  map[string]any
+		state  string
+		labels []string
+		cause  string
 		want   string
 	}{
-		"closed":      {pendingRoutes("closed", []string{"scope", "pending"}, p), "not open"},
-		"pr":          {pr, "pull request"},
-		"moved":       {moved, "not in that repository"},
-		"no pending":  {pendingRoutes("open", []string{"scope"}, p), "no pending label"},
-		"repairing":   {pendingRoutes("open", []string{"scope", "pending"}, p, strings.Replace(recordFor(p, "repairing", "wait", ""), " handled= -->", " handled= reset=2026-11-28T05:00:00Z -->", 1)), "not waiting on a person"},
-		"no job":      {pendingRoutes("open", []string{"scope", "pending"}, pendingWith("unknown")), "names no run record"},
-		"404":         {map[string]any{"repos/a/one/issues/3": &api.HTTPError{StatusCode: http.StatusNotFound, Message: "Not Found"}}, "does not exist"},
-		"no comments": {pendingRoutes("open", []string{"scope", "pending"}), "names no run record"},
+		"closed":     {single("a/one", 3, "closed", nil, pendingLabels...), op.ExclusionNeedsPerson, pendingLabels, run, "not open"},
+		"moved":      {single("a/two", 3, "open", nil, pendingLabels...), op.ExclusionNeedsPerson, pendingLabels, run, "not in that repository"},
+		"no pending": {nil, op.ExclusionNeedsPerson, []string{"scope"}, run, "no pending label"},
+		"repairing":  {nil, op.ExclusionRepairing, pendingLabels, run, "not waiting on a person"},
+		"no job":     {nil, op.ExclusionNeedsPerson, pendingLabels, "- Run: unknown", "names no run record"},
+		"no comment": {nil, op.ExclusionNeedsPerson, pendingLabels, "", "names no run record"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, err := jobOf(t, tc.routes)
+			fx, _ := jobSetup(t, tc.state, tc.labels, tc.cause, "")
+			if tc.issue != nil {
+				fx.gh.routes["repos/a/one/issues/3"] = tc.issue
+			}
+			got, err := repairJob(t)
 			if got != "" || err == nil || err.Code != op.CodeNotFound || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("RepairJob = %q, %v; want not_found with %q", got, err, tc.want)
 			}
 		})
 	}
+	pr := single("a/one", 3, "open", nil, pendingLabels...)
+	pr["pull_request"] = map[string]any{}
+	for want, v := range map[string]any{"pull request": pr, "does not exist": &api.HTTPError{StatusCode: http.StatusNotFound, Message: "Not Found"}} {
+		setup(t, map[string]any{"repos/a/one/issues/3": v})
+		if _, err := repairJob(t); err == nil || err.Code != op.CodeNotFound || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s = %v", want, err)
+		}
+	}
 }
 
-func TestRepairJobGitHubFailure(t *testing.T) {
-	_, err := jobOf(t, map[string]any{"repos/a/one/issues/3": &api.HTTPError{StatusCode: http.StatusBadGateway, Message: "bad"}})
-	if err == nil || err.Code != op.CodeGitHubAPIFailed {
+func TestRepairJobFailures(t *testing.T) {
+	_, w := jobSetup(t, op.ExclusionNeedsPerson, pendingLabels, "x", "")
+	w.exclusionErr = op.ErrAuthNeeded
+	if _, err := repairJob(t); err == nil || err.Code != op.CodeAuthUnavailable {
+		t.Errorf("no authorization = %v", err)
+	}
+	setup(t, map[string]any{"repos/a/one/issues/3": &api.HTTPError{StatusCode: http.StatusBadGateway, Message: "bad"}})
+	if _, err := repairJob(t); err == nil || err.Code != op.CodeGitHubAPIFailed {
 		t.Errorf("err = %v", err)
 	}
 	if _, err := RepairJob(context.Background(), "a/one", 3); err == nil || err.Code != op.CodeInvalidRepo {

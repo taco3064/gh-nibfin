@@ -2,9 +2,9 @@
 // read-only report of the runner host, nibfin-host, the providers' logins,
 // the Nibfin Workers and the Issues Nibfin works on. Labels and comments are
 // reported as GitHub returns them, jobs as nibfin-host and the Worker return
-// them, and the repair state of a pending Issue by Core's reader rule
-// (internal/repair); nothing is diagnosed or repaired. It lives outside
-// internal/op because image and templates import op for their error codes.
+// them, and the repair state of a pending Issue as the Nibfin Worker reads it
+// by Core's reader rule; nothing is diagnosed or repaired. It lives outside
+// internal/op because image and setup import op.
 package status
 
 import (
@@ -24,7 +24,7 @@ import (
 	"github.com/taco3064/gh-nibfin/internal/image"
 	"github.com/taco3064/gh-nibfin/internal/op"
 	"github.com/taco3064/gh-nibfin/internal/repair"
-	"github.com/taco3064/gh-nibfin/internal/templates"
+	ws "github.com/taco3064/gh-nibfin/internal/setup"
 )
 
 // Tests replace these.
@@ -32,7 +32,7 @@ var (
 	latestImage = image.Latest
 	// newREST returns a client for host that carries the current gh login;
 	// only go-gh handles its token.
-	newREST = func(host string) (templates.RESTClient, error) {
+	newREST = func(host string) (ws.RESTClient, error) {
 		return api.NewRESTClient(api.ClientOptions{Host: host, Transport: ghretry.Transport(nil)})
 	}
 	defaultHost = auth.DefaultHost
@@ -283,7 +283,7 @@ func splitRepo(repo string) ([]string, error) {
 
 // reader reads one GitHub host. Repositories are OWNER/REPO on that host.
 type reader struct {
-	c    templates.RESTClient
+	c    ws.RESTClient
 	host string
 
 	gql    graphQL
@@ -537,59 +537,56 @@ func (r *reader) repoIssues(ctx context.Context, repo string) ([]Issue, error) {
 	}
 }
 
-// withPending reads the repair state of an Issue (repair.Read). For a
-// pending Issue it links the pending comment, the oldest comment starting
-// with the pending marker by the account that added the pending label last
-// (Core's own rule, with Core's account taken from the label event), and
-// reports the repair record that covers the stop. Nothing found is no link
-// and the act state; a failed read is PendingCommentError and no Repair.
+// withPending reads what an Issue waits on. For a pending Issue the Nibfin
+// Worker reads the exclusion state with the Nibfin App user token (R5.20,
+// R9.52): the comment that explains the stop and the repair record that
+// covers it; a failed read is PendingCommentError and no Repair.
 //
-// For every Issue it read, pending or not, it reports the parts Core's
-// choice comment leaves for a person (NeedsPerson). An Issue without
-// pending is read only when it has comments, and a failed read of one
-// shows nothing.
+// For every Issue, pending or not, it reports the parts Core's choice comment
+// leaves for a person (NeedsPerson), read with the gh login. An Issue without
+// pending is read only when it has comments, and a failed read of the choice
+// comment shows nothing.
 func (r *reader) withPending(ctx context.Context, repo string, is Issue) Issue {
 	if !is.Pending && is.comments == 0 {
 		return is
 	}
-	issue := fmt.Sprintf("%s/issues/%d", base(repo), is.Number)
-	what := fmt.Sprintf("read %s#%d", repo, is.Number)
-	s, err := repair.Read(ctx, r.get, issue)
+	choice, err := repair.ReadChoice(ctx, r.get, fmt.Sprintf("%s/issues/%d", base(repo), is.Number))
 	if err == nil {
-		is.NeedsPerson = needsPerson(s)
+		is.NeedsPerson = needsPerson(choice)
 	}
 	if !is.Pending {
 		return is
 	}
-	if err != nil {
-		var re *repair.ReadError
-		if errors.As(err, &re) {
-			is.PendingCommentError = apiErr(op.CodeGitHubAPIFailed, what+" "+re.Part, re.Err)
-		} else {
-			is.PendingCommentError = apiErr(op.CodeGitHubAPIFailed, what, err)
-		}
+	if !strings.EqualFold(r.host, workerGitHub) {
+		is.PendingCommentError = op.AsError(op.Errorf(op.CodeWorkerMissing, "the repair state is read by the Nibfin Worker, which serves only repositories on %s", workerGitHub))
 		return is
 	}
-	if s.Pending != nil {
-		is.PendingComment = s.Pending.URL
+	e, err := sharedWorker().Exclusion(ctx, repo, is.Number)
+	if err != nil {
+		is.PendingCommentError = op.AsError(err)
+		return is
 	}
-	if rep, ok := s.Evaluate(true); ok {
-		is.Repair = toRepair(rep)
-		is.Repair.Job = runJobOf(s, rep)
+	// pending was removed since the Issue was listed.
+	if !e.Pending {
+		return is
 	}
+	if e.Cause != nil {
+		is.PendingComment = e.Cause.URL
+	}
+	is.Repair = toRepair(e)
+	is.Repair.Job = r.runJob(ctx, repo, e)
 	return is
 }
 
-// needsPerson is what Core's choice comment in s leaves for a person: its
-// Not applied parts while it is applying or applied; nil without such
-// parts.
-func needsPerson(s repair.Snapshot) *NeedsPerson {
-	if s.Choice == nil {
+// needsPerson is what Core's choice comment leaves for a person: its Not
+// applied parts while it is applying or applied; nil without such parts.
+func needsPerson(choice *repair.Comment) *NeedsPerson {
+	if choice == nil {
 		return nil
 	}
-	ch, ok := repair.ParseChoice(s.Choice.Body)
+	ch, ok := repair.ParseChoice(choice.Body)
 	if !ok || (ch.Status != repair.ChoiceApplying && ch.Status != repair.ChoiceApplied) || len(ch.NotApplied) == 0 {
 		return nil
 	}
-	return &NeedsPerson{Comment: s.Choice.URL, Items: ch.NotApplied}
+	return &NeedsPerson{Comment: choice.URL, Items: ch.NotApplied}
 }

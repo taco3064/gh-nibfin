@@ -10,54 +10,6 @@ import (
 // (nibfin-core src/stages/choice.ts, "Chosen option" in src/stages/README.md).
 const ChoiceMarker = "<!-- nibfin:choice -->"
 
-// nibfinMarker is a marker line with a bare key, Core's isNibfinComment.
-var nibfinMarker = regexp.MustCompile(`^<!-- nibfin:([a-z0-9][a-z0-9-]*) -->$`)
-
-// Normalize is a comment body as Core compares it: CRLF and CR line endings
-// turned into LF, then trimmed as JavaScript trims.
-func Normalize(body string) string {
-	return jsTrim(strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\r", "\n"))
-}
-
-// IsNibfinComment reports whether a comment is one of Nibfin's own: its
-// first line, trimmed, is a marker with a bare key other than decision.
-// Nibfin may write as a person's account, so only the marker tells its
-// comments apart.
-func IsNibfinComment(body string) bool {
-	first, _, _ := strings.Cut(body, "\n")
-	m := nibfinMarker.FindStringSubmatch(jsTrim(first))
-	return m != nil && m[1] != "decision"
-}
-
-// Candidate is the newest comment (by creation time, then id) that Core
-// can take as the decision on the record (R4.51): created after the
-// record's last update, with an author and a body that is not empty once
-// normalized, and not one of Nibfin's own marked comments. option is what
-// ParseDecision reads from it, 0 for a decision in the person's own words.
-//
-// Core also requires the author to have write permission; gh-nibfin does
-// not check that, so a newer comment by a reader still counts here. That
-// errs towards reporting a decision as not the newest.
-func (s Snapshot) Candidate() (c Comment, option int, ok bool) {
-	if s.Record == nil {
-		return Comment{}, 0, false
-	}
-	for _, a := range s.After {
-		text := Normalize(a.Body)
-		if !a.CreatedAt.After(s.Record.UpdatedAt) || a.Author == "" || text == "" || IsNibfinComment(text) {
-			continue
-		}
-		if !ok || a.newerThan(c) {
-			c, ok = a, true
-		}
-	}
-	if !ok {
-		return Comment{}, 0, false
-	}
-	option, _ = ParseDecision(Normalize(c.Body))
-	return c, option, true
-}
-
 // choiceState is Core's state line of a choice comment, unchanged.
 var choiceState = regexp.MustCompile(`^<!-- nibfin:choice-state for=([0-9a-f]{16})(?: option=([1-9][0-9]*))? ` +
 	`comment=([1-9][0-9]*) status=(chosen|applying|applied|dropped) -->$`)

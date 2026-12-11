@@ -38,10 +38,18 @@ var now = time.Now
 type Failure struct {
 	Status int
 	Code   string
-	msg    string
+	// Details is the answer's JSON object, whose further fields some codes
+	// carry, such as the new plan of PLAN_CHANGED; nil when the answer is no
+	// object.
+	Details map[string]json.RawMessage
+	msg     string
 }
 
 func (e *Failure) Error() string { return e.msg }
+
+// WorkerCode is the Worker's code, for a caller that cannot import this
+// package.
+func (e *Failure) WorkerCode() string { return e.Code }
 
 // FailureOf is the Worker answer in err, nil when err is not one.
 func FailureOf(err error) *Failure {
@@ -113,6 +121,8 @@ func refusal(method, url, credential string, resp *http.Response, raw []byte) er
 		ResetAt string `json:"reset_at"`
 	}
 	_ = json.Unmarshal(raw, &e)
+	var details map[string]json.RawMessage
+	_ = json.Unmarshal(raw, &details)
 	if !json.Valid(raw) && bytes.Contains(raw, []byte("1027")) {
 		midnight := now().UTC().Truncate(24 * time.Hour).Add(24 * time.Hour)
 		return op.Wrap(op.CodeWorkerQuotaExceeded, &Failure{Status: resp.StatusCode, Code: "CLOUDFLARE_1027",
@@ -129,7 +139,7 @@ func refusal(method, url, credential string, resp *http.Response, raw []byte) er
 	if e.Message != "" {
 		msg += ": " + e.Message
 	}
-	return op.Wrap(op.CodeWorkerError, &Failure{Status: resp.StatusCode, Code: e.Code, msg: MaskCredential(msg, credential)})
+	return op.Wrap(op.CodeWorkerError, &Failure{Status: resp.StatusCode, Code: e.Code, Details: details, msg: MaskCredential(msg, credential)})
 }
 
 // recovery says when the quota recovers: the Worker's reset_at, else its

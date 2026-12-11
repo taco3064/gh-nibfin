@@ -8,6 +8,9 @@ import (
 // jobIDPattern is a nibfin-host job id: a UUID.
 var jobIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
+// fenceOpen opens a fenced block.
+var fenceOpen = regexp.MustCompile("^(`{3,})[^`]*$")
+
 // ValidJobID reports whether id is a nibfin-host job id (a UUID).
 func ValidJobID(id string) bool { return jobIDPattern.MatchString(id) }
 

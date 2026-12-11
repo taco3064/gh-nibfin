@@ -13,12 +13,15 @@ import (
 )
 
 // This file decides which Nibfin Worker data status reads and reads it
-// (Proposal R5.43–R5.50, R5.89, R5.90).
+// (Proposal R5.43–R5.50, R5.90).
 //
 // With the gh user's nibfin-host here status reads each installation it serves
 // with that connection's host key; without it, only the user's installations
-// and registrations, with the Nibfin App user token. The Worker is the shared
-// one whose URL is built into gh nibfin; its build commit is public.
+// and registrations, with the Nibfin App user token. In both cases each pending
+// Issue's exclusion state is read from GET /exclusion with the Nibfin App user
+// token, the only credential that route accepts (R5.90, R5.104). The Worker is
+// the shared one whose URL is built into gh nibfin; its build commit is
+// public.
 
 // SchemaVersion is the version of the status --json format. The format
 // before it was versioned counts as 1.
@@ -218,9 +221,16 @@ type nibfinWorker interface {
 	// status asks nobody to authorize.
 	Installations(ctx context.Context) ([]nibfinapp.UserInstallation, error)
 	Build(ctx context.Context) (string, error)
+	// Exclusion is the exclusion state of the Issue of repo (OWNER/REPO),
+	// read with the stored App user token.
+	Exclusion(ctx context.Context, repo string, issue int) (op.Exclusion, error)
 }
 
 type realWorker struct{}
+
+func (realWorker) Exclusion(ctx context.Context, repo string, issue int) (op.Exclusion, error) {
+	return ws.HostSide{}.ReadExclusion(ctx, op.AuthIO{}, repo, issue)
+}
 
 func (realWorker) URL() string { return nibfinapp.Current().WorkerURL }
 

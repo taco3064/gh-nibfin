@@ -711,6 +711,9 @@
         },
         "job": {
           "type": "string"
+        },
+        "canAnswer": {
+          "type": "boolean"
         }
       },
       "required": [

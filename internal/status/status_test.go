@@ -17,7 +17,7 @@ import (
 
 	"github.com/taco3064/gh-nibfin/internal/op"
 	"github.com/taco3064/gh-nibfin/internal/repair"
-	"github.com/taco3064/gh-nibfin/internal/templates"
+	ws "github.com/taco3064/gh-nibfin/internal/setup"
 )
 
 const imgA = "ghcr.io/taco3064/nibfin@sha256:aaaaaaaaaaaa0000000000000000000000000000000000000000000000000000"
@@ -98,7 +98,7 @@ func setup(t *testing.T, routes map[string]any) *fixture {
 	fx.route = useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42},
 		probe: &fakeProbe{state: op.HostAbsent, report: op.HostReport{Host: op.HostInfo{Describe: "fake", Running: true}}}})
 	latestImage = func(context.Context) (string, error) { return imgA, nil }
-	newREST = func(host string) (templates.RESTClient, error) { fx.hosts = append(fx.hosts, host); return fx.gh, nil }
+	newREST = func(host string) (ws.RESTClient, error) { fx.hosts = append(fx.hosts, host); return fx.gh, nil }
 	defaultHost = func() (string, string) { return "github.com", "default" }
 	return fx
 }
@@ -250,7 +250,7 @@ func TestSearchStopsAtLimit(t *testing.T) {
 
 func TestAuthAndRepoErrors(t *testing.T) {
 	setup(t, nil)
-	newREST = func(string) (templates.RESTClient, error) {
+	newREST = func(string) (ws.RESTClient, error) {
 		return nil, fmt.Errorf("authentication token not found for host github.com")
 	}
 	_, _, err := op.ReadBack(context.Background(), New(op.RepoParams{}))
@@ -307,13 +307,6 @@ func comment(id, user int64, body, at string) map[string]any {
 		"html_url": fmt.Sprintf("https://github.com/o/r/issues/1#issuecomment-%d", id)}
 }
 
-func pendingIssue(t *testing.T, routes map[string]any) Issue {
-	t.Helper()
-	fx := setup(t, routes)
-	r := &reader{c: fx.gh, host: "github.com"}
-	return r.withPending(context.Background(), "o/r", Issue{Number: 1, Pending: true})
-}
-
 const (
 	events1   = "repos/o/r/issues/1/events?per_page=100&page=1"
 	events2   = "repos/o/r/issues/1/events?per_page=100&page=2"
@@ -321,89 +314,6 @@ const (
 	comments2 = "repos/o/r/issues/1/comments?per_page=100&page=2"
 	marker    = "<!-- nibfin:pending -->\n"
 )
-
-func TestPendingComment(t *testing.T) {
-	// The actor of the latest pending label event, across pages and out of
-	// order; the oldest marked comment of that actor, across pages.
-	page := []any{}
-	for i := 0; i < 99; i++ {
-		page = append(page, map[string]any{"event": "commented", "created_at": "2026-01-01T00:00:00Z"})
-	}
-	page = append(page, labeled(7, "pending", "2026-11-20T00:00:00Z"))
-	cpage := []any{}
-	for i := 0; i < 98; i++ {
-		cpage = append(cpage, comment(int64(1000+i), 7, "no marker", "2026-11-01T00:00:00Z"))
-	}
-	cpage = append(cpage,
-		comment(50, 9, marker+"fake", "2026-11-01T00:00:00Z"),
-		comment(60, 7, marker+"newer", "2026-11-21T00:00:00Z"))
-	routes := map[string]any{
-		events1: page,
-		events2: []any{
-			labeled(9, "pending", "2026-11-25T00:00:00Z"),
-			labeled(7, "pending", "2026-11-26T00:00:00Z"),
-			labeled(9, "scope", "2026-11-27T00:00:00Z"),
-			map[string]any{"event": "unlabeled", "created_at": "2026-11-28T00:00:00Z", "actor": map[string]any{"id": 9}, "label": map[string]any{"name": "pending"}},
-		},
-		comments1: cpage,
-		comments2: []any{
-			comment(61, 7, marker+"oldest", "2026-11-15T00:00:00Z"),
-			comment(62, 7, " "+marker+"not at start", "2026-11-14T00:00:00Z"),
-		},
-	}
-	is := pendingIssue(t, routes)
-	if is.PendingComment != "https://github.com/o/r/issues/1#issuecomment-61" || is.PendingCommentError != nil {
-		t.Errorf("issue = %+v", is)
-	}
-
-	// The latest label event was by someone else: only their comment counts.
-	routes[events2] = []any{labeled(7, "pending", "2026-11-26T00:00:00Z"), labeled(9, "Pending", "2026-11-27T00:00:00Z")}
-	if is := pendingIssue(t, routes); is.PendingComment != "https://github.com/o/r/issues/1#issuecomment-50" {
-		t.Errorf("issue = %+v", is)
-	}
-
-	// No marked comment by the actor: no link, no error.
-	routes[events2] = []any{labeled(8, "pending", "2026-11-27T00:00:00Z")}
-	if is := pendingIssue(t, routes); is.PendingComment != "" || is.PendingCommentError != nil {
-		t.Errorf("issue = %+v", is)
-	}
-
-	// No pending label event at all: comments are not read.
-	routes = map[string]any{events1: []any{labeled(7, "scope", "2026-11-27T00:00:00Z")}, comments1: &api.HTTPError{StatusCode: 500}}
-	if is := pendingIssue(t, routes); is.PendingComment != "" || is.PendingCommentError != nil {
-		t.Errorf("issue = %+v", is)
-	}
-
-	// Read failures are the Issue's error.
-	routes = map[string]any{events1: &api.HTTPError{StatusCode: 410, Message: "Gone"}}
-	if is := pendingIssue(t, routes); is.PendingCommentError == nil || !strings.Contains(is.PendingCommentError.Error(), "HTTP 410: Gone") {
-		t.Errorf("issue = %+v", is)
-	}
-	routes = map[string]any{events1: []any{labeled(7, "pending", "2026-11-27T00:00:00Z")}, comments1: &api.HTTPError{StatusCode: 500}}
-	if is := pendingIssue(t, routes); is.PendingCommentError == nil || is.PendingCommentError.Code != op.CodeGitHubAPIFailed {
-		t.Errorf("issue = %+v", is)
-	}
-
-	// An Issue without pending reads nothing.
-	fx := setup(t, map[string]any{})
-	r := &reader{c: fx.gh, host: "github.com"}
-	r.withPending(context.Background(), "o/r", Issue{Number: 1})
-	if len(fx.gh.gets) != 0 {
-		t.Errorf("reads = %v", fx.gh.gets)
-	}
-}
-
-func TestPendingInRepoView(t *testing.T) {
-	routes := repoRoutes()
-	routes["repos/o/r/issues?state=open&per_page=100&page=1"] = []any{item("o/r", 1, "pending", "pause")}
-	routes[events1] = []any{labeled(7, "pending", "2026-11-27T00:00:00Z")}
-	routes[comments1] = []any{comment(5, 7, marker+"x", "2026-11-27T00:00:01Z")}
-	setup(t, routes)
-	is := run(t, "github.com/o/r")["issues"].([]Issue)
-	if len(is) != 1 || !is[0].Pending || !is[0].Pause || is[0].PendingComment != "https://github.com/o/r/issues/1#issuecomment-5" {
-		t.Errorf("issues = %+v", is)
-	}
-}
 
 func TestRepoOfURL(t *testing.T) {
 	for in, want := range map[string]string{
@@ -417,77 +327,6 @@ func TestRepoOfURL(t *testing.T) {
 		if got != want || ok != (want != "") {
 			t.Errorf("%q: %q, %v", in, got, ok)
 		}
-	}
-}
-
-// record is a repair record for pendingBody as Core's formatRepairRecord
-// writes it, with details after the visible lines.
-func record(pendingBody, status, action, details string) string {
-	b := repair.RecordMarker + "\n<!-- nibfin:repair-state for=" + repair.Digest(pendingBody) + " status=" + status +
-		" action=" + action + " handled= -->\nNibfin's repair stage looked at the latest `pending` stop.\n\n" +
-		"- Category: E, product decision\n- Reason: Two merges conflict.\n- Evidence: code `X`\n" +
-		"- Done: Nothing; `pending` stays.\n- Advice: Choose one option below."
-	if details != "" {
-		b += "\n\n" + details
-	}
-	return b
-}
-
-const twoOptions = "### Options\n\n1. **Keep it**\n   It stays.\n   Issue change: None.\n" +
-	"2. **Drop it** (recommended)\n   It goes.\n   Issue change: The sentence goes."
-
-func TestRepairState(t *testing.T) {
-	pending := marker + "why"
-	routes := func(rec string) map[string]any {
-		cs := []any{comment(5, 7, pending, "2026-11-27T00:00:01Z")}
-		if rec != "" {
-			cs = append(cs, comment(6, 7, rec, "2026-11-27T00:00:02Z"))
-		}
-		return map[string]any{events1: []any{labeled(7, "pending", "2026-11-27T00:00:00Z")}, comments1: cs}
-	}
-
-	is := pendingIssue(t, routes(record(pending, "waiting-for-choice", "options", twoOptions)))
-	want := &Repair{State: "choose", Reason: "Two merges conflict.", Category: "E, product decision", Done: "Nothing; `pending` stays.",
-		Advice: "Choose one option below.", Record: "https://github.com/o/r/issues/1#issuecomment-6",
-		Options: []RepairOption{{Number: 1, Title: "Keep it", Consequence: "It stays.", IssueChange: "None."},
-			{Number: 2, Title: "Drop it", Consequence: "It goes.", IssueChange: "The sentence goes.", Recommended: true}}}
-	if !reflect.DeepEqual(is.Repair, want) || is.PendingComment != "https://github.com/o/r/issues/1#issuecomment-5" {
-		t.Errorf("choose = %+v", is.Repair)
-	}
-
-	if is := pendingIssue(t, routes(record(pending, "repairing", "agent", ""))); is.Repair == nil || is.Repair.State != "repairing" || is.Repair.Options != nil {
-		t.Errorf("repairing = %+v", is.Repair)
-	}
-
-	steps := "### Steps\n\n1. Upgrade.\n   ```sh\n   gh nibfin upgrade\n   ```"
-	is = pendingIssue(t, routes(record(pending, "needs-person", "advice", steps)))
-	if is.Repair == nil || is.Repair.State != "act" || !reflect.DeepEqual(is.Repair.Steps, []RepairStep{{Text: "Upgrade.", Command: "gh nibfin upgrade"}}) {
-		t.Errorf("act = %+v", is.Repair)
-	}
-
-	// Options that are not 2–4 with one recommended: act, no options.
-	one := "### Options\n\n1. **Keep it** (recommended)\n   It stays.\n   Issue change: None."
-	is = pendingIssue(t, routes(record(pending, "waiting-for-choice", "options", one)))
-	if is.Repair == nil || is.Repair.State != "act" || is.Repair.Options != nil || is.Repair.Record == "" || is.Repair.Reason != "Two merges conflict." {
-		t.Errorf("degraded choose = %+v", is.Repair)
-	}
-
-	// A record for another stop, and no Nibfin comment at all.
-	for name, r := range map[string]map[string]any{
-		"stale record": routes(record(marker+"older stop", "waiting-for-choice", "options", twoOptions)),
-		"no comment":   {events1: []any{labeled(7, "pending", "2026-11-27T00:00:00Z")}, comments1: []any{}},
-		"no event":     {events1: []any{}},
-	} {
-		is := pendingIssue(t, r)
-		if !reflect.DeepEqual(is.Repair, &Repair{State: "act", Reason: repair.NoRecordReason}) {
-			t.Errorf("%s = %+v", name, is.Repair)
-		}
-	}
-
-	// A failed read keeps pendingCommentError and gives no repair.
-	is = pendingIssue(t, map[string]any{events1: &api.HTTPError{StatusCode: 502}})
-	if is.Repair != nil || is.PendingCommentError == nil || !strings.Contains(is.PendingCommentError.Error(), "read o/r#1 events") {
-		t.Errorf("failed read = %+v", is)
 	}
 }
 
@@ -513,6 +352,7 @@ func TestNeedsPerson(t *testing.T) {
 	}
 	read := func(routes map[string]any, is Issue) (Issue, []string) {
 		fx := setup(t, routes)
+		fx.route.at = map[string]*fakeWorker{hostWorkerURL: {url: hostWorkerURL, exclusions: map[string]op.Exclusion{"o/r#1": exclusion(op.ExclusionNeedsPerson)}}}
 		r := &reader{c: fx.gh, host: "github.com"}
 		return r.withPending(context.Background(), "o/r", is), fx.gh.gets
 	}

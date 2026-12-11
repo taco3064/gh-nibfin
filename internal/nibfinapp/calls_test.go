@@ -60,14 +60,6 @@ func TestUserCalls(t *testing.T) {
 	if _, ok, err := InstalledRepo(ctx, "ghu_a", "acme/app"); ok || err != nil {
 		t.Errorf("not installed %v %v", ok, err)
 	}
-	a.body = `{"state":"registered"}`
-	if err := RegisterRepo(ctx, "ghu_a", 5, "acme", "app"); err != nil {
-		t.Error(err)
-	}
-	a.body = `{"repos":[{"repo":"acme/app"},{"repo":"bad"}]}`
-	if repos, err := Repos(ctx, "ghu_a", 5); err != nil || !slices.Equal(repos, []string{"acme/app"}) {
-		t.Errorf("repos %v %v", repos, err)
-	}
 	a.status, a.body = 201, `{"host":"box","key":"hk_new"}`
 	if key, err := RegisterHost(ctx, "ghu_a", 5, "box"); key != "hk_new" || err != nil {
 		t.Errorf("register %q %v", key, err)
@@ -80,8 +72,6 @@ func TestUserCalls(t *testing.T) {
 		"GET /installed?repo=acme%2Fapp Bearer ghu_a",
 		"GET /installed?repo=acme%2Fother Bearer ghu_a",
 		"GET /installed?repo=acme%2Fapp Bearer ghu_a",
-		"PUT /installations/5/repos/acme/app Bearer ghu_a",
-		"GET /installations/5/repos Bearer ghu_a",
 		"POST /installations/5/hosts Bearer ghu_a",
 		"POST /installations/5/hosts",
 	}
@@ -100,8 +90,6 @@ func TestUnexpectedAnswers(t *testing.T) {
 		`{"installations":[{"id":0}]}`:   func() error { _, _, err := Installations(ctx, "t"); return err },
 		`{"x":1}`:                        func() error { _, _, err := InstalledRepo(ctx, "t", "o/r"); return err },
 		`{"installed":true}`:             func() error { _, _, err := InstalledRepo(ctx, "t", "o/r"); return err },
-		`{"state":"no"}`:                 func() error { return RegisterRepo(ctx, "t", 5, "o", "r") },
-		`{"repos":null}`:                 func() error { _, err := Repos(ctx, "t", 5); return err },
 		`{"key":""}`:                     func() error { _, err := RegisterHost(ctx, "t", 5, "box"); return err },
 		`{"key":"a b"}`:                  func() error { _, err := RegisterHostWithCode(ctx, 5, "box", "c"); return err },
 		`{"build":"not-a-commit"}`:       func() error { _, err := Build(ctx); return err },

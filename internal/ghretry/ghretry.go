@@ -14,7 +14,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -22,8 +21,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/cli/go-gh/v2/pkg/api"
 )
 
 // Retries is the number of retries after the first attempt.
@@ -54,7 +51,7 @@ var now = time.Now
 type onceKey struct{}
 
 // Once marks the requests sent with ctx to be sent one time only by the
-// Transport. The caller retries them itself with Do, re-reading first.
+// Transport. The caller re-reads before it sends one again.
 func Once(ctx context.Context) context.Context {
 	return context.WithValue(ctx, onceKey{}, true)
 }
@@ -218,45 +215,8 @@ func asked(h http.Header) (time.Duration, bool) {
 	return min(max(d, 0), maxWait), true
 }
 
-// answerOf is the answer go-gh kept in err, for its Retry-After and
-// rate-limit headers; nil when err has none.
-func answerOf(err error) *http.Response {
-	var h *api.HTTPError
-	if errors.As(err, &h) && h.Headers != nil {
-		return &http.Response{StatusCode: h.StatusCode, Header: h.Headers}
-	}
-	return nil
-}
-
 // Note writes the retry line: method, URL path and attempt, never the query
 // string, a body or a header.
 func Note(method, path, reason string, attempt int) {
 	fmt.Fprintf(Log, "nibfin: GitHub API %s %s failed (%s); retry %d of %d\n", method, path, reason, attempt, Retries)
-}
-
-// Do runs send for a request marked with Once: after a failed send it waits,
-// calls done to see whether the first attempt took effect after all, and only
-// sends again when it did not, up to Retries times. The last error is
-// returned unchanged, also when the re-read fails.
-func Do(ctx context.Context, method, path string, send func(context.Context) error, done func(context.Context) (bool, error)) error {
-	once := Once(ctx)
-	for attempt := 1; ; attempt++ {
-		err := send(once)
-		if err == nil || attempt > Retries {
-			return err
-		}
-		Note(method, path, "error", attempt)
-		if waitErr := Sleep(ctx, delay(attempt, answerOf(err))); waitErr != nil {
-			return err
-		}
-		// Without a re-read the first attempt may have taken effect, so it is
-		// not sent again.
-		ok, readErr := done(ctx)
-		if readErr != nil {
-			return err
-		}
-		if ok {
-			return nil
-		}
-	}
 }

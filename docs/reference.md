@@ -38,9 +38,13 @@ without a marker, which Core's next Shape run takes as written (a reply that
 is only a number is that option). For a long reply use the shell, for example
 `--reply "$(cat reply.md)"`. Both read the repair state first and fail with
 `invalid_argument`, writing nothing, for several Issues, another state, a
-number that is not an option, an empty or blank reply, or `--option` and
-`--reply` together. Then they remove `pause` and `pending` as `resume` does,
-and read both back.
+number that is not an option, an empty or blank reply, `--option` and
+`--reply` together, or without write permission on the repository (R9.56).
+Both work only on github.com: the Nibfin Worker reads the repair state, writes
+the comment, removes `pause` and `pending` and reads both back, with the App
+user token (see [Authorization](#authorization)). When the answer to that
+request is lost, the labels are read again and the decision is reported not
+confirmed.
 
 Core takes as the decision the newest comment after the record's last update
 by a Collaborator with write permission, skipping empty comments and Nibfin's
@@ -49,8 +53,10 @@ comment, by anyone (gh-nibfin does not check the other authors' permission);
 when someone else comments meanwhile it is reported not confirmed, naming
 their option or reply. If your own identical decision is already the newest,
 it is not written again, so a rerun after a failed label change only removes
-the labels. Just before writing it reads the repair state again and writes
-nothing when the record changed. Without `--option` or `--reply`, `resume`
+the labels. The preview marks a repeated `--option` (or a reply that is only a
+number) as no change; a repeated reply in your own words shows as a change,
+and the Worker still writes no second comment. The Worker reads the record
+again just before writing and writes nothing when it changed. Without `--option` or `--reply`, `resume`
 removing `pending` makes Core run the Issue once more (R4.52).
 
 `setup` (see [Setup](#setup)), `login`, `init`, `upgrade`, `station add`,
@@ -182,20 +188,36 @@ repository settings Nibfin relies on (Proposal R5.35–R5.37, R5.87, R5.97). It
 writes no file, Secret or variable and installs no station.
 
 It works only with repositories on github.com, where the Nibfin App and Worker
-exist; on another host it stops with `invalid_argument`. The App's
+exist; on another host it stops with `invalid_argument`. Its GitHub and Worker
+steps run in the shared Nibfin Worker (Proposal R5.20), called with the App
+user token (see [Authorization](#authorization)), so the Worker must be
+reachable; the station join runs in gh nibfin afterwards. The App's
 installation must cover the repository: otherwise init stops while it plans,
 before any write, with `app_not_installed` and the install link
 `https://github.com/apps/nibfin/installations/new`, asking you, when you are
-not an admin of the repository, to have an admin install it. The plan reaches
-nobody: without a usable token it has the item `login:nibfin`, and the items
-that depend on the installation are known only while it applies
-(`[after start]`).
+not an admin of the repository, to have an admin install it.
 
-Init then, in this order:
+The plan reaches nobody: without a usable token it has the item
+`login:nibfin`, a placeholder `init` for the Worker's items and, with a
+station, one for its join (`[after start]`). Applying it authorizes first; when
+the Worker then plans any change besides the registration, init stops with
+`not_applied` and writes nothing, so that you run it again and review the
+plan.
+
+Init applies a plan in this order:
 
 1. [Authorizes](#authorization) the Nibfin App when there is no usable token.
-2. Registers the repository for you in its installation.
-3. Has your station serve that installation. The station registers there and
+2. The Worker registers the repository for you in its installation and, as an
+   admin, applies the repository settings below where they differ.
+3. As an admin, when any of the old Nibfin workflow files
+   (`nibfin-issue.yml`, `nibfin-shared-runner.yml`, `nibfin-job.yml`,
+   `nibfin-runner-request.yml` under `.github/workflows/`) are on the default
+   branch, the Worker opens one PR "Remove old Nibfin workflows" from
+   `nibfin-maint/remove-workflows` whose single commit, on the default branch's
+   head, deletes exactly those files. A rerun keeps that branch and PR. When an
+   open PR from the `nibfin/init` branch of older versions exists, a note asks to
+   close it, since it would add the workflows again.
+4. Has your station serve that installation. The station registers there and
    keeps the host key: the first installation of a station is its default
    connection (`host-key`), a further one a connection of kind `own`
    (`own-<installation id>`, key in `host-keys/own-<installation id>`). A
@@ -204,17 +226,13 @@ Init then, in this order:
    this machine has no station (add one with `gh nibfin station add`), its
    podman machine is stopped, the station is from before the shared Worker, or
    it already serves that installation for its admin (a hosting connection).
-4. As an admin, applies the repository settings below where they differ.
-5. As an admin, when any of the old Nibfin workflow files
-   (`nibfin-issue.yml`, `nibfin-shared-runner.yml`, `nibfin-job.yml`,
-   `nibfin-runner-request.yml` under `.github/workflows/`) are on the default
-   branch, opens one PR "Remove old Nibfin workflows" from
-   `nibfin-maint/remove-workflows` whose single commit, on the default branch's
-   head, deletes exactly those files. Deleting them needs the `workflow` scope
-   (`gh auth refresh -s workflow`); without it init stops before any write. A
-   rerun keeps that branch and PR. When an open PR from the `nibfin/init`
-   branch of older versions exists, a note asks to close it, since it would add
-   the workflows again.
+
+Changing settings or rulesets needs the installation to have accepted the App's
+Administration write permission, and deleting old workflow files its Workflows
+write permission (R5.106); otherwise init stops with `scope_missing` and the
+installation's settings link, before any write. A write also needs your own
+rights on the repository. When the repository or your rights changed since the
+plan, apply stops with `not_applied`; run `gh nibfin init` again.
 
 The repository settings are:
 
@@ -281,7 +299,7 @@ The read-back confirms the authorization when one was needed, the registration
 Worker accepts the key, and the connection, unit and service are in place) and,
 for an admin, the settings items and the cleanup PR or "none on <default
 branch>". A rerun reads every item as "No change needed".
-The result has `repo`, `workerUrl`, `installation`, `registered`, `station`
+The result has `repo`, `workerUrl`, `visibility`, `installation`, `registered`, `station`
 (`joined`, `already served`, `none on this machine` or `machine stopped`),
 `admin`, `install` when present, `cleanupPr` when the PR is open, the settings
 keys for an admin, `items` and `notes`; never a token or a host key.
@@ -649,8 +667,11 @@ Without `-R` it shows the person view: the open Issues labelled `scope` or
 search, up to its 1,000 results), grouped by repository. Each Issue shows
 `pause` and `pending`; a `pending` Issue links the oldest
 `<!-- nibfin:pending -->` comment by the account that added the `pending`
-label last, or shows `pending (no marked comment)`. It also shows the
-repair state Core's repair stage records for the stop (`"repair"` in `--json`):
+label last, or shows `pending (no marked comment)`; for a Scope stop the link
+is the `<!-- nibfin:scope-request -->` comment. It also shows the repair state
+Core's repair stage records for the stop (`"repair"` in `--json`), as the
+Nibfin Worker reads it with the Nibfin App user token, with or without a
+nibfin-host on this machine:
 `repairing` (the stage is retrying, waiting, running the repair agent,
 rerunning CI or amending the Issue), `choose` (numbered options wait for your
 choice; answer with `gh nibfin resume <issue> --option N` or `--reply TEXT`)
@@ -660,7 +681,11 @@ record counts only when the account that added `pending` last wrote it for the
 current `pending` comment; otherwise the state is `act` with the reason "No
 repair record covers this stop yet; see the pending comment". `--json` also
 gives the record's link, category, what was done, advice, options (with the
-recommended one), steps and bug report. After a decision, while Core's
+recommended one), steps, bug report and `canAnswer` (whether you have the write
+permission an answer needs). Without a usable App token (status asks nobody to
+authorize), for a repository on another host, or when the Worker fails, the
+Issue has no `repair` and `pendingCommentError` says why; the rest of the
+Issue is shown. After a decision, while Core's
 `<!-- nibfin:choice -->` comment (by the account that added `pending` last)
 is applying or applied and lists `Not applied:` parts, `--json` gives them
 as `"needsPerson"` with that comment's link, for pending and other open

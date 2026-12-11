@@ -68,6 +68,18 @@ func failedHost() op.HostReport {
 	}
 }
 
+// contractExclusion is a repair state with every field status prints.
+func contractExclusion() map[string]op.Exclusion {
+	e := exclusion(op.ExclusionWaitingForChoice)
+	e.Category, e.Done, e.Advice = "E", "d", "a"
+	e.Cause = &op.ExclusionCause{URL: "https://github.com/o/r/issues/7#issuecomment-5"}
+	e.Record = &op.ExclusionRecord{ID: 6, URL: "https://github.com/o/r/issues/7#issuecomment-6", Ref: "6:x"}
+	e.Options = []op.ExclusionOption{{Number: 1, Title: "t", Recommended: true}, {Number: 2, Title: "u"}}
+	e.Steps = []op.ExclusionStep{{Text: "Read it.", Link: "https://example.com"}}
+	e.BugReport = &op.ExclusionBugReport{URL: "u", Title: "t", Body: "b"}
+	return map[string]op.Exclusion{"o/r#7": e}
+}
+
 // contractRoutes are the GitHub answers of both views of o/r, with a
 // pending Issue that has a repair record and a choice comment.
 func contractRoutes() map[string]any {
@@ -78,7 +90,6 @@ func contractRoutes() map[string]any {
 	routes["repos/o/r/issues?state=open&per_page=100&page=1"] = []any{pending}
 	routes["repos/o/r/issues/7/events?per_page=100&page=1"] = []any{labeled(7, "pending", "2026-11-20T00:00:00Z")}
 	routes["repos/o/r/issues/7/comments?per_page=100&page=1"] = []any{comment(5, 7, marker+"x", "2026-11-20T00:00:01Z"),
-		comment(6, 7, record(marker+"x", "waiting-for-choice", "options", twoOptions+"\n\n### Steps\n\n1. Read it.\n   Link: https://example.com\n\n### Bug report for Nibfin\n\nFile it at https://github.com/taco3064/nibfin-core/issues/new with this title and body.\n\nTitle: t\n\n```markdown\nb\n```"), "2026-11-20T00:00:02Z"),
 		comment(8, 7, choiceBody("applied", "close the Issue"), "2026-11-20T00:00:03Z")}
 	return routes
 }
@@ -110,6 +121,7 @@ func TestSchemaContract(t *testing.T) {
 	}
 	listed := func() *fakeWorker {
 		w := hostWorker()
+		w.exclusions = contractExclusion()
 		w.status.Jobs = []nibfinapp.WorkerJob{{Repo: "o/r", Issue: 7, Stage: "deliver", State: "running", Host: "old", Online: boolp(false), Waiting: "HOST_OFFLINE"}}
 		w.status.Diagnostics = []nibfinapp.WorkerDiagnostic{{Repo: "o/r", Code: "C", Message: "m"}}
 		return w
@@ -135,7 +147,7 @@ func TestSchemaContract(t *testing.T) {
 		down := op.Errorf(op.CodeWorkerError, "down")
 		stopped := op.AsError(op.Errorf(op.CodeMachineStopped, "stopped"))
 		useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42}, probe: &fakeProbe{state: op.HostUnknown, err: stopped, report: failedHost()},
-			gist: []nibfinWorker{&fakeWorker{url: gistWorkerURL, listErr: down, buildErr: down}}})
+			gist: []nibfinWorker{&fakeWorker{url: gistWorkerURL, listErr: down, buildErr: down, exclusionErr: down}}})
 		latestImage = func(context.Context) (string, error) { return "", op.Errorf(op.CodeImageUnverified, "bad") }
 		fx.graph.fail = fmt.Errorf("connection reset")
 		return fx

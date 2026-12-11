@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/cli/go-gh/v2/pkg/api"
@@ -13,8 +15,21 @@ import (
 	"github.com/taco3064/gh-nibfin/internal/repair"
 )
 
-// Repair is the repair state of a pending Issue, read from the repair
-// record Core's repair stage writes (Proposal R4.49, R9.52).
+// States of a pending Issue, as status reports them.
+const (
+	// stateRepairing is a record that covers the stop and is still working
+	// on it.
+	stateRepairing = "repairing"
+	// stateChoose is a record with numbered options a person chooses from.
+	stateChoose = "choose"
+	// stateAct is everything else: a record with follow-up advice, or no
+	// record that covers the stop.
+	stateAct = "act"
+)
+
+// Repair is the repair state of a pending Issue, as the Nibfin Worker reads
+// it from the repair record Core's repair stage writes (Proposal R4.49,
+// R9.52).
 type Repair struct {
 	// State is repairing (the stage is retrying, waiting, running the
 	// repair agent, rerunning CI or amending the Issue), choose (Options
@@ -40,6 +55,9 @@ type Repair struct {
 	// names none, the repair record) names as its run record (Proposal
 	// R4.59); empty when no job is named.
 	Job string `json:"job,omitempty"`
+	// CanAnswer is whether the current gh user has the write permission an
+	// answer needs (R9.56).
+	CanAnswer *bool `json:"canAnswer,omitempty"`
 }
 
 // RepairOption is one numbered option of a choose record.
@@ -66,35 +84,59 @@ type RepairBugReport struct {
 	Body  string `json:"body"`
 }
 
-func toRepair(r repair.Report) *Repair {
-	out := &Repair{State: r.State, Reason: r.Reason, Category: r.Text.Category, Done: r.Text.Done, Advice: r.Text.Advice}
-	if r.Record != nil {
-		out.Record = r.Record.URL
+// toRepair is the Worker's exclusion state of a pending Issue in status's
+// names.
+func toRepair(e op.Exclusion) *Repair {
+	state := stateAct
+	switch e.State {
+	case op.ExclusionRepairing:
+		state = stateRepairing
+	case op.ExclusionWaitingForChoice:
+		state = stateChoose
 	}
-	for _, o := range r.Text.Options {
-		out.Options = append(out.Options, RepairOption{Number: o.Number, Title: o.Title, Consequence: o.Consequence,
-			IssueChange: o.IssueChange, Recommended: o.Recommended})
+	canAnswer := e.You.CanAnswer
+	out := &Repair{State: state, Reason: e.Reason, Category: e.Category, Done: e.Done, Advice: e.Advice, CanAnswer: &canAnswer}
+	if e.Record != nil {
+		out.Record = e.Record.URL
 	}
-	for _, s := range r.Text.Steps {
+	for _, o := range e.Options {
+		out.Options = append(out.Options, RepairOption(o))
+	}
+	for _, s := range e.Steps {
 		out.Steps = append(out.Steps, RepairStep(s))
 	}
-	if b := r.Text.BugReport; b != nil {
+	if b := e.BugReport; b != nil {
 		out.BugReport = &RepairBugReport{URL: b.URL, Title: b.Title, Body: b.Body}
 	}
 	return out
 }
 
-// runJobOf is the job id of the pending comment's `Run: job <id>` line, or
-// of the applicable repair record's when the comment names none.
-func runJobOf(s repair.Snapshot, rep repair.Report) string {
-	if s.Pending != nil {
-		if id, ok := repair.RunJob(s.Pending.Body); ok {
-			return id
+// commentLink is the id at the end of an Issue comment's link.
+var commentLink = regexp.MustCompile(`#issuecomment-([1-9][0-9]*)$`)
+
+// runJob is the job id of the `Run: job <id>` line of the comment that
+// explains the stop, or of the repair record when that names none (Proposal
+// R4.59). The Worker returns neither body, so the gh login reads them; a
+// failed read names no job.
+func (r *reader) runJob(ctx context.Context, repo string, e op.Exclusion) string {
+	var ids []string
+	if e.Cause != nil {
+		if m := commentLink.FindStringSubmatch(e.Cause.URL); m != nil {
+			ids = append(ids, m[1])
 		}
 	}
-	if rep.Record != nil {
-		if id, ok := repair.RunJob(rep.Record.Body); ok {
-			return id
+	if e.Record != nil && e.Record.ID > 0 {
+		ids = append(ids, strconv.FormatInt(e.Record.ID, 10))
+	}
+	for _, id := range ids {
+		var c struct {
+			Body string `json:"body"`
+		}
+		if r.get(ctx, base(repo)+"/issues/comments/"+id, &c) != nil {
+			continue
+		}
+		if job, ok := repair.RunJob(c.Body); ok {
+			return job
 		}
 	}
 	return ""
@@ -142,7 +184,7 @@ func RepairJob(ctx context.Context, repo string, number int) (string, *op.Error)
 	if is.PendingCommentError != nil {
 		return "", is.PendingCommentError
 	}
-	if is.Repair == nil || (is.Repair.State != repair.StateChoose && is.Repair.State != repair.StateAct) {
+	if is.Repair == nil || (is.Repair.State != stateChoose && is.Repair.State != stateAct) {
 		return "", op.AsError(op.Errorf(op.CodeNotFound, "%s is not waiting on a person", what))
 	}
 	if is.Repair.Job == "" {
