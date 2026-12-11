@@ -56,7 +56,7 @@ export const hostSource = {
         { repo: 'acme/docs', issue: 9, stage: 'scope', state: 'queued', waiting: 'A_REASON_FROM_A_LATER_WORKER' },
       ],
       diagnostics: [
-        { repo: 'acme/documentation-and-examples', code: 'OFFLINE_REQUEUE_INVALID', message: 'offlineRequeueMinutes in .nibfin.json must be a whole number of minutes, 1 or more. The default of 60 minutes applies.' },
+        { repo: 'acme/documentation-and-examples', code: 'OFFLINE_REQUEUE_INVALID', message: 'offlineRequeueMinutes in .nibfin/settings.json must be a whole number of minutes, 1 or more. The default of 60 minutes applies.' },
       ],
       repos: [
         { repo: 'acme/app', by: 'octo-dev', at: ago(10_000), worker: workerURL },

@@ -183,7 +183,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			"the providers' jobs (0 to 64): without it the current count is kept, and a new station\n" +
 			"has 1.\n\n" +
 			"A provider's model in nibfin-host's settings.json applies to every kind of work of that\n" +
-			"provider's jobs on this host, ahead of the repository's models entry in .nibfin.json;\n" +
+			"provider's jobs on this host, ahead of the repository's models entry in .nibfin/settings.json;\n" +
 			"restart nibfin-host after changing it.\n\n" +
 			"With --code the station also serves an installation as a hosting operator: the code, shown\n" +
 			"as <installation id>.<code> by gh nibfin station code, comes from that installation's admin\n" +
@@ -431,11 +431,14 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 		"and blocks force pushes and deletion: it creates one when none applies and otherwise\n" +
 		"adds only what is missing to the repository ruleset, keeping everything else (on a\n" +
 		"private repository whose plan has no rulesets it writes nothing and says so).\n\n" +
-		"Only when .nibfin.json on the default branch sets \"waitForCi\": true does it also add\n" +
-		"the CI jobs that ran on the latest pull request as required status checks, without up\n" +
-		"to date (with no CI job found it adds none and says so). Otherwise (after-merge mode,\n" +
-		"the default) it adds no required status check and keeps those the repository already\n" +
-		"has; a .nibfin.json that cannot be parsed counts as after-merge mode and is reported.\n\n" +
+		"Only when .nibfin/settings.json on the default branch sets \"waitForCi\": true does it\n" +
+		"also add the CI jobs that ran on the latest pull request as required status checks,\n" +
+		"without up to date (with no CI job found it adds none and says so). Otherwise\n" +
+		"(after-merge mode, the default) it adds no required status check and keeps those the\n" +
+		"repository already has; a .nibfin/settings.json that cannot be parsed counts as\n" +
+		"after-merge mode and is reported. The old root .nibfin.json is no longer read: a\n" +
+		"repository with only that file counts as after-merge mode, and init reports it with a\n" +
+		"note to move it to .nibfin/settings.json.\n\n" +
 		"When old Nibfin workflow files are on the default branch, init opens one PR from\n" +
 		"nibfin-maint/remove-workflows that only deletes them (deleting them needs the workflow\n" +
 		"scope: gh auth refresh -s workflow).\n\n" +
