@@ -118,3 +118,18 @@ func TestAddWithCodeKeepsAProvidersJobs(t *testing.T) {
 		t.Errorf("claude %d, hosting %v", claude, hosting)
 	}
 }
+
+// A provider at the most jobs nibfin-host runs still takes a code: the code
+// form adds none.
+func TestAddWithCodeAtTheJobLimit(t *testing.T) {
+	n, _ := codeFixture(t)
+	n.installed(t, strings.Replace(station, `"slots":3`, `"slots":63`, 1), nfImage)
+	_, r, err := Run(context.Background(), addWithCode("claude"), &yes{})
+	if err != nil {
+		t.Fatalf("%v\n%+v", err, r)
+	}
+	confirmedAll(t, r)
+	if claude, _, hosting := jobsOf(t, n); claude != 63 || !hosting {
+		t.Errorf("claude %d, hosting %v", claude, hosting)
+	}
+}
