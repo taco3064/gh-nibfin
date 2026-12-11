@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { commands, setupCommand } from './command-fixtures'
 import { expectClean, expectGutter, expectNonce, fulfillPlanStream, prepare, shot, storageKey, widths } from './support'
 
-// Screenshots and checks of gh nibfin setup in the Runner view: the card
+// Screenshots and checks of gh nibfin setup in the Station view: the card
 // that opens it, its dialog's form, preview, the authorization and install
 // steps and the read-back. Every API answer is a fictional mock.
 
@@ -109,10 +109,10 @@ async function open(page: Page, width: number, theme: (typeof themes)[number]) {
 
 for (const width of widths) {
   for (const theme of themes) {
-    test(`setup from the Runner view at ${width}px, ${theme}`, async ({ page }) => {
+    test(`setup from the Station view at ${width}px, ${theme}`, async ({ page }) => {
       const { w, plans } = await open(page, width, theme)
       const sfx = `${theme}-${width}`
-      await tab(page, 'Runners').click()
+      await tab(page, 'Station').click()
       const card = page.locator('[data-card=setup]')
       await expect(card.getByRole('heading', { level: 2 })).toHaveText('Nibfin App')
       const button = card.getByRole('button', { name: 'Set up…' })

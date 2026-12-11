@@ -29,9 +29,9 @@ export function withNibfinHost<T extends { host: HostReport }>(view: T, nibfinHo
 // ones (internal/cmd/status_worker.go).
 const waitingTexts: Record<string, string> = {
   EARLIER_JOB: 'waits for an earlier job of the same Issue or commit',
-  NO_HOST: 'waits for a host that may run it to connect',
-  NO_FREE_SLOT: 'waits for a free slot on a connected host',
-  HOST_OFFLINE: 'waits for this host to come back, or to be taken back after the offline limit',
+  NO_HOST: 'waits for a station that may run it to connect',
+  NO_FREE_SLOT: 'waits for a free job on a connected station',
+  HOST_OFFLINE: 'waits for this station to come back, or to be taken back after the offline limit',
   NEXT_EVENT: 'starts with the next event the Worker handles',
 }
 
@@ -219,7 +219,7 @@ export function runsLight(view: Pick<RepoView, 'lastJob' | 'lastJobError'>): Lig
 // imageLight compares this host's nibfin-host image with the latest one.
 export function imageLight(view: { nibfin?: NibfinReport; host: HostReport }, latest: LatestImage | undefined): Light {
   const local = localRunners(view)
-  if (local.kind === 'absent') return { tone: 'neutral', label: 'No local host', detail: 'gh nibfin runner add sets up nibfin-host' }
+  if (local.kind === 'absent') return { tone: 'neutral', label: 'No local station', detail: 'gh nibfin station add sets up nibfin-host' }
   if (local.kind === 'unknown') {
     return { tone: 'warning', label: 'Unknown', ...(local.error ? { detail: `${local.error.code}: ${local.error.message}` } : {}) }
   }
@@ -240,7 +240,7 @@ export function workerLight(view: { nibfin?: NibfinReport; host: HostReport }): 
     const link = view.host.nibfinHost?.link
     if (!link) return { tone: 'warning', label: 'Not connected', detail: `nibfin-host is ${view.host.nibfinHost?.service ?? 'not running'}` }
     if (link.state === 'connected') return { tone: 'success', label: 'Connected', ...(link.since ? { detail: `since ${formatTime(link.since)}` } : {}) }
-    if (link.state === 'key-refused') return { tone: 'danger', label: 'Host key refused', detail: 'gh nibfin runner add checks the host in again' }
+    if (link.state === 'key-refused') return { tone: 'danger', label: 'Host key refused', detail: 'gh nibfin station add checks the station in again' }
     return { tone: 'warning', label: 'Connecting', ...(link.since ? { detail: `since ${formatTime(link.since)}` } : {}) }
   }
   if (!n?.workers?.length) return { tone: 'danger', label: 'No Worker found', ...(n?.error ? { detail: `${n.error.code}: ${n.error.message}` } : {}) }

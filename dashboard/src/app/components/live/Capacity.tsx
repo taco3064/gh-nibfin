@@ -13,7 +13,7 @@ const looks: Record<RunnerState, { tone: Tone; icon: LucideIcon; label: string; 
   idle: { tone: 'neutral', icon: CirclePause, label: 'Idle', text: 'Waiting for a job.' },
 }
 
-// Dot is the Runner's activity mark: a pulsing ring while busy, a still
+// Dot is the job's activity mark: a pulsing ring while busy, a still
 // hollow dot while idle. It is decorative; the badge beside it carries the
 // state as text.
 function Dot({ state }: { state: RunnerState }) {
@@ -28,7 +28,7 @@ function Dot({ state }: { state: RunnerState }) {
   return <span aria-hidden="true" className="size-3 shrink-0 rounded-full border-2 border-muted-foreground" />
 }
 
-// Job is what a busy Runner works on. Every value, the untrusted Issue
+// Job is what a busy card works on. Every value, the untrusted Issue
 // title among them, is plain text and wraps inside the card in full.
 function Job({ job, provider }: { job: RunnerJob; provider: string }) {
   return (
@@ -89,40 +89,40 @@ function Card({ card }: { card: RunnerCard }) {
   )
 }
 
-// Capacity shows one card per Runner slot of the Owner's online Nibfin
-// hosts, busy or idle, with the counts, the hosts not connected and the
+// Capacity shows one card per concurrent job of the Owner's online
+// stations, busy or idle, with the counts, the stations not connected and the
 // queue. A busy card shows its repository, Issue and stage when the data has
-// them. Host and Runner names are never shown: the data has none.
+// them. Station names are never shown: the data has none.
 export function Capacity({ runners }: { runners?: LiveRunners }) {
   if (!runners) return <p className="m-0 text-sm text-muted-foreground">Waiting for live data…</p>
   const cards = runnerCards(runners)
   const counts = capacityCounts(runners, cards)
-  const parts = [`${counts.total} ${counts.total === 1 ? 'runner' : 'runners'}`, `${counts.busy} busy`, `${counts.idle} idle`]
+  const parts = [`${counts.total} ${counts.total === 1 ? 'job' : 'jobs'}`, `${counts.busy} busy`, `${counts.idle} idle`]
   return (
     <div className="flex flex-col gap-3" data-slot="capacity">
       <div className="flex flex-col gap-1">
         <p className="m-0 text-sm font-medium" data-slot="capacity-counts">
           {parts.join(' · ')}
         </p>
-        <p className="m-0 text-sm text-muted-foreground">More runners work more Issues in parallel.</p>
+        <p className="m-0 text-sm text-muted-foreground">More concurrent jobs work more Issues in parallel.</p>
         <p className="m-0 text-sm text-muted-foreground" data-slot="queue">
           {runners.queued} queued · {runners.running} running
         </p>
       </div>
       {runners.error && (
         <Note tone="warning" data-note="runners-error">
-          The Runner capacity could not be read: {runners.error.code}: {runners.error.message}
+          The station capacity could not be read: {runners.error.code}: {runners.error.message}
         </Note>
       )}
       {counts.offlineHosts > 0 && (
         <p className="m-0 flex items-center gap-2 text-sm text-muted-foreground" data-slot="offline-hosts">
           <WifiOff aria-hidden="true" className="size-4 shrink-0" />
-          {counts.offlineHosts} {counts.offlineHosts === 1 ? 'host is' : 'hosts are'} offline; their Runners are not counted.
+          {counts.offlineHosts} {counts.offlineHosts === 1 ? 'station is' : 'stations are'} offline; their jobs are not counted.
         </p>
       )}
       {cards.length === 0 ? (
         <p className="m-0 rounded-md border border-dashed border-border-subtle px-4 py-6 text-center text-sm text-muted-foreground" data-empty="runners">
-          No Runner is online.
+          No station is online.
         </p>
       ) : (
         <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 xl:grid-cols-3">

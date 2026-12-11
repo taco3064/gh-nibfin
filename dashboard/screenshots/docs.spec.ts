@@ -8,7 +8,7 @@ import { repoStatus, workerRepoView } from './repo-fixtures'
 import { expectClean, prepare, storageKey, type Watch } from './support'
 import { nibfinHost, records } from './worker-fixtures'
 
-// The website's Dashboard images: the person, repo and Runner views of the
+// The website's Dashboard images: the person, repo and Station views of the
 // Dashboard built from this commit, served by the real Go server with
 // fictional fixture data of an account that ran setup: a podman machine with
 // a connected nibfin-host. npm run docs-screenshots writes them into the
@@ -81,9 +81,9 @@ test('repo view', async ({ page }) => {
   await capture(page, w, 'repo')
 })
 
-test('Runner view', async ({ page }) => {
+test('Station view', async ({ page }) => {
   const w = await open(page, view())
-  await tab(page, 'Runners').click()
+  await tab(page, 'Station').click()
   await expect(page.locator('[data-card=host]')).toBeVisible()
   await expect(page.locator('[data-provider=codex]')).toBeVisible()
   await expect(page.locator('[data-slot-card]')).toHaveCount(3)

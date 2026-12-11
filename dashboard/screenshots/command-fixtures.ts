@@ -17,21 +17,21 @@ const repo = {
 
 export const commands = [
   {
-    path: 'runner add',
-    api: 'runner-add',
-    short: 'Add Runners for a provider on this host',
-    long: 'Add Runners for a provider on this host.\n\nThe machine starts when it is stopped, and the provider login is created when it is missing.',
+    path: 'station add',
+    api: 'station-add',
+    short: "Add a provider's concurrent jobs to your station",
+    long: 'Add concurrent jobs of a provider to your station.\n\nThe machine starts when it is stopped, and the provider login is created when it is missing.',
     flags: [
-      { name: 'code', shorthand: '', type: 'string', default: '', usage: "one-time host registration code of an installation's admin: connect this host's nibfin-host to it for verification jobs, adding no Runners", required: false, param: 'code' },
-      { name: 'count', shorthand: '', type: 'int', default: '2', usage: 'number of Runners', required: false, param: 'count' },
+      { name: 'code', shorthand: '', type: 'string', default: '', usage: "one-time registration code of an installation's admin: register the station in that installation for verification jobs", required: false, param: 'code' },
+      { name: 'jobs', shorthand: '', type: 'int', default: '2', usage: "number of the provider's concurrent jobs to add", required: false, param: 'jobs' },
       {
-        name: 'verification-slots',
+        name: 'verification-jobs',
         shorthand: '',
         type: 'int',
         default: '',
-        usage: "verification slots of this host's nibfin-host, apart from Runners (default 1 on a new host; without the flag the current count is kept)",
+        usage: "verification jobs the station runs at once, apart from the providers' jobs (default 1 on a new station; without the flag the current count is kept)",
         required: false,
-        param: 'verificationSlots',
+        param: 'verificationJobs',
       },
       yes,
       json,
@@ -39,18 +39,18 @@ export const commands = [
     args: [providerArg],
   },
   {
-    path: 'runner remove',
-    api: 'runner-remove',
-    short: 'Remove Runners for a provider on this host',
+    path: 'station remove',
+    api: 'station-remove',
+    short: "Remove a provider's concurrent jobs from your station",
     long: '',
     flags: [
-      { name: 'count', shorthand: '', type: 'int', default: '0', usage: 'number of Runners (default: all)', required: false, param: 'count' },
+      { name: 'jobs', shorthand: '', type: 'int', default: '0', usage: "number of the provider's concurrent jobs to remove (default: all)", required: false, param: 'jobs' },
       {
         name: 'delete-login',
         shorthand: '',
         type: 'bool',
         default: 'false',
-        usage: 'also delete the provider login when no Runner of it remains',
+        usage: 'also delete the provider login when no job of it remains',
         required: false,
         param: 'deleteLogin',
       },
@@ -62,7 +62,7 @@ export const commands = [
   {
     path: 'login',
     api: 'login',
-    short: 'Log in to a provider for the Runners',
+    short: 'Log in to a provider for your station',
     long: '',
     flags: [json],
     args: [{ ...providerArg, required: false }],

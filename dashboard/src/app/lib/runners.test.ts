@@ -18,10 +18,10 @@ describe('runnerCards', () => {
   it('gives one card per online slot, busy first, labelled by place', () => {
     const cards = runnerCards(runners)
     expect(cards.map((c) => [c.label, c.state, c.provider])).toEqual([
-      ['Runner 1', 'busy', 'claude'],
-      ['Runner 2', 'busy', 'codex'],
-      ['Runner 3', 'idle', 'claude'],
-      ['Runner 4', 'idle', 'claude'],
+      ['Job 1', 'busy', 'claude'],
+      ['Job 2', 'busy', 'codex'],
+      ['Job 3', 'idle', 'claude'],
+      ['Job 4', 'idle', 'claude'],
     ])
     expect(new Set(cards.map((c) => c.key)).size).toBe(4)
   })

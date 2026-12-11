@@ -95,8 +95,8 @@ for (const theme of themes) {
       // A pending Issue Nibfin repairs itself is left out, and said so.
       await expect(tile(page, 'needs-you').locator('[data-note=repairing]')).toHaveText('1 repairing not counted: Nibfin is repairing it itself.')
       await expect(tile(page, 'runs').getByRole('img')).toHaveAttribute('aria-label', 'Runs by conclusion: Succeeded 0, Failed 0, Running 1')
-      await expect(tile(page, 'runners').locator('[data-slot=runner-counts]')).toHaveText('2 online · 0 busy')
-      await expect(tile(page, 'runners').locator('[data-slot=memory-used]')).toContainText('Memory 10.3 GiB of 15.5 GiB in use')
+      await expect(tile(page, 'station').locator('[data-slot=station-counts]')).toHaveText('2 jobs online · 0 busy')
+      await expect(tile(page, 'station').locator('[data-slot=memory-used]')).toContainText('Memory 10.3 GiB of 15.5 GiB in use')
       const top = async (l: Locator) => (await l.boundingBox())!.y
       expect(await top(page.locator('[data-slot=summary]'))).toBeLessThan(await top(page.locator('[data-repo]').first()))
       // The run legend shows once, in the first group that lists Issues,
@@ -122,28 +122,28 @@ for (const theme of themes) {
       await expect(page.locator('[data-view=repo] [data-slot=picker]')).toContainText('Repositories using Nibfin on github.com')
       await expectNoPageScroll(page)
       await shot(page, `shell-repo-${theme}-${width}`, false)
-      await tab(page, 'Runners').click()
+      await tab(page, 'Station').click()
       await expect(page.locator('[data-card=host]')).toContainText('local podman')
       await expectNoPageScroll(page)
       expect(w.statusReads).toBe(1)
       await expectClean(w)
     })
 
-    test(`runner landing without a Runner at ${width}px, ${theme}`, async ({ page }) => {
+    test(`station landing without a station at ${width}px, ${theme}`, async ({ page }) => {
       const { w } = await open(page, width, theme, { result: personView({ host: hosts.noSlots }) })
-      await expect(tab(page, 'Runners')).toHaveAttribute('aria-selected', 'true')
-      const guide = page.locator('[data-guide=no-runner]')
-      await expect(guide).toContainText('This host has no Runner yet')
+      await expect(tab(page, 'Station')).toHaveAttribute('aria-selected', 'true')
+      const guide = page.locator('[data-guide=no-station]')
+      await expect(guide).toContainText('This machine has no station yet')
       const steps = guide.getByRole('listitem')
-      // setup, then runner add, then init (Proposal R9.18).
+      // setup, then station add, then init (Proposal R9.18).
       await expect(steps).toHaveCount(3)
       await expect(steps.nth(0)).toContainText('gh nibfin setup')
-      await expect(steps.nth(1)).toContainText('gh nibfin runner add <claude|codex>')
+      await expect(steps.nth(1)).toContainText('gh nibfin station add <claude|codex>')
       await expect(steps.nth(2)).toContainText('gh nibfin init')
       await expect(guide.locator('[data-slot=note]')).toHaveCount(0)
       // The host and the providers still show below the guide.
       await expect(page.locator('[data-card=host] [data-badge=machine]')).toHaveText('Running')
-      await expect(page.locator('[data-provider=claude]')).toContainText('No claude slots on this host.')
+      await expect(page.locator('[data-provider=claude]')).toContainText('No claude jobs on this station.')
       await expect(page.locator('[data-provider=codex] [data-badge=login]')).toHaveText('Not logged in')
       await expect(page.locator('[data-provider=codex]').getByRole('button', { name: 'Log in…' })).toBeEnabled()
       await expectNoPageScroll(page)
@@ -162,7 +162,7 @@ for (const width of [375, 390]) {
     await expect(page.locator('[data-view=repo] [data-slot=picker-host]')).toHaveText(longHost)
     await expectNoPageScroll(page)
     await shot(page, `shell-long-names-repo-dark-${width}`, false)
-    await tab(page, 'Runners').click()
+    await tab(page, 'Station').click()
     const host = page.locator('[data-card=host]')
     await expect(host.getByRole('heading', { level: 2 })).toHaveText(`podman machine ${longMachine}`)
     await expect(host).toContainText(`Machine ${longMachine} · VM type wsl`)
@@ -175,14 +175,14 @@ for (const width of [375, 390]) {
 test('a stopped machine lands on the person view', async ({ page }) => {
   const { w } = await open(page, 1280, 'dark', { result: personView({ host: hosts.machineStopped }) })
   await expect(tab(page, 'Person')).toHaveAttribute('aria-selected', 'true')
-  await tab(page, 'Runners').click()
+  await tab(page, 'Station').click()
   const host = page.locator('[data-card=host]')
   await expect(host.locator('[data-badge=machine]')).toHaveText('Stopped')
   await expect(host).toContainText('machine_stopped: podman machine nibfin-dev is stopped')
   // An unread host has no provider sections; the note says why.
   await expect(page.locator('[data-note=host-unknown]')).toBeVisible()
   await expect(page.locator('[data-provider]')).toHaveCount(0)
-  await expect(page.locator('[data-guide=no-runner]')).toHaveCount(0)
+  await expect(page.locator('[data-guide=no-station]')).toHaveCount(0)
   await shot(page, 'shell-runner-stopped-dark-1280')
   await expectClean(w)
 })
@@ -195,7 +195,7 @@ test('the views switch by keyboard', async ({ page }) => {
   await expect(tab(page, 'Repositories')).toHaveAttribute('aria-selected', 'true')
   await shot(page, 'shell-tab-focus-light-1280', false)
   await page.keyboard.press('ArrowRight')
-  await expect(tab(page, 'Runners')).toHaveAttribute('aria-selected', 'true')
+  await expect(tab(page, 'Station')).toHaveAttribute('aria-selected', 'true')
   await page.keyboard.press('ArrowRight')
   await expect(tab(page, 'Person')).toHaveAttribute('aria-selected', 'true')
   await expect(page.locator('[data-view=person]')).toBeVisible()
@@ -392,9 +392,9 @@ const provider = (page: Page, p: string) => page.locator(`[data-provider="${p}"]
 
 for (const theme of themes) {
   for (const width of [...widths, 390]) {
-    test(`runner view operations at ${width}px, ${theme}`, async ({ page }) => {
+    test(`station view operations at ${width}px, ${theme}`, async ({ page }) => {
       const { w, ops } = await open(page, width, theme, { result: personView({ host: hosts.busy }) })
-      await tab(page, 'Runners').click()
+      await tab(page, 'Station').click()
       const host = page.locator('[data-card=host]')
       await expect(host.getByRole('heading', { level: 2 })).toHaveText('podman machine nibfin-dev')
       await expect(host).toContainText('Machine nibfin-dev · VM type applehv')
@@ -402,7 +402,7 @@ for (const theme of themes) {
       await expect(host.getByRole('meter', { name: 'Free memory' })).toHaveAttribute('aria-valuenow', '33')
       await expect(host.getByRole('meter', { name: 'Free memory' })).toHaveAttribute('aria-valuetext', '33% free, 5.2 GiB free of 15.5 GiB')
       for (const p of ['claude', 'codex']) {
-        for (const name of ['Log in…', 'Add Runners…', 'Remove Runners…']) {
+        for (const name of ['Log in…', 'Add jobs…', 'Remove jobs…']) {
           await expect(provider(page, p).getByRole('button', { name })).toBeEnabled()
         }
       }
@@ -412,8 +412,8 @@ for (const theme of themes) {
       // Each button opens its dialog with the provider chosen.
       for (const [name, path] of [
         ['Log in…', 'login'],
-        ['Add Runners…', 'runner add'],
-        ['Remove Runners…', 'runner remove'],
+        ['Add jobs…', 'station add'],
+        ['Remove jobs…', 'station remove'],
       ] as const) {
         await provider(page, 'codex').getByRole('button', { name }).click()
         const dialog = page.getByRole('dialog')
@@ -433,12 +433,12 @@ for (const theme of themes) {
   }
 }
 
-test('the no-Runner guide opens runner add per provider', async ({ page }) => {
+test('the no-station guide opens station add per provider', async ({ page }) => {
   const { w } = await open(page, 375, 'dark', { result: personView({ host: hosts.noSlots }) })
-  const guide = page.locator('[data-guide=no-runner]')
-  await guide.getByRole('button', { name: 'Add Codex Runners…' }).click()
+  const guide = page.locator('[data-guide=no-station]')
+  await guide.getByRole('button', { name: 'Add Codex jobs…' }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByRole('heading', { level: 2 })).toHaveText('runner add')
+  await expect(dialog.getByRole('heading', { level: 2 })).toHaveText('station add')
   await expect(dialog.getByRole('radio', { name: 'codex' })).toBeChecked()
   await shot(page, 'shell-runner-guide-dialog-dark-375', false)
   await dialog.getByRole('button', { name: 'Cancel' }).click()
@@ -450,7 +450,7 @@ test('a failed schema read disables the operations', async ({ page }) => {
   await page.route('**/api/commands', (route) =>
     route.fulfill({ status: 500, json: { error: { code: 'internal_error', message: 'the schema could not be built' } } }),
   )
-  await tab(page, 'Runners').click()
+  await tab(page, 'Station').click()
   await expect(page.locator('[data-note=commands-error]')).toHaveText('Commands could not be read: internal_error: the schema could not be built')
   await expect(provider(page, 'claude').getByRole('button', { name: 'Log in…' })).toBeDisabled()
   await shot(page, 'shell-runner-commands-error-dark-1280', false)
@@ -459,12 +459,12 @@ test('a failed schema read disables the operations', async ({ page }) => {
 
 test('closing a dialog after an apply reads the status again', async ({ page }) => {
   const { w } = await open(page, 1280, 'dark', { result: personView({ host: hosts.busy }) })
-  await page.route('**/api/commands/runner-remove/plan/stream', (route) =>
+  await page.route('**/api/commands/station-remove/plan/stream', (route) =>
     fulfillPlanStream(route, {
       id: 'PLANRM',
       plan: {
-        operation: 'runner remove',
-        steps: [{ id: 'slot:claude-3', action: 'remove Runner', target: 'claude-3', current: 'offline', next: 'absent', noChange: false, afterStart: false }],
+        operation: 'station remove',
+        steps: [{ id: 'slot:claude-3', action: 'remove job', target: 'claude-3', current: 'offline', next: 'absent', noChange: false, afterStart: false }],
         confirm: true,
         readOnly: false,
       },
@@ -475,11 +475,11 @@ test('closing a dialog after an apply reads the status again', async ({ page }) 
       status: 200,
       contentType: 'application/x-ndjson',
       body:
-        JSON.stringify({ event: 'result', result: { removed: 1, items: [{ id: 'slot:claude-3', action: 'remove Runner', target: 'claude-3', confirmed: true, state: 'absent' }] } }) + '\n',
+        JSON.stringify({ event: 'result', result: { removed: 1, items: [{ id: 'slot:claude-3', action: 'remove job', target: 'claude-3', confirmed: true, state: 'absent' }] } }) + '\n',
     }),
   )
-  await tab(page, 'Runners').click()
-  await provider(page, 'claude').getByRole('button', { name: 'Remove Runners…' }).click()
+  await tab(page, 'Station').click()
+  await provider(page, 'claude').getByRole('button', { name: 'Remove jobs…' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('radio', { name: 'claude' })).toBeChecked()
   await dialog.getByRole('button', { name: 'Preview' }).click()
@@ -501,8 +501,8 @@ for (const theme of themes) {
         'Runs by conclusion: Succeeded 3, Failed 2, Running 2',
       )
       await expect(tile(page, 'runs').locator('[data-note=runs-incomplete]')).toHaveCount(0)
-      await expect(tile(page, 'runners').locator('[data-slot=runner-counts]')).toHaveText('3 online · 1 busy')
-      await expect(tile(page, 'runners').getByRole('meter', { name: 'Memory in use' })).toHaveAttribute('aria-valuenow', '67')
+      await expect(tile(page, 'station').locator('[data-slot=station-counts]')).toHaveText('3 jobs online · 1 busy')
+      await expect(tile(page, 'station').getByRole('meter', { name: 'Memory in use' })).toHaveAttribute('aria-valuenow', '67')
       await shot(page, `summary-tiles-${theme}-${width}`, false)
 
       // A selection of an Issue that does not need you goes when the
@@ -542,18 +542,18 @@ for (const theme of themes) {
 
 for (const theme of themes) {
   for (const width of [375, 1280]) {
-    test(`the Runners tile without a Runner and with an unread host at ${width}px, ${theme}`, async ({ page }) => {
+    test(`the Station tile without a station and with an unread host at ${width}px, ${theme}`, async ({ page }) => {
       // Without a Runner the page lands on the Runner view.
       const { w } = await open(page, width, theme, { result: personView({ host: hosts.noSlots }) })
       await tab(page, 'Person').click()
-      const runners = tile(page, 'runners')
-      await expect(runners.locator('[data-state=no-runner]')).toHaveText('No Runner on this host')
+      const runners = tile(page, 'station')
+      await expect(runners.locator('[data-state=no-station]')).toHaveText('No station on this machine')
       await shot(page, `summary-no-runner-${theme}-${width}`, false)
       // Enter: a mouse click right after the screenshot can stall in headless
       // Chromium while the Runner view mounts its animated tiles.
-      await runners.getByRole('button', { name: 'Set up in Runners' }).press('Enter')
-      await expect(tab(page, 'Runners')).toHaveAttribute('aria-selected', 'true')
-      await expect(page.locator('[data-guide=no-runner]')).toBeVisible()
+      await runners.getByRole('button', { name: 'Set up in Station' }).press('Enter')
+      await expect(tab(page, 'Station')).toHaveAttribute('aria-selected', 'true')
+      await expect(page.locator('[data-guide=no-station]')).toBeVisible()
 
       w.status = { result: personView({ host: hosts.machineStopped }) }
       await page.getByRole('button', { name: 'Refresh' }).click()

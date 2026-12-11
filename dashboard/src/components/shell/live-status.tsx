@@ -3,7 +3,7 @@ import { Radio, RefreshCw, Unplug } from 'lucide-react'
 import { tones } from '@/components/issue/tones'
 import { Note } from '@/components/shell/note'
 import { Badge } from '@/components/ui/badge'
-import { noRunner } from '@/lib/shell'
+import { noStation } from '@/lib/shell'
 import type { ApiError, PersonView } from '@/lib/status'
 import type { HostFeed, Live } from '@/lib/use-status'
 
@@ -71,7 +71,7 @@ export function LiveNotes({
           Live re-read failed: {text(liveReadError)}. The data shown is kept.
         </Note>
       )}
-      {live.state === 'on' && hostFeed && !hostFeed.watching && data && !noRunner(data) && (
+      {live.state === 'on' && hostFeed && !hostFeed.watching && data && !noStation(data) && (
         <p data-note="host-feed" className="text-sm break-words text-muted-foreground">
           Local nibfin-host changes are not live
           {hostFeed.error ? `: ${text(hostFeed.error)}` : ''}; GitHub is still checked.

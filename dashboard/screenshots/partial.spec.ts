@@ -158,18 +158,18 @@ for (const theme of themes) {
       // The tiles count what is read and label what is still being read.
       await expect(view.locator('[data-tile=issues] [data-slot=tile-count]')).toHaveText('9Issues')
       await expect(view.locator('[data-tile=runs] [data-loading=runs]')).toHaveText('Reading runs…')
-      await expect(view.locator('[data-tile=runners] [data-loading=host]')).toHaveText('Reading the host…')
+      await expect(view.locator('[data-tile=station] [data-loading=host]')).toHaveText('Reading the host…')
       await expectNoPageScroll(page)
       await shot(page, `partial-person-${theme}-${width}`)
 
       // The Runners view waits for the host.
-      await tab(page, 'Runners').click()
-      await expect(page.locator('[data-content=runner] [data-state=reading]')).toHaveText('Reading the host…')
+      await tab(page, 'Station').click()
+      await expect(page.locator('[data-content=station] [data-state=reading]')).toHaveText('Reading the host…')
       await tab(page, 'Person').click()
 
       await push(page, { event: 'snapshot', at: new Date().toISOString(), result: person })
       await expect(view.locator('[data-slot=section-loading]')).toHaveCount(0)
-      await expect(view.locator('[data-tile=runners] [data-slot=runner-counts]')).toHaveText('2 online · 0 busy')
+      await expect(view.locator('[data-tile=station] [data-slot=station-counts]')).toHaveText('2 jobs online · 0 busy')
       await expect(page.locator('[data-slot=live]')).toHaveAttribute('data-state', 'on')
       await expectClean(w)
     })

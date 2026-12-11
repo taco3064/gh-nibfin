@@ -19,8 +19,8 @@ export const architecture: DiagramSpec = {
     { id: 'host', title: 'Your host' },
   ],
   nodes: [
-    { id: 'nibfin-host', group: 'host', title: 'nibfin-host', detail: 'Runners are its slots; no inbound port' },
-    { id: 'cli', group: 'person', title: 'gh nibfin', detail: 'setup, runner add, init' },
+    { id: 'nibfin-host', group: 'host', title: 'nibfin-host', detail: "runs the station's jobs; no inbound port" },
+    { id: 'cli', group: 'person', title: 'gh nibfin', detail: 'setup, station add, init' },
     { id: 'repo', group: 'github', title: 'Repository', detail: 'Issues, branches and pull requests; no Nibfin files' },
     { id: 'dashboard', group: 'person', title: 'Dashboard', detail: 'gh nibfin dashboard, on 127.0.0.1 only' },
     {
@@ -43,7 +43,7 @@ export const architecture: DiagramSpec = {
     { from: 'cli', to: 'app', label: 'setup creates' },
     { from: 'login', to: 'job', label: 'mounted' },
     { from: 'repo', to: 'app', label: 'events' },
-    { from: 'cli', to: 'nibfin-host', label: 'runner add installs' },
+    { from: 'cli', to: 'nibfin-host', label: 'station add installs' },
     { from: 'app', to: 'worker', label: 'signed webhooks' },
     { from: 'cli', to: 'worker', label: 'setup deploys' },
     { from: 'nibfin-host', to: 'job', label: 'starts' },

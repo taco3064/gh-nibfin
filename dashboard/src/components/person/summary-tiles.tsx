@@ -34,21 +34,21 @@ export interface SummaryTilesProps {
   data: PersonView
   needsYouOnly: boolean
   onNeedsYouOnly: (on: boolean) => void
-  // onShowRunners opens the Runner view; without it the Runners tile only
-  // says that this host has no Runner.
-  onShowRunners?: () => void
+  // onShowStation opens the Station view; without it the Station tile only
+  // says that this machine has no station.
+  onShowStation?: () => void
 }
 
 // SummaryTiles heads the person view: the listed Issues by stage, those that
-// need the person, their runs' conclusions and this host's Runners. Each
+// need the person, their runs' conclusions and this machine's station. Each
 // tile shows its own loading or error state.
-export function SummaryTiles({ data, needsYouOnly, onNeedsYouOnly, onShowRunners }: SummaryTilesProps) {
+export function SummaryTiles({ data, needsYouOnly, onNeedsYouOnly, onShowStation }: SummaryTilesProps) {
   return (
     <div role="group" aria-label="Summary" className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-slot="summary">
       <IssuesTile data={data} />
       <NeedsYouTile data={data} on={needsYouOnly} onChange={onNeedsYouOnly} />
       <RunsTile data={data} />
-      <RunnersTile data={data} onShowRunners={onShowRunners} />
+      <StationTile data={data} onShowStation={onShowStation} />
     </div>
   )
 }
@@ -201,40 +201,40 @@ function RunsTile({ data }: { data: PersonView }) {
   )
 }
 
-// RunnersTile is this host's nibfin-host slots online and busy (Proposal
+// StationTile is the station's concurrent jobs online and busy (Proposal
 // R9.1). A host that could not be read is unknown with why, never "no
-// Runner".
-function RunnersTile({ data, onShowRunners }: { data: PersonView; onShowRunners?: () => void }) {
+// station".
+function StationTile({ data, onShowStation }: { data: PersonView; onShowStation?: () => void }) {
   const loading = useLoading()
   if (loading.has('host')) {
     return (
-      <Tile title="Runners" icon={Server} tile="runners">
+      <Tile title="Station" icon={Server} tile="station">
         <SectionLoading label="Reading the host…" data-loading="host" />
       </Tile>
     )
   }
   const local = localRunners(data)
   return (
-    <Tile title="Runners" icon={Server} tile="runners">
+    <Tile title="Station" icon={Server} tile="station">
       {local.kind === 'unknown' ? (
         <p className="text-sm break-words text-warning" data-state="unknown">
           Unknown: {local.error ? errorText(local.error) : 'this host could not be read'}
         </p>
       ) : local.kind === 'absent' || local.total === 0 ? (
         <>
-          <p className="text-sm" data-state="no-runner">
-            No Runner on this host
+          <p className="text-sm" data-state="no-station">
+            No station on this machine
           </p>
-          {onShowRunners && (
-            <Button variant="link" size="sm" className="h-auto justify-start p-0 whitespace-normal" onClick={onShowRunners} data-action="show-runners">
-              Set up in Runners
+          {onShowStation && (
+            <Button variant="link" size="sm" className="h-auto justify-start p-0 whitespace-normal" onClick={onShowStation} data-action="show-station">
+              Set up in Station
             </Button>
           )}
         </>
       ) : (
-        <p className="flex flex-wrap items-baseline gap-x-1.5 text-sm text-muted-foreground" data-slot="runner-counts">
+        <p className="flex flex-wrap items-baseline gap-x-1.5 text-sm text-muted-foreground" data-slot="station-counts">
           <CircleDot aria-hidden="true" className="size-3.5 self-center text-success" />
-          <span className="font-heading text-2xl font-semibold text-foreground tabular-nums">{local.online}</span> online ·{' '}
+          <span className="font-heading text-2xl font-semibold text-foreground tabular-nums">{local.online}</span> {local.online === 1 ? 'job' : 'jobs'} online ·{' '}
           <span className="font-semibold text-foreground tabular-nums">{local.busy}</span> busy
         </p>
       )}

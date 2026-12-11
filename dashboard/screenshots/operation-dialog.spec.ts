@@ -19,26 +19,26 @@ const step = (id: string, action: string, target: string, extra: Record<string, 
 })
 
 // imageRef is a long unbroken target that wraps inside its row on a phone.
-const imageRef = 'ghcr.io/acme-platform-infrastructure/nibfin-runner@sha256:4f2a9c1d8e7b6a5f4e3d2c1b0a9f8e7d6c5b4a39'
+const imageRef = 'ghcr.io/acme-platform-infrastructure/nibfin@sha256:4f2a9c1d8e7b6a5f4e3d2c1b0a9f8e7d6c5b4a39'
 
 const plans: Record<string, unknown> = {
-  'runner-add': {
-    operation: 'runner add',
+  'station-add': {
+    operation: 'station add',
     steps: [
       step('machine', 'start machine', 'nibfin-machine', { current: 'stopped', next: 'running' }),
       step('image', 'pull image', imageRef, { current: '1.4.0', next: '1.4.0', noChange: true }),
       step('login', 'log in', 'claude', { detail: 'You may be asked to open a URL and paste a code.', next: 'logged in' }),
-      step('slots', 'start Runners', '2 new slots', { next: 'running', afterStart: true }),
+      step('slots', 'start jobs', '2 new jobs', { next: 'running', afterStart: true }),
     ],
-    notes: ['Runners pick up Issues from every repository the account can reach.'],
+    notes: ['The station picks up Issues from every repository the account can reach.'],
     confirm: true,
     readOnly: false,
   },
-  'runner-remove': {
-    operation: 'runner remove',
+  'station-remove': {
+    operation: 'station remove',
     steps: [
-      step('slot:claude-1', 'remove Runner', 'claude-1', { current: 'idle', next: 'absent' }),
-      step('slot:claude-2', 'remove Runner', 'claude-2', { current: 'idle', next: 'absent' }),
+      step('slot:claude-1', 'remove job', 'claude-1', { current: 'idle', next: 'absent' }),
+      step('slot:claude-2', 'remove job', 'claude-2', { current: 'idle', next: 'absent' }),
       step('login', 'keep login', 'claude', { current: 'logged in', next: 'logged in', noChange: true }),
     ],
     confirm: true,
@@ -57,7 +57,7 @@ const plans: Record<string, unknown> = {
   },
 }
 
-const ids: Record<string, string> = { 'runner-add': 'PLANADD', 'runner-remove': 'PLANREMOVE', init: 'PLANINIT' }
+const ids: Record<string, string> = { 'station-add': 'PLANADD', 'station-remove': 'PLANREMOVE', init: 'PLANINIT' }
 
 const progress = (id: string, action: string, target: string, phase: string, extra: Record<string, unknown> = {}) =>
   JSON.stringify({ event: 'progress', progress: { id, action, target, phase, ...extra } })
@@ -77,39 +77,39 @@ const applyLines: Record<string, string[]> = {
     progress('machine', 'start machine', 'nibfin-machine', 'done'),
     progress('login', 'log in', 'claude', 'started'),
     progress('login', 'log in', 'claude', 'done'),
-    progress('slot:claude-3', 'start Runner', 'claude-3', 'started'),
-    progress('slot:claude-3', 'start Runner', 'claude-3', 'failed', {
-      code: 'runner_busy',
-      message: 'slot claude-3 is still registering; run gh nibfin runner add again to finish it',
+    progress('slot:claude-3', 'start job', 'claude-3', 'started'),
+    progress('slot:claude-3', 'start job', 'claude-3', 'failed', {
+      code: 'station_missing',
+      message: 'slot claude-3 is still registering; run gh nibfin station add again to finish it',
     }),
-    progress('slot:claude-4', 'start Runner', 'claude-4', 'started'),
-    progress('slot:claude-4', 'start Runner', 'claude-4', 'done'),
+    progress('slot:claude-4', 'start job', 'claude-4', 'started'),
+    progress('slot:claude-4', 'start job', 'claude-4', 'done'),
     JSON.stringify({
       event: 'error',
-      error: { code: 'runner_busy', message: 'slot claude-3 is still registering; run gh nibfin runner add again to finish it' },
+      error: { code: 'station_missing', message: 'slot claude-3 is still registering; run gh nibfin station add again to finish it' },
       result: {
         items: [
           check('machine', 'start machine', 'nibfin-machine', true, 'running'),
           check('image', 'pull image', imageRef, true, '1.4.0'),
           check('login', 'log in', 'claude', true, 'logged in'),
-          check('slot:claude-3', 'start Runner', 'claude-3', false, 'registering', 'the Runner is not online on GitHub yet'),
-          check('slot:claude-4', 'start Runner', 'claude-4', true, 'running'),
+          check('slot:claude-3', 'start job', 'claude-3', false, 'registering', 'the station is not online yet'),
+          check('slot:claude-4', 'start job', 'claude-4', true, 'running'),
         ],
       },
     }),
   ],
   PLANREMOVE: [
-    progress('slot:claude-1', 'remove Runner', 'claude-1', 'started'),
-    progress('slot:claude-1', 'remove Runner', 'claude-1', 'done'),
-    progress('slot:claude-2', 'remove Runner', 'claude-2', 'started'),
-    progress('slot:claude-2', 'remove Runner', 'claude-2', 'done'),
+    progress('slot:claude-1', 'remove job', 'claude-1', 'started'),
+    progress('slot:claude-1', 'remove job', 'claude-1', 'done'),
+    progress('slot:claude-2', 'remove job', 'claude-2', 'started'),
+    progress('slot:claude-2', 'remove job', 'claude-2', 'done'),
     JSON.stringify({
       event: 'result',
       result: {
         removed: 2,
         items: [
-          check('slot:claude-1', 'remove Runner', 'claude-1', true, 'absent'),
-          check('slot:claude-2', 'remove Runner', 'claude-2', true, 'absent'),
+          check('slot:claude-1', 'remove job', 'claude-1', true, 'absent'),
+          check('slot:claude-2', 'remove job', 'claude-2', true, 'absent'),
           check('login', 'keep login', 'claude', true, 'logged in'),
         ],
       },
@@ -170,7 +170,7 @@ const loginLines: Record<string, string[]> = {
     progress('login:codex', 'log in', 'codex', 'done'),
     JSON.stringify({ event: 'result', result: { host: 'podman machine nibfin-dev', providers: { codex: { loggedIn: true } }, items: loginItems('codex', true) } }),
   ],
-  // runner add logs codex in, and the CLI fails.
+  // station add logs codex in, and the CLI fails.
   PLANADDCODEX: [
     progress('login:codex', 'log in', 'codex', 'started'),
     loginStep('codex', 'open_url', { url: codexURL, message: 'open this URL in a browser and sign in' }),
@@ -183,31 +183,31 @@ const loginLines: Record<string, string[]> = {
       result: { login: { codex: { loggedIn: false } }, items: [check('login:codex', 'log in', 'codex', false, 'not logged in', 'codex is not logged in')] },
     }),
   ],
-  // A busy Runner: its item stays in progress until its Job ends (held at 1).
+  // A busy job: its item stays in progress until its Job ends (held at 1).
   PLANREMOVEBUSY: [
-    progress('slot:codex-1', 'remove Runner', 'codex-1', 'started'),
-    progress('slot:codex-1', 'remove Runner', 'codex-1', 'done'),
-    JSON.stringify({ event: 'result', result: { removed: 1, items: [check('slot:codex-1', 'remove Runner', 'codex-1', true, 'absent')] } }),
+    progress('slot:codex-1', 'remove job', 'codex-1', 'started'),
+    progress('slot:codex-1', 'remove job', 'codex-1', 'done'),
+    JSON.stringify({ event: 'result', result: { removed: 1, items: [check('slot:codex-1', 'remove job', 'codex-1', true, 'absent')] } }),
   ],
 }
 
 const providerPlans: Record<string, { id: string; plan: unknown }> = {
   'login:claude': { id: 'PLANLOGINCLAUDE', plan: loginPlan('claude') },
   'login:codex': { id: 'PLANLOGINCODEX', plan: loginPlan('codex') },
-  'runner-add:codex': {
+  'station-add:codex': {
     id: 'PLANADDCODEX',
     plan: {
-      operation: 'runner add',
-      steps: [step('login:codex', 'log in', 'codex', { current: 'not logged in', next: 'logged in' }), step('slots', 'start Runners', '1 new slot', { next: 'running' })],
+      operation: 'station add',
+      steps: [step('login:codex', 'log in', 'codex', { current: 'not logged in', next: 'logged in' }), step('slots', 'start jobs', '1 new job', { next: 'running' })],
       confirm: true,
       readOnly: false,
     },
   },
-  'runner-remove:codex': {
+  'station-remove:codex': {
     id: 'PLANREMOVEBUSY',
     plan: {
-      operation: 'runner remove',
-      steps: [step('slot:codex-1', 'remove Runner', 'codex-1', { detail: 'nibfin-codex-1, busy: waits for its Job to end', current: 'busy', next: 'absent' })],
+      operation: 'station remove',
+      steps: [step('slot:codex-1', 'remove job', 'codex-1', { detail: 'nibfin-codex-1, busy: waits for its Job to end', current: 'busy', next: 'absent' })],
       confirm: true,
       readOnly: false,
     },
@@ -353,12 +353,12 @@ for (const width of [...widths, 390]) {
       const sfx = `${theme}-${width}`
 
       // Inputs: one field per input with a request field (provider, code,
-      // count, verification slots), defaults set; the verification slots
+      // count, verification jobs), defaults set; the verification jobs
       // have none.
-      let dialog = await openDialog(page, 'runner add')
+      let dialog = await openDialog(page, 'station add')
       await expect(dialog.locator('[data-field]')).toHaveCount(4)
-      await expect(dialog.getByLabel(/^verification-slots/)).toHaveValue('')
-      await expect(dialog.getByLabel(/^count/)).toHaveValue('2')
+      await expect(dialog.getByLabel(/^verification-jobs/)).toHaveValue('')
+      await expect(dialog.getByLabel(/^jobs/)).toHaveValue('2')
       await expect(dialog.getByText('--yes')).toHaveCount(0)
       await expect(dialog.getByText('--json')).toHaveCount(0)
       await expect(dialog.getByRole('radiogroup', { name: /provider/ }).getByRole('radio')).toHaveCount(2)
@@ -366,21 +366,21 @@ for (const width of [...widths, 390]) {
       await shot(page, `operation-inputs-${sfx}`, false)
 
       // Field errors: nothing is sent.
-      await dialog.getByLabel(/^count/).fill('two')
+      await dialog.getByLabel(/^jobs/).fill('two')
       await dialog.getByRole('button', { name: 'Preview' }).click()
       await expect(dialog.locator('[data-field=provider] [data-slot=field-error]')).toHaveText('Required.')
-      await expect(dialog.locator('[data-field=count] [data-slot=field-error]')).toHaveText('Enter a whole number.')
-      await expect(dialog.getByLabel(/^count/)).toHaveAttribute('aria-invalid', 'true')
+      await expect(dialog.locator('[data-field=jobs] [data-slot=field-error]')).toHaveText('Enter a whole number.')
+      await expect(dialog.getByLabel(/^jobs/)).toHaveAttribute('aria-invalid', 'true')
       expect(api.plans).toEqual([])
       await expectNoPageScroll(page)
       await shot(page, `operation-input-errors-${sfx}`, false)
 
       // Preview: every step, no-change and after-start badges, notes.
       await dialog.getByRole('radio', { name: 'claude' }).click()
-      await dialog.getByLabel(/^count/).fill('2')
+      await dialog.getByLabel(/^jobs/).fill('2')
       await dialog.getByRole('button', { name: 'Preview' }).click()
       await expect(dialog.getByRole('list', { name: 'Planned items' }).getByRole('listitem')).toHaveCount(4)
-      expect(api.plans).toEqual([{ api: 'runner-add', body: { provider: 'claude', count: 2 } }])
+      expect(api.plans).toEqual([{ api: 'station-add', body: { provider: 'claude', jobs: 2 } }])
       await expect(item(dialog, 'image').locator('[data-badge=no-change]')).toHaveText('No change needed')
       // No change needed reads as done: a static circle check, not the
       // dashed circle that looked like loading (#412).
@@ -391,7 +391,7 @@ for (const width of [...widths, 390]) {
       await expect(item(dialog, 'machine').locator('[data-slot=transition]')).toContainText('stopped')
       await expect(item(dialog, 'login').locator('[data-slot=transition]')).toContainText('unknown')
       await expect(dialog.locator('[data-slot=plan-count]')).toContainText('3 items change, 1 already in place')
-      await expect(dialog.getByRole('region', { name: 'Notes' })).toContainText('Runners pick up Issues')
+      await expect(dialog.getByRole('region', { name: 'Notes' })).toContainText('The station picks up Issues')
       await expectNoPageScroll(page)
       await shot(page, `operation-preview-${sfx}`, false)
 
@@ -402,7 +402,7 @@ for (const width of [...widths, 390]) {
       await expect(item(dialog, 'machine').locator('[data-badge=progress]')).toHaveText('Done')
       await expect(item(dialog, 'slot:claude-3').locator('[data-badge=progress]')).toHaveText('Failed')
       await expect(item(dialog, 'slot:claude-3').locator('[data-slot=item-error]')).toHaveText(
-        'runner_busy: slot claude-3 is still registering; run gh nibfin runner add again to finish it',
+        'station_missing: slot claude-3 is still registering; run gh nibfin station add again to finish it',
       )
       await expect(item(dialog, 'slots').locator('[data-badge=after-start]')).toBeVisible()
       await expect(item(dialog, 'slots').locator('[data-slot=placeholder]')).toContainText('Placeholder')
@@ -419,9 +419,9 @@ for (const width of [...widths, 390]) {
       await page.evaluate(() => (window as unknown as { __releaseApply: () => void }).__releaseApply())
       await expect(dialog.locator('[data-summary]')).toHaveAttribute('data-summary', 'notConfirmed')
       await expect(dialog.locator('[data-summary]')).toContainText('4 of 5')
-      await expect(dialog.locator('[data-slot=final-error]')).toContainText('runner_busy: slot claude-3 is still registering')
+      await expect(dialog.locator('[data-slot=final-error]')).toContainText('station_missing: slot claude-3 is still registering')
       await expect(item(dialog, 'slot:claude-3').locator('[data-badge=readback]')).toHaveText('Not confirmed')
-      await expect(item(dialog, 'slot:claude-3').locator('[data-slot=check]')).toContainText('the Runner is not online on GitHub yet')
+      await expect(item(dialog, 'slot:claude-3').locator('[data-slot=check]')).toContainText('the station is not online yet')
       await expect(item(dialog, 'machine').locator('[data-badge=readback]')).toHaveText('Confirmed')
       await expect(item(dialog, 'slots').locator('[data-badge=readback]')).toHaveCount(0)
       await expect(item(dialog, 'slots').locator('[data-slot=placeholder]')).toBeVisible()
@@ -432,12 +432,12 @@ for (const width of [...widths, 390]) {
       await expect(page.locator('[data-finished="1"]')).toHaveCount(1)
 
       // Read-back all confirmed.
-      dialog = await openDialog(page, 'runner remove')
+      dialog = await openDialog(page, 'station remove')
       await expect(dialog.getByRole('checkbox', { name: /delete-login/ })).not.toBeChecked()
       await dialog.getByRole('radio', { name: 'claude' }).click()
       await dialog.getByRole('checkbox', { name: /delete-login/ }).check()
       await dialog.getByRole('button', { name: 'Preview' }).click()
-      expect(api.plans.at(-1)).toEqual({ api: 'runner-remove', body: { provider: 'claude', count: 0, deleteLogin: true } })
+      expect(api.plans.at(-1)).toEqual({ api: 'station-remove', body: { provider: 'claude', jobs: 0, deleteLogin: true } })
       await dialog.getByRole('button', { name: 'Apply' }).click()
       await expect(dialog.locator('[data-summary]')).toHaveText('Confirmed: all 3 items were read back.')
       await expect(dialog.locator('[data-badge=readback]')).toHaveText(['Confirmed', 'Confirmed', 'Confirmed'])
@@ -496,7 +496,7 @@ for (const width of widths) {
   for (const theme of themes) {
     test(`planning progress at ${width}px, ${theme}`, async ({ page }) => {
       const { w } = await open(page, width, theme)
-      const dialog = await openDialog(page, 'runner add')
+      const dialog = await openDialog(page, 'station add')
       await dialog.getByRole('radio', { name: 'claude' }).click()
       // Two items checked; the third check runs.
       await holdPlan(page, 5)
@@ -622,7 +622,7 @@ test('a read-only plan whose read-back failed shows the error next to the items'
 test('the in-progress icon does not spin when reduced motion is requested', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const { w } = await open(page, 1280)
-  const dialog = await openDialog(page, 'runner add')
+  const dialog = await openDialog(page, 'station add')
   await dialog.getByRole('radio', { name: 'claude' }).click()
   await dialog.getByRole('button', { name: 'Preview' }).click()
   await page.evaluate(() => (window as unknown as { __holdApply: (n: number) => void }).__holdApply(3))
@@ -733,8 +733,8 @@ for (const width of widths) {
       await shot(page, `login-codex-done-${sfx}`, false)
       await footer(dialog).getByRole('button', { name: 'Close' }).click()
 
-      // runner add logs codex in with the same panel; the CLI fails.
-      dialog = await startLogin(page, 'runner add', 'codex')
+      // station add logs codex in with the same panel; the CLI fails.
+      dialog = await startLogin(page, 'station add', 'codex')
       await expect(panel(dialog, 'codex')).toHaveAttribute('data-stage', 'failed')
       await expect(panel(dialog, 'codex').locator('[data-slot=login-message]')).toHaveText('Failed: codex login exited with status 1')
       await expect(dialog.locator('[data-summary]')).toHaveAttribute('data-summary', 'notConfirmed')
@@ -743,8 +743,8 @@ for (const width of widths) {
       await shot(page, `login-failed-${sfx}`, false)
       await footer(dialog).getByRole('button', { name: 'Close' }).click()
 
-      // A busy Runner's removal waits for its Job: the item stays in progress.
-      dialog = await openDialog(page, 'runner remove')
+      // A busy job's removal waits for its Job: the item stays in progress.
+      dialog = await openDialog(page, 'station remove')
       await dialog.getByRole('radio', { name: 'codex' }).click()
       await dialog.getByRole('button', { name: 'Preview' }).click()
       await expect(item(dialog, 'slot:codex-1')).toContainText('busy: waits for its Job to end')

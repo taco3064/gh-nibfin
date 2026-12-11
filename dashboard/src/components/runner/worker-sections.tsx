@@ -21,7 +21,7 @@ import { StateRing } from './state-ring'
 import { useNow } from './use-now'
 import { useSlotIssue } from './use-slot-issue'
 
-// Opens a command's dialog, as the Runner view does: preset is the provider
+// Opens a command's dialog, as the Station view does: preset is the provider
 // to pick, or the initial values of the fields with its keys.
 export type Opener = (api: string, preset: string | Values) => void
 
@@ -29,7 +29,7 @@ const stateText: Record<RunnerCard['state'], string> = { idle: 'Idle', busy: 'Bu
 
 const linkClass = 'rounded-sm font-medium text-link underline-offset-2 hover:underline'
 
-// WorkerSections is the Runner view's body (Proposal R9.5, R9.17): the host
+// WorkerSections is the Station view's body (Proposal R9.5, R9.17): the host
 // with this host's nibfin-host, one section per provider with a card per
 // slot, the verification slots apart from them, the Workers with their
 // connection and queue, and the busy lanes of the last 24 hours from the
@@ -50,11 +50,11 @@ export function WorkerSections({ data, open, has }: { data: PersonView; open?: O
   return (
     <>
       <HostCard host={host}>
-        <NibfinHostState n={n} nh={nh} open={has('runner-add') ? open : undefined} />
+        <NibfinHostState n={n} nh={nh} open={has('station-add') ? open : undefined} />
       </HostCard>
       {local.kind === 'unknown' && (
         <Note tone="warning" data-note="host-unknown">
-          This host&apos;s nibfin-host could not be read, so its Runners and jobs are not shown; the host card above says why. The Dashboard
+          This host&apos;s nibfin-host could not be read, so its station and jobs are not shown; the host card above says why. The Dashboard
           never starts the machine.
         </Note>
       )}
@@ -89,7 +89,7 @@ export function WorkerSections({ data, open, has }: { data: PersonView; open?: O
 // NibfinHostState is the nibfin-host part of the host card: its service,
 // link to the Worker and image, or why it is unknown or absent. An installed
 // station can also be connected to an installation it hosts, with that
-// installation's registration code, through runner add.
+// installation's registration code, through station add.
 export function NibfinHostState({ n, nh, open }: { n?: NibfinReport; nh?: NibfinHostReport; open?: Opener }) {
   if (n?.host === 'unknown') {
     return (
@@ -132,7 +132,7 @@ export function NibfinHostState({ n, nh, open }: { n?: NibfinReport; nh?: Nibfin
       {nh.error && <ErrorText error={nh.error} />}
       {open && (
         <div className="flex flex-wrap gap-2 pt-1">
-          <Button variant="outline" size="sm" onClick={() => open('runner-add', {})} data-open="runner-add" data-slot="host-installation" className="flex-1 sm:flex-none">
+          <Button variant="outline" size="sm" onClick={() => open('station-add', {})} data-open="station-add" data-slot="host-installation" className="flex-1 sm:flex-none">
             <Network aria-hidden="true" />
             Host an installation…
           </Button>
@@ -142,14 +142,14 @@ export function NibfinHostState({ n, nh, open }: { n?: NibfinReport; nh?: Nibfin
   )
 }
 
-// The host commands of an installation's admin, as its card offers them.
+// The station commands of an installation's admin, as its card offers them.
 const hostCommands: { api: string; label: string; icon: LucideIcon }[] = [
-  { api: 'host-code', label: 'Registration code…', icon: Ticket },
-  { api: 'host-list', label: 'Hosts…', icon: Server },
-  { api: 'host-revoke', label: 'Revoke host…', icon: ShieldOff },
+  { api: 'station-code', label: 'Registration code…', icon: Ticket },
+  { api: 'station-list', label: 'Stations…', icon: Server },
+  { api: 'station-revoke', label: 'Revoke station…', icon: ShieldOff },
 ]
 
-// HostCommands are the buttons of the installation's host commands the command
+// HostCommands are the buttons of the installation's station commands the command
 // schema lists. An organization's installation is picked by its login.
 export function HostCommands({ worker: w, open, has }: { worker: WorkerReport; open?: Opener; has: (api: string) => boolean }) {
   const listed = hostCommands.filter((c) => has(c.api))
@@ -217,19 +217,19 @@ function ProviderSection({
           <OpenButton api="login" provider={p} open={open} has={has} icon={LogIn}>
             Log in…
           </OpenButton>
-          <OpenButton api="runner-add" provider={p} open={open} has={has} icon={Plus}>
-            Add Runners…
+          <OpenButton api="station-add" provider={p} open={open} has={has} icon={Plus}>
+            Add jobs…
           </OpenButton>
-          <OpenButton api="runner-remove" provider={p} open={open} has={has} icon={Minus}>
-            Remove Runners…
+          <OpenButton api="station-remove" provider={p} open={open} has={has} icon={Minus}>
+            Remove jobs…
           </OpenButton>
         </div>
       </CardHeader>
       <CardContent className="px-4 sm:px-6">
         {cards.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{installed ? `No ${p} slots on this host.` : `No Runners of ${p} on this host.`}</p>
+          <p className="text-sm text-muted-foreground">{installed ? `No ${p} jobs on this station.` : `No ${p} jobs on this machine.`}</p>
         ) : (
-          <ul aria-label={`${providerTitle(p)} Runners`} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <ul aria-label={`${providerTitle(p)} jobs`} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {cards.map((c) => (
               <SlotCard key={`${c.provider}-${c.n}`} card={c} now={now} githubHost={githubHost} />
             ))}
@@ -240,8 +240,8 @@ function ProviderSection({
   )
 }
 
-// VerificationCard is this host's verification slots, which are apart from
-// the providers' slots above: busy of total, a ring per slot and whether the
+// VerificationCard is the station's verification jobs, which are apart from
+// the providers' jobs above: busy of total, a ring per slot and whether the
 // host is offline.
 function VerificationCard({ slots }: { slots: VerificationSlots }) {
   return (
@@ -250,10 +250,10 @@ function VerificationCard({ slots }: { slots: VerificationSlots }) {
         <CardTitle>
           <h2 id="verification-title" className="flex items-center gap-2 text-base">
             <ListChecks aria-hidden="true" className="size-5 shrink-0" />
-            Verification slots
+            Verification jobs
           </h2>
         </CardTitle>
-        <CardDescription>For verification runs only, apart from the providers&apos; agent slots.</CardDescription>
+        <CardDescription>For verification runs only, apart from the providers&apos; agent jobs.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3 px-4 sm:px-6">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
@@ -397,9 +397,9 @@ function WorkerCard({ worker: w, n, first, open, has }: { worker: WorkerReport; 
           <dl className={cn('grid grid-cols-2 gap-3 text-sm', q.verification ? 'sm:grid-cols-3 lg:grid-cols-5' : 'sm:grid-cols-4')} data-slot="queue">
             <Stat label="Queued" value={q.queued} />
             <Stat label="Running" value={q.running} />
-            <Stat label="Hosts online" value={`${q.hostsOnline} of ${q.hostsTotal}`} />
+            <Stat label="Stations online" value={`${q.hostsOnline} of ${q.hostsTotal}`} />
             <Stat label="Registered" value={regs.length} />
-            {q.verification && <Stat label="Verification slots busy" value={`${q.verification.busy} of ${q.verification.total}`} />}
+            {q.verification && <Stat label="Verification jobs busy" value={`${q.verification.busy} of ${q.verification.total}`} />}
           </dl>
         ) : stationless ? (
           !w.reposError && (

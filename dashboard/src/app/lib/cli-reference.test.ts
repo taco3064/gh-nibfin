@@ -71,11 +71,10 @@ describe('referenceOf', () => {
     expect(entries.length).toBeGreaterThan(0)
     expect(new Set(entries.map((e) => e.slug)).size).toBe(entries.length)
     for (const e of entries) expect(e.usage.join(' ')).toMatch(new RegExp(`^gh nibfin ${e.path}\\b`))
-    const add = entries.find((e) => e.path === 'runner add')
-    // Optional: the registration code form takes no provider.
-    expect(add?.usage).toContain('[claude|codex]')
-    expect(add?.usage).toContain('[--count N]')
-    expect(add?.flags.map((f) => f.name)).toContain('--count')
+    const add = entries.find((e) => e.path === 'station add')
+    expect(add?.usage).toContain('<claude|codex>')
+    expect(add?.usage).toContain('[--jobs N]')
+    expect(add?.flags.map((f) => f.name)).toContain('--jobs')
   })
 })
 

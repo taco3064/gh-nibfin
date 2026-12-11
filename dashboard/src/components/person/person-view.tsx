@@ -15,15 +15,15 @@ import { SummaryTiles } from './summary-tiles'
 export interface PersonViewProps {
   data: PersonData
   onChanged: (changes: Change[]) => void
-  // onShowRunners opens the Runner view from the Runners tile.
-  onShowRunners?: () => void
+  // onShowStation opens the Station view from the Station tile.
+  onShowStation?: () => void
 }
 
 // PersonView lists the open Issues with scope or request assigned to the
 // current gh account, grouped by repository in the order of the data, under
 // summary tiles. The Needs you tile limits the list to the Issues that wait on
 // a person (needsYou); the tiles always count the whole read.
-export function PersonView({ data, onChanged, onShowRunners }: PersonViewProps) {
+export function PersonView({ data, onChanged, onShowStation }: PersonViewProps) {
   const loading = useLoading()
   const listing = loading.has('repos')
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
@@ -78,7 +78,7 @@ export function PersonView({ data, onChanged, onShowRunners }: PersonViewProps) 
           </p>
         )}
       </div>
-      <SummaryTiles data={data} needsYouOnly={needsYouOnly} onNeedsYouOnly={setNeedsYouOnly} onShowRunners={onShowRunners} />
+      <SummaryTiles data={data} needsYouOnly={needsYouOnly} onNeedsYouOnly={setNeedsYouOnly} onShowStation={onShowStation} />
       {data.issuesError && (
         <Note tone="danger" data-note="issues-error">
           Issue search failed: {data.issuesError.code}: {data.issuesError.message}

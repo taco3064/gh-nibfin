@@ -478,18 +478,18 @@ describe('elapsedSeconds', () => {
   })
 })
 
-describe('runner add verification slots', () => {
-  const real = (commands as unknown as Command[]).find((c) => c.api === 'runner-add')!
+describe('station add verification jobs', () => {
+  const real = (commands as unknown as Command[]).find((c) => c.api === 'station-add')!
   const fields = fieldsOf(real)
 
   it('starts empty and leaves the field out of the body', () => {
-    expect(fields.find((f) => f.key === 'verificationSlots')).toMatchObject({ kind: 'integer', required: false, initial: '' })
+    expect(fields.find((f) => f.key === 'verificationJobs')).toMatchObject({ kind: 'integer', required: false, initial: '' })
     const out = requestBody(fields, { ...initialValues(fields), provider: 'claude' })
-    expect(out.ok && 'verificationSlots' in out.body).toBe(false)
+    expect(out.ok && 'verificationJobs' in out.body).toBe(false)
   })
 
   it('sends 0 when it is entered', () => {
-    expect(requestBody(fields, { ...initialValues(fields), provider: 'claude', verificationSlots: '0' })).toMatchObject({ ok: true, body: { verificationSlots: 0 } })
+    expect(requestBody(fields, { ...initialValues(fields), provider: 'claude', verificationJobs: '0' })).toMatchObject({ ok: true, body: { verificationJobs: 0 } })
   })
 })
 

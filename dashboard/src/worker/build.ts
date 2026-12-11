@@ -130,7 +130,7 @@ function liveRunners(state: State): LiveRunners {
   const o = state.owner
   const out: LiveRunners = o.result ? { ...o.result, slots: o.result.slots.map((x) => ({ ...x })) } : { online: 0, total: 0, slots: [], queued: 0, running: 0 }
   if (o.result?.jobs) out.jobs = o.result.jobs.map((x) => ({ ...x }))
-  const error = o.lastError ?? (o.result ? null : notRead('the Runner capacity of the Nibfin Worker'))
+  const error = o.lastError ?? (o.result ? null : notRead('the station capacity of the Nibfin Worker'))
   if (error) out.error = error
   return out
 }
@@ -160,7 +160,7 @@ function publicJob({ provider, repo, issue, title, stage }: RunnerJob): RunnerJo
 export function publicData(data: LiveData): LiveData {
   const r = data.runners as LiveRunners | unknown[]
   if (Array.isArray(r) || r === null || typeof r !== 'object') {
-    return { ...data, runners: { online: 0, total: 0, slots: [], queued: 0, running: 0, error: notRead('the Runner capacity of the Nibfin Worker') } }
+    return { ...data, runners: { online: 0, total: 0, slots: [], queued: 0, running: 0, error: notRead('the station capacity of the Nibfin Worker') } }
   }
   const { online, total, slots, queued, running, jobs, error } = r
   const out: LiveRunners = { online, total, slots: slots.map(({ provider, total: t, busy }) => ({ provider, total: t, busy })), queued, running }
