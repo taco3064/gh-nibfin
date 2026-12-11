@@ -404,6 +404,15 @@ function OperationContent({
               e.preventDefault()
               if (phase !== 'planning') void preview()
             }}
+            // The footer button is not a submit button (a sandboxed frame blocks form
+            // submission), so Enter in a field starts the preview explicitly.
+            onKeyDown={(e) => {
+              const t = e.target as HTMLElement
+              if (e.key !== 'Enter' || e.defaultPrevented || e.nativeEvent.isComposing) return
+              if (t.tagName !== 'INPUT' || (t as HTMLInputElement).type === 'checkbox') return
+              e.preventDefault()
+              if (phase !== 'planning') void preview()
+            }}
             className="flex flex-col gap-4"
           >
             {phase === 'planFailed' && state.error && (

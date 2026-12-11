@@ -57,6 +57,24 @@ describe('OperationDialog', () => {
     await m.unmount()
   })
 
+  it('starts the preview when Enter is pressed in a field', async () => {
+    const { m, source } = await open({})
+    const form = m.all((tag) => tag === 'form')[0]
+    const preventDefault = vi.fn()
+    await act(async () => {
+      ;(form.onKeyDown as (e: unknown) => void)({
+        key: 'Enter',
+        defaultPrevented: false,
+        nativeEvent: { isComposing: false },
+        target: { tagName: 'INPUT', type: 'text' },
+        preventDefault,
+      })
+    })
+    expect(preventDefault).toHaveBeenCalled()
+    expect(source.plan).toHaveBeenCalledTimes(1)
+    await m.unmount()
+  })
+
   it('drops a planned and unapplied plan through the data source on Cancel', async () => {
     const dropPlan = vi.fn(async () => {})
     const { m } = await open({ dropPlan })
