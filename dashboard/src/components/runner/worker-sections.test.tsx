@@ -14,6 +14,8 @@ const nh: NibfinHostReport = {
   image: 'ghcr.io/taco3064/nibfin@sha256:aaaa',
   name: 'box',
   link: { state: 'connected', since: '2026-12-01T10:00:00Z' },
+  shared: { total: 2, busy: 1 },
+  jobsAuto: true,
   slots: [{ provider: 'claude', total: 2, busy: 1 }],
   jobs: [{ id: '0b8e6c1e-4c1a-4f6e-9a39-2f1b6f0c9d11', repo: 'acme/web', issue: 42, stage: 'deliver', provider: 'claude', state: 'running', startedAt: '2026-12-01T10:05:00Z' }],
 }
@@ -53,17 +55,36 @@ function view(n: NibfinReport, host?: NibfinHostReport): PersonView {
 const render = (v: PersonView) => renderToStaticMarkup(<WorkerSections data={v} has={() => true} open={() => {}} />)
 
 describe('WorkerSections', () => {
-  it('shows each slot, the busy job with its log, the Worker and the lanes', () => {
+  it('shows the concurrent jobs, the running job with its log, the Worker and the last 24 hours', () => {
     const html = render(view(hostWorker, nh))
-    expect(html).toContain('data-slot-card="claude-1" data-state="busy"')
-    expect(html).toContain('data-slot-card="claude-2" data-state="idle"')
+    expect(html).toContain('1 busy of 2')
+    expect(html).toContain('Automatic')
+    expect(html.match(/data-running-job=/g)).toHaveLength(1)
     expect(html).toContain('href="https://github.com/acme/web/issues/42"')
     expect(html).toContain('data-action="open-log"')
     expect(html).toContain('Connected to the Worker')
     expect(html).toContain('data-slot="queue"')
-    expect(html).toContain('data-lane="1"')
+    expect(html).toContain('data-slot="concurrency"')
+    expect(html).toContain('data-slot="current-count"')
+    expect(html).toContain(' at once, first at ')
     expect(html).toContain('data-open="upgrade"')
     expect(html).not.toContain('data-note="records-error"')
+  })
+
+  it('counts the jobs two providers share once', () => {
+    const slots = [
+      { provider: 'claude', total: 5, busy: 1 },
+      { provider: 'codex', total: 5, busy: 1 },
+    ]
+    const jobs = [nh.jobs![0]!, { ...nh.jobs![0]!, id: '1c9f7d2f-5d2b-4a7f-8b4a-3a2c7a1dae22', provider: 'codex' }]
+    const html = render(view(hostWorker, { ...nh, shared: { total: 5, busy: 2 }, jobsAuto: false, slots, jobs }))
+    expect(html).toContain('2 busy of 5')
+    expect(html).toContain('Fixed')
+    expect(html.match(/data-ring="busy"/g)).toHaveLength(2)
+    expect(html.match(/data-ring="idle"/g)).toHaveLength(3)
+    expect(html.match(/data-running-job=/g)).toHaveLength(2)
+    expect(html.match(/1 busy on this station/g)).toHaveLength(2)
+    expect(html).not.toContain('of 10')
   })
 
   it('lists the Worker jobs in order with their waiting reason, and each diagnostic', () => {
@@ -136,7 +157,7 @@ describe('WorkerSections', () => {
     const html = render(view(n, { installed: null, slots: [], jobs: [], error: { code: 'machine_stopped', message: 'm is stopped' } }))
     expect(html).toContain('data-note="host-unknown"')
     expect(html).toContain('machine_stopped')
-    expect(html).not.toContain('data-slot-card')
+    expect(html).not.toContain('data-card="station"')
     expect(html).not.toContain('data-provider="claude"')
     expect(html).toContain('data-note="records-error"')
     expect(html).toContain('host_missing')
@@ -146,14 +167,14 @@ describe('WorkerSections', () => {
     const n: NibfinReport = { path: 'worker', source: 'gist', host: 'absent', note: 'this machine has no nibfin-host yet; run gh nibfin station add to see the job records, the queued and running jobs and the Worker\'s diagnostics', workers: [] }
     const html = render(view(n, { installed: false, slots: [], jobs: [] }))
     expect(html).toContain('Not on this host')
-    expect(html).toContain('No claude jobs on this machine.')
+    expect(html).toContain('Not on this machine.')
     expect(html).toContain('station add')
   })
 
   it('shows a stopped service and a refused key', () => {
     const html = render(view(hostWorker, { ...nh, service: 'inactive', link: undefined }))
     expect(html).toContain('Service inactive')
-    expect(html).toContain('data-state="offline"')
+    expect(html).toContain('data-ring="offline"')
     expect(render(view(hostWorker, { ...nh, link: { state: 'key-refused' } }))).toContain('Host key refused')
     expect(render(view(hostWorker, { ...nh, link: { state: 'connecting' } }))).toContain('Connecting to the Worker')
   })
@@ -214,8 +235,9 @@ describe('verification slots', () => {
     expect(html).toContain('1 busy of 2')
     expect(html).toContain('Verification jobs busy')
     expect(html).toContain('3 of 5')
-    // The job cards stay the providers' own only.
-    expect(html.match(/data-slot-card=/g)).toHaveLength(2)
+    // The concurrent jobs stay apart from them.
+    expect(html).toContain('1 busy of 2')
+    expect(html.match(/data-ring=/g)).toHaveLength(4)
     const card = html.slice(html.indexOf('data-card="verification"'), html.indexOf('data-card="worker"'))
     expect(card).not.toContain('Runner')
     expect(card).not.toContain('Offline')

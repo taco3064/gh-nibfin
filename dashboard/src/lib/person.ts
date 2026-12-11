@@ -2,7 +2,7 @@
 // its summary tiles.
 
 import { applyChanges, runBucket, runsView, stageOf, type Change, type RunBucket } from '@/lib/issue'
-import type { MemoryReport, PersonView, StatusIssue } from '@/lib/status'
+import type { PersonView, StatusIssue } from '@/lib/status'
 
 // applyPersonChanges returns view with the confirmed changes applied to the
 // Issues of every repository.
@@ -100,18 +100,6 @@ export function runCounts(view: PersonView): RunCounts {
     }
   }
   return out
-}
-
-// MemoryUse is the host's memory in use and in total, in kB.
-export interface MemoryUse {
-  usedKB: number
-  totalKB: number
-}
-
-// memoryUse is the host's memory in use, or null when it was not read.
-export function memoryUse(m: MemoryReport): MemoryUse | null {
-  if (m.error || !(m.totalKB > 0)) return null
-  return { usedKB: Math.max(0, m.totalKB - m.availableKB), totalKB: m.totalKB }
 }
 
 // filterNeedsYou keeps only the Issues that need a person, and drops the

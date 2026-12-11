@@ -195,18 +195,23 @@ func TestStatusTextMemoryBudget(t *testing.T) {
 		op.BudgetNone:      "(not limited: the memory and cpu cgroup controllers are not delegated)",
 	} {
 		var out strings.Builder
-		writeBudget(&out, &op.BudgetReport{Kind: kind, Slice: "nibfin.slice", UsedKB: 2 << 20, LimitKB: 8 << 20})
+		writeBudget(&out, &op.BudgetReport{Kind: kind, Slice: "nibfin.slice", UsedKB: 2 << 20, LimitKB: 8 << 20}, false)
 		if got := out.String(); got != "memory budget: 2.0 GB used of 8.0 GB "+want+"\n" {
 			t.Errorf("%s: %q", kind, got)
 		}
 	}
 	var out strings.Builder
-	writeBudget(&out, &op.BudgetReport{Error: op.AsError(op.Errorf(op.CodePodmanFailed, "not read"))})
+	writeBudget(&out, &op.BudgetReport{Error: op.AsError(op.Errorf(op.CodePodmanFailed, "not read"))}, false)
 	if got := out.String(); !strings.Contains(got, "memory budget") || !strings.Contains(got, "not read") {
 		t.Errorf("error: %q", got)
 	}
 	out.Reset()
-	writeBudget(&out, nil)
+	writeBudget(&out, &op.BudgetReport{Kind: op.BudgetNone, LimitKB: 8 << 20}, true)
+	if got := out.String(); !strings.Contains(got, "no station on this machine") {
+		t.Errorf("no station: %q", got)
+	}
+	out.Reset()
+	writeBudget(&out, nil, false)
 	if out.Len() != 0 {
 		t.Errorf("no budget: %q", out.String())
 	}

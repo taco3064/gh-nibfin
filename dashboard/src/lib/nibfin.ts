@@ -1,9 +1,8 @@
 // Pure logic of what status reads from nibfin-host and the Nibfin Worker
 // (Proposal R5.43–R5.50, R5.90, R9.1–R9.5, R9.17, R9.18): the words of a
-// queued or running job's waiting reason, this host's nibfin-host slots as
-// Runner cards, the 24-hour busy lanes from the Worker's records, the
-// repository view's three health lights, the local Runner counts and the
-// onboarding choice.
+// queued or running job's waiting reason, this station's concurrent jobs, the
+// number of jobs running at once over time from the Worker's records, the
+// repository view's three health lights and the onboarding choice.
 
 import type {
   ApiError,
@@ -41,18 +40,12 @@ export function waitingWords(code: string): string {
   return Object.hasOwn(waitingTexts, code) ? waitingTexts[code] : code
 }
 
-// lightStages are the stages that run no agent and use no slot.
-const lightStages = new Set(['route', 'finish'])
+// uncountedStages take none of the station's concurrent jobs: route and
+// finish run no agent, and verification runs have their own count.
+const uncountedStages = new Set(['route', 'finish', 'verify'])
 
-// RunnerCard is one slot of this host's nibfin-host. job is the agent job
-// the slot runs while busy.
-export interface RunnerCard {
-  provider: string
-  // n numbers the provider's slots from 1.
-  n: number
-  state: 'idle' | 'busy' | 'offline'
-  job?: HostJob
-}
+// RingState is what one job place of the station does.
+export type RingState = 'idle' | 'busy' | 'offline'
 
 // online reports whether nibfin-host runs and is connected to its Worker.
 export function hostOnline(nh: NibfinHostReport): boolean {
@@ -60,34 +53,40 @@ export function hostOnline(nh: NibfinHostReport): boolean {
   return active && nh.link?.state === 'connected'
 }
 
-// runnerCards are one card per slot, per provider in settings order. A
-// provider's busy slots come first and carry its running agent jobs in
-// start order; a service that is not active, or a link that is not
-// connected, makes every slot offline.
-export function runnerCards(nh: NibfinHostReport): RunnerCard[] {
-  const online = hostOnline(nh)
-  const out: RunnerCard[] = []
-  for (const s of nh.slots ?? []) {
-    const jobs = (nh.jobs ?? [])
-      .filter((j) => j.provider === s.provider && j.state === 'running' && !lightStages.has(j.stage))
-      .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt))
-    const busy = Math.min(s.total, Math.max(s.busy, jobs.length))
-    for (let i = 0; i < s.total; i++) {
-      const card: RunnerCard = { provider: s.provider, n: i + 1, state: !online ? 'offline' : i < busy ? 'busy' : 'idle' }
-      if (online && i < busy && jobs[i]) card.job = jobs[i]
-      out.push(card)
-    }
-  }
-  return out
+// StationJobs are the station's concurrent jobs, which all its providers
+// share (Proposal R5.79): the count, whether it is automatic, how many are
+// busy as reported (more than the total after the count was lowered below
+// the running jobs) and the running agent jobs in start order.
+export interface StationJobs {
+  total: number
+  busy: number
+  auto: boolean
+  online: boolean
+  jobs: HostJob[]
+}
+
+// stationJobs reads them. A report without the shared count is a station
+// without a provider.
+export function stationJobs(nh: NibfinHostReport): StationJobs {
+  const jobs = (nh.jobs ?? [])
+    .filter((j) => j.state === 'running' && !uncountedStages.has(j.stage))
+    .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt))
+  return { total: nh.shared?.total ?? 0, busy: nh.shared?.busy ?? 0, auto: nh.jobsAuto === true, online: hostOnline(nh), jobs }
+}
+
+// jobStates is one state per concurrent job, the busy ones first; every one
+// is offline on a station that is not online.
+export function jobStates(total: number, busy: number, online: boolean): RingState[] {
+  return Array.from({ length: total }, (_, i): RingState => (!online ? 'offline' : i < busy ? 'busy' : 'idle'))
 }
 
 // VerificationSlots are this host's verification slots, which are apart from
-// Runners: the counts nibfin-host reports and one state per slot.
+// the concurrent jobs: the counts nibfin-host reports and one state per slot.
 export interface VerificationSlots {
   total: number
   busy: number
   online: boolean
-  states: RunnerCard['state'][]
+  states: RingState[]
 }
 
 // verificationSlots reads them; undefined when nibfin-host reports none. A
@@ -96,42 +95,35 @@ export function verificationSlots(nh: NibfinHostReport): VerificationSlots | und
   const v = nh.verification
   if (!v) return undefined
   const online = hostOnline(nh)
-  const states = Array.from({ length: v.total }, (_, i): RunnerCard['state'] => (!online ? 'offline' : i < v.busy ? 'busy' : 'idle'))
-  return { total: v.total, busy: v.busy, online, states }
+  return { total: v.total, busy: v.busy, online, states: jobStates(v.total, v.busy, online) }
 }
 
-// LocalRunners is this host's state for the Runner view and the person
-// view's Runners tile: absent (no nibfin-host here), unknown (the host
-// could not be read; error says why) or the slot counts.
-export type LocalRunners =
+// LocalStation is this host's state for the Station view and the person
+// view's Station tile: absent (no nibfin-host here), unknown (the host could
+// not be read; error says why) or the station's concurrent jobs.
+export type LocalStation =
   | { kind: 'absent' }
   | { kind: 'unknown'; error?: ApiError }
-  | { kind: 'slots'; total: number; online: number; busy: number; error?: ApiError }
+  | { kind: 'station'; total: number; busy: number; online: boolean; error?: ApiError }
 
-// localRunners reads this host's nibfin-host state. An unknown host is
-// never reported as one without Runners.
-export function localRunners(view: { nibfin?: NibfinReport; host: HostReport }): LocalRunners {
+// localStation reads this host's nibfin-host state. An unknown host is never
+// reported as one without a station.
+export function localStation(view: { nibfin?: NibfinReport; host: HostReport }): LocalStation {
   const n = view.nibfin
   const nh = view.host.nibfinHost
   if (n?.host === 'unknown') return { kind: 'unknown', error: n.hostError ?? nh?.error }
   if (n?.host === 'absent' || !nh || nh.installed === false) return { kind: 'absent' }
   if (nh.installed === null) return { kind: 'unknown', error: nh.error }
-  const cards = runnerCards(nh)
-  return {
-    kind: 'slots',
-    total: cards.length,
-    online: cards.filter((c) => c.state !== 'offline').length,
-    busy: cards.filter((c) => c.state === 'busy').length,
-    ...(nh.error ? { error: nh.error } : {}),
-  }
+  const { total, busy, online } = stationJobs(nh)
+  return { kind: 'station', total, busy, online, ...(nh.error ? { error: nh.error } : {}) }
 }
 
-// noLocalRunner is whether this host has no Runner (R9.18): no nibfin-host
-// here, or one with no slot. An unknown host is not "no
-// Runner": the guide does not open for it.
-export function noLocalRunner(view: { nibfin?: NibfinReport; host: HostReport }): boolean {
-  const l = localRunners(view)
-  return l.kind === 'absent' || (l.kind === 'slots' && l.total === 0)
+// noLocalStation is whether this host has no station (R9.18): no nibfin-host
+// here, or one with no concurrent job. An unknown host is not "no station":
+// the guide does not open for it.
+export function noLocalStation(view: { nibfin?: NibfinReport; host: HostReport }): boolean {
+  const l = localStation(view)
+  return l.kind === 'absent' || (l.kind === 'station' && l.total === 0)
 }
 
 // hostWorker is the report of this host's default connection: the host
@@ -140,7 +132,7 @@ export function hostWorker(n: NibfinReport | undefined): WorkerReport | undefine
   return n?.source === 'host' ? n.workers?.[0] : undefined
 }
 
-// recordsNote says why the busy lanes have no records: the gist source
+// recordsNote says why the last 24 hours have no records: the gist source
 // reads none, or the Worker's status could not be read.
 export function recordsNote(n: NibfinReport | undefined): ApiError | undefined {
   const w = n?.workers?.[0]
@@ -150,48 +142,68 @@ export function recordsNote(n: NibfinReport | undefined): ApiError | undefined {
   return w?.statusError
 }
 
-// LaneBar is one record on a lane, as fractions of the window.
-export interface LaneBar {
-  x: number
-  width: number
-  failed: boolean
-  record: WorkerRecord
+// ConcurrencyStep is a period of the window during which count jobs ran at
+// once, from and to in milliseconds.
+export interface ConcurrencyStep {
+  from: number
+  to: number
+  count: number
 }
 
-// Lane is one row of the busy timeline: periods that do not overlap.
-export interface Lane {
-  bars: LaneBar[]
+// Concurrency is the number of jobs running at once over the window: periods
+// that follow each other without a gap, the most that ran at once and when it
+// first did (absent when no job ran).
+export interface Concurrency {
+  steps: ConcurrencyStep[]
+  peak: number
+  peakAt?: number
 }
 
-// busyLanes packs this host's agent job records of the window into lanes,
-// one lane per concurrent job: a record goes into the first lane whose last
-// period ended before it started. Records of other hosts and of the light
-// stages are left out.
-export function busyLanes(records: readonly WorkerRecord[], hostName: string | undefined, from: string, to: string, minWidth = 0.004): Lane[] {
+// concurrency counts this station's agent jobs running at once: the Worker's
+// records of its finished jobs, and the running jobs from their start until
+// the end of the window. A job that ends as another starts does not overlap
+// it.
+export function concurrency(
+  records: readonly WorkerRecord[],
+  running: readonly HostJob[],
+  hostName: string | undefined,
+  from: string,
+  to: string,
+): Concurrency {
   const f = Date.parse(from)
   const t = Date.parse(to)
-  const span = t - f
-  if (!(span > 0)) return []
-  const mine = records
-    .filter((r) => r.host === hostName && !lightStages.has(r.stage))
-    .map((r) => ({ r, s: Math.max(Date.parse(r.startedAt), f), e: Math.min(Date.parse(r.endedAt), t) }))
-    .filter((x) => !Number.isNaN(x.s) && !Number.isNaN(x.e) && x.e >= x.s && x.e > f && x.s < t)
-    .sort((a, b) => a.s - b.s)
-  const ends: number[] = []
-  const lanes: Lane[] = []
-  for (const x of mine) {
-    let i = ends.findIndex((end) => end <= x.s)
-    if (i < 0) {
-      i = lanes.length
-      lanes.push({ bars: [] })
-      ends.push(0)
-    }
-    ends[i] = x.e
-    const left = (x.s - f) / span
-    const width = Math.max((x.e - x.s) / span, minWidth)
-    lanes[i].bars.push({ x: left, width: Math.min(width, 1 - left), failed: x.r.result !== 'success', record: x.r })
+  if (!(t > f)) return { steps: [], peak: 0 }
+  const periods = [
+    ...records.filter((r) => r.host === hostName && !uncountedStages.has(r.stage)).map((r) => [Date.parse(r.startedAt), Date.parse(r.endedAt)]),
+    ...running.filter((j) => !uncountedStages.has(j.stage)).map((j) => [Date.parse(j.startedAt), t]),
+  ]
+  const changes: [number, number][] = []
+  for (const [start, end] of periods) {
+    const s = Math.max(start, f)
+    const e = Math.min(end, t)
+    if (e > s) changes.push([s, 1], [e, -1])
   }
-  return lanes
+  changes.sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  const out: Concurrency = { steps: [], peak: 0 }
+  let at = f
+  let count = 0
+  const close = (until: number) => {
+    if (until <= at) return
+    const last = out.steps.at(-1)
+    if (last && last.count === count) last.to = until
+    else out.steps.push({ from: at, to: until, count })
+    if (count > out.peak) {
+      out.peak = count
+      out.peakAt = at
+    }
+    at = until
+  }
+  for (const [when, change] of changes) {
+    close(when)
+    count += change
+  }
+  close(t)
+  return out
 }
 
 // Light is one health light of the repository view: its tone and its
@@ -218,7 +230,7 @@ export function runsLight(view: Pick<RepoView, 'lastJob' | 'lastJobError'>): Lig
 
 // imageLight compares this host's nibfin-host image with the latest one.
 export function imageLight(view: { nibfin?: NibfinReport; host: HostReport }, latest: LatestImage | undefined): Light {
-  const local = localRunners(view)
+  const local = localStation(view)
   if (local.kind === 'absent') return { tone: 'neutral', label: 'No local station', detail: 'gh nibfin station add sets up nibfin-host' }
   if (local.kind === 'unknown') {
     return { tone: 'warning', label: 'Unknown', ...(local.error ? { detail: `${local.error.code}: ${local.error.message}` } : {}) }

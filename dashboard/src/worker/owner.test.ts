@@ -43,6 +43,15 @@ describe('ownerReader', () => {
 })
 
 describe('parseLive', () => {
+  it('keeps the shared count next to the per-provider form', () => {
+    const slots = { claude: { total: 5, busy: 1 }, codex: { total: 5, busy: 0 } }
+    expect(parseLive({ slots, shared: { total: 5, busy: 6, host: 'box' } }).shared).toEqual({ total: 5, busy: 6 })
+    expect(parseLive({ shared: { total: -1, busy: 1.5 } }).shared).toEqual({ total: 0, busy: 0 })
+    expect(parseLive({ slots })).not.toHaveProperty('shared')
+    expect(parseLive({ build: 'abc' })).not.toHaveProperty('shared')
+    expect(parseLive({ shared: [] })).not.toHaveProperty('shared')
+  })
+
   it('keeps the counts only, clamped and sorted', () => {
     expect(parseLive({ hosts: { online: 9, total: 2, names: ['box'] }, slots: { codex: { total: 1, busy: 3 }, claude: { total: 2, busy: 0 }, 'Bad Name': { total: 1 } }, queued: -1, running: 1.5, host: 'box' })).toEqual({
       online: 2,

@@ -129,6 +129,7 @@ function repoData(state: State, repo: string, runs: RunsView): RepoData {
 function liveRunners(state: State): LiveRunners {
   const o = state.owner
   const out: LiveRunners = o.result ? { ...o.result, slots: o.result.slots.map((x) => ({ ...x })) } : { online: 0, total: 0, slots: [], queued: 0, running: 0 }
+  if (o.result?.shared) out.shared = { ...o.result.shared }
   if (o.result?.jobs) out.jobs = o.result.jobs.map((x) => ({ ...x }))
   const error = o.lastError ?? (o.result ? null : notRead('the station capacity of the Nibfin Worker'))
   if (error) out.error = error
@@ -162,8 +163,9 @@ export function publicData(data: LiveData): LiveData {
   if (Array.isArray(r) || r === null || typeof r !== 'object') {
     return { ...data, runners: { online: 0, total: 0, slots: [], queued: 0, running: 0, error: notRead('the station capacity of the Nibfin Worker') } }
   }
-  const { online, total, slots, queued, running, jobs, error } = r
+  const { online, total, slots, shared, queued, running, jobs, error } = r
   const out: LiveRunners = { online, total, slots: slots.map(({ provider, total: t, busy }) => ({ provider, total: t, busy })), queued, running }
+  if (shared) out.shared = { total: shared.total, busy: shared.busy }
   if (Array.isArray(jobs)) out.jobs = jobs.map(publicJob)
   if (error) out.error = { code: error.code, message: error.message }
   return { ...data, runners: out }

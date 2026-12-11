@@ -10,6 +10,7 @@ const nibfinHost: NibfinHostReport = {
   installed: true,
   service: 'active',
   link: { state: 'connected' },
+  shared: { total: 2, busy: 1 },
   slots: [{ provider: 'claude', total: 2, busy: 1 }],
   jobs: [{ id: '0b8e6c1e-4c1a-4f6e-9a39-2f1b6f0c9d11', repo: 'acme/web', issue: 42, stage: 'deliver', provider: 'claude', state: 'running', startedAt: '2026-12-01T10:05:00Z' }],
 }

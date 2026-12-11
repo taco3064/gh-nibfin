@@ -22,9 +22,9 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Toggle } from '@/components/ui/toggle'
 import { runBucketLabels } from '@/lib/issue'
 import { useLoading } from '@/lib/loading-context'
-import { localRunners } from '@/lib/nibfin'
-import { memoryUse, needsYouCount, repairingCount, runCounts, stageCounts } from '@/lib/person'
-import { gib } from '@/lib/runner'
+import { localStation } from '@/lib/nibfin'
+import { needsYouCount, repairingCount, runCounts, stageCounts } from '@/lib/person'
+import { gib, memoryView, usedFraction } from '@/lib/runner'
 import type { ApiError, PersonView } from '@/lib/status'
 
 import { StackedBar } from './stacked-bar'
@@ -201,8 +201,8 @@ function RunsTile({ data }: { data: PersonView }) {
   )
 }
 
-// StationTile is the station's concurrent jobs online and busy (Proposal
-// R9.1). A host that could not be read is unknown with why, never "no
+// StationTile is the station's concurrent jobs, how many are busy and the use
+// of its memory budget (Proposal R9.1). A host that could not be read is unknown with why, never "no
 // station".
 function StationTile({ data, onShowStation }: { data: PersonView; onShowStation?: () => void }) {
   const loading = useLoading()
@@ -213,7 +213,7 @@ function StationTile({ data, onShowStation }: { data: PersonView; onShowStation?
       </Tile>
     )
   }
-  const local = localRunners(data)
+  const local = localStation(data)
   return (
     <Tile title="Station" icon={Server} tile="station">
       {local.kind === 'unknown' ? (
@@ -234,8 +234,8 @@ function StationTile({ data, onShowStation }: { data: PersonView; onShowStation?
       ) : (
         <p className="flex flex-wrap items-baseline gap-x-1.5 text-sm text-muted-foreground" data-slot="station-counts">
           <CircleDot aria-hidden="true" className="size-3.5 self-center text-success" />
-          <span className="font-heading text-2xl font-semibold text-foreground tabular-nums">{local.online}</span> {local.online === 1 ? 'job' : 'jobs'} online ·{' '}
-          <span className="font-semibold text-foreground tabular-nums">{local.busy}</span> busy
+          <span className="font-heading text-2xl font-semibold text-foreground tabular-nums">{local.total}</span> concurrent {local.total === 1 ? 'job' : 'jobs'} ·{' '}
+          <span className="font-semibold text-foreground tabular-nums">{local.busy}</span> busy{!local.online && ' · offline'}
         </p>
       )}
       <MemoryUsed data={data} />
@@ -243,21 +243,21 @@ function StationTile({ data, onShowStation }: { data: PersonView; onShowStation?
   )
 }
 
-// MemoryUsed is the podman machine's memory in use, as a meter.
+// MemoryUsed is the memory in use of the station's budget, as a meter.
 function MemoryUsed({ data }: { data: PersonView }) {
-  const m = data.host.memory
-  const c = memoryUse(m)
-  const used = c ? Math.round((c.usedKB / c.totalKB) * 100) : null
-  return m.error ? (
-    <TileError what="Memory" error={m.error} />
-  ) : c && used !== null ? (
+  const memory = memoryView(data.host.memory)
+  if (memory && 'error' in memory) return <TileError what="Memory" error={memory.error} />
+  const f = memory ? usedFraction(memory) : null
+  if (!memory || f === null) return <p className="text-xs text-muted-foreground">Memory not read</p>
+  const used = Math.round(f * 100)
+  return (
     <div className="flex flex-col gap-1.5" data-slot="memory-used">
       <p className="text-xs text-muted-foreground">
-        Memory <span className="font-semibold text-foreground tabular-nums">{gib(c.usedKB)}</span> of {gib(c.totalKB)} in use
+        {memory.title} <span className="font-semibold text-foreground tabular-nums">{gib(memory.usedKB)}</span> of {gib(memory.totalKB)} in use
       </p>
       <div
         role="meter"
-        aria-label="Memory in use"
+        aria-label={`${memory.title} in use`}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={used}
@@ -267,7 +267,5 @@ function MemoryUsed({ data }: { data: PersonView }) {
         <div className="h-full rounded-full bg-primary" style={{ width: `${used}%` }} />
       </div>
     </div>
-  ) : (
-    <p className="text-xs text-muted-foreground">Memory not read</p>
   )
 }

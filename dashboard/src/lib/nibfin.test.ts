@@ -3,15 +3,16 @@ import { describe, expect, it } from 'vitest'
 import { runCounts } from '@/lib/person'
 import { runsView } from '@/lib/issue'
 import {
-  busyLanes,
+  concurrency,
   hostWorker,
   imageLight,
   jobRun,
-  localRunners,
-  noLocalRunner,
+  jobStates,
+  localStation,
+  noLocalStation,
   recordsNote,
-  runnerCards,
   runsLight,
+  stationJobs,
   verificationSlots,
   waitingWords,
   withNibfinHost,
@@ -37,6 +38,8 @@ const nibfinHost = (over: Partial<NibfinHostReport> = {}): NibfinHostReport => (
   image: 'img@sha256:a',
   name: 'box',
   link: { state: 'connected', since: '2026-12-01T10:00:00Z' },
+  shared: { total: 2, busy: 1 },
+  jobsAuto: true,
   slots: [{ provider: 'claude', total: 2, busy: 1 }],
   jobs: [job()],
   ...over,
@@ -77,27 +80,44 @@ describe('waitingWords', () => {
   })
 })
 
-describe('runnerCards', () => {
-  it('gives one card per slot, busy first with its job', () => {
-    const cards = runnerCards(nibfinHost())
-    expect(cards.map((c) => c.state)).toEqual(['busy', 'idle'])
-    expect(cards[0].job?.issue).toBe(7)
-    expect(cards[1].job).toBeUndefined()
+describe('stationJobs', () => {
+  it('counts the shared jobs once, however many providers share them', () => {
+    const slots = [
+      { provider: 'claude', total: 5, busy: 1 },
+      { provider: 'codex', total: 5, busy: 1 },
+    ]
+    expect(stationJobs(nibfinHost({ shared: { total: 5, busy: 2 }, slots }))).toMatchObject({ total: 5, busy: 2, auto: true, online: true })
+    expect(stationJobs(nibfinHost({ jobsAuto: undefined })).auto).toBe(false)
   })
 
-  it('leaves the light stages and held jobs out of the slots', () => {
-    const cards = runnerCards(nibfinHost({ slots: [{ provider: 'claude', total: 1, busy: 0 }], jobs: [job({ stage: 'finish' }), job({ state: 'held' })] }))
-    expect(cards.map((c) => c.state)).toEqual(['idle'])
+  it('lists every running agent job in start order, also above the total', () => {
+    const jobs = [
+      job({ id: 'late', startedAt: '2026-12-01T11:00:00Z' }),
+      job({ id: 'early' }),
+      job({ id: 'route', stage: 'route' }),
+      job({ id: 'finish', stage: 'finish' }),
+      job({ id: 'verify', stage: 'verify' }),
+      job({ id: 'held', state: 'held' }),
+    ]
+    const station = stationJobs(nibfinHost({ shared: { total: 1, busy: 2 }, jobs }))
+    expect(station.jobs.map((j) => j.id)).toEqual(['early', 'late'])
+    expect(station).toMatchObject({ total: 1, busy: 2 })
   })
 
-  it('makes every slot offline without a connected, active service', () => {
-    expect(runnerCards(nibfinHost({ link: { state: 'connecting' } })).map((c) => c.state)).toEqual(['offline', 'offline'])
-    expect(runnerCards(nibfinHost({ service: 'inactive', link: undefined })).every((c) => c.state === 'offline' && !c.job)).toBe(true)
-    expect(runnerCards(nibfinHost({ slots: null }))).toEqual([])
+  it('has nothing without a provider', () => {
+    expect(stationJobs(nibfinHost({ shared: undefined, jobs: null }))).toMatchObject({ total: 0, busy: 0, jobs: [] })
+  })
+
+  it('gives one state per job, offline without a connected, active service', () => {
+    expect(jobStates(3, 1, true)).toEqual(['busy', 'idle', 'idle'])
+    expect(jobStates(1, 2, true)).toEqual(['busy'])
+    expect(jobStates(2, 1, false)).toEqual(['offline', 'offline'])
+    expect(stationJobs(nibfinHost({ link: { state: 'connecting' } })).online).toBe(false)
+    expect(stationJobs(nibfinHost({ service: 'inactive', link: undefined })).online).toBe(false)
   })
 })
 
-describe('localRunners and the onboarding choice', () => {
+describe('localStation and the onboarding choice', () => {
   const view = (n: NibfinReport, nh?: NibfinHostReport): PersonView => ({
     nibfin: n,
     host: host(nh),
@@ -109,27 +129,27 @@ describe('localRunners and the onboarding choice', () => {
   })
 
   it('counts a present host', () => {
-    expect(localRunners(view(worker(), nibfinHost()))).toEqual({ kind: 'slots', total: 2, online: 2, busy: 1 })
+    expect(localStation(view(worker(), nibfinHost()))).toEqual({ kind: 'station', total: 2, busy: 1, online: true })
     expect(noStation(view(worker(), nibfinHost()))).toBe(false)
     expect(landingView(view(worker(), nibfinHost()))).toBe('person')
   })
 
-  it('onboards an absent host or one without slots', () => {
+  it('onboards an absent host or a station without a provider', () => {
     const absent = view(worker({ source: 'gist', host: 'absent' }))
-    expect(localRunners(absent)).toEqual({ kind: 'absent' })
-    expect(noLocalRunner(absent)).toBe(true)
+    expect(localStation(absent)).toEqual({ kind: 'absent' })
+    expect(noLocalStation(absent)).toBe(true)
     expect(landingView(absent)).toBe('station')
-    const empty = view(worker(), nibfinHost({ slots: [] }))
+    const empty = view(worker(), nibfinHost({ slots: [], shared: undefined }))
     expect(noStation(empty)).toBe(true)
     expect(noStation(view(worker(), nibfinHost({ installed: false })))).toBe(true)
   })
 
   it('never onboards an unknown host', () => {
     const stopped = view(worker({ source: 'gist', host: 'unknown', hostError: { code: 'machine_stopped', message: 'stopped' } }))
-    expect(localRunners(stopped)).toEqual({ kind: 'unknown', error: { code: 'machine_stopped', message: 'stopped' } })
+    expect(localStation(stopped)).toEqual({ kind: 'unknown', error: { code: 'machine_stopped', message: 'stopped' } })
     expect(noStation(stopped)).toBe(false)
     expect(landingView(stopped)).toBe('person')
-    expect(localRunners(view(worker(), nibfinHost({ installed: null, error: { code: 'podman_failed', message: 'x' } })))).toMatchObject({ kind: 'unknown' })
+    expect(localStation(view(worker(), nibfinHost({ installed: null, error: { code: 'podman_failed', message: 'x' } })))).toMatchObject({ kind: 'unknown' })
   })
 
   it('takes a pushed nibfin-host report', () => {
@@ -139,42 +159,69 @@ describe('localRunners and the onboarding choice', () => {
   })
 })
 
-describe('busyLanes', () => {
+describe('concurrency', () => {
   const from = '2026-12-01T00:00:00Z'
   const to = '2026-12-02T00:00:00Z'
+  const at = (iso: string) => Date.parse(iso)
+  const counts = (c: ReturnType<typeof concurrency>) => c.steps.map((x) => [(x.from - at(from)) / 3600_000, (x.to - at(from)) / 3600_000, x.count])
 
-  it('packs overlapping jobs into lanes, one per concurrent job', () => {
-    const lanes = busyLanes(
+  it('counts overlapping records, not ones that only follow each other', () => {
+    const c = concurrency(
       [
         record(),
         record({ startedAt: '2026-12-01T01:30:00Z', endedAt: '2026-12-01T03:00:00Z', result: 'JOB_FAILED' }),
-        record({ startedAt: '2026-12-01T02:00:00Z', endedAt: '2026-12-01T02:30:00Z' }),
+        record({ startedAt: '2026-12-01T03:00:00Z', endedAt: '2026-12-01T04:00:00Z' }),
       ],
+      [],
       'box',
       from,
       to,
     )
-    expect(lanes.map((l) => l.bars.length)).toEqual([2, 1])
-    expect(lanes[1].bars[0].failed).toBe(true)
-    expect(lanes[0].bars[0].x).toBeCloseTo(1 / 24)
-    expect(lanes[0].bars[0].width).toBeCloseTo(1 / 24)
+    expect(counts(c)).toEqual([
+      [0, 1, 0],
+      [1, 1.5, 1],
+      [1.5, 2, 2],
+      [2, 4, 1],
+      [4, 24, 0],
+    ])
+    expect(c.peak).toBe(2)
+    expect(c.peakAt).toBe(at('2026-12-01T01:30:00Z'))
   })
 
-  it('leaves out other hosts, light stages and records outside the window', () => {
-    const lanes = busyLanes(
-      [record({ host: 'other' }), record({ stage: 'route' }), record({ startedAt: '2026-11-29T00:00:00Z', endedAt: '2026-11-29T01:00:00Z' }), record({ endedAt: 'bad' })],
+  it('leaves out other hosts, light stages, verification and records outside the window', () => {
+    const c = concurrency(
+      [
+        record({ host: 'other' }),
+        record({ stage: 'route' }),
+        record({ stage: 'finish' }),
+        record({ stage: 'verify', issue: undefined }),
+        record({ startedAt: '2026-11-29T00:00:00Z', endedAt: '2026-11-29T01:00:00Z' }),
+        record({ endedAt: 'bad' }),
+      ],
+      [job({ stage: 'verify' })],
       'box',
       from,
       to,
     )
-    expect(lanes).toEqual([])
-    expect(busyLanes([record()], 'box', to, from)).toEqual([])
+    expect(counts(c)).toEqual([[0, 24, 0]])
+    expect(c).toMatchObject({ peak: 0 })
+    expect(c.peakAt).toBeUndefined()
+    expect(concurrency([record()], [], 'box', to, from).steps).toEqual([])
   })
 
-  it('clips to the window and keeps a minimum width', () => {
-    const [lane] = busyLanes([record({ startedAt: '2026-11-30T23:00:00Z', endedAt: '2026-12-01T00:00:01Z' })], 'box', from, to)
-    expect(lane.bars[0].x).toBe(0)
-    expect(lane.bars[0].width).toBeCloseTo(0.004)
+  it('counts running jobs until now and clips to the window', () => {
+    const c = concurrency(
+      [record({ startedAt: '2026-11-30T23:00:00Z', endedAt: '2026-12-01T01:00:00Z' })],
+      [job({ startedAt: '2026-12-01T23:00:00Z' }), job({ startedAt: '2026-11-30T00:00:00Z' })],
+      'box',
+      from,
+      to,
+    )
+    expect(counts(c)).toEqual([
+      [0, 1, 2],
+      [1, 23, 1],
+      [23, 24, 2],
+    ])
   })
 })
 
@@ -274,7 +321,7 @@ describe('jobs as runs', () => {
   })
 })
 
-describe('verification slots are not Runners', () => {
+describe('verification slots are not concurrent jobs', () => {
   const nh = { installed: true, service: 'active', link: { state: 'connected' }, slots: [], jobs: [], verification: { total: 2, busy: 1 } }
 
   it('gives one state per slot', () => {
@@ -283,9 +330,9 @@ describe('verification slots are not Runners', () => {
     expect(verificationSlots({ ...nh, verification: undefined })).toBeUndefined()
   })
 
-  it('never counts them as Runners', () => {
+  it('never counts them as concurrent jobs', () => {
     const view = { host: { host: { describe: 'box', running: true }, memory: { totalKB: 1, availableKB: 1 }, providers: [], nibfinHost: nh } }
-    expect(localRunners(view)).toMatchObject({ kind: 'slots', total: 0 })
-    expect(noLocalRunner(view)).toBe(true)
+    expect(localStation(view)).toMatchObject({ kind: 'station', total: 0 })
+    expect(noLocalStation(view)).toBe(true)
   })
 })

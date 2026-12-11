@@ -5,7 +5,6 @@ import {
   filterNeedsYou,
   keepSelection,
   needsYou,
-  memoryUse,
   needsYouCount,
   repairing,
   repairingCount,
@@ -177,17 +176,6 @@ describe('runCounts', () => {
   })
   it('counts no runs', () => {
     expect(runCounts(view(null))).toEqual({ total: 0, succeeded: 0, failed: 0, running: 0, skipped: 0, incomplete: false })
-  })
-})
-
-describe('memoryUse', () => {
-  it('is the memory in use of the total', () => {
-    expect(memoryUse({ totalKB: 8 * 1024 * 1024, availableKB: 2 * 1024 * 1024 })).toEqual({ usedKB: 6 * 1024 * 1024, totalKB: 8 * 1024 * 1024 })
-    expect(memoryUse({ totalKB: 10, availableKB: 20 })).toEqual({ usedKB: 0, totalKB: 10 })
-  })
-  it('is null when the memory was not read', () => {
-    expect(memoryUse({ totalKB: 0, availableKB: 0 })).toBeNull()
-    expect(memoryUse({ totalKB: 100, availableKB: 50, error: err })).toBeNull()
   })
 })
 

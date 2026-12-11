@@ -67,6 +67,10 @@ export function parseLive(body: unknown): Omit<LiveRunners, 'error'> {
     .sort((a, b) => (a.provider < b.provider ? -1 : a.provider > b.provider ? 1 : 0))
   const total = count(hosts.total)
   const out: Omit<LiveRunners, 'error'> = { online: Math.min(count(hosts.online), total), total, slots, queued: count(b.queued), running: count(b.running) }
+  // busy may be above total after a host lowers its count.
+  if (b.shared !== null && typeof b.shared === 'object' && !Array.isArray(b.shared)) {
+    out.shared = { total: count(obj(b.shared).total), busy: count(obj(b.shared).busy) }
+  }
   if (Array.isArray(b.jobs)) out.jobs = parseJobs(b.jobs)
   return out
 }

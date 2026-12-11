@@ -110,8 +110,8 @@ function SetupCard({ open }: { open?: Opener }) {
 }
 
 // NoStationGuide guides setup, station add and init when this machine has no
-// station yet (Proposal R9.18); Set up… opens setup and Add jobs… opens
-// station add per provider.
+// station yet (Proposal R9.18); Set up… opens setup and Add Claude… and Add
+// Codex… open station add for that provider.
 function NoStationGuide({ host, open, setup }: { host: HostReport; open?: Opener; setup?: Opener }) {
   const providers = (host.providers ?? []).map((p) => p.provider)
   const list = providers.length > 0 ? providers : ['claude', 'codex']
@@ -144,8 +144,8 @@ function NoStationGuide({ host, open, setup }: { host: HostReport; open?: Opener
           </Step>
           <Step n={2}>
             <p>
-              Run <code className={code}>gh nibfin station add &lt;claude|codex&gt;</code> to add concurrent jobs to
-              this machine&apos;s station.
+              Run <code className={code}>gh nibfin station add &lt;claude|codex&gt;</code> to add a provider to this
+              machine&apos;s station.
             </p>
             <p className="text-sm text-muted-foreground">The first run installs nibfin-host and registers this station with the Nibfin Worker.</p>
             {open && (
@@ -153,7 +153,7 @@ function NoStationGuide({ host, open, setup }: { host: HostReport; open?: Opener
                 {list.map((p) => (
                   <Button key={p} variant="outline" size="sm" onClick={() => open('station-add', p)} data-open="station-add" data-provider-open={p}>
                     <Plus aria-hidden="true" />
-                    Add {providerTitle(p)} jobs…
+                    Add {providerTitle(p)}…
                   </Button>
                 ))}
               </div>
