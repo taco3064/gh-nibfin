@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { ownerReader, parseLive, workerURLPattern } from './owner'
+import { ownerReader, parseLive } from './owner'
 
-const url = 'https://nibfin-1001.acme-dev.workers.dev'
+const url = 'https://nibfin.acme-dev.workers.dev'
 
 describe('ownerReader', () => {
   it('reads GET /live without a credential and without following a redirect', async () => {
@@ -17,12 +17,11 @@ describe('ownerReader', () => {
 
   it('makes no request without a valid Worker URL', async () => {
     const f = vi.fn()
-    for (const bad of [undefined, '', 'https://evil.example', 'http://nibfin-1.a.workers.dev', `${url}/x`, 'https://nibfin-0.a.workers.dev']) {
+    for (const bad of [undefined, '', 'nibfin.a.workers.dev', 'http://nibfin.a.workers.dev', `${url}/`, `${url}/x`, `${url}?a=1`, `${url}#a`, 'https://user@nibfin.a.workers.dev']) {
       const a = await ownerReader(bad, f)()
       expect(a).toMatchObject({ ok: false, error: { code: 'config_missing' } })
     }
     expect(f).not.toHaveBeenCalled()
-    expect(workerURLPattern.test(url)).toBe(true)
   })
 
   it('reports a redirect, an error status, a non-JSON answer and no answer', async () => {

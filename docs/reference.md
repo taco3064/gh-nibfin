@@ -1136,10 +1136,11 @@ token (Issues and Actions read) held only as the Worker secret
 It never writes to GitHub. `.github/workflows/worker.yml` deploys it from
 `dashboard/src/worker/wrangler.jsonc` and sets the secret.
 
-The station capacity comes from the Owner's Nibfin Worker instead of GitHub:
+The station capacity comes from the shared Nibfin Worker instead of GitHub:
 each check sends `GET <url>/live` to it, without any credential and without
 following a redirect, where `<url>` is the Worker secret `NIBFIN_WORKER_URL`
-(`https://nibfin-<owner id>.<subdomain>.workers.dev`). The Owner sets it once
+(the shared Nibfin Worker's URL, an https origin, whose `/live` carries the
+summary of the Owner's own installation, Proposal R9.57). The Owner sets it once
 with `wrangler secret put NIBFIN_WORKER_URL`; it is not kept in the
 repository. Without it, or with another URL, no request is made and
 `runners.error` is `config_missing`; a failed read keeps the last counts and
@@ -1169,12 +1170,12 @@ Before the secret is set, pages get `auth_unavailable` and no request is made.
 - `summary`: `created`, the Issues created since 2026-11-21 (Asia/Taipei),
   and `delivered`, the Issues closed since then with `delivered` whenever they
   were created, summed over the three repositories from search totals;
-- `runners`: from the Owner's Worker: `online` and `total` hosts, `slots`
+- `runners`: the Owner's own installation, from the shared Worker: `online` and `total` hosts, `slots`
   per provider (`total` and `busy`, online hosts only), `queued`, `running`,
   `jobs` and `error`. `jobs` holds the work of the busy `slots`, each
   `{provider, repo, issue, title, stage}` with `repo` as `OWNER/REPO`. It is
-  absent when the Owner's Worker reports no details (an older build, or the
-  details turned off there); `title` is absent when the Worker has none. Only
+  absent when the answer has no job list, such as when the Worker can give no
+  summary; `title` is absent when the Worker has none. Only
   these fields are kept, an invalid entry is dropped, and no host or station
   name is sent. The page shows one card per online job, busy or idle, and the
   number of hosts offline. A busy card shows its provider, the repository, the

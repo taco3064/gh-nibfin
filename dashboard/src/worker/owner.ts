@@ -1,14 +1,20 @@
-// The read of the Owner's Nibfin Worker (Proposal R9.57): GET <url>/live,
-// which takes no credential and answers the Runner counts and, when the
-// Owner turned the details on, the work of the busy slots (nibfin-core
-// src/worker/README.md). The URL comes from the NIBFIN_WORKER_URL secret
-// and must be a Nibfin Worker URL; the GitHub token is never sent there,
-// and a redirect is an error, so nothing is sent anywhere else.
+// The read of the shared Nibfin Worker (Proposal R9.57): GET <url>/live,
+// which takes no credential and answers, next to the build, the summary of the
+// Owner's own installation: station and job counts and the work of the busy
+// jobs (nibfin-core src/worker/README.md). The URL comes from the
+// NIBFIN_WORKER_URL secret and must be a plain https origin; the GitHub token
+// is never sent there, and a redirect is an error, so nothing is sent anywhere
+// else.
 
 import type { ApiError, LiveRunners, RunnerJob, SlotCount } from './messages'
 
-// workerURLPattern is https://nibfin-<owner id>.<subdomain>.workers.dev.
-export const workerURLPattern = /^https:\/\/nibfin-[1-9][0-9]*\.[a-z0-9-]+\.workers\.dev$/
+// isHttpsOrigin reports whether url is an https origin and nothing more: no
+// user info, path, query or fragment, so /live is read from that host over TLS.
+function isHttpsOrigin(url: string): boolean {
+  if (!URL.canParse(url)) return false
+  const u = new URL(url)
+  return u.protocol === 'https:' && url === u.origin
+}
 
 // providerPattern is the lower-case name form of a provider and of a stage.
 const providerPattern = /^[a-z0-9-]{1,32}$/
@@ -69,7 +75,7 @@ export function parseLive(body: unknown): Omit<LiveRunners, 'error'> {
 // made then.
 export function configMissing(url: string | undefined): ApiError {
   return url
-    ? { code: 'config_missing', message: 'NIBFIN_WORKER_URL is not a Nibfin Worker URL (https://nibfin-<owner id>.<subdomain>.workers.dev)' }
+    ? { code: 'config_missing', message: 'NIBFIN_WORKER_URL is not an https origin, such as the shared Nibfin Worker\'s URL' }
     : { code: 'config_missing', message: 'NIBFIN_WORKER_URL is not set, so the station capacity is not read' }
 }
 
@@ -77,7 +83,7 @@ export function configMissing(url: string | undefined): ApiError {
 // redirect followed.
 export function ownerReader(url: string | undefined, fetcher: typeof fetch): OwnerReader {
   return async () => {
-    if (!url || !workerURLPattern.test(url)) return { ok: false, error: configMissing(url) }
+    if (!url || !isHttpsOrigin(url)) return { ok: false, error: configMissing(url) }
     const what = `GET ${url}/live`
     let res: Response
     try {
