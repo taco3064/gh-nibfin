@@ -119,6 +119,7 @@ export const fixtures: FixtureIssue[] = [
         state: 'choose',
         reason: 'The Shape and the Issue disagree on whether existing attachments move as well; pick which one holds.',
         category: 'Requirement conflict',
+        canAnswer: true,
         done: 'Compared the Shape with the current Issue text and the product rules; both readings are possible, so the repair stage stopped for a choice instead of guessing.',
         record: `${issueURL('acme/app', 108)}#issuecomment-5202`,
         job: '0b8e6c1e-4c1a-4f6e-9a39-2f1b6f0c9d11',

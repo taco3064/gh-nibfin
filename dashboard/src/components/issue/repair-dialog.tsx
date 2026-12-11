@@ -12,7 +12,7 @@ import { Textarea } from '@/components/ui/textarea'
 import type { IssueRef } from '@/lib/data-source'
 import { latestRun, repairLook, safeLink, type Access, type RepairLook } from '@/lib/issue'
 import { fieldIds } from '@/lib/operation'
-import type { Repair, StatusIssue } from '@/lib/status'
+import type { Repair, RepairOption, StatusIssue } from '@/lib/status'
 import { cn } from '@/lib/utils'
 
 import { ExternalMark } from './external-mark'
@@ -163,6 +163,42 @@ export function RepairSummary({ issue, repair }: { issue: StatusIssue; repair: R
 export const boundaryNote =
   'Choosing this lets Nibfin change only the Issue text and Blocked by. Any step beyond that, such as adding a label, running CI, closing the Issue or opening a PR, is yours to do.'
 
+// OptionText is what one option card says: the option, how Nibfin changes the
+// Issue, what happens next and what stays the person's to do.
+function OptionText({ option: o, id }: { option: RepairOption; id?: string }) {
+  return (
+    <span className="flex min-w-0 flex-col gap-2">
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium break-words">
+        <span className="tabular-nums">{`${o.number}.`}</span>
+        <span className="min-w-0 break-words">{o.title}</span>
+        {o.recommended && (
+          <Badge variant="outline" className={tones.success} data-slot="recommended">
+            Recommended
+          </Badge>
+        )}
+      </span>
+      <span id={id} className="flex flex-col gap-2">
+        {o.issueChange && (
+          <span data-slot="issue-change" className="break-words whitespace-pre-line">
+            <span className="text-muted-foreground">Nibfin changes the Issue: </span>
+            {o.issueChange}
+          </span>
+        )}
+        {o.consequence && (
+          <span data-slot="consequence" className="flex flex-col gap-0.5">
+            <span className="text-xs font-medium text-muted-foreground">What happens next</span>
+            <span className="break-words whitespace-pre-line">{o.consequence}</span>
+          </span>
+        )}
+        <span data-slot="boundary" className="flex items-start gap-1.5 text-xs break-words text-muted-foreground">
+          <Info aria-hidden="true" className="mt-px size-3.5 shrink-0" />
+          <span>{boundaryNote}</span>
+        </span>
+      </span>
+    </span>
+  )
+}
+
 // optionInputs shows the Issue as fixed text, the record's options as
 // suggestion cards, a reply in the person's own words beside them, and no
 // repository field: the Issue URL carries it. Exactly one of the option and
@@ -209,35 +245,7 @@ function optionInputs(issue: StatusIssue, repair: Repair, last: string, setLast:
                   className="flex cursor-pointer items-start gap-3 rounded-md border border-border p-3 text-sm has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-accent has-[:disabled]:cursor-not-allowed"
                 >
                   <RadioGroupItem id={id} value={String(o.number)} className="mt-0.5" aria-describedby={`${id}-more`} />
-                  <span className="flex min-w-0 flex-col gap-2">
-                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium break-words">
-                      <span className="tabular-nums">{`${o.number}.`}</span>
-                      <span className="min-w-0 break-words">{o.title}</span>
-                      {o.recommended && (
-                        <Badge variant="outline" className={tones.success} data-slot="recommended">
-                          Recommended
-                        </Badge>
-                      )}
-                    </span>
-                    <span id={`${id}-more`} className="flex flex-col gap-2">
-                      {o.issueChange && (
-                        <span data-slot="issue-change" className="break-words whitespace-pre-line">
-                          <span className="text-muted-foreground">Nibfin changes the Issue: </span>
-                          {o.issueChange}
-                        </span>
-                      )}
-                      {o.consequence && (
-                        <span data-slot="consequence" className="flex flex-col gap-0.5">
-                          <span className="text-xs font-medium text-muted-foreground">What happens next</span>
-                          <span className="break-words whitespace-pre-line">{o.consequence}</span>
-                        </span>
-                      )}
-                      <span data-slot="boundary" className="flex items-start gap-1.5 text-xs break-words text-muted-foreground">
-                        <Info aria-hidden="true" className="mt-px size-3.5 shrink-0" />
-                        <span>{boundaryNote}</span>
-                      </span>
-                    </span>
-                  </span>
+                  <OptionText option={o} id={`${id}-more`} />
                 </label>
               )
             })}
@@ -321,11 +329,16 @@ function CopyBlock({ text, label }: { text: string; label: string }) {
   )
 }
 
-// AdviceDialog shows a Needs your action record's advice; nothing in it
-// runs or writes anything (Proposal R9.55). The person resumes afterwards.
-function AdviceDialog({ issue, repair, open, onOpenChange }: { issue: StatusIssue; repair: Repair; open: boolean; onOpenChange: (o: boolean) => void }) {
-  const steps = repair.steps ?? []
-  const bug = repair.bugReport
+interface ReadDialogProps {
+  issue: StatusIssue
+  repair: Repair
+  open: boolean
+  onOpenChange: (o: boolean) => void
+}
+
+// ReadDialog shows a repair record that is only read here: its facts and
+// links, then what the caller adds.
+function ReadDialog({ issue, repair, open, onOpenChange, children }: ReadDialogProps & { children: ReactNode }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent data-slot="repair-dialog" data-repair={repair.state} className="flex max-h-[calc(100svh-2rem)] flex-col bg-card sm:max-w-2xl">
@@ -335,48 +348,7 @@ function AdviceDialog({ issue, repair, open, onOpenChange }: { issue: StatusIssu
         </DialogHeader>
         <div className="-mx-6 flex min-h-0 flex-col gap-4 overflow-y-auto px-6 py-1 text-sm">
           <RepairSummary issue={issue} repair={repair} />
-          {repair.advice && (
-            <section aria-label="What to do" data-slot="repair-advice" className="flex flex-col gap-1">
-              <h3 className="font-semibold">What to do</h3>
-              <p className="break-words whitespace-pre-line">{repair.advice}</p>
-            </section>
-          )}
-          {steps.length > 0 && (
-            <section aria-label="Steps" data-slot="repair-steps" className="flex flex-col gap-2">
-              <h3 className="font-semibold">Steps</h3>
-              <ol className="flex list-decimal flex-col gap-3 pl-5">
-                {steps.map((s, i) => (
-                  <li key={i} className="min-w-0 pl-1">
-                    <div className="flex min-w-0 flex-col gap-1.5">
-                      <p className="break-words whitespace-pre-line">{s.text}</p>
-                      {s.link && (
-                        <SafeLink href={s.link} label="(opens in a new tab)">
-                          <span className="break-all">{s.link}</span>
-                        </SafeLink>
-                      )}
-                      {s.command && <CopyBlock text={s.command} label={`the command of step ${i + 1}`} />}
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            </section>
-          )}
-          {bug && (
-            <section aria-label="Bug report" data-slot="repair-bug" className="flex flex-col gap-2">
-              <h3 className="font-semibold">Report it to Nibfin</h3>
-              <p className="break-words">
-                File it at{' '}
-                <SafeLink href={bug.url} label="(opens in a new tab)">
-                  <span className="break-all">{bug.url}</span>
-                </SafeLink>
-              </p>
-              <p className="font-medium break-words">{bug.title}</p>
-              <CopyBlock text={bug.body} label="the bug report" />
-            </section>
-          )}
-          <p data-slot="repair-resume-note" className="rounded-md border border-border-subtle px-3 py-2 text-muted-foreground">
-            Nothing here runs from the Dashboard. When you have done this, use Resume on the Issue to remove pending.
-          </p>
+          {children}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
@@ -385,6 +357,82 @@ function AdviceDialog({ issue, repair, open, onOpenChange }: { issue: StatusIssu
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+// AdviceDialog shows a Needs your action record's advice; nothing in it
+// runs or writes anything (Proposal R9.55). The person resumes afterwards.
+function AdviceDialog(props: ReadDialogProps) {
+  const { repair } = props
+  const steps = repair.steps ?? []
+  const bug = repair.bugReport
+  return (
+    <ReadDialog {...props}>
+      {repair.advice && (
+        <section aria-label="What to do" data-slot="repair-advice" className="flex flex-col gap-1">
+          <h3 className="font-semibold">What to do</h3>
+          <p className="break-words whitespace-pre-line">{repair.advice}</p>
+        </section>
+      )}
+      {steps.length > 0 && (
+        <section aria-label="Steps" data-slot="repair-steps" className="flex flex-col gap-2">
+          <h3 className="font-semibold">Steps</h3>
+          <ol className="flex list-decimal flex-col gap-3 pl-5">
+            {steps.map((s, i) => (
+              <li key={i} className="min-w-0 pl-1">
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <p className="break-words whitespace-pre-line">{s.text}</p>
+                  {s.link && (
+                    <SafeLink href={s.link} label="(opens in a new tab)">
+                      <span className="break-all">{s.link}</span>
+                    </SafeLink>
+                  )}
+                  {s.command && <CopyBlock text={s.command} label={`the command of step ${i + 1}`} />}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+      {bug && (
+        <section aria-label="Bug report" data-slot="repair-bug" className="flex flex-col gap-2">
+          <h3 className="font-semibold">Report it to Nibfin</h3>
+          <p className="break-words">
+            File it at{' '}
+            <SafeLink href={bug.url} label="(opens in a new tab)">
+              <span className="break-all">{bug.url}</span>
+            </SafeLink>
+          </p>
+          <p className="font-medium break-words">{bug.title}</p>
+          <CopyBlock text={bug.body} label="the bug report" />
+        </section>
+      )}
+      <p data-slot="repair-resume-note" className="rounded-md border border-border-subtle px-3 py-2 text-muted-foreground">
+        Nothing here runs from the Dashboard. When you have done this, use Resume on the Issue to remove pending.
+      </p>
+    </ReadDialog>
+  )
+}
+
+// OptionsDialog shows a choose record the viewer cannot answer: its options as
+// text, with nothing to pick or send (Proposal R9.56).
+function OptionsDialog({ reason, ...props }: ReadDialogProps & { reason: string }) {
+  return (
+    <ReadDialog {...props}>
+      <section aria-label="Suggested options" data-slot="repair-options" className="flex flex-col gap-2">
+        <h3 className="font-semibold">Suggested options</h3>
+        <ul className="flex flex-col gap-2">
+          {(props.repair.options ?? []).map((o) => (
+            <li key={o.number} data-option={o.number} className="flex rounded-md border border-border p-3">
+              <OptionText option={o} />
+            </li>
+          ))}
+        </ul>
+      </section>
+      <p data-slot="repair-read-only" className="rounded-md border border-border-subtle px-3 py-2 text-muted-foreground">
+        {reason}
+      </p>
+    </ReadDialog>
   )
 }
 
@@ -403,7 +451,8 @@ export interface RepairActionProps {
 // person, and its dialog (Proposal R9.53–R9.56). Waiting for your choice
 // answers the record with resume --option, sent at once as resume is, or
 // with resume --reply in the person's own words, which stops at the preview
-// of the exact comment first. Needs your action only shows the advice.
+// of the exact comment first. Needs your action only shows the advice, and a
+// viewer who cannot answer a choice reads it.
 export function RepairAction({ issue, repair, gate, target, describedBy, onChanged }: RepairActionProps) {
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
@@ -411,6 +460,8 @@ export function RepairAction({ issue, repair, gate, target, describedBy, onChang
   // when it opens.
   const [last, setLast] = useState('')
   const choose = repair.state === 'choose'
+  const readOnly = !target.ready && target.readOnly === true
+  const openable = gate.enabled && (target.ready || readOnly)
   // The dialogs have no trigger element, so closing one moves focus back to
   // the button that opened it.
   const onOpenChange = (o: boolean) => {
@@ -424,8 +475,8 @@ export function RepairAction({ issue, repair, gate, target, describedBy, onChang
         variant="outline"
         size="sm"
         data-action="repair"
-        disabled={!gate.enabled || !target.ready}
-        aria-describedby={!gate.enabled || !target.ready ? describedBy : undefined}
+        disabled={!openable}
+        aria-describedby={!openable || readOnly ? describedBy : undefined}
         onClick={() => {
           setLast(target.ready && target.recommended !== undefined ? String(target.recommended) : '')
           setOpen(true)
@@ -448,6 +499,7 @@ export function RepairAction({ issue, repair, gate, target, describedBy, onChang
           labels={repairLabels}
         />
       )}
+      {readOnly && <OptionsDialog issue={issue} repair={repair} reason={target.reason} open={open} onOpenChange={onOpenChange} />}
       {!choose && <AdviceDialog issue={issue} repair={repair} open={open} onOpenChange={onOpenChange} />}
     </>
   )

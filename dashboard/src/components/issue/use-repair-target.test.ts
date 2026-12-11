@@ -47,6 +47,14 @@ describe('resolveRepairTarget', () => {
     }
   })
 
+  it('is read-only for a viewer without write permission, before the commands are read', () => {
+    expect(resolveRepairTarget(repair({ canAnswer: false }), true, { state: 'loading' })).toEqual({
+      ready: false,
+      reason: 'Answering needs write permission on the repository.',
+      readOnly: true,
+    })
+  })
+
   it('waits while the commands load', () => {
     expect(resolveRepairTarget(repair(), true, { state: 'loading' })).toEqual({ ready: false, reason: 'Reading the commands…' })
   })

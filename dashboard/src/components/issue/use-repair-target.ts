@@ -12,14 +12,15 @@ export const replyKey = 'reply'
 // RepairTarget is what the Repair button opens: for a choose record the
 // resume command that answers it with an option or in the person's own
 // words, and the option to preselect, or why it cannot be answered here.
+// readOnly is a record the viewer may read but not answer.
 export type RepairTarget =
   | { ready: true; command?: Command; recommended?: number }
-  | { ready: false; reason: string }
+  | { ready: false; reason: string; readOnly?: boolean }
 
 // useRepairTarget reads the command schema only for an
 // answerable choose record; the advice of an act record needs no command.
 export function useRepairTarget(repair: Repair | undefined, enabled: boolean): RepairTarget {
-  const choose = enabled && repair?.state === 'choose'
+  const choose = enabled && repair?.state === 'choose' && repair.canAnswer !== false
   const load = useCommands(choose)
   return resolveRepairTarget(repair, enabled, load)
 }
@@ -28,6 +29,7 @@ export function useRepairTarget(repair: Repair | undefined, enabled: boolean): R
 // Repair button is enabled and the state of the command schema read.
 export function resolveRepairTarget(repair: Repair | undefined, enabled: boolean, load: CommandsState): RepairTarget {
   if (!enabled || repair?.state !== 'choose') return { ready: true }
+  if (repair.canAnswer === false) return { ready: false, reason: 'Answering needs write permission on the repository.', readOnly: true }
   const recommended = recommendedOption(repair)
   if (recommended === undefined) return { ready: false, reason: 'The repair record lists no options.' }
   if (load.state === 'loading') return { ready: false, reason: 'Reading the commands…' }
