@@ -1,10 +1,12 @@
 // Package appauth is how gh nibfin proves who the user is to the Nibfin
 // Worker (Proposal R5.104): the Nibfin App's device flow, which gives a user
-// access token limited to what the App may do. The token pair is kept on this
-// machine with mode 0600, refreshed when it expires, and replaced by a new
-// device flow once its refresh token no longer works. The authorized account
-// must be the account gh is signed in as. The gh login's own token is never
-// used for the Worker.
+// access token limited to what the App may do. It is kept on this machine with
+// mode 0600. An expiring token comes with a refresh token: the pair is
+// refreshed when it expires, and replaced by a new device flow once its refresh
+// token no longer works. A token GitHub issues without an expiry, from a device
+// flow or placed in the token file (see the package README), is used until
+// GitHub or the Worker refuses it. The authorized account must be the account
+// gh is signed in as. The gh login's own token is never used for the Worker.
 package appauth
 
 import (
@@ -120,7 +122,8 @@ type user struct {
 	Login string `json:"login"`
 }
 
-// stored is the token file.
+// stored is the token file. A zero AccessExpiresAt means a token that does not
+// expire.
 type stored struct {
 	ClientID         string    `json:"client_id"`
 	UserID           int64     `json:"user_id"`
@@ -213,7 +216,9 @@ func Token(ctx context.Context, gh GitHub, o IO) (Session, error) {
 		return Session{}, err
 	}
 	session := func(s stored) Session { return Session{Token: s.AccessToken, Login: u.Login} }
-	valid := func(s *stored) bool { return s.AccessToken != "" && s.AccessExpiresAt.Sub(now()) >= margin }
+	valid := func(s *stored) bool {
+		return s.AccessToken != "" && (s.AccessExpiresAt.IsZero() || s.AccessExpiresAt.Sub(now()) >= margin)
+	}
 	if s := load(path, u.ID); s != nil {
 		if valid(s) {
 			return session(*s), nil
@@ -278,15 +283,22 @@ type tokenAnswer struct {
 	Error            string `json:"error"`
 }
 
-// pair checks the token pair of a success answer.
+// pair checks the tokens of a success answer: an expiring user token with its
+// refresh token, or, from an App whose user tokens do not expire, a user token
+// with no expiry and no refresh token.
 func (a tokenAnswer) pair(userID int64, login string) (stored, error) {
-	if !strings.HasPrefix(a.AccessToken, "ghu_") || !strings.HasPrefix(a.RefreshToken, "ghr_") || a.ExpiresIn <= 0 || a.RefreshExpiresIn <= 0 {
-		return stored{}, op.Errorf(op.CodeGitHubAPIFailed, "GitHub answered without an expiring user token and its refresh token")
+	expiring := a.ExpiresIn > 0 && strings.HasPrefix(a.RefreshToken, "ghr_") && a.RefreshExpiresIn > 0
+	lasting := a.ExpiresIn == 0 && a.RefreshToken == "" && a.RefreshExpiresIn == 0
+	if !strings.HasPrefix(a.AccessToken, "ghu_") || !expiring && !lasting {
+		return stored{}, op.Errorf(op.CodeGitHubAPIFailed, "GitHub answered with neither an expiring user token and its refresh token nor a user token without an expiry")
 	}
-	at := now().UTC()
-	return stored{ClientID: nibfinapp.Current().ClientID, UserID: userID, Login: login,
-		AccessToken: a.AccessToken, AccessExpiresAt: at.Add(time.Duration(a.ExpiresIn) * time.Second),
-		RefreshToken: a.RefreshToken, RefreshExpiresAt: at.Add(time.Duration(a.RefreshExpiresIn) * time.Second)}, nil
+	s := stored{ClientID: nibfinapp.Current().ClientID, UserID: userID, Login: login, AccessToken: a.AccessToken}
+	if expiring {
+		at := now().UTC()
+		s.AccessExpiresAt = at.Add(time.Duration(a.ExpiresIn) * time.Second)
+		s.RefreshToken, s.RefreshExpiresAt = a.RefreshToken, at.Add(time.Duration(a.RefreshExpiresIn)*time.Second)
+	}
+	return s, nil
 }
 
 // post sends form to a login endpoint, once, and decodes the answer, which

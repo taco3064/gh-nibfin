@@ -231,7 +231,9 @@ func TestDeviceFlowFailures(t *testing.T) {
 		{"unknown client", nil, op.CodeAuthUnavailable, "incorrect_client_credentials", []string{`{"error":"incorrect_client_credentials"}`}},
 		{"other error", nil, op.CodeGitHubAPIFailed, "incorrect_device_code", []string{`{"error":"incorrect_device_code"}`}},
 		{"no device code", func(w *world) { w.device = `{}` }, op.CodeGitHubAPIFailed, "no device code", nil},
-		{"not expiring", nil, op.CodeGitHubAPIFailed, "expiring user token", []string{`{"access_token":"ghu_x"}`}},
+		{"expiry without refresh token", nil, op.CodeGitHubAPIFailed, "without an expiry", []string{`{"access_token":"ghu_x","expires_in":28800}`}},
+		{"refresh token without expiry", nil, op.CodeGitHubAPIFailed, "without an expiry", []string{`{"access_token":"ghu_x","refresh_token":"ghr_x"}`}},
+		{"refresh expiry alone", nil, op.CodeGitHubAPIFailed, "without an expiry", []string{`{"access_token":"ghu_x","refresh_token_expires_in":15897600}`}},
 		{"other account", func(w *world) { w.userLogin, w.userAnswerID = "Eve", 7 }, op.CodeAuthUnavailable, "authorized by Eve, but gh is signed in as Octo", []string{pair("eve")}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -252,6 +254,93 @@ func TestDeviceFlowFailures(t *testing.T) {
 				t.Errorf("something was stored: %v", err)
 			}
 		})
+	}
+}
+
+// A token GitHub issues without an expiry is stored with no expiry and no
+// refresh token, and used at any later time without another token request.
+func TestNonExpiringToken(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	usedLater := func(name, token string) {
+		t.Helper()
+		w.forms, w.clock = nil, w.clock.AddDate(10, 0, 0)
+		if s, err := Token(ctx, fakeGH{}, IO{}); err != nil || s.Token != token || len(w.forms) != 0 {
+			t.Errorf("%s: %+v %v, requests %v", name, s, err, w.forms)
+		}
+	}
+	lasting := func(name string) {
+		t.Helper()
+		s := load(w.path(), userID)
+		if s == nil || !s.AccessExpiresAt.IsZero() || s.RefreshToken != "" || !s.RefreshExpiresAt.IsZero() {
+			t.Errorf("%s: stored %+v", name, s)
+		}
+	}
+
+	w.polls = []string{`{"access_token":"ghu_device"}`}
+	if s, err := Token(ctx, fakeGH{}, IO{Interact: &steps{}}); err != nil || s.Token != "ghu_device" {
+		t.Fatalf("device flow: %+v %v", s, err)
+	}
+	lasting("device flow")
+	usedLater("device flow", "ghu_device")
+
+	w.put(w.expired("ghr_1"))
+	w.refreshes = []string{`{"access_token":"ghu_refreshed"}`}
+	if s, err := Token(ctx, fakeGH{}, IO{}); err != nil || s.Token != "ghu_refreshed" {
+		t.Fatalf("refresh: %+v %v", s, err)
+	}
+	lasting("refresh")
+	usedLater("refresh", "ghu_refreshed")
+
+	// A file placed by hand needs no expiry or refresh field.
+	for name, expiry := range map[string]string{
+		"omitted": "",
+		"null":    `,"access_expires_at":null`,
+		"zero":    `,"access_expires_at":"0001-01-01T00:00:00Z"`,
+	} {
+		file := `{"client_id":"` + nibfinapp.Current().ClientID + `","user_id":42,"access_token":"ghu_placed"` + expiry + `}`
+		if err := os.WriteFile(w.path(), []byte(file), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		usedLater(name, "ghu_placed")
+	}
+}
+
+// A refused non-expiring token is removed, and With authorizes once more when
+// it can reach a person.
+func TestRefusedNonExpiringToken(t *testing.T) {
+	for name, refusal := range map[string]error{
+		"worker": &nibfinapp.Failure{Status: http.StatusUnauthorized, Code: "USER_TOKEN_INVALID"},
+		"github": errRefused,
+	} {
+		for _, person := range []bool{true, false} {
+			w := newWorld(t)
+			w.put(stored{ClientID: nibfinapp.Current().ClientID, UserID: userID, AccessToken: "ghu_placed"})
+			o := IO{}
+			if person {
+				o.Interact, w.polls = &steps{}, []string{pair("new")}
+			}
+			var used []string
+			_, err := With(context.Background(), fakeGH{}, o, func(token string) error {
+				used = append(used, token)
+				if token == "ghu_placed" {
+					return refusal
+				}
+				return nil
+			})
+			if person {
+				if err != nil || !slices.Equal(used, []string{"ghu_placed", "ghu_new"}) {
+					t.Errorf("%s with a person: %v %v", name, used, err)
+				}
+				continue
+			}
+			if err != ErrNeeded || !slices.Equal(used, []string{"ghu_placed"}) {
+				t.Errorf("%s without a person: %v %v", name, used, err)
+			}
+			if _, err := os.Stat(w.path()); !os.IsNotExist(err) {
+				t.Errorf("%s: not removed: %v", name, err)
+			}
+		}
 	}
 }
 

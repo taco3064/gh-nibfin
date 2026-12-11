@@ -166,7 +166,9 @@ may do, and your gh login token is never sent to the Nibfin Worker.
 The token pair is kept in `nibfin/auth/<gh user id>.json` under your user
 configuration directory (`~/.config` on Linux, `~/Library/Application
 Support` on macOS, `%AppData%` on Windows), with mode 0600 in a directory with
-mode 0700. The access token is refreshed when it is about to expire. When it
+mode 0700. With `NIBFIN_PROFILE` set, the file name ends in `-<profile>.json`.
+The access token is refreshed when it is about to expire. A token GitHub issues
+without an expiry is used until GitHub or the Worker refuses it. When a token
 can no longer be refreshed, or GitHub or the Worker refuses it, the code is
 shown again. A command that cannot ask you stops with `auth_unavailable`,
 "authorization needed".
