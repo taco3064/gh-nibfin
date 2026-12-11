@@ -105,7 +105,11 @@ var nfScripts = map[string]bool{runners.HostReadScript: true, nfWriteScript: tru
 
 func (n *nfFake) Shell(ctx context.Context, script string, args ...string) *exec.Cmd {
 	if script == probeScript && n.linger {
-		n.probe = strings.Replace(defaultProbe, "linger 0", "linger 1", 1)
+		probe := n.probe
+		if probe == "" {
+			probe = defaultProbe
+		}
+		n.probe = strings.Replace(probe, "linger 0", "linger 1", 1)
 	}
 	if !nfScripts[script] {
 		return n.fakeHost.Shell(ctx, script, args...)

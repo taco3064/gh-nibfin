@@ -73,7 +73,7 @@ describe('referenceOf', () => {
     for (const e of entries) expect(e.usage.join(' ')).toMatch(new RegExp(`^gh nibfin ${e.path}\\b`))
     const add = entries.find((e) => e.path === 'station add')
     expect(add?.usage).toContain('<claude|codex>')
-    expect(add?.usage).toContain('[--jobs N]')
+    expect(add?.usage).toContain('[--jobs COUNT]')
     expect(add?.flags.map((f) => f.name)).toContain('--jobs')
   })
 })

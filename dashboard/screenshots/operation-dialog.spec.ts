@@ -353,12 +353,13 @@ for (const width of [...widths, 390]) {
       const sfx = `${theme}-${width}`
 
       // Inputs: one field per input with a request field (provider, code,
-      // count, verification jobs), defaults set; the verification jobs
-      // have none.
+      // dedicated, jobs, memory, verification jobs). The texts and the
+      // verification jobs are empty, which keeps the current values.
       let dialog = await openDialog(page, 'station add')
-      await expect(dialog.locator('[data-field]')).toHaveCount(4)
+      await expect(dialog.locator('[data-field]')).toHaveCount(6)
       await expect(dialog.getByLabel(/^verification-jobs/)).toHaveValue('')
-      await expect(dialog.getByLabel(/^jobs/)).toHaveValue('2')
+      await expect(dialog.getByLabel(/^jobs/)).toHaveValue('')
+      await expect(dialog.getByLabel(/^memory/)).toHaveValue('')
       await expect(dialog.getByText('--yes')).toHaveCount(0)
       await expect(dialog.getByText('--json')).toHaveCount(0)
       await expect(dialog.getByRole('radiogroup', { name: /provider/ }).getByRole('radio')).toHaveCount(2)
@@ -366,21 +367,22 @@ for (const width of [...widths, 390]) {
       await shot(page, `operation-inputs-${sfx}`, false)
 
       // Field errors: nothing is sent.
-      await dialog.getByLabel(/^jobs/).fill('two')
+      await dialog.getByLabel(/^verification-jobs/).fill('two')
       await dialog.getByRole('button', { name: 'Preview' }).click()
       await expect(dialog.locator('[data-field=provider] [data-slot=field-error]')).toHaveText('Required.')
-      await expect(dialog.locator('[data-field=jobs] [data-slot=field-error]')).toHaveText('Enter a whole number.')
-      await expect(dialog.getByLabel(/^jobs/)).toHaveAttribute('aria-invalid', 'true')
+      await expect(dialog.locator('[data-field=verificationJobs] [data-slot=field-error]')).toHaveText('Enter a whole number.')
+      await expect(dialog.getByLabel(/^verification-jobs/)).toHaveAttribute('aria-invalid', 'true')
       expect(api.plans).toEqual([])
       await expectNoPageScroll(page)
       await shot(page, `operation-input-errors-${sfx}`, false)
 
       // Preview: every step, no-change and after-start badges, notes.
       await dialog.getByRole('radio', { name: 'claude' }).click()
+      await dialog.getByLabel(/^verification-jobs/).fill('')
       await dialog.getByLabel(/^jobs/).fill('2')
       await dialog.getByRole('button', { name: 'Preview' }).click()
       await expect(dialog.getByRole('list', { name: 'Planned items' }).getByRole('listitem')).toHaveCount(4)
-      expect(api.plans).toEqual([{ api: 'station-add', body: { provider: 'claude', jobs: 2 } }])
+      expect(api.plans).toEqual([{ api: 'station-add', body: { provider: 'claude', dedicated: false, jobs: '2' } }])
       await expect(item(dialog, 'image').locator('[data-badge=no-change]')).toHaveText('No change needed')
       // No change needed reads as done: a static circle check, not the
       // dashed circle that looked like loading (#412).
@@ -437,7 +439,7 @@ for (const width of [...widths, 390]) {
       await dialog.getByRole('radio', { name: 'claude' }).click()
       await dialog.getByRole('checkbox', { name: /delete-login/ }).check()
       await dialog.getByRole('button', { name: 'Preview' }).click()
-      expect(api.plans.at(-1)).toEqual({ api: 'station-remove', body: { provider: 'claude', jobs: 0, deleteLogin: true } })
+      expect(api.plans.at(-1)).toEqual({ api: 'station-remove', body: { provider: 'claude', deleteLogin: true } })
       await dialog.getByRole('button', { name: 'Apply' }).click()
       await expect(dialog.locator('[data-summary]')).toHaveText('Confirmed: all 3 items were read back.')
       await expect(dialog.locator('[data-badge=readback]')).toHaveText(['Confirmed', 'Confirmed', 'Confirmed'])

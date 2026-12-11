@@ -19,17 +19,19 @@ export const commands = [
   {
     path: 'station add',
     api: 'station-add',
-    short: "Add a provider's concurrent jobs to your station",
-    long: 'Add concurrent jobs of a provider to your station.\n\nThe machine starts when it is stopped, and the provider login is created when it is missing.',
+    short: 'Add a provider to your station and set its concurrent jobs and resource budget',
+    long: 'Add a provider to your station.\n\nThe machine starts when it is stopped, and the provider login is created when it is missing.',
     flags: [
-      { name: 'code', shorthand: '', type: 'string', default: '', usage: "one-time registration code of an installation's admin: register the station in that installation for verification jobs", required: false, param: 'code' },
-      { name: 'jobs', shorthand: '', type: 'int', default: '2', usage: "number of the provider's concurrent jobs to add", required: false, param: 'jobs' },
+      { name: 'code', shorthand: '', type: 'string', default: '', usage: 'one-time registration code of an installation\'s admin: after making sure the provider is on the station, register the station in that installation for verification jobs', required: false, param: 'code' },
+      { name: 'dedicated', shorthand: '', type: 'bool', default: 'false', usage: 'this host only runs Nibfin: set no memory limit', required: false, param: 'dedicated' },
+      { name: 'jobs', shorthand: '', type: 'string', default: '', usage: 'the station\'s concurrent jobs, a COUNT from 1 to 64 or auto; without the flag the current count is kept, and a new station\'s is automatic', required: false, param: 'jobs' },
+      { name: 'memory', shorthand: '', type: 'string', default: '', usage: 'memory budget of this machine, SIZE (such as 12G) or auto; without the flag the current one is kept', required: false, param: 'memory' },
       {
         name: 'verification-jobs',
         shorthand: '',
         type: 'int',
         default: '',
-        usage: "verification jobs the station runs at once, apart from the providers' jobs (default 1 on a new station; without the flag the current count is kept)",
+        usage: 'verification jobs the station runs at once, apart from the concurrent jobs (default 1 on a new station; without the flag the current count is kept)',
         required: false,
         param: 'verificationJobs',
       },
@@ -41,16 +43,15 @@ export const commands = [
   {
     path: 'station remove',
     api: 'station-remove',
-    short: "Remove a provider's concurrent jobs from your station",
+    short: 'Remove a provider from your station',
     long: '',
     flags: [
-      { name: 'jobs', shorthand: '', type: 'int', default: '0', usage: "number of the provider's concurrent jobs to remove (default: all)", required: false, param: 'jobs' },
       {
         name: 'delete-login',
         shorthand: '',
         type: 'bool',
         default: 'false',
-        usage: 'also delete the provider login when no job of it remains',
+        usage: 'also delete the provider login once no job of it remains',
         required: false,
         param: 'deleteLogin',
       },

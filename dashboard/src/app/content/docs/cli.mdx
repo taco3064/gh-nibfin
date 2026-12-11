@@ -103,7 +103,8 @@ The log is on the host that ran the Job, which keeps it for 7 days.
 - `JOB_FAILED`: The Job's container ended with an error. Read the [Job's log](#reading-a-jobs-log), fix what it names, then remove `pending`.
 - `STAGE_IMAGE_PULL_FAILED`: nibfin-host could not pull the Nibfin image. Check the host's network and disk space, then remove `pending`.
 - `HOST_CONTAINER_START_FAILED`: Podman could not start the Job's container. Fix what Podman's error in the comment names, then remove `pending`.
-- `STAGE_HOST_MEMORY_LOW`: The Runner host had too little free memory to start an agent. Free memory or lower the number of Runners, then remove `pending`.
+- `STAGE_HOST_MEMORY_LOW`: The station had too little free memory to start an agent. Free memory on the station, or lower its concurrent jobs or raise its memory budget, then remove `pending`.
+- `JOB_MEMORY_EXHAUSTED`: The station's memory budget ran out and the system ended a process of the job. Lower the station's concurrent jobs (`gh nibfin station add <provider> --jobs N`) or raise its memory budget (`--memory SIZE`), then remove `pending`.
 - `STAGE_NO_PROGRESS`: The stage ended without progress, and the same stage would run again. Read the comment and the [Job's log](#reading-a-jobs-log), fix what they name, then remove `pending`.
 - `AGENT_USAGE_LIMIT`: The provider's usage limit was reached. Remove `pending` after the reset time the comment gives.
 - `GITHUB_READ_FAILED`: A read from GitHub failed. Usually temporary: remove `pending` to retry.
