@@ -35,7 +35,7 @@ export function runnerCards(runners: LiveRunners): RunnerCard[] {
       ;(i < b ? busy : idle).push(card)
     }
   }
-  return [...busy, ...idle].map((c, i) => ({ ...c, label: `Runner ${i + 1}` }))
+  return [...busy, ...idle].map((c, i) => ({ ...c, label: `Job ${i + 1}` }))
 }
 
 export interface Counts {

@@ -68,7 +68,7 @@ export const labelStates: LabelState[] = [
     when: 'No Assignee',
     labels: [],
     outcome: 'waits',
-    meaning: 'The first Assignee’s Runners do the work, so assign one person.',
+    meaning: 'The first Assignee’s station does the work, so assign one person.',
   },
   {
     id: 'scope',

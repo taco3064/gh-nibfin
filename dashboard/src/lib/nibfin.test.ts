@@ -17,7 +17,7 @@ import {
   withNibfinHost,
   workerLight,
 } from '@/lib/nibfin'
-import { landingView, noRunner } from '@/lib/shell'
+import { landingView, noStation } from '@/lib/shell'
 import type { HostJob, HostReport, NibfinHostReport, NibfinReport, PersonView, WorkerRecord } from '@/lib/status'
 
 const job = (over: Partial<HostJob> = {}): HostJob => ({
@@ -65,9 +65,9 @@ const record = (over: Partial<WorkerRecord> = {}): WorkerRecord => ({
 describe('waitingWords', () => {
   it('says each reason in words', () => {
     expect(waitingWords('EARLIER_JOB')).toBe('waits for an earlier job of the same Issue or commit')
-    expect(waitingWords('NO_HOST')).toBe('waits for a host that may run it to connect')
-    expect(waitingWords('NO_FREE_SLOT')).toBe('waits for a free slot on a connected host')
-    expect(waitingWords('HOST_OFFLINE')).toBe('waits for this host to come back, or to be taken back after the offline limit')
+    expect(waitingWords('NO_HOST')).toBe('waits for a station that may run it to connect')
+    expect(waitingWords('NO_FREE_SLOT')).toBe('waits for a free job on a connected station')
+    expect(waitingWords('HOST_OFFLINE')).toBe('waits for this station to come back, or to be taken back after the offline limit')
     expect(waitingWords('NEXT_EVENT')).toBe('starts with the next event the Worker handles')
   })
 
@@ -110,7 +110,7 @@ describe('localRunners and the onboarding choice', () => {
 
   it('counts a present host', () => {
     expect(localRunners(view(worker(), nibfinHost()))).toEqual({ kind: 'slots', total: 2, online: 2, busy: 1 })
-    expect(noRunner(view(worker(), nibfinHost()))).toBe(false)
+    expect(noStation(view(worker(), nibfinHost()))).toBe(false)
     expect(landingView(view(worker(), nibfinHost()))).toBe('person')
   })
 
@@ -118,16 +118,16 @@ describe('localRunners and the onboarding choice', () => {
     const absent = view(worker({ source: 'gist', host: 'absent' }))
     expect(localRunners(absent)).toEqual({ kind: 'absent' })
     expect(noLocalRunner(absent)).toBe(true)
-    expect(landingView(absent)).toBe('runner')
+    expect(landingView(absent)).toBe('station')
     const empty = view(worker(), nibfinHost({ slots: [] }))
-    expect(noRunner(empty)).toBe(true)
-    expect(noRunner(view(worker(), nibfinHost({ installed: false })))).toBe(true)
+    expect(noStation(empty)).toBe(true)
+    expect(noStation(view(worker(), nibfinHost({ installed: false })))).toBe(true)
   })
 
   it('never onboards an unknown host', () => {
     const stopped = view(worker({ source: 'gist', host: 'unknown', hostError: { code: 'machine_stopped', message: 'stopped' } }))
     expect(localRunners(stopped)).toEqual({ kind: 'unknown', error: { code: 'machine_stopped', message: 'stopped' } })
-    expect(noRunner(stopped)).toBe(false)
+    expect(noStation(stopped)).toBe(false)
     expect(landingView(stopped)).toBe('person')
     expect(localRunners(view(worker(), nibfinHost({ installed: null, error: { code: 'podman_failed', message: 'x' } })))).toMatchObject({ kind: 'unknown' })
   })
@@ -204,7 +204,7 @@ describe('the health lights', () => {
     expect(imageLight(v, { ref: 'img@sha256:b' }).tone).toBe('warning')
     expect(imageLight(v, {}).label).toBe('Latest not read')
     expect(imageLight({ nibfin: worker(), host: host(nibfinHost({ image: undefined })) }, { ref: 'x' }).label).toBe('Unknown')
-    expect(imageLight({ nibfin: worker({ host: 'absent' }), host: host() }, { ref: 'x' }).label).toBe('No local host')
+    expect(imageLight({ nibfin: worker({ host: 'absent' }), host: host() }, { ref: 'x' }).label).toBe('No local station')
     const unknown = imageLight({ nibfin: worker({ host: 'unknown', hostError: { code: 'machine_stopped', message: 'm' } }), host: host() }, { ref: 'x' })
     expect(unknown).toMatchObject({ tone: 'warning', detail: 'machine_stopped: m' })
     expect(imageLight({ nibfin: worker({ host: 'unknown' }), host: host() }, {}).detail).toBeUndefined()

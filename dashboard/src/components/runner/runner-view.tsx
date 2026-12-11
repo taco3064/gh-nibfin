@@ -9,7 +9,7 @@ import { commandByApi } from '@/lib/commands'
 import { providerTitle } from '@/lib/login'
 import type { Command, Values } from '@/lib/operation'
 import { providerPreset } from '@/lib/runner'
-import { noRunner } from '@/lib/shell'
+import { noStation } from '@/lib/shell'
 import type { HostReport, PersonView } from '@/lib/status'
 
 import { useCommands, type CommandsState } from './use-commands'
@@ -17,11 +17,11 @@ import { WorkerSections, type Opener } from './worker-sections'
 
 const code = 'rounded-sm bg-[var(--nf-code-bg)] px-1.5 py-0.5 font-mono text-[0.85em] break-words text-[var(--nf-code)]'
 
-// RunnerView shows this host's runner state from nibfin-host and the Nibfin
-// Worker (WorkerSections). It opens runner add, runner remove, login, setup,
-// upgrade and the Worker's host commands in the operation dialog. onFinished reads the status again
+// StationView shows this machine's station state from nibfin-host and the Nibfin
+// Worker (WorkerSections). It opens station add, station remove, login, setup,
+// upgrade and the Worker's station commands in the operation dialog. onFinished reads the status again
 // after a dialog that applied something.
-export function RunnerView({ data, onFinished }: { data: PersonView; onFinished?: () => void }) {
+export function StationView({ data, onFinished }: { data: PersonView; onFinished?: () => void }) {
   const commands = useCommands()
   const [open, setOpen] = useState<{ command: Command; initial: Values } | null>(null)
 
@@ -33,17 +33,17 @@ export function RunnerView({ data, onFinished }: { data: PersonView; onFinished?
         }
       : undefined
   const has = (api: string) => commands.state === 'loaded' && commandByApi(commands.commands, api) !== undefined
-  // Without a Runner the guide leads; the host and the providers still
+  // Without a station the guide leads; the host and the providers still
   // show below it. A host that could not be read is not without one.
-  const none = noRunner(data)
+  const none = noStation(data)
 
   return (
     <>
       <CommandsNote commands={commands} />
       {none && (
-        <NoRunnerGuide
+        <NoStationGuide
           host={data.host}
-          open={has('runner-add') ? opener : undefined}
+          open={has('station-add') ? opener : undefined}
           setup={has('setup') ? opener : undefined}
         />
       )}
@@ -109,22 +109,22 @@ function SetupCard({ open }: { open?: Opener }) {
   )
 }
 
-// NoRunnerGuide guides setup, runner add and init when this host has no
-// Runner yet (Proposal R9.18); Set up… opens setup and Add Runners… opens
-// runner add per provider.
-function NoRunnerGuide({ host, open, setup }: { host: HostReport; open?: Opener; setup?: Opener }) {
+// NoStationGuide guides setup, station add and init when this machine has no
+// station yet (Proposal R9.18); Set up… opens setup and Add jobs… opens
+// station add per provider.
+function NoStationGuide({ host, open, setup }: { host: HostReport; open?: Opener; setup?: Opener }) {
   const providers = (host.providers ?? []).map((p) => p.provider)
   const list = providers.length > 0 ? providers : ['claude', 'codex']
   return (
-    <Card className="border-border-subtle" data-guide="no-runner">
+    <Card className="border-border-subtle" data-guide="no-station">
       <CardHeader>
         <CardTitle>
           <h2 className="flex items-center gap-2 text-base">
             <Server aria-hidden="true" className="size-5 shrink-0" />
-            This host has no Runner yet
+            This machine has no station yet
           </h2>
         </CardTitle>
-        <CardDescription>Nibfin runs its work on Runners on this host. Set them up in three steps.</CardDescription>
+        <CardDescription>Nibfin runs its work on your station on this machine. Set it up in three steps.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <ol className="flex flex-col gap-4">
@@ -144,16 +144,16 @@ function NoRunnerGuide({ host, open, setup }: { host: HostReport; open?: Opener;
           </Step>
           <Step n={2}>
             <p>
-              Run <code className={code}>gh nibfin runner add &lt;claude|codex&gt;</code> to add Runners to this
-              host&apos;s nibfin-host.
+              Run <code className={code}>gh nibfin station add &lt;claude|codex&gt;</code> to add concurrent jobs to
+              this machine&apos;s station.
             </p>
-            <p className="text-sm text-muted-foreground">The first run installs nibfin-host and registers this host with the Nibfin Worker.</p>
+            <p className="text-sm text-muted-foreground">The first run installs nibfin-host and registers this station with the Nibfin Worker.</p>
             {open && (
               <div className="flex flex-wrap gap-2 pt-1">
                 {list.map((p) => (
-                  <Button key={p} variant="outline" size="sm" onClick={() => open('runner-add', p)} data-open="runner-add" data-provider-open={p}>
+                  <Button key={p} variant="outline" size="sm" onClick={() => open('station-add', p)} data-open="station-add" data-provider-open={p}>
                     <Plus aria-hidden="true" />
-                    Add {providerTitle(p)} Runners…
+                    Add {providerTitle(p)} jobs…
                   </Button>
                 ))}
               </div>

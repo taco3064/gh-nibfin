@@ -94,9 +94,9 @@ describe('WorkerSections', () => {
     expect(html).toContain('href="https://github.com/acme/web/issues/43"')
     expect(html).toContain('laptop · offline')
     expect(html).toContain('desktop · online')
-    expect(html).toContain('Waits for this host to come back, or to be taken back after the offline limit')
+    expect(html).toContain('Waits for this station to come back, or to be taken back after the offline limit')
     expect(html).toContain('acme/web@0123456789ab<')
-    expect(html).toContain('Waits for a host that may run it to connect')
+    expect(html).toContain('Waits for a station that may run it to connect')
     expect(html).toContain('>LATER_CODE<')
     expect(html.indexOf('issues/43')).toBeLessThan(html.indexOf('issues/44'))
     expect(html).toContain('data-note="worker-diagnostic"')
@@ -142,12 +142,12 @@ describe('WorkerSections', () => {
     expect(html).toContain('host_missing')
   })
 
-  it('shows an absent host without Runners and says why the records are missing', () => {
-    const n: NibfinReport = { path: 'worker', source: 'gist', host: 'absent', note: 'this machine has no nibfin-host yet; run gh nibfin runner add to see the job records, the queued and running jobs and the Worker\'s diagnostics', workers: [] }
+  it('shows an absent station without jobs and says why the records are missing', () => {
+    const n: NibfinReport = { path: 'worker', source: 'gist', host: 'absent', note: 'this machine has no nibfin-host yet; run gh nibfin station add to see the job records, the queued and running jobs and the Worker\'s diagnostics', workers: [] }
     const html = render(view(n, { installed: false, slots: [], jobs: [] }))
     expect(html).toContain('Not on this host')
-    expect(html).toContain('No Runners of claude on this host.')
-    expect(html).toContain('runner add')
+    expect(html).toContain('No claude jobs on this machine.')
+    expect(html).toContain('station add')
   })
 
   it('shows a stopped service and a refused key', () => {
@@ -208,13 +208,13 @@ describe('verification slots', () => {
   const queue = hostWorker.workers![0].queue!
   const reported: NibfinReport = { ...hostWorker, workers: [{ ...hostWorker.workers![0], queue: { ...queue, verification: { total: 5, busy: 3 } } }] }
 
-  it('shows them apart from Runners, with busy of total', () => {
+  it('shows them apart from the providers jobs, with busy of total', () => {
     const html = render(view(reported, { ...nh, verification: { total: 2, busy: 1 } }))
     expect(html).toContain('data-card="verification"')
     expect(html).toContain('1 busy of 2')
-    expect(html).toContain('Verification slots busy')
+    expect(html).toContain('Verification jobs busy')
     expect(html).toContain('3 of 5')
-    // The Runner cards stay the providers' slots only.
+    // The job cards stay the providers' own only.
     expect(html.match(/data-slot-card=/g)).toHaveLength(2)
     const card = html.slice(html.indexOf('data-card="verification"'), html.indexOf('data-card="worker"'))
     expect(card).not.toContain('Runner')
@@ -250,13 +250,13 @@ function press(build: (open: Opener) => ReactNode): unknown[] {
 
 describe('WorkerSections host commands', () => {
   const worker = hostWorker.workers![0]!
-  const apis = ['host-code', 'host-list', 'host-revoke']
+  const apis = ['station-code', 'station-list', 'station-revoke']
   const html = (v: PersonView, listed: string[]) => renderToStaticMarkup(<WorkerSections data={v} has={(a) => listed.includes(a)} open={() => {}} />)
 
   it('offers the three commands on a Worker card only when the schema lists them', () => {
     const all = html(view(hostWorker, nh), apis)
     for (const api of apis) expect(all).toContain(`data-open="${api}"`)
-    const none = html(view(hostWorker, nh), ['runner-add'])
+    const none = html(view(hostWorker, nh), ['station-add'])
     expect(none).not.toContain('data-slot="host-commands"')
     for (const api of apis) expect(none).not.toContain(`data-open="${api}"`)
   })
@@ -268,9 +268,9 @@ describe('WorkerSections host commands', () => {
   })
 
   it('offers to host an installation, without a provider, only with an installed nibfin-host', () => {
-    expect(html(view(hostWorker, nh), ['runner-add'])).toContain('data-slot="host-installation"')
-    expect(html(view(hostWorker), ['runner-add'])).not.toContain('data-slot="host-installation"')
+    expect(html(view(hostWorker, nh), ['station-add'])).toContain('data-slot="host-installation"')
+    expect(html(view(hostWorker), ['station-add'])).not.toContain('data-slot="host-installation"')
     expect(html(view(hostWorker, nh), apis)).not.toContain('data-slot="host-installation"')
-    expect(press((open) => NibfinHostState({ nh, open }))).toEqual([['runner-add', {}]])
+    expect(press((open) => NibfinHostState({ nh, open }))).toEqual([['station-add', {}]])
   })
 })

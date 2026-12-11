@@ -78,7 +78,7 @@ export const gistSource = (host: 'absent' | 'unknown') => ({
   ...(host === 'unknown' ? { hostError: stopped } : {}),
   note:
     host === 'absent'
-      ? "this machine has no station yet; run gh nibfin runner add to see the job records, the queued and running jobs and the Worker's diagnostics"
+      ? "this machine has no station yet; run gh nibfin station add to see the job records, the queued and running jobs and the Worker's diagnostics"
       : `this machine's nibfin-host could not be read: ${stopped.message}; the Nibfin job records and queue details need it`,
   build,
   workers: [

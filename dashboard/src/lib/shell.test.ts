@@ -16,9 +16,9 @@ const view = (host: HostState, nh?: NibfinHostReport): PersonView => ({
 })
 
 describe('landingView', () => {
-  it('opens the runner view without nibfin-host or without a slot', () => {
-    expect(landingView(view('absent'))).toBe('runner')
-    expect(landingView(view('present', nibfinHost(0)))).toBe('runner')
+  it('opens the station view without nibfin-host or without a job', () => {
+    expect(landingView(view('absent'))).toBe('station')
+    expect(landingView(view('present', nibfinHost(0)))).toBe('station')
   })
   it('opens the person view with a slot, or when the host could not be read', () => {
     expect(landingView(view('present', nibfinHost(1)))).toBe('person')

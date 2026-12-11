@@ -31,12 +31,12 @@ const view = (host: HostState, nh?: NibfinHostReport): PersonData => ({
   nibfinRepos: [],
 })
 
-const render = (data: PersonData) => renderToStaticMarkup(<PersonView data={data} onChanged={() => {}} onShowRunners={() => {}} />)
+const render = (data: PersonData) => renderToStaticMarkup(<PersonView data={data} onChanged={() => {}} onShowStation={() => {}} />)
 
 describe('PersonView', () => {
   it('counts this host nibfin-host slots and memory, and lists each repository with its Issues', () => {
     const html = render(view('present', nibfinHost))
-    expect(html).toContain('data-slot="runner-counts"')
+    expect(html).toContain('data-slot="station-counts"')
     expect(html).toContain('data-slot="memory-used"')
     expect(html).toContain('6.0 GiB')
     expect(html).toContain('data-repo="acme/web"')
@@ -44,16 +44,16 @@ describe('PersonView', () => {
     expect(html).not.toContain('data-image=')
   })
 
-  it('offers the Runners view without nibfin-host', () => {
+  it('offers the Station view without nibfin-host', () => {
     const html = render(view('absent'))
-    expect(html).toContain('data-state="no-runner"')
-    expect(html).toContain('data-action="show-runners"')
+    expect(html).toContain('data-state="no-station"')
+    expect(html).toContain('data-action="show-station"')
   })
 
-  it('never calls a host that could not be read one without a Runner', () => {
+  it('never calls a host that could not be read one without a station', () => {
     const html = render(view('unknown'))
     expect(html).toContain('data-state="unknown"')
     expect(html).toContain('machine_stopped')
-    expect(html).not.toContain('data-state="no-runner"')
+    expect(html).not.toContain('data-state="no-station"')
   })
 })

@@ -70,7 +70,7 @@ export function parseLive(body: unknown): Omit<LiveRunners, 'error'> {
 export function configMissing(url: string | undefined): ApiError {
   return url
     ? { code: 'config_missing', message: 'NIBFIN_WORKER_URL is not a Nibfin Worker URL (https://nibfin-<owner id>.<subdomain>.workers.dev)' }
-    : { code: 'config_missing', message: 'NIBFIN_WORKER_URL is not set, so the Runner capacity is not read' }
+    : { code: 'config_missing', message: 'NIBFIN_WORKER_URL is not set, so the station capacity is not read' }
 }
 
 // ownerReader reads GET <url>/live with fetcher: no credential, no

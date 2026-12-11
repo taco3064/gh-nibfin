@@ -8,7 +8,7 @@ import { ConnectionCard } from '@/components/shell/connection-card'
 import { FreshnessIndicator } from '@/components/shell/freshness-indicator'
 import { LiveBadge, LiveNotes, RefreshOnlyBadge } from '@/components/shell/live-status'
 import { Note } from '@/components/shell/note'
-import { RunnerView } from '@/components/runner/runner-view'
+import { StationView } from '@/components/runner/runner-view'
 import { ThemeControl } from '@/components/theme-control'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -20,7 +20,7 @@ import type { PersonView as PersonData } from '@/lib/status'
 import { useRepoStatus, type RepoStatus } from '@/lib/use-repo-status'
 import { useStatus, type Status } from '@/lib/use-status'
 
-const viewIcons: Record<View, LucideIcon> = { person: UserRound, repo: FolderGit2, runner: Server }
+const viewIcons: Record<View, LucideIcon> = { person: UserRound, repo: FolderGit2, station: Server }
 
 export function App() {
   const status = useStatus()
@@ -90,13 +90,13 @@ export function App() {
         </div>
       </header>
       <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4 px-4 py-6 sm:px-6 sm:py-8">
-        {connected ? <Shell status={status} repoStatus={repoStatus} onShowRunners={() => setPicked('runner')} /> : <ConnectionCard connection={status.connection} />}
+        {connected ? <Shell status={status} repoStatus={repoStatus} onShowStation={() => setPicked('station')} /> : <ConnectionCard connection={status.connection} />}
       </main>
     </Tabs>
   )
 }
 
-function Shell({ status, repoStatus, onShowRunners }: { status: Status; repoStatus: RepoStatus; onShowRunners: () => void }) {
+function Shell({ status, repoStatus, onShowStation }: { status: Status; repoStatus: RepoStatus; onShowStation: () => void }) {
   const { data, readError } = status
   return (
     <>
@@ -128,7 +128,7 @@ function Shell({ status, repoStatus, onShowRunners }: { status: Status; repoStat
                 loading={status.loading}
                 onChanged={status.onChanged}
                 refresh={status.refresh}
-                onShowRunners={onShowRunners}
+                onShowStation={onShowStation}
               />
             </LoadingContext>
           ) : (
@@ -146,22 +146,22 @@ function ViewContent({
   loading,
   onChanged,
   refresh,
-  onShowRunners,
+  onShowStation,
 }: {
   view: Exclude<View, 'repo'>
   data: PersonData
   loading: Loading
   onChanged: Status['onChanged']
   refresh: Status['refresh']
-  onShowRunners: () => void
+  onShowStation: () => void
 }) {
   switch (view) {
     case 'person':
-      return <PersonView data={data} onChanged={onChanged} onShowRunners={onShowRunners} />
-    case 'runner':
-      // The Runners view is the host's; it waits for the host read.
+      return <PersonView data={data} onChanged={onChanged} onShowStation={onShowStation} />
+    case 'station':
+      // The Station view is the host's; it waits for the host read.
       if (loading.has('host')) return <NoData reading label="Reading the host…" />
-      return <RunnerView data={data} onFinished={refresh} />
+      return <StationView data={data} onFinished={refresh} />
   }
 }
 

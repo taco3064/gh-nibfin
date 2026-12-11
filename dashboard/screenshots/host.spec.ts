@@ -6,8 +6,8 @@ import { workerView } from './person-fixtures'
 import { workerRepoView } from './repo-fixtures'
 import { expectClean, expectGutter, expectNonce, fulfillPlanStream, prepare, shot, storageKey, widths } from './support'
 
-// Screenshots and checks of hosting in the Runner view: the Worker card's
-// registration code, host list and revoke commands, and connecting this
+// Screenshots and checks of hosting in the Station view: the Worker card's
+// registration code, station list and revoke commands, and connecting this
 // host to another installation. The command schema is the CLI's own reference;
 // every other API answer is a fictional mock.
 
@@ -38,14 +38,14 @@ async function open(page: Page, width: number, theme: (typeof themes)[number]) {
   await page.route('**/api/commands/*/plan/stream', (route) => {
     const api = new URL(route.request().url()).pathname.split('/')[3]
     plans.push([api, route.request().postDataJSON()])
-    if (api === 'host-list') {
+    if (api === 'station-list') {
       const steps = hosts.map(([id]) => ({ id: `host:${id}`, action: 'read host', target: id, noChange: false, afterStart: false }))
       return fulfillPlanStream(route, {
-        plan: { operation: 'host list', steps, confirm: false, readOnly: true },
+        plan: { operation: 'station list', steps, confirm: false, readOnly: true },
         result: { items: hosts.map(([id, state]) => check(`host:${id}`, 'read host', id, state)), notes: [] },
       })
     }
-    return fulfillPlanStream(route, { id: 'PLANCODE', plan: { operation: 'host code', steps: [step], confirm: true, readOnly: false } })
+    return fulfillPlanStream(route, { id: 'PLANCODE', plan: { operation: 'station code', steps: [step], confirm: true, readOnly: false } })
   })
   await page.route('**/api/plans/PLANCODE/apply', (route) =>
     route.fulfill({
@@ -56,7 +56,7 @@ async function open(page: Page, width: number, theme: (typeof themes)[number]) {
           event: 'result',
           result: {
             items: [check('host-code', step.action, workerURL, `created, expires ${expires}`)],
-            notes: [`Registration code (one-time, expires ${expires}): ${code}`, `On the hosting operator's host: gh nibfin runner add --code ${code}`],
+            notes: [`Registration code (one-time, expires ${expires}): ${code}`, `On the hosting operator's host: gh nibfin station add --code ${code}`],
           },
         }) + '\n',
     }),
@@ -64,14 +64,14 @@ async function open(page: Page, width: number, theme: (typeof themes)[number]) {
   const res = await page.goto('/#proof=SCREENSHOT')
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
   await expectNonce(page, res)
-  await page.getByRole('tablist', { name: 'Views' }).getByRole('tab', { name: 'Runners' }).click()
+  await page.getByRole('tablist', { name: 'Views' }).getByRole('tab', { name: 'Station' }).click()
   await page.evaluate(() => document.fonts.ready.then(() => undefined))
   return { w, plans }
 }
 
 for (const width of widths) {
   for (const theme of themes) {
-    test(`hosting from the Runner view at ${width}px, ${theme}`, async ({ page }) => {
+    test(`hosting from the Station view at ${width}px, ${theme}`, async ({ page }) => {
       const { w, plans } = await open(page, width, theme)
       const sfx = `${theme}-${width}`
       const card = page.locator('[data-card=worker]')
@@ -92,15 +92,15 @@ for (const width of widths) {
       await shot(page, `host-code-result-${sfx}`, false)
       await page.keyboard.press('Escape')
 
-      await card.getByRole('button', { name: 'Hosts…' }).click()
+      await card.getByRole('button', { name: 'Stations…' }).click()
       await dialog.getByRole('button', { name: 'Preview' }).click()
       await expect(dialog.locator('li[data-item]')).toHaveCount(2)
       await expectGutter(page)
       await shot(page, `host-list-${sfx}`, false)
       await page.keyboard.press('Escape')
 
-      await card.getByRole('button', { name: 'Revoke host…' }).click()
-      await expect(dialog.getByLabel(/host/).first()).toBeEditable()
+      await card.getByRole('button', { name: 'Revoke station…' }).click()
+      await expect(dialog.getByLabel(/station/).first()).toBeEditable()
       await expectGutter(page)
       await shot(page, `host-revoke-form-${sfx}`, false)
       await page.keyboard.press('Escape')
@@ -110,8 +110,8 @@ for (const width of widths) {
       await expectGutter(page)
       await shot(page, `host-installation-form-${sfx}`, false)
       expect(plans).toEqual([
-        ['host-code', { org: 'acme' }],
-        ['host-list', { org: 'acme' }],
+        ['station-code', { org: 'acme' }],
+        ['station-list', { org: 'acme' }],
       ])
       await expectClean(w)
     })

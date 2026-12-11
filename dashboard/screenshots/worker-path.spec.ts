@@ -44,13 +44,13 @@ for (const theme of themes) {
       const w = await open(page, width, theme, present())
       // The person view opens: this host has Runners.
       await expect(page.locator('[data-view=person]')).toBeVisible()
-      await expect(page.locator('[data-tile=runners] [data-slot=runner-counts]')).toContainText('3 online')
+      await expect(page.locator('[data-tile=station] [data-slot=station-counts]')).toContainText('3 jobs online')
       await expectGutter(page)
       await shot(page, `worker-person-${width}-${theme}`)
 
       // The busy slot reads its Issue from the repository.
       w.repoStatus = { 'github.com/acme/app': { result: workerRepoView() } }
-      await tab(page, 'Runners').click()
+      await tab(page, 'Station').click()
       await expect(page.locator('[data-slot-card="claude-1"]')).toHaveAttribute('data-state', 'busy')
       await expect(page.locator('[data-card=timeline] [data-lane]')).toHaveCount(2)
       await expect(page.locator('[data-card=verification]')).toContainText('1 busy of 2')
@@ -58,7 +58,7 @@ for (const theme of themes) {
       const jobs = page.locator('[data-card=worker] [data-queue-job]')
       await expect(jobs).toHaveCount(5)
       await expect(jobs.nth(1)).toContainText('old-workstation-in-the-meeting-room · offline')
-      await expect(jobs.nth(1)).toContainText('Waits for this host to come back')
+      await expect(jobs.nth(1)).toContainText('Waits for this station to come back')
       await expect(jobs.nth(4)).toContainText('A_REASON_FROM_A_LATER_WORKER')
       await expect(page.locator('[data-card=worker] [data-note=worker-diagnostic]')).toContainText('The default of 60 minutes applies.')
       await expect(page.locator('[data-card=worker] button')).toHaveCount(0)
@@ -79,10 +79,10 @@ for (const theme of themes) {
       const w = await open(page, width, theme, unknown())
       // An unknown host is not "no Runner": the person view opens.
       await expect(page.locator('[data-view=person]')).toBeVisible()
-      await expect(page.locator('[data-tile=runners] [data-state=unknown]')).toContainText('machine_stopped')
-      await tab(page, 'Runners').click()
+      await expect(page.locator('[data-tile=station] [data-state=unknown]')).toContainText('machine_stopped')
+      await tab(page, 'Station').click()
       await expect(page.locator('[data-note=host-unknown]')).toBeVisible()
-      await expect(page.locator('[data-guide=no-runner]')).toHaveCount(0)
+      await expect(page.locator('[data-guide=no-station]')).toHaveCount(0)
       await expect(page.locator('[data-slot-card]')).toHaveCount(0)
       await expectGutter(page)
       await shot(page, `worker-runner-unknown-${width}-${theme}`)
@@ -91,9 +91,9 @@ for (const theme of themes) {
 
     test(`nibfin-host, no nibfin-host here, ${width}px ${theme}`, async ({ page }) => {
       const w = await open(page, width, theme, absent())
-      // No Runner here: the Runner view opens with setup, runner add, init.
-      await expect(page.locator('[data-guide=no-runner]')).toBeVisible()
-      await expect(page.locator('[data-guide=no-runner] li')).toHaveCount(3)
+      // No Runner here: the Runner view opens with setup, station add, init.
+      await expect(page.locator('[data-guide=no-station]')).toBeVisible()
+      await expect(page.locator('[data-guide=no-station] li')).toHaveCount(3)
       await expect(page.locator('[data-note=records-error]')).toBeVisible()
       await expectGutter(page)
       await shot(page, `worker-runner-absent-${width}-${theme}`)

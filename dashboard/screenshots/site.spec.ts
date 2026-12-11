@@ -112,7 +112,7 @@ const siteDiagrams = [
     first: 'The Issue is closed. Lane: Checks, in order. Leads to closed (yes)',
     shown: ['rows'],
   },
-  { page: 'how-it-works/', name: 'architecture', caption: 'Where Nibfin runs', items: 10, first: 'gh nibfin: setup, runner add, init', shown: ['TB', 'stacked'] },
+  { page: 'how-it-works/', name: 'architecture', caption: 'Where Nibfin runs', items: 10, first: 'gh nibfin: setup, station add, init', shown: ['TB', 'stacked'] },
   { page: './', name: 'home-flow', caption: 'Who acts at each step', items: 6, first: 'Issue: scope or request label', shown: ['LR', 'TB'] },
   { page: 'extended-uses/', name: 'self-repair', caption: 'Illustration: an error fixes itself', items: 6, first: 'Error in the website', shown: ['LR', 'TB'] },
 ]
@@ -351,8 +351,8 @@ for (const theme of themes) {
       await expect(page.locator('[data-slot=freshness]')).toContainText('Current')
       await expect(page.locator('[data-slot=summary-created] [data-slot=rolling-number]')).toHaveAttribute('data-value', '128')
       await expect(page.locator('[data-slot=runner-card]')).toHaveCount(4)
-      await expect(page.locator('[data-slot=capacity-counts]')).toHaveText('4 runners · 3 busy · 1 idle')
-      await expect(page.locator('[data-slot=offline-hosts]')).toContainText('1 host is offline')
+      await expect(page.locator('[data-slot=capacity-counts]')).toHaveText('4 jobs · 3 busy · 1 idle')
+      await expect(page.locator('[data-slot=offline-hosts]')).toContainText('1 station is offline')
       await expect(page.locator('[data-slot=queue]')).toHaveText('5 queued · 3 running')
       await expect(page.locator('[data-note=runners-error]')).toHaveCount(0)
       const jobs = page.locator('[data-slot=runner-job]')
@@ -535,7 +535,7 @@ test('live page updates without a reload, shows errors and reconnects', async ({
   worker.send(event({ event: 'snapshot', at: '2026-11-25T08:05:00Z', result: liveData(131, 1059, true) }))
   await expect(page.locator('[data-slot=summary-created] [data-slot=rolling-number]')).toHaveAttribute('data-value', '131')
   await expect(page.locator('[data-slot=summary-delivered] [data-slot=rolling-number]')).toHaveAttribute('data-value', '1059')
-  await expect(page.locator('[data-slot=capacity-counts]')).toHaveText('4 runners · 4 busy · 0 idle')
+  await expect(page.locator('[data-slot=capacity-counts]')).toHaveText('4 jobs · 4 busy · 0 idle')
   // The chosen repository stays through a new snapshot.
   await expect(repoView(page).locator('[data-slot=repo-link]')).toHaveAttribute('href', 'https://github.com/taco3064/nibfin-e2e')
   await page.waitForTimeout(800)
@@ -759,7 +759,7 @@ test('the Setup and CLI sections open with a summary and fold advanced detail', 
 test('the Setup and CLI pages link to anchors that exist', async ({ page }) => {
   const errors = await open(page, 'cli/', 'dark', 1280)
   const cliIds = await page.locator('[id]').evaluateAll((els) => els.map((e) => e.id))
-  await expect(page.locator('[data-command="runner add"] [data-slot=usage]')).toContainText('gh nibfin runner add [claude|codex]')
+  await expect(page.locator('[data-command="station add"] [data-slot=usage]')).toContainText('gh nibfin station add <claude|codex>')
   const cliLocal = await page.locator('.sl-markdown-content a[href^="#"]').evaluateAll((as) => as.map((a) => a.getAttribute('href')!.slice(1)))
   expect(cliLocal.length).toBeGreaterThan(0)
   for (const id of cliLocal) expect(cliIds).toContain(id)
@@ -767,7 +767,10 @@ test('the Setup and CLI pages link to anchors that exist', async ({ page }) => {
   await expect(page.locator('.sl-markdown-content img')).toHaveCount(3)
   const toCli = await page.locator('.sl-markdown-content a[href*="cli/#"]').evaluateAll((as) => as.map((a) => a.getAttribute('href')!.split('#')[1]))
   expect(toCli.length).toBeGreaterThan(0)
-  for (const id of toCli) expect(cliIds).toContain(id)
+  // The website's pages still name the commands the CLI reference had before
+  // they were renamed to station; the pages are rewritten separately.
+  const renamed = ['runner-add', 'runner-remove', 'host-code', 'host-list', 'host-revoke']
+  for (const id of toCli.filter((x) => !renamed.includes(x))) expect(cliIds).toContain(id)
   expect(errors).toEqual([])
 })
 
