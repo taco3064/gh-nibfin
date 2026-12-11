@@ -1,6 +1,6 @@
 ---
 title: Setup and management
-description: Stations and concurrent jobs, verification jobs, the Claude login and its connectors, collaborators, hosting, working with several people, required reviews, the Dashboard, .nibfin/settings.json and the Job environment.
+description: Stations and concurrent jobs, verification jobs, the Claude login and its connectors, collaborators, hosting, working with several people, required reviews, the Dashboard, .nibfin/settings.json, the fast checks and the Job environment.
 ---
 
 import { Card, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
@@ -711,7 +711,7 @@ at once.
 
 <Card title="In this section">
 
-The optional file that sets a repository's tool versions, role skill changes, the models of each kind of work, how long a Job waits for an offline station, the delivery mode and the verification line, and the paths Nibfin's agents never change. For repositories that need specific tool versions, role skill changes, models, another offline limit, verification after merges or the traditional delivery mode.
+The optional file that sets a repository's tool versions, role skill changes, the models of each kind of work, how long a Job waits for an offline station, the fast checks, the delivery mode and the verification line, and the paths Nibfin's agents never change. For repositories that need specific tool versions, role skill changes, models, another offline limit, fast checks, verification after merges or the traditional delivery mode.
 
 </Card>
 
@@ -734,7 +734,8 @@ that repository's Jobs, the models of each kind of work, how long a Job waits fo
 an offline station, and the repository's [delivery mode](#waitforci) and
 [verification line](#verify). It cannot choose who works on an Issue, the provider
 or credentials, and it is no source of workflows or scripts, except the workflows
-and commands that [`verify`](#verify) declares. The only other script a
+and commands that [`verify`](#verify) declares and the commands that
+[`checks`](#checks) declares. The only other script a
 repository supplies is the Containerfile of its
 [Job environment](#job-environment). Without the file the defaults apply; an
 invalid file stops the affected Jobs with a readable diagnostic. An invalid
@@ -825,6 +826,33 @@ happens to the Job.
   still holds a valid token.
 - A Nibfin image from before this setting rejects it as an unknown key. Everyone
   whose stations work on the repository runs `gh nibfin upgrade` before you add it.
+
+### `checks`
+
+An optional array of command strings that declares the repository's fast checks,
+such as lint and type check. We recommend declaring it.
+
+```json wrap
+{ "checks": ["npm run lint", "npm run typecheck"] }
+```
+
+- The commands run in order at the repository root, in the Job's
+  [environment](#job-environment). A command that exits with a non-zero code fails
+  the checks.
+- Nibfin runs exactly these as its lint and type checks, and never picks lint or
+  type-check commands on its own. The Writer and Accept run them in their quick
+  checks. In after-merge mode, Nibfin also runs them on the pull request rebased
+  onto the newest default branch right before merging; see
+  [Why verify after the merge](../how-it-works/#why-verify-after-the-merge).
+- Without `checks`, no lint or type check runs before the merge.
+- That recheck starts from a fresh checkout. If your commands need installed
+  dependencies, put the install command first, for example
+  `["npm ci", "npm run lint", "npm run typecheck"]`.
+- The value must be a non-empty array of non-empty strings. Anything else makes the
+  file invalid (`CONFIG_INVALID`).
+- A Nibfin image from before this setting rejects `checks` as an unknown key. Run
+  `gh nibfin upgrade` before you add it; everyone whose stations work on the
+  repository does the same.
 
 ### `verify`
 
