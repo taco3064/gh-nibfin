@@ -6,7 +6,7 @@ import "net/http"
 // Dashboard builds the command's input form from. The CLI builds it from its
 // own command tree, so the CLI definition is its only source.
 type Command struct {
-	// Path is the command's names below the root, such as "runner add".
+	// Path is the command's names below the root, such as "station add".
 	Path string `json:"path"`
 	// API is the command's name in POST /api/commands/<api>/plan; empty when
 	// the command has no API equivalent.

@@ -72,7 +72,7 @@ func hostAddFake(t *testing.T, f *fakeHost) *nfFake {
 	return n
 }
 
-func claudeAdd() Operation { return RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1}) }
+func claudeAdd() Operation { return StationAdd(StationAddParams{Provider: "claude", Jobs: 1}) }
 
 func TestRunnerAddHostSteps(t *testing.T) {
 	f := &fakeHost{vm: true, wsl: true, entry: winEntry()}
@@ -86,7 +86,7 @@ func TestRunnerAddHostSteps(t *testing.T) {
 	if !reflect.DeepEqual(got[:2], want) {
 		t.Fatalf("plan = %q", got)
 	}
-	if d := p.Changes()[0].Detail; !strings.Contains(d, "[wsl2] vmIdleTimeout=-1") || !strings.Contains(d, "takes effect after the next wsl --shutdown; runner add does not shut down the VM") {
+	if d := p.Changes()[0].Detail; !strings.Contains(d, "[wsl2] vmIdleTimeout=-1") || !strings.Contains(d, "takes effect after the next wsl --shutdown; station add does not shut down the VM") {
 		t.Errorf("wslconfig detail = %q", d)
 	}
 	if d := p.Changes()[1].Detail; !strings.Contains(d, "at logon and on resume from sleep") {
@@ -182,7 +182,7 @@ func TestRunnerRemoveTakesTheEntryWithTheLastSlot(t *testing.T) {
 	n := newNFFake(t, f)
 	useSide(t)
 	n.installed(t, `{"worker":"`+nfWorker+`","installation":10,"user":42,"name":"box","image":"`+nfImage+`","providers":{"claude":{"slots":1}}}`, nfImage)
-	p, err := RunnerRemove(RunnerRemoveParams{Provider: "claude"}).Plan(context.Background())
+	p, err := StationRemove(StationRemoveParams{Provider: "claude"}).Plan(context.Background())
 	if err != nil || !hasStep(p.Steps, actRemoveAutostart) {
 		t.Errorf("plan = %q, %v", steps(p), err)
 	}

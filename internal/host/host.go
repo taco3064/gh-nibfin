@@ -1,4 +1,4 @@
-// Package host runs Podman commands and fixed shell scripts where the Runners
+// Package host runs Podman commands and fixed shell scripts where the station
 // live: directly on the local Linux host, or as the default `podman machine`
 // VM's user (its rootless Podman) on Windows and macOS.
 package host
@@ -43,7 +43,7 @@ var (
 // never reaches Podman or the containers it starts.
 var tokenVars = []string{"GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"}
 
-// Host is where the Runners' Podman commands run.
+// Host is where the station's Podman commands run.
 type Host struct {
 	podman string
 	// Machine is the podman machine name; empty for the local Linux host.
@@ -67,7 +67,7 @@ func Detect(ctx context.Context) (*Host, error) {
 	switch goos {
 	case "linux", "windows", "darwin":
 	default:
-		return nil, errorf(ErrUnsupported, "gh nibfin runs Runners on Linux, Windows or macOS, not %s", goos)
+		return nil, errorf(ErrUnsupported, "gh nibfin runs stations on Linux, Windows or macOS, not %s", goos)
 	}
 	path, err := lookPath("podman")
 	if err != nil {
@@ -135,7 +135,7 @@ func (h *Host) Start(ctx context.Context) error {
 	return nil
 }
 
-// Podman returns a podman command that acts on the Runners' store. On a
+// Podman returns a podman command that acts on the station's store. On a
 // machine host it uses the machine's rootless connection, named exactly as
 // the machine, even when the default connection is the machine's root one.
 // The caller sets the child's stdin, stdout and stderr.
@@ -164,11 +164,11 @@ func (h *Host) Shell(ctx context.Context, script string, args ...string) *exec.C
 	return h.raw(ctx, "machine", "ssh", h.Machine, strings.Join(words, " "))
 }
 
-// Local reports whether the Runners live on this Linux host rather than in a
+// Local reports whether the station lives on this Linux host rather than in a
 // podman machine.
 func (h *Host) Local() bool { return h.Machine == "" }
 
-// WSL reports whether the Runners live in a WSL-based podman machine.
+// WSL reports whether the station lives in a WSL-based podman machine.
 func (h *Host) WSL() bool { return h.Machine != "" && strings.EqualFold(h.VMType, "wsl") }
 
 // Quote returns s as one POSIX shell word.

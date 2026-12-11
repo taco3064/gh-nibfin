@@ -96,7 +96,7 @@ type WorkerQueue struct {
 	Running     int `json:"running"`
 	HostsOnline int `json:"hostsOnline"`
 	HostsTotal  int `json:"hostsTotal"`
-	// Verification are the verification slots, apart from Runner slots;
+	// Verification are the verification slots, apart from the providers' slots;
 	// absent when the Worker reports none.
 	Verification *op.HostSlotCount `json:"verification,omitempty"`
 }
@@ -276,7 +276,7 @@ func route(ctx context.Context) *routing {
 // nibfin-host for the gh user, or it could not be read.
 func gistNote(state string, herr *op.Error) string {
 	if state == op.HostAbsent {
-		return "this machine has no station yet; run gh nibfin runner add to see the job records, the queued and running jobs and the Worker's diagnostics"
+		return "this machine has no station yet; run gh nibfin station add to see the job records, the queued and running jobs and the Worker's diagnostics"
 	}
 	return "this machine's nibfin-host could not be read: " + herr.Error() + "; the Nibfin job records and queue details need it"
 }
@@ -284,7 +284,7 @@ func gistNote(state string, herr *op.Error) string {
 // noRecords is why the gist source has no job records.
 func (rt *routing) noRecords() *op.Error {
 	if rt.report.Host == op.HostAbsent {
-		return op.AsError(op.Errorf(op.CodeHostMissing, "this machine has no station yet; run gh nibfin runner add"))
+		return op.AsError(op.Errorf(op.CodeHostMissing, "this machine has no station yet; run gh nibfin station add"))
 	}
 	code := op.CodeHostMissing
 	if rt.report.HostError != nil {
@@ -381,7 +381,7 @@ func readStatus(ctx context.Context, w nibfinWorker, wr WorkerReport, key string
 		wr.JobsError = op.AsError(op.Errorf(op.CodeWorkerError, "Nibfin Worker %s of installation %d listed %d job(s) or diagnostic(s) with fields that are not valid; they are left out", wr.URL, wr.Installation, st.InvalidItems))
 	}
 	if st.Invalid > 0 {
-		wr.StatusError = op.AsError(op.Errorf(op.CodeWorkerError, "Nibfin Worker %s of installation %d listed %d host(s) or record(s) with fields that are not valid; they are left out", wr.URL, wr.Installation, st.Invalid))
+		wr.StatusError = op.AsError(op.Errorf(op.CodeWorkerError, "Nibfin Worker %s of installation %d listed %d station(s) or record(s) with fields that are not valid; they are left out", wr.URL, wr.Installation, st.Invalid))
 	}
 	return wr
 }

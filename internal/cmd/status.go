@@ -87,7 +87,7 @@ func writeAutostart(w io.Writer, a op.AutostartReport) {
 	}
 	line := fmt.Sprintf("autostart: %s %q present", what, clean(a.Name))
 	if !a.Current {
-		line += " (outdated: run gh nibfin runner add)"
+		line += " (outdated: run gh nibfin station add)"
 	}
 	fmt.Fprintln(w, line)
 }

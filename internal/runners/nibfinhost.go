@@ -1,8 +1,8 @@
 package runners
 
 // This file is the host-side state of nibfin-host (nibfin-core src/host),
-// which runs the agent jobs of a GitHub user on this host. A Runner is one
-// agent slot in its settings.json (Proposal R5.79). Each GitHub user id U
+// which runs the agent jobs of a GitHub user on this host. A provider's slot is one
+// concurrent job of it in its settings.json. Each GitHub user id U
 // has its own instance, so the hosts of different users never replace each
 // other (R5.75):
 //
@@ -722,7 +722,7 @@ func Quadlet(q QuadletSpec) (string, error) {
 		install = ""
 	}
 	return "[Unit]\n" +
-		"Description=Nibfin host for GitHub user " + HostKey(q.User) + "\n" +
+		"Description=Nibfin station for GitHub user " + HostKey(q.User) + "\n" +
 		"After=podman.socket\n" +
 		"Requires=podman.socket\n\n" +
 		"[Container]\n" +

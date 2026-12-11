@@ -10,7 +10,7 @@ import "context"
 // read-back check.
 type Step struct {
 	// ID is unique within the plan and stable across plan, progress and
-	// read-back, such as runner:claude-2 or label:shaped.
+	// read-back, such as volume:nibfin-tools or label:shaped.
 	ID     string `json:"id"`
 	Action string `json:"action"`
 	Target string `json:"target"`
@@ -91,7 +91,7 @@ type Operation interface {
 }
 
 // ReadsBackAfterApplyError is an Operation whose Apply can fail for some of
-// its items while others were applied, such as runner remove. When
+// its items while others were applied, such as station remove. When
 // ReadBackAfterApplyError reports true after a failed Apply, Finish still
 // reads back, so the result shows what was applied and what remains.
 type ReadsBackAfterApplyError interface {
@@ -149,7 +149,7 @@ func Finish(ctx context.Context, o Operation, p Plan, confirmed bool) (Result, e
 	return o.ReadBack(ctx, p)
 }
 
-// DefaultRunnerAddCount is the number of Runners runner add adds when no
+// DefaultRunnerAddCount is the number of concurrent jobs station add adds when no
 // count is given, on the CLI and in the Dashboard API alike.
 const DefaultRunnerAddCount = 2
 

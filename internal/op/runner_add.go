@@ -10,45 +10,47 @@ import (
 	"github.com/taco3064/gh-nibfin/internal/runners"
 )
 
-// RunnerAddParams are the inputs of runner add. Terminal and Interact are
+// StationAddParams are the inputs of station add. Terminal and Interact are
 // handed to the provider login when it is needed; neither is serialised.
-type RunnerAddParams struct {
+type StationAddParams struct {
 	Provider string `json:"provider"`
-	Count    int    `json:"count"`
+	Jobs     int    `json:"jobs"`
 	// Code is <installation id>.<code>, the one-time host registration code
-	// an installation's admin made with host code. With it runner add adds no
-	// Runners: it connects this host's nibfin-host to that installation as a
-	// hosting connection. It is never part of a plan or an error.
+	// an installation's admin made with station code. With it station add makes
+	// sure the provider is on the station, adding Jobs only when the provider
+	// has none yet, and connects the station to that installation as a hosting
+	// connection. The code is never part of a plan or an error.
 	Code string `json:"code,omitempty"`
-	// VerificationSlots sets how many verification slots the host's
-	// nibfin-host has, apart from Runners; nil keeps the current count.
-	VerificationSlots *int       `json:"verificationSlots,omitempty"`
-	Terminal          *Terminal  `json:"-"`
-	Interact          Interactor `json:"-"`
+	// VerificationJobs sets how many verification jobs the host's
+	// nibfin-host runs at once, apart from the providers' jobs; nil keeps the
+	// current count.
+	VerificationJobs *int       `json:"verificationJobs,omitempty"`
+	Terminal         *Terminal  `json:"-"`
+	Interact         Interactor `json:"-"`
 }
 
 const (
-	actLinger     = "enable linger"
-	actAddRunners = "add runners"
+	actLinger  = "enable linger"
+	actAddJobs = "add jobs"
 
 	toolsVolume = "nibfin-tools"
-	// memoryPerRunnerGB is the VM memory one Runner slot is counted with
-	// in the memory advice.
-	memoryPerRunnerGB = 3
+	// memoryPerJobGB is the VM memory one concurrent job is counted with in
+	// the memory advice.
+	memoryPerJobGB = 3
 )
 
-// The runner-host scripts of runner add's host items. They are constants;
+// The scripts of station add's host items. They are constants;
 // only data travels as their arguments.
 const (
 	// lingerScript keeps the user's systemd manager running after logout.
 	lingerScript = `loginctl enable-linger`
 )
 
-// runnerAdd is the part of runner add that concerns the host and the
+// runnerAdd is the part of station add that concerns the host and the
 // provider login: the inputs, the .wslconfig key, the autostart entry and
 // the login. hostAdd embeds it.
 type runnerAdd struct {
-	p    RunnerAddParams
+	p    StationAddParams
 	prov provider
 	host runnerHost
 	// entry is the autostart entry as Plan read it.
@@ -63,16 +65,16 @@ type runnerAdd struct {
 func (a *runnerAdd) validate() error {
 	p, ok := lookupProvider(a.p.Provider)
 	if a.p.Provider == "" {
-		return Errorf(CodeInvalidArgument, "runner add needs a provider (claude or codex), or --code")
+		return Errorf(CodeInvalidArgument, "station add needs a provider (claude or codex)")
 	}
 	if !ok {
 		return Errorf(CodeInvalidArgument, "unknown provider %q; use claude or codex", a.p.Provider)
 	}
-	if a.p.Count < 1 {
-		return Errorf(CodeInvalidArgument, "count must be at least 1, got %d", a.p.Count)
+	if a.p.Jobs < 1 {
+		return Errorf(CodeInvalidArgument, "jobs must be at least 1, got %d", a.p.Jobs)
 	}
-	if v := a.p.VerificationSlots; v != nil && (*v < 0 || *v > runners.MaxSlots) {
-		return Errorf(CodeInvalidArgument, "verification slots must be from 0 to %d, got %d", runners.MaxSlots, *v)
+	if v := a.p.VerificationJobs; v != nil && (*v < 0 || *v > runners.MaxSlots) {
+		return Errorf(CodeInvalidArgument, "verification jobs must be from 0 to %d, got %d", runners.MaxSlots, *v)
 	}
 	a.prov = p
 	return nil
@@ -90,7 +92,7 @@ func (a *runnerAdd) detect(ctx context.Context) error {
 	return nil
 }
 
-// login is runner add's login of its provider. It is kept for the whole
+// login is station add's login of its provider. It is kept for the whole
 // operation, so Plan, Apply and ReadBack run one resolved image.
 func (a *runnerAdd) login() *login {
 	if a.lg == nil {
@@ -105,8 +107,8 @@ func (a *runnerAdd) login() *login {
 	return a.lg
 }
 
-// loginSteps are the login plan's items runner add keeps: all but the
-// machine start, which runner add plans itself. The nested plan reports its
+// loginSteps are the login plan's items station add keeps: all but the
+// machine start, which station add plans itself. The nested plan reports its
 // checks only; the kept items are reported here.
 func (a *runnerAdd) loginSteps(ctx context.Context) ([]Step, error) {
 	lp, err := a.login().Plan(withoutChecked(ctx))
@@ -123,7 +125,7 @@ func (a *runnerAdd) loginSteps(ctx context.Context) ([]Step, error) {
 	return steps, nil
 }
 
-// The item steps of runner add that runner remove and the read-back share.
+// The item steps of station add that station remove and the read-back share.
 func wslStep() Step {
 	return Step{ID: "wslconfig", Action: actSetWSLConfig, Target: host.WSLConfig, Next: "set"}
 }
@@ -147,7 +149,7 @@ func entryState(as host.Autostart) string {
 	return "absent"
 }
 
-// hostSteps are the host items that keep the machine and its runners up
+// hostSteps are the host items that keep the machine and its station up
 // while the host is on: the .wslconfig key on a WSL machine and the
 // autostart entry, each no change when in place. They only read.
 func (a *runnerAdd) hostSteps(ctx context.Context) ([]Step, error) {
@@ -166,7 +168,7 @@ func (a *runnerAdd) hostSteps(ctx context.Context) ([]Step, error) {
 		if set {
 			s.Current = "set"
 		} else if !a.host.NeedsStart() {
-			s.Detail += "; takes effect after the next wsl --shutdown; runner add does not shut down the VM"
+			s.Detail += "; takes effect after the next wsl --shutdown; station add does not shut down the VM"
 		}
 		steps = append(steps, s)
 	}
@@ -249,10 +251,10 @@ func cgroupAdvice(pr hostProbe, remedy string) string {
 }
 
 // wslMemoryAdvice is the VM memory cap a WSL podman machine needs for n
-// Runner slots.
+// concurrent jobs.
 func wslMemoryAdvice(pr hostProbe, n int) string {
-	need := n * memoryPerRunnerGB
-	msg := fmt.Sprintf("cap the VM memory with [wsl2] memory= in %%UserProfile%%\\.wslconfig, leaving at least %d GB for %d Runner slots (%d GB each), then run wsl --shutdown", need, n, memoryPerRunnerGB)
+	need := n * memoryPerJobGB
+	msg := fmt.Sprintf("cap the VM memory with [wsl2] memory= in %%UserProfile%%\\.wslconfig, leaving at least %d GB for %d concurrent jobs (%d GB each), then run wsl --shutdown", need, n, memoryPerJobGB)
 	if pr.memKB > 0 {
 		gb := float64(pr.memKB) / (1 << 20)
 		if pr.memKB < int64(need)<<20 {
@@ -265,13 +267,13 @@ func wslMemoryAdvice(pr hostProbe, n int) string {
 }
 
 func (a *runnerAdd) probe(ctx context.Context) (hostProbe, error) {
-	return probeHost(ctx, a.host, CodeRunnerInstallFailed)
+	return probeHost(ctx, a.host, CodeStationInstallFailed)
 }
 
 // script runs a runner-host script; a failure is runner_install_failed with
 // the child's exit status and the masked end of its stderr and stdout.
 func (a *runnerAdd) script(ctx context.Context, what, script string, stdin io.Reader, secret string, args ...string) (string, error) {
-	out, _, err := hostScriptOutput(ctx, a.host, CodeRunnerInstallFailed, what, script, stdin, secret, args...)
+	out, _, err := hostScriptOutput(ctx, a.host, CodeStationInstallFailed, what, script, stdin, secret, args...)
 	return out, err
 }
 

@@ -264,9 +264,9 @@ func TestHostAddFirstInstall(t *testing.T) {
 	n := newNFFake(t, f)
 	side := useSide(t)
 	side.valid = map[int64]string{}
-	p, r, err := Run(context.Background(), RunnerAdd(RunnerAddParams{Provider: "claude", Count: 2}), &yes{})
+	p, r, err := Run(context.Background(), StationAdd(StationAddParams{Provider: "claude", Jobs: 2}), &yes{})
 	if err != nil {
-		t.Fatalf("runner add: %v\n%+v", err, r)
+		t.Fatalf("station add: %v\n%+v", err, r)
 	}
 	confirmedAll(t, r)
 	s := n.settings(t)
@@ -314,7 +314,7 @@ func TestHostAddFirstInstall(t *testing.T) {
 	// Adding again keeps everything else and restarts.
 	n.put(filepath.Join(n.hostDir(), "settings.json"), `{"worker":"`+nfWorker+`","installation":10,"user":42,"name":"`+name+`","image":"`+nfImage+`","providers":{"scripted":{"slots":1},"claude":{"slots":2,"model":"opus"},"codex":{"slots":1}},"limits":{"cpus":2}}`)
 	side.names = nil
-	_, r, err = Run(context.Background(), RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1}), &yes{})
+	_, r, err = Run(context.Background(), StationAdd(StationAddParams{Provider: "claude", Jobs: 1}), &yes{})
 	if err != nil {
 		t.Fatalf("again: %v", err)
 	}
@@ -328,31 +328,31 @@ func TestHostAddFirstInstall(t *testing.T) {
 
 	// A key the Worker refuses registers again.
 	side.valid, side.next = map[int64]string{}, "hk-3"
-	p, err = RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1}).Plan(context.Background())
+	p, err = StationAdd(StationAddParams{Provider: "claude", Jobs: 1}).Plan(context.Background())
 	if k, _ := findID(p.Steps, idHostKey); err != nil || k.NoChange || !strings.Contains(k.Current, "refused") {
 		t.Errorf("refused key: %+v %v", k, err)
 	}
 
 	// Too many slots are refused.
-	if _, err := RunnerAdd(RunnerAddParams{Provider: "claude", Count: 62}).Plan(context.Background()); Code(err) != CodeInvalidArgument {
+	if _, err := StationAdd(StationAddParams{Provider: "claude", Jobs: 62}).Plan(context.Background()); Code(err) != CodeInvalidArgument {
 		t.Errorf("too many: %v", err)
 	}
 	side.instErr = Errorf(CodeWorkerQuotaExceeded, "quota")
-	if _, err := RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1}).Plan(context.Background()); Code(err) != CodeWorkerQuotaExceeded {
+	if _, err := StationAdd(StationAddParams{Provider: "claude", Jobs: 1}).Plan(context.Background()); Code(err) != CodeWorkerQuotaExceeded {
 		t.Errorf("quota: %v", err)
 	}
 	side.instErr = nil
 	side.validErr = Errorf(CodeWorkerError, "down")
-	if _, err := RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1}).Plan(context.Background()); Code(err) != CodeWorkerError {
+	if _, err := StationAdd(StationAddParams{Provider: "claude", Jobs: 1}).Plan(context.Background()); Code(err) != CodeWorkerError {
 		t.Errorf("Worker down: %v", err)
 	}
 	side.validErr = nil
 	n.put(filepath.Join(n.hostDir(), "settings.json"), "{bad")
-	if _, err := RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1}).Plan(context.Background()); Code(err) != CodeInvalidArgument || !strings.Contains(err.Error(), "settings.json") {
+	if _, err := StationAdd(StationAddParams{Provider: "claude", Jobs: 1}).Plan(context.Background()); Code(err) != CodeInvalidArgument || !strings.Contains(err.Error(), "settings.json") {
 		t.Errorf("bad settings: %v", err)
 	}
 	runners.QuadletGenerators = []string{"/nonexistent"}
-	if _, err := RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1}).Plan(context.Background()); Code(err) != CodeUnsupportedHost {
+	if _, err := StationAdd(StationAddParams{Provider: "claude", Jobs: 1}).Plan(context.Background()); Code(err) != CodeUnsupportedHost {
 		t.Errorf("no quadlet: %v", err)
 	}
 }
@@ -371,7 +371,7 @@ func TestHostAddFailures(t *testing.T) {
 	n := newNFFake(t, f)
 	side := useSide(t)
 	side.regErr = Errorf(CodeWorkerError, "NOT_MEMBER")
-	if _, _, err := Run(context.Background(), RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1}), &yes{}); Code(err) != CodeWorkerError {
+	if _, _, err := Run(context.Background(), StationAdd(StationAddParams{Provider: "claude", Jobs: 1}), &yes{}); Code(err) != CodeWorkerError {
 		t.Errorf("check-in refused: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(n.hostDir(), "settings.json")); err == nil {
@@ -379,13 +379,13 @@ func TestHostAddFailures(t *testing.T) {
 	}
 	side.regErr = nil
 	n.env = append(n.env, "STUB_FAIL=unit failed to start")
-	_, r, err := Run(context.Background(), RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1}), &yes{})
-	if Code(err) != CodeRunnerInstallFailed || !strings.Contains(err.Error(), "unit failed to start") || r != nil {
+	_, r, err := Run(context.Background(), StationAdd(StationAddParams{Provider: "claude", Jobs: 1}), &yes{})
+	if Code(err) != CodeStationInstallFailed || !strings.Contains(err.Error(), "unit failed to start") || r != nil {
 		t.Errorf("start failed: %v", err)
 	}
 	// The rerun sees the written key and settings, and starts the service.
 	n.env = n.env[:len(n.env)-1]
-	p, r, err := Run(context.Background(), RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1}), &yes{})
+	p, r, err := Run(context.Background(), StationAdd(StationAddParams{Provider: "claude", Jobs: 1}), &yes{})
 	if err != nil {
 		t.Fatalf("rerun: %v", err)
 	}
@@ -394,14 +394,14 @@ func TestHostAddFailures(t *testing.T) {
 	}
 	// A login that is not there fails the read-back.
 	f.loggedIn["claude"] = false
-	o := RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1})
+	o := StationAdd(StationAddParams{Provider: "claude", Jobs: 1})
 	p, _ = o.Plan(context.Background())
 	if _, err := o.ReadBack(context.Background(), p); Code(err) != CodeNotLoggedIn {
 		t.Errorf("not logged in: %v", err)
 	}
 	f.loggedIn["claude"] = true
 	os.Remove(filepath.Join(n.stub, "active", "nibfin-host-42.service"))
-	if _, err := o.ReadBack(context.Background(), p); Code(err) != CodeRunnerMissing {
+	if _, err := o.ReadBack(context.Background(), p); Code(err) != CodeStationMissing {
 		t.Errorf("stopped service: %v", err)
 	}
 	if err := (&hostAdd{runnerAdd: &runnerAdd{}}).Apply(context.Background(), p); Code(err) != CodeInvalidArgument {
@@ -417,9 +417,9 @@ func TestHostAddMachine(t *testing.T) {
 		entry: host.Autostart{Kind: host.KindTask, Name: "Nibfin", Present: true, Current: true}}
 	n := newNFFake(t, f)
 	useSide(t)
-	p, r, err := Run(context.Background(), RunnerAdd(RunnerAddParams{Provider: "claude", Count: 2}), &yes{})
+	p, r, err := Run(context.Background(), StationAdd(StationAddParams{Provider: "claude", Jobs: 2}), &yes{})
 	if err != nil {
-		t.Fatalf("runner add: %v\n%v", err, r)
+		t.Fatalf("station add: %v\n%v", err, r)
 	}
 	if f.autoStarts != 1 {
 		t.Error("the machine was not started through the autostart entry")
@@ -432,7 +432,7 @@ func TestHostAddMachine(t *testing.T) {
 		t.Errorf("WSL limits: %s", s.Encode())
 	}
 	notes := r[ResultNotes].([]string)
-	if len(notes) != 1 || !strings.Contains(notes[0], "6 GB for 2 Runner slots") {
+	if len(notes) != 1 || !strings.Contains(notes[0], "6 GB for 2 concurrent jobs") {
 		t.Errorf("notes %v", notes)
 	}
 	confirmedAll(t, r)
@@ -457,9 +457,9 @@ func TestRunnerRouting(t *testing.T) {
 	checkStop(t, "add without lookup", claudeAdd(), CodeInvalidArgument, "Nibfin Worker lookup")
 	checkStop(t, "remove without lookup", claudeRemove(), CodeInvalidArgument, "Nibfin Worker lookup")
 	side := useSide(t)
-	checkStop(t, "remove without nibfin-host", claudeRemove(), CodeNoRunners, "gh nibfin runner add claude")
-	checkStop(t, "unknown provider to add", RunnerAdd(RunnerAddParams{Provider: "x", Count: 1}), CodeInvalidArgument, "unknown provider")
-	checkStop(t, "unknown provider to remove", RunnerRemove(RunnerRemoveParams{Provider: "x"}), CodeInvalidArgument, "unknown provider")
+	checkStop(t, "remove without nibfin-host", claudeRemove(), CodeNoStations, "gh nibfin station add claude")
+	checkStop(t, "unknown provider to add", StationAdd(StationAddParams{Provider: "x", Jobs: 1}), CodeInvalidArgument, "unknown provider")
+	checkStop(t, "unknown provider to remove", StationRemove(StationRemoveParams{Provider: "x"}), CodeInvalidArgument, "unknown provider")
 
 	f.stopped = true
 
@@ -505,7 +505,7 @@ func TestHostRemoveSome(t *testing.T) {
 	useSide(t)
 	n.installed(t, twoProviders, nfImage)
 	n.put(filepath.Join(n.stub, "status"), `{"slots":{"claude":{"total":3,"busy":1},"codex":{"total":1,"busy":0}},"jobs":[{"provider":"claude","state":"running"}]}`)
-	p, r, err := Run(context.Background(), RunnerRemove(RunnerRemoveParams{Provider: "claude", Count: 1}), &yes{})
+	p, r, err := Run(context.Background(), StationRemove(StationRemoveParams{Provider: "claude", Jobs: 1}), &yes{})
 	if err != nil {
 		t.Fatalf("remove: %v\n%v", err, r)
 	}
@@ -524,15 +524,15 @@ func TestHostRemoveSome(t *testing.T) {
 		t.Errorf("remaining %v", rem)
 	}
 	// Removing more than there are leaves 0 of the provider; a provider
-	// without slots is no_runners.
-	if _, _, err := Run(context.Background(), RunnerRemove(RunnerRemoveParams{Provider: "codex", Count: 5}), &yes{}); err != nil {
+	// without slots is no_stations.
+	if _, _, err := Run(context.Background(), StationRemove(StationRemoveParams{Provider: "codex", Jobs: 5}), &yes{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := RunnerRemove(RunnerRemoveParams{Provider: "codex"}).Plan(context.Background()); Code(err) != CodeNoRunners {
+	if _, err := StationRemove(StationRemoveParams{Provider: "codex"}).Plan(context.Background()); Code(err) != CodeNoStations {
 		t.Errorf("no codex: %v", err)
 	}
-	for _, p := range []RunnerRemoveParams{{Provider: "x"}, {Provider: "claude", Count: -1}} {
-		if _, err := RunnerRemove(p).Plan(context.Background()); Code(err) != CodeInvalidArgument {
+	for _, p := range []StationRemoveParams{{Provider: "x"}, {Provider: "claude", Jobs: -1}} {
+		if _, err := StationRemove(p).Plan(context.Background()); Code(err) != CodeInvalidArgument {
 			t.Errorf("%+v: %v", p, err)
 		}
 	}
@@ -556,7 +556,7 @@ func TestHostRemoveAll(t *testing.T) {
 	n.put(filepath.Join(n.stub, "leftovers"), "c1\n")
 	var events []Event
 	ctx := WithProgress(context.Background(), func(e Event) { events = append(events, e) })
-	p, r, err := Run(ctx, RunnerRemove(RunnerRemoveParams{Provider: "claude", DeleteLogin: true}), &yes{})
+	p, r, err := Run(ctx, StationRemove(StationRemoveParams{Provider: "claude", DeleteLogin: true}), &yes{})
 	if err != nil {
 		t.Fatalf("remove: %v\n%v", err, r)
 	}
@@ -596,7 +596,7 @@ func TestHostRemoveAll(t *testing.T) {
 	n.put(filepath.Join(n.data, "nibfin", "host", "7", "settings.json"), `{"providers":{"claude":{"slots":1}}}`)
 	f.entry.Present = true
 	n.put(filepath.Join(n.stub, "feed"), `{"jobs":[]}`)
-	p, _, err = Run(context.Background(), RunnerRemove(RunnerRemoveParams{Provider: "claude"}), &yes{})
+	p, _, err = Run(context.Background(), StationRemove(StationRemoveParams{Provider: "claude"}), &yes{})
 	if _, ok := findID(p.Steps, "autostart"); err != nil || ok {
 		t.Errorf("autostart with another user: %v %+v", err, p.Steps)
 	}
@@ -604,7 +604,7 @@ func TestHostRemoveAll(t *testing.T) {
 	// The revoke fails: the rest is read back.
 	n.installed(t, `{"worker":"`+nfWorker+`","installation":10,"user":42,"name":"box","image":"`+nfImage+`","providers":{"claude":{"slots":1}}}`, nfImage)
 	side.valid[nfInst], side.revErr = "hk-1", Errorf(CodeWorkerError, "down")
-	o := &hostRemove{p: RunnerRemoveParams{Provider: "claude"}, host: n, caller: side.caller}
+	o := &hostRemove{p: StationRemoveParams{Provider: "claude"}, host: n, caller: side.caller}
 	p, err = o.Plan(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -641,11 +641,11 @@ func TestHostLogin(t *testing.T) {
 	if !ran {
 		t.Error("no login check")
 	}
-	if _, err := Login(LoginParams{Provider: "codex"}).Plan(context.Background()); Code(err) != CodeNoRunners {
+	if _, err := Login(LoginParams{Provider: "codex"}).Plan(context.Background()); Code(err) != CodeNoStations {
 		t.Errorf("codex: %v", err)
 	}
 	n.put(filepath.Join(n.hostDir(), "settings.json"), `{"providers":{"scripted":{"slots":1}}}`)
-	if _, err := Login(LoginParams{}).Plan(context.Background()); Code(err) != CodeNoRunners {
+	if _, err := Login(LoginParams{}).Plan(context.Background()); Code(err) != CodeNoStations {
 		t.Errorf("only scripted: %v", err)
 	}
 	Nibfin.(*fakeSide).callerErr = errors.New("boom")
@@ -722,7 +722,7 @@ func TestHostLoginNeedsASlot(t *testing.T) {
 	useSide(t)
 	n.installed(t, `{"worker":"`+nfWorker+`","installation":10,"user":42,"image":"`+nfImage+`","providers":{"codex":{"slots":1}}}`, nfImage)
 	_, _, err := Run(context.Background(), Login(LoginParams{Provider: "claude", Interact: &recInteract{}}), &yes{})
-	if Code(err) != CodeNoRunners || !strings.Contains(err.Error(), "gh nibfin runner add claude") {
+	if Code(err) != CodeNoStations || !strings.Contains(err.Error(), "gh nibfin station add claude") {
 		t.Errorf("claude: %v", err)
 	}
 	podmanWrites(t, f)
@@ -736,7 +736,7 @@ func TestHostRemoveFeedEndsEarly(t *testing.T) {
 	// The feed ends while a job still runs: nothing is stopped or revoked.
 	n.put(filepath.Join(n.stub, "feed"), `{"jobs":[{"provider":"claude","state":"running"}]}`)
 	n.put(filepath.Join(n.stub, "leftovers"), "c1\n")
-	_, r, err := Run(context.Background(), RunnerRemove(RunnerRemoveParams{Provider: "claude"}), &yes{})
+	_, r, err := Run(context.Background(), StationRemove(StationRemoveParams{Provider: "claude"}), &yes{})
 	if Code(err) != CodePodmanFailed || !strings.Contains(err.Error(), "ended before running jobs ended") || r == nil {
 		t.Fatalf("feed ended: %v", err)
 	}
@@ -745,19 +745,19 @@ func TestHostRemoveFeedEndsEarly(t *testing.T) {
 	}
 	// The rerun, for any provider, finishes the removal.
 	n.put(filepath.Join(n.stub, "feed"), `{"jobs":[]}`)
-	if _, r, err := Run(context.Background(), RunnerRemove(RunnerRemoveParams{Provider: "codex"}), &yes{}); err != nil {
+	if _, r, err := Run(context.Background(), StationRemove(StationRemoveParams{Provider: "codex"}), &yes{}); err != nil {
 		t.Fatalf("rerun: %v %v", err, r)
 	}
 	if _, err := os.Stat(n.unitFile()); err == nil || len(side.revoked) != 1 {
 		t.Errorf("rerun left the unit or the key: revoked %v", side.revoked)
 	}
-	if _, err := RunnerRemove(RunnerRemoveParams{Provider: "claude"}).Plan(context.Background()); Code(err) != CodeNoRunners {
+	if _, err := StationRemove(StationRemoveParams{Provider: "claude"}).Plan(context.Background()); Code(err) != CodeNoStations {
 		t.Errorf("finished: %v", err)
 	}
 	// An empty feed is no answer either.
 	n.installed(t, `{"worker":"`+nfWorker+`","installation":10,"user":42,"name":"box","image":"`+nfImage+`","providers":{"claude":{"slots":1}}}`, nfImage)
 	n.put(filepath.Join(n.stub, "feed"), "")
-	if _, _, err := Run(context.Background(), RunnerRemove(RunnerRemoveParams{Provider: "claude"}), &yes{}); Code(err) != CodePodmanFailed {
+	if _, _, err := Run(context.Background(), StationRemove(StationRemoveParams{Provider: "claude"}), &yes{}); Code(err) != CodePodmanFailed {
 		t.Errorf("empty feed: %v", err)
 	}
 	var lw bytes.Buffer

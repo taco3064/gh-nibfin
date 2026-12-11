@@ -9,7 +9,7 @@ import (
 )
 
 // The cgroup advice names only nibfin-host's limits setting, and the memory
-// advice counts Runner slots.
+// advice counts concurrent jobs.
 func TestHostAdvice(t *testing.T) {
 	f := &fakeHost{volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true},
 		probe: strings.Replace(defaultProbe, "cgroup cpuset cpu io memory pids", "cgroup memory pids", 1)}
@@ -26,8 +26,8 @@ func TestHostAdvice(t *testing.T) {
 	}
 	f.vm, f.wsl, f.probe = true, true, strings.Replace(defaultProbe, "memkb 16000000", "memkb 8000000", 1)
 	n.linger = false
-	p, err = RunnerAdd(RunnerAddParams{Provider: "claude", Count: 4}).Plan(context.Background())
-	if err != nil || len(p.Notes) != 1 || !strings.Contains(p.Notes[0], `%UserProfile%\.wslconfig, leaving at least 12 GB for 4 Runner slots (3 GB each)`) ||
+	p, err = StationAdd(StationAddParams{Provider: "claude", Jobs: 4}).Plan(context.Background())
+	if err != nil || len(p.Notes) != 1 || !strings.Contains(p.Notes[0], `%UserProfile%\.wslconfig, leaving at least 12 GB for 4 concurrent jobs (3 GB each)`) ||
 		!strings.Contains(p.Notes[0], "the VM has 7.6 GB, below that minimum") || !strings.Contains(p.Notes[0], "wsl --shutdown") || strings.Contains(p.Notes[0], "NIBFIN_") {
 		t.Errorf("WSL advice: %v %q", err, p.Notes)
 	}
@@ -64,7 +64,7 @@ func TestRunnerAddScriptFailures(t *testing.T) {
 	f := &fakeHost{shellExit: map[string]int{"linger": 3}, shellErr: map[string]string{"linger": "no tok-1 here"}, shellOut: map[string]string{"linger": "out"}}
 	a := &runnerAdd{host: f}
 	_, err := a.script(context.Background(), "enable linger", lingerScript, nil, "tok-1")
-	if Code(err) != CodeRunnerInstallFailed || !strings.Contains(err.Error(), "exit status 3; stderr: no [token] here; stdout: out") {
+	if Code(err) != CodeStationInstallFailed || !strings.Contains(err.Error(), "exit status 3; stderr: no [token] here; stdout: out") {
 		t.Errorf("script: %v", err)
 	}
 	f.vm, f.shellExit = true, map[string]int{"linger": 125}
@@ -72,7 +72,7 @@ func TestRunnerAddScriptFailures(t *testing.T) {
 		t.Errorf("ssh: %v", err)
 	}
 	f.shellOut = map[string]string{"probe": "bogus line\n"}
-	if _, err := a.probe(context.Background()); Code(err) != CodeRunnerInstallFailed {
+	if _, err := a.probe(context.Background()); Code(err) != CodeStationInstallFailed {
 		t.Errorf("unexpected probe line: %v", err)
 	}
 	f.shellOut = nil
@@ -91,21 +91,21 @@ func TestRegisterName(t *testing.T) {
 	if n, err := registerName(hostProbe{machine: "abc"}); err != nil || n != id {
 		t.Errorf("empty node = %q (%v)", n, err)
 	}
-	if _, err := registerName(hostProbe{node: "x"}); Code(err) != CodeRunnerInstallFailed {
+	if _, err := registerName(hostProbe{node: "x"}); Code(err) != CodeStationInstallFailed {
 		t.Errorf("no machine-id: %v", err)
 	}
 }
 
-func TestRunnerAddParamsJSON(t *testing.T) {
-	b, err := json.Marshal(RunnerAddParams{Provider: "claude", Count: 2, Terminal: &Terminal{}, Interact: &recInteract{}})
-	if err != nil || string(b) != `{"provider":"claude","count":2}` {
+func TestStationAddParamsJSON(t *testing.T) {
+	b, err := json.Marshal(StationAddParams{Provider: "claude", Jobs: 2, Terminal: &Terminal{}, Interact: &recInteract{}})
+	if err != nil || string(b) != `{"provider":"claude","jobs":2}` {
 		t.Errorf("json = %s, %v", b, err)
 	}
 }
 
-func TestRunnerRemoveParamsJSON(t *testing.T) {
-	b, err := json.Marshal(RunnerRemoveParams{Provider: "claude", Count: 2, DeleteLogin: true})
-	if err != nil || string(b) != `{"provider":"claude","count":2,"deleteLogin":true}` {
+func TestStationRemoveParamsJSON(t *testing.T) {
+	b, err := json.Marshal(StationRemoveParams{Provider: "claude", Jobs: 2, DeleteLogin: true})
+	if err != nil || string(b) != `{"provider":"claude","jobs":2,"deleteLogin":true}` {
 		t.Errorf("json = %s, %v", b, err)
 	}
 }

@@ -5,7 +5,7 @@ import "context"
 // Nibfin is how the nibfin-host operations reach what internal/setup knows:
 // the current gh user, the shared Nibfin Worker, and the latest attested
 // image. op cannot import setup, appauth or image (all import op), so
-// internal/cmd sets Nibfin; without it runner add, runner remove and login
+// internal/cmd sets Nibfin; without it station add, station remove and login
 // stop with invalid_argument.
 var Nibfin NibfinSide
 

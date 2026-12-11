@@ -37,7 +37,7 @@ func writeNibfinHost(w io.Writer, n status.NibfinReport, h *op.NibfinHostReport)
 		}
 		return
 	case h == nil || h.Installed == nil || !*h.Installed:
-		fmt.Fprintln(w, "nibfin-host: none on this machine (gh nibfin runner add sets it up)")
+		fmt.Fprintln(w, "nibfin-host: none on this machine (gh nibfin station add sets it up)")
 		return
 	}
 	link := "not running"
@@ -49,13 +49,13 @@ func writeNibfinHost(w io.Writer, n status.NibfinReport, h *op.NibfinHostReport)
 	}
 	fmt.Fprintf(w, "nibfin-host: %s %s, image %s, Worker %s\n", clean(h.Name), clean(h.Service), shortImage(h.Image), link)
 	if len(h.Slots) == 0 {
-		fmt.Fprintln(w, "  slots: none")
+		fmt.Fprintln(w, "  jobs: none")
 	}
 	for _, s := range h.Slots {
-		fmt.Fprintf(w, "  slots %s: %d busy of %d\n", clean(s.Provider), s.Busy, s.Total)
+		fmt.Fprintf(w, "  jobs %s: %d busy of %d\n", clean(s.Provider), s.Busy, s.Total)
 	}
 	if v := h.Verification; v != nil {
-		fmt.Fprintf(w, "  verification slots: %d busy of %d\n", v.Busy, v.Total)
+		fmt.Fprintf(w, "  verification jobs: %d busy of %d\n", v.Busy, v.Total)
 	}
 	for _, j := range h.Jobs {
 		fmt.Fprintf(w, "  job %s  %s  %s since %s%s\n", jobSubject(j.Repo, j.Issue, j.SHA), clean(j.Stage), clean(j.State), clean(j.StartedAt), heldCode(j.Code))
@@ -103,9 +103,9 @@ func writeWorkers(w io.Writer, n status.NibfinReport) {
 		if q := wr.Queue; q != nil {
 			verification := ""
 			if v := q.Verification; v != nil {
-				verification = fmt.Sprintf("; verification slots: %d busy of %d", v.Busy, v.Total)
+				verification = fmt.Sprintf("; verification jobs: %d busy of %d", v.Busy, v.Total)
 			}
-			fmt.Fprintf(w, "  queue: %d queued, %d running; hosts: %d of %d online%s\n", q.Queued, q.Running, q.HostsOnline, q.HostsTotal, verification)
+			fmt.Fprintf(w, "  queue: %d queued, %d running; stations: %d of %d online%s\n", q.Queued, q.Running, q.HostsOnline, q.HostsTotal, verification)
 		}
 		writeQueue(w, wr)
 		writeErr(w, "  queue", wr.QueueError)
@@ -129,9 +129,9 @@ func writeWorkers(w io.Writer, n status.NibfinReport) {
 // same ones (dashboard/src/lib/nibfin.ts).
 var waitingText = map[string]string{
 	"EARLIER_JOB":  "waits for an earlier job of the same Issue or commit",
-	"NO_HOST":      "waits for a host that may run it to connect",
-	"NO_FREE_SLOT": "waits for a free slot on a connected host",
-	"HOST_OFFLINE": "waits for this host to come back, or to be taken back after the offline limit",
+	"NO_HOST":      "waits for a station that may run it to connect",
+	"NO_FREE_SLOT": "waits for a free job on a connected station",
+	"HOST_OFFLINE": "waits for this station to come back, or to be taken back after the offline limit",
 	"NEXT_EVENT":   "starts with the next event the Worker handles",
 }
 

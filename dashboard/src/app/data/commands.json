@@ -24,102 +24,10 @@
     "args": []
   },
   {
-    "path": "host",
-    "short": "Manage the hosts registered to the Nibfin Worker",
-    "long": "",
-    "flags": [],
-    "args": []
-  },
-  {
-    "path": "host code",
-    "api": "host-code",
-    "short": "Create a one-time host registration code",
-    "long": "Create a one-time host registration code of the installation and show it as\n<installation id>.<code>, with its expiry and the command the hosting operator runs. The\ncode works once, within one hour. It is\nshown only in this result: gh nibfin stores it nowhere. The operator does not need to be a\nmember of your organization. A host registered with it runs verification jobs only.\n\nIt acts on the Nibfin App's installation on your account, or with --org on that of an\norganization you are an admin of, and needs the Nibfin App's authorization (gh nibfin setup).\nWhere the App is not installed it stops with app_not_installed and the install link.",
-    "flags": [
-      {
-        "name": "org",
-        "shorthand": "",
-        "type": "string",
-        "default": "",
-        "usage": "act on the hosts of this organization, which you are an active admin of (default: your own account's)",
-        "required": false,
-        "param": "org"
-      },
-      {
-        "name": "yes",
-        "shorthand": "",
-        "type": "bool",
-        "default": "false",
-        "usage": "apply the plan without asking to confirm",
-        "required": false
-      }
-    ],
-    "args": []
-  },
-  {
-    "path": "host list",
-    "api": "host-list",
-    "short": "List the hosts registered to the Nibfin Worker",
-    "long": "List every host registered in the installation: <user id>:<name>, the login that\nregistered it (or created its code), code or gh for how it registered, online or offline,\nand when it was created. It only reads.\n\nIt acts on the Nibfin App's installation on your account, or with --org on that of an\norganization you are an admin of, and needs the Nibfin App's authorization (gh nibfin setup).\nWhere the App is not installed it stops with app_not_installed and the install link.",
-    "flags": [
-      {
-        "name": "json",
-        "shorthand": "",
-        "type": "bool",
-        "default": "false",
-        "usage": "print the result as JSON",
-        "required": false
-      },
-      {
-        "name": "org",
-        "shorthand": "",
-        "type": "string",
-        "default": "",
-        "usage": "act on the hosts of this organization, which you are an active admin of (default: your own account's)",
-        "required": false,
-        "param": "org"
-      }
-    ],
-    "args": []
-  },
-  {
-    "path": "host revoke",
-    "api": "host-revoke",
-    "short": "Revoke a host registered to the Nibfin Worker",
-    "long": "Revoke a host registered in the installation, named as gh nibfin host list shows it.\nIts key stops working, the Worker closes its connections and queues its unfinished jobs\nagain. A host that is already gone needs no change. Revoking this machine's own host stops\nits link until runner add registers it again.\n\nIt acts on the Nibfin App's installation on your account, or with --org on that of an\norganization you are an admin of, and needs the Nibfin App's authorization (gh nibfin setup).\nWhere the App is not installed it stops with app_not_installed and the install link.",
-    "flags": [
-      {
-        "name": "org",
-        "shorthand": "",
-        "type": "string",
-        "default": "",
-        "usage": "act on the hosts of this organization, which you are an active admin of (default: your own account's)",
-        "required": false,
-        "param": "org"
-      },
-      {
-        "name": "yes",
-        "shorthand": "",
-        "type": "bool",
-        "default": "false",
-        "usage": "apply the plan without asking to confirm",
-        "required": false
-      }
-    ],
-    "args": [
-      {
-        "name": "host",
-        "required": true,
-        "repeatable": false,
-        "param": "host"
-      }
-    ]
-  },
-  {
     "path": "init",
     "api": "init",
     "short": "Set up Nibfin in a repository",
-    "long": "Set up Nibfin in a repository.\n\ninit registers that you, the current gh user, use Nibfin in the repository, with the shared\nNibfin Worker, and writes no file, Secret or variable; it installs no Runner. It works only\nwith repositories on github.com (on another host it stops with invalid_argument). It uses\nthe Nibfin App's authorization (it shows a device code when it has no usable token). When\nthe App's installation does not cover the repository it stops before any write with\napp_not_installed and the install link; without admin rights, ask an admin to install it.\nWhen this machine has your station and it does not serve the repository's installation yet,\ninit registers it there, keeps the key in a file with mode 0600 and restarts nibfin-host\nonce no job is running.\n\nWithout admin rights init changes no repository setting: it only registers.\nAs an admin it also sets the labels request, scope, shaped, delivered, pause and\npending; pull request creation limited to collaborators; \"Automatically delete head\nbranches\" off; only rebase merge allowed; \"Require branches to be up to date before\nmerging\" off in the repository rulesets and the branch protection on the default branch,\nwith every other rule kept (it lists inherited organization or enterprise rulesets as a\nnote with their link); and a repository ruleset on the default branch that requires a\npull request (0 approvals, stale approvals dismissed on push, conversations resolved)\nand blocks force pushes and deletion: it creates one when none applies and otherwise\nadds only what is missing to the repository ruleset, keeping everything else (on a\nprivate repository whose plan has no rulesets it writes nothing and says so).\n\nOnly when .nibfin.json on the default branch sets \"waitForCi\": true does it also add\nthe CI jobs that ran on the latest pull request as required status checks, without up\nto date (with no CI job found it adds none and says so). Otherwise (after-merge mode,\nthe default) it adds no required status check and keeps those the repository already\nhas; a .nibfin.json that cannot be parsed counts as after-merge mode and is reported.\n\nWhen old Nibfin workflow files are on the default branch, init opens one PR from\nnibfin-maint/remove-workflows that only deletes them (deleting them needs the workflow\nscope: gh auth refresh -s workflow).\n\nGitHub offers Issues \"Creation allowed by: Collaborators only\" only in the web UI;\ninit prints the Settings link to set it there.",
+    "long": "Set up Nibfin in a repository.\n\ninit registers that you, the current gh user, use Nibfin in the repository, with the shared\nNibfin Worker, and writes no file, Secret or variable; it installs no station. It works only\nwith repositories on github.com (on another host it stops with invalid_argument). It uses\nthe Nibfin App's authorization (it shows a device code when it has no usable token). When\nthe App's installation does not cover the repository it stops before any write with\napp_not_installed and the install link; without admin rights, ask an admin to install it.\nWhen this machine has your station and it does not serve the repository's installation yet,\ninit registers it there, keeps the key in a file with mode 0600 and restarts nibfin-host\nonce no job is running.\n\nWithout admin rights init changes no repository setting: it only registers.\nAs an admin it also sets the labels request, scope, shaped, delivered, pause and\npending; pull request creation limited to collaborators; \"Automatically delete head\nbranches\" off; only rebase merge allowed; \"Require branches to be up to date before\nmerging\" off in the repository rulesets and the branch protection on the default branch,\nwith every other rule kept (it lists inherited organization or enterprise rulesets as a\nnote with their link); and a repository ruleset on the default branch that requires a\npull request (0 approvals, stale approvals dismissed on push, conversations resolved)\nand blocks force pushes and deletion: it creates one when none applies and otherwise\nadds only what is missing to the repository ruleset, keeping everything else (on a\nprivate repository whose plan has no rulesets it writes nothing and says so).\n\nOnly when .nibfin.json on the default branch sets \"waitForCi\": true does it also add\nthe CI jobs that ran on the latest pull request as required status checks, without up\nto date (with no CI job found it adds none and says so). Otherwise (after-merge mode,\nthe default) it adds no required status check and keeps those the repository already\nhas; a .nibfin.json that cannot be parsed counts as after-merge mode and is reported.\n\nWhen old Nibfin workflow files are on the default branch, init opens one PR from\nnibfin-maint/remove-workflows that only deletes them (deleting them needs the workflow\nscope: gh auth refresh -s workflow).\n\nGitHub offers Issues \"Creation allowed by: Collaborators only\" only in the web UI;\ninit prints the Settings link to set it there.",
     "flags": [
       {
         "name": "repo",
@@ -144,8 +52,8 @@
   {
     "path": "login",
     "api": "login",
-    "short": "Log in to a provider for the Runners",
-    "long": "Log in to a provider for the Runners on this host, in the Nibfin image.\n\nOnly providers with slots in your gh user's nibfin-host on this host are offered, and the\nlogin runs that nibfin-host's image. Without such a slot it stops with no_runners: add\nRunners first with gh nibfin runner add <provider>.",
+    "short": "Log in to a provider for your station",
+    "long": "Log in to a provider for your station on this host, in the Nibfin image.\n\nOnly providers with jobs in your gh user's station on this host are offered, and the\nlogin runs that nibfin-host's image. Without such a job it stops with no_stations: add\njobs first with gh nibfin station add <provider>.",
     "flags": [],
     "args": [
       {
@@ -229,114 +137,6 @@
     ]
   },
   {
-    "path": "runner",
-    "short": "Add or remove local Runners",
-    "long": "",
-    "flags": [],
-    "args": []
-  },
-  {
-    "path": "runner add",
-    "api": "runner-add",
-    "short": "Add Runners on this host, or connect it to an installation to host",
-    "long": "Add Runners for a provider on this host (the Linux host, or the podman machine VM).\nIt has two forms:\n\n  runner add <claude|codex> [--count N] [--verification-slots N]\n  runner add --code CODE\n\nA Runner is one agent slot of nibfin-host: runner add adds --count slots for the provider to\nthe nibfin-host (the station) of your gh user, which belongs to you and not to a repository.\nIt registers the station with the shared Nibfin Worker, with the Nibfin App's authorization\n(it shows a device code when it has no usable token), in every installation where you have\nregistered a repository with gh nibfin init. With none yet, nibfin-host is installed but not\nstarted; it connects when gh nibfin init runs in a repository.\n\nThe first run installs nibfin-host from the latest attested image as a rootless Podman\nquadlet, the systemd user service nibfin-host-<user id>.service (unit\n~/.config/containers/systemd/nibfin-host-<user id>.container; settings and host key in\n~/.local/share/nibfin/host/<user id>, under XDG_CONFIG_HOME and XDG_DATA_HOME when set),\nenables podman.socket and linger so it runs after logout and reboot, and registers the host\nwith the Nibfin Worker. A host key goes only into host-key, or into host-keys/<connection\nid> for a further installation (mode 0600). A station registered with a Worker from before\nthe shared one is registered again, with the latest image.\nEach GitHub user on the host has their own nibfin-host; they never replace each other.\nA Podman without Quadlet stops runner add before any write: install or upgrade Podman.\nSettings you added, such as a provider's model, limits or other providers, are kept.\n--verification-slots sets how many verification slots the nibfin-host has, apart from\nRunners (0 to 64): without it the current count is kept, and a new host has 1.\n\nA provider's model in nibfin-host's settings.json applies to every kind of work of that\nprovider's Runners on this host, ahead of the repository's models entry in .nibfin.json;\nrestart nibfin-host after changing it.\n\nWith --code this station serves an installation as a hosting operator: the code, shown as\n<installation id>.<code> by gh nibfin host code, comes from that installation's admin and\nworks once, within one hour. Your nibfin-host must already be installed here (runner add\n<claude|codex>), otherwise it stops with no_runners. It registers the host under its name\nwith the code, keeps the key only in host-keys/hosting-<installation id> (mode 0600), adds\none hosting connection to settings.json and restarts nibfin-host. That connection runs\nverification jobs only; your own connections and settings are kept. It takes no provider,\n--verification-slots or other --count, and refuses an installation the station already\nserves as yours. When a run lost the key (the code is then spent), the admin revokes the\nhost (gh nibfin host revoke) and gives a new code.",
-    "flags": [
-      {
-        "name": "code",
-        "shorthand": "",
-        "type": "string",
-        "default": "",
-        "usage": "one-time host registration code of an installation's admin: connect this host's nibfin-host to it for verification jobs, adding no Runners",
-        "required": false,
-        "param": "code"
-      },
-      {
-        "name": "count",
-        "shorthand": "",
-        "type": "int",
-        "default": "2",
-        "usage": "number of Runners",
-        "required": false,
-        "param": "count"
-      },
-      {
-        "name": "verification-slots",
-        "shorthand": "",
-        "type": "int",
-        "default": "",
-        "usage": "verification slots of this host's nibfin-host, apart from Runners (default 1 on a new host; without the flag the current count is kept)",
-        "required": false,
-        "param": "verificationSlots"
-      },
-      {
-        "name": "yes",
-        "shorthand": "",
-        "type": "bool",
-        "default": "false",
-        "usage": "apply the plan without asking to confirm",
-        "required": false
-      }
-    ],
-    "args": [
-      {
-        "name": "provider",
-        "required": false,
-        "repeatable": false,
-        "allowed": [
-          "claude",
-          "codex"
-        ],
-        "param": "provider"
-      }
-    ]
-  },
-  {
-    "path": "runner remove",
-    "api": "runner-remove",
-    "short": "Remove Runners for a provider on this host",
-    "long": "Remove Runners for a provider on this host (the Linux host, or the podman machine VM).\n\nrunner remove lowers the provider's slots of your gh user's nibfin-host (without --count, all\nof them) and restarts nibfin-host at once: running jobs keep running and finish, and no new\njob beyond the new count starts. When no slot of any provider remains, it waits until no job\nruns (it reads nibfin-host's status feed; no timer), stops nibfin-host, removes its unit,\nrevokes the key of every connection with the Worker and deletes them. settings.json stays\nwith 0 slots, its verification slot count and your own connections, which a later runner add\nregisters again; hosting connections are removed, as only a new code renews them.\n--delete-login deletes the provider's login (the\nnibfin-home-<provider> volume) once no slot or job of it remains. The autostart entry goes\nwhen no other nibfin-host on this host needs it.\n\nWithout a nibfin-host of yours on this host it stops with no_runners; add Runners first with\ngh nibfin runner add <provider>. On a stopped podman machine it stops with machine_stopped.",
-    "flags": [
-      {
-        "name": "count",
-        "shorthand": "",
-        "type": "int",
-        "default": "0",
-        "usage": "number of Runners (default: all)",
-        "required": false,
-        "param": "count"
-      },
-      {
-        "name": "delete-login",
-        "shorthand": "",
-        "type": "bool",
-        "default": "false",
-        "usage": "also delete the provider login when no Runner of it remains",
-        "required": false,
-        "param": "deleteLogin"
-      },
-      {
-        "name": "yes",
-        "shorthand": "",
-        "type": "bool",
-        "default": "false",
-        "usage": "apply the plan without asking to confirm",
-        "required": false
-      }
-    ],
-    "args": [
-      {
-        "name": "provider",
-        "required": true,
-        "repeatable": false,
-        "allowed": [
-          "claude",
-          "codex"
-        ],
-        "param": "provider"
-      }
-    ]
-  },
-  {
     "path": "setup",
     "api": "setup",
     "short": "Install the Nibfin App",
@@ -363,10 +163,203 @@
     "args": []
   },
   {
+    "path": "station",
+    "short": "Manage your station and the stations registered to the Nibfin Worker",
+    "long": "",
+    "flags": [],
+    "args": []
+  },
+  {
+    "path": "station add",
+    "api": "station-add",
+    "short": "Add a provider's concurrent jobs to your station",
+    "long": "Add concurrent jobs of a provider to your station on this host (the Linux host, or the\npodman machine VM):\n\n  station add <claude|codex> [--jobs N] [--verification-jobs N] [--code CODE]\n\nstation add adds --jobs concurrent jobs of the provider to your station, the nibfin-host of\nyour gh user, which belongs to you and not to a repository. It registers the station with\nthe shared Nibfin Worker, with the Nibfin App's authorization (it shows a device code when\nit has no usable token), in every installation where you have registered a repository with\ngh nibfin init. With none yet, nibfin-host is installed but not started; it connects when\ngh nibfin init runs in a repository.\n\nThe first run installs nibfin-host from the latest attested image as a rootless Podman\nquadlet, the systemd user service nibfin-host-<user id>.service (unit\n~/.config/containers/systemd/nibfin-host-<user id>.container; settings and host key in\n~/.local/share/nibfin/host/<user id>, under XDG_CONFIG_HOME and XDG_DATA_HOME when set),\nenables podman.socket and linger so it runs after logout and reboot, and registers the\nstation with the Nibfin Worker. A host key goes only into host-key, or into\nhost-keys/<connection id> for a further installation (mode 0600). A station registered with\na Worker from before the shared one is registered again, with the latest image.\nEach GitHub user on the host has their own station; they never replace each other.\nA Podman without Quadlet stops station add before any write: install or upgrade Podman.\nSettings you added, such as a provider's model, limits or other providers, are kept.\n--verification-jobs sets how many verification jobs the station runs at once, apart from\nthe providers' jobs (0 to 64): without it the current count is kept, and a new station\nhas 1.\n\nA provider's model in nibfin-host's settings.json applies to every kind of work of that\nprovider's jobs on this host, ahead of the repository's models entry in .nibfin.json;\nrestart nibfin-host after changing it.\n\nWith --code the station also serves an installation as a hosting operator: the code, shown\nas <installation id>.<code> by gh nibfin station code, comes from that installation's admin\nand works once, within one hour. station add first makes sure the provider is on the\nstation, installing the station when there is none, and gives a provider that has no jobs\nyet --jobs of them; a provider that already has jobs keeps its count (to add more, run\nstation add without --code). Then it registers the station under its name with the code,\nkeeps the key only in host-keys/hosting-<installation id> (mode 0600), adds one hosting\nconnection to settings.json and restarts nibfin-host. That connection runs verification\njobs only; your own connections and settings are kept. It refuses an installation the\nstation already serves as yours. When a run lost the key (the code is then spent), the\nadmin revokes the station (gh nibfin station revoke) and gives a new code.",
+    "flags": [
+      {
+        "name": "code",
+        "shorthand": "",
+        "type": "string",
+        "default": "",
+        "usage": "one-time registration code of an installation's admin: after making sure the provider is on the station, register the station in that installation for verification jobs; a provider that already has jobs keeps its count",
+        "required": false,
+        "param": "code"
+      },
+      {
+        "name": "jobs",
+        "shorthand": "",
+        "type": "int",
+        "default": "2",
+        "usage": "number of the provider's concurrent jobs to add; with --code, the provider's jobs when it has none on the station yet",
+        "required": false,
+        "param": "jobs"
+      },
+      {
+        "name": "verification-jobs",
+        "shorthand": "",
+        "type": "int",
+        "default": "",
+        "usage": "verification jobs the station runs at once, apart from the providers' jobs (default 1 on a new station; without the flag the current count is kept)",
+        "required": false,
+        "param": "verificationJobs"
+      },
+      {
+        "name": "yes",
+        "shorthand": "",
+        "type": "bool",
+        "default": "false",
+        "usage": "apply the plan without asking to confirm",
+        "required": false
+      }
+    ],
+    "args": [
+      {
+        "name": "provider",
+        "required": true,
+        "repeatable": false,
+        "allowed": [
+          "claude",
+          "codex"
+        ],
+        "param": "provider"
+      }
+    ]
+  },
+  {
+    "path": "station code",
+    "api": "station-code",
+    "short": "Create a one-time station registration code",
+    "long": "Create a one-time station registration code of the installation and show it as\n<installation id>.<code>, with its expiry and the command the hosting operator runs. The\ncode works once, within one hour. It is\nshown only in this result: gh nibfin stores it nowhere. The operator does not need to be a\nmember of your organization. A station registered with it runs verification jobs only.\n\nIt acts on the Nibfin App's installation on your account, or with --org on that of an\norganization you are an admin of, and needs the Nibfin App's authorization (gh nibfin setup).\nWhere the App is not installed it stops with app_not_installed and the install link.",
+    "flags": [
+      {
+        "name": "org",
+        "shorthand": "",
+        "type": "string",
+        "default": "",
+        "usage": "act on the stations of this organization, which you are an active admin of (default: your own account's)",
+        "required": false,
+        "param": "org"
+      },
+      {
+        "name": "yes",
+        "shorthand": "",
+        "type": "bool",
+        "default": "false",
+        "usage": "apply the plan without asking to confirm",
+        "required": false
+      }
+    ],
+    "args": []
+  },
+  {
+    "path": "station list",
+    "api": "station-list",
+    "short": "List the stations registered to the Nibfin Worker",
+    "long": "List every station registered in the installation: <user id>:<name>, the login that\nregistered it (or created its code), code or gh for how it registered, online or offline,\nand when it was created. It only reads.\n\nIt acts on the Nibfin App's installation on your account, or with --org on that of an\norganization you are an admin of, and needs the Nibfin App's authorization (gh nibfin setup).\nWhere the App is not installed it stops with app_not_installed and the install link.",
+    "flags": [
+      {
+        "name": "json",
+        "shorthand": "",
+        "type": "bool",
+        "default": "false",
+        "usage": "print the result as JSON",
+        "required": false
+      },
+      {
+        "name": "org",
+        "shorthand": "",
+        "type": "string",
+        "default": "",
+        "usage": "act on the stations of this organization, which you are an active admin of (default: your own account's)",
+        "required": false,
+        "param": "org"
+      }
+    ],
+    "args": []
+  },
+  {
+    "path": "station remove",
+    "api": "station-remove",
+    "short": "Remove a provider's concurrent jobs from your station",
+    "long": "Remove concurrent jobs of a provider from your station on this host (the Linux host, or the\npodman machine VM).\n\nstation remove lowers the provider's jobs of your gh user's station (without --jobs, all\nof them) and restarts nibfin-host at once: running jobs keep running and finish, and no new\njob beyond the new count starts. When no job of any provider remains, it waits until no job\nruns (it reads nibfin-host's status feed; no timer), stops nibfin-host, removes its unit,\nrevokes the key of every connection with the Worker and deletes them. settings.json stays\nwith 0 jobs, its verification job count and your own connections, which a later station add\nregisters again; hosting connections are removed, as only a new code renews them.\n--delete-login deletes the provider's login (the\nnibfin-home-<provider> volume) once no job of it remains. The autostart entry goes\nwhen no other nibfin-host on this host needs it.\n\nWithout a station of yours on this host it stops with no_stations; add one first with\ngh nibfin station add <provider>. On a stopped podman machine it stops with machine_stopped.",
+    "flags": [
+      {
+        "name": "delete-login",
+        "shorthand": "",
+        "type": "bool",
+        "default": "false",
+        "usage": "also delete the provider login when no job of it remains",
+        "required": false,
+        "param": "deleteLogin"
+      },
+      {
+        "name": "jobs",
+        "shorthand": "",
+        "type": "int",
+        "default": "0",
+        "usage": "number of the provider's concurrent jobs to remove (default: all)",
+        "required": false,
+        "param": "jobs"
+      },
+      {
+        "name": "yes",
+        "shorthand": "",
+        "type": "bool",
+        "default": "false",
+        "usage": "apply the plan without asking to confirm",
+        "required": false
+      }
+    ],
+    "args": [
+      {
+        "name": "provider",
+        "required": true,
+        "repeatable": false,
+        "allowed": [
+          "claude",
+          "codex"
+        ],
+        "param": "provider"
+      }
+    ]
+  },
+  {
+    "path": "station revoke",
+    "api": "station-revoke",
+    "short": "Revoke a station registered to the Nibfin Worker",
+    "long": "Revoke a station registered in the installation, named as gh nibfin station list shows it.\nIts key stops working, the Worker closes its connections and queues its unfinished jobs\nagain. A station that is already gone needs no change. Revoking this machine's own station\nstops its link until station add registers it again.\n\nIt acts on the Nibfin App's installation on your account, or with --org on that of an\norganization you are an admin of, and needs the Nibfin App's authorization (gh nibfin setup).\nWhere the App is not installed it stops with app_not_installed and the install link.",
+    "flags": [
+      {
+        "name": "org",
+        "shorthand": "",
+        "type": "string",
+        "default": "",
+        "usage": "act on the stations of this organization, which you are an active admin of (default: your own account's)",
+        "required": false,
+        "param": "org"
+      },
+      {
+        "name": "yes",
+        "shorthand": "",
+        "type": "bool",
+        "default": "false",
+        "usage": "apply the plan without asking to confirm",
+        "required": false
+      }
+    ],
+    "args": [
+      {
+        "name": "station",
+        "required": true,
+        "repeatable": false,
+        "param": "station"
+      }
+    ]
+  },
+  {
     "path": "status",
     "api": "status",
-    "short": "Show the runner host, logins and the Issues Nibfin works on",
-    "long": "Show the runner host, logins and the Issues Nibfin works on. It only reads.\n\nAlways: the podman machine and its free memory, this machine's nibfin-host with its\nRunner slots and jobs, each provider's login, the Nibfin Worker's build commit and, per\ninstallation of the Nibfin App, your registered repositories. With a station here, each\ninstallation it serves is read with its host key: hosts, queue, queued and running jobs,\njob records and diagnostics. Without one, status shows only your installations and\nregistrations, read with the Nibfin App's authorization (gh nibfin setup), and says that\nthis machine has no station yet.\n\nWithout -R (the person view): your open scope or request Issues across\nrepositories, with pause/pending, the pending comment, blockers and Nibfin jobs.\nWith -R (the repository view): all open Issues of that repository the same way,\nwhether the repository is registered with a Worker and its last Nibfin job.",
+    "short": "Show your station, logins and the Issues Nibfin works on",
+    "long": "Show your station, logins and the Issues Nibfin works on. It only reads.\n\nAlways: the podman machine and its free memory, this machine's nibfin-host with its\njobs, each provider's login, the Nibfin Worker's build commit and, per\ninstallation of the Nibfin App, your registered repositories. With a station here, each\ninstallation it serves is read with its host key: stations, queue, queued and running jobs,\njob records and diagnostics. Without one, status shows only your installations and\nregistrations, read with the Nibfin App's authorization (gh nibfin setup), and says that\nthis machine has no station yet.\n\nWithout -R (the person view): your open scope or request Issues across\nrepositories, with pause/pending, the pending comment, blockers and Nibfin jobs.\nWith -R (the repository view): all open Issues of that repository the same way,\nwhether the repository is registered with a Worker and its last Nibfin job.",
     "flags": [
       {
         "name": "json",
@@ -392,7 +385,7 @@
     "path": "upgrade",
     "api": "upgrade",
     "short": "Upgrade Nibfin on this host",
-    "long": "Upgrade Nibfin. It takes no version: it moves to the latest attested image: the one this\nrelease pins, or GHCR's latest attested main image in a build from source.\n\nIt changes no repository; -R is ignored. It updates only this machine:\n\n- nibfin-host on this host gets the latest image and the current quadlet unit; its\n  providers, slots, models, scripted slots, verification slots and limits are kept. It is\n  restarted only\n  once no job runs (upgrade waits on nibfin-host's status feed); running jobs keep their\n  image. A machine without a station has nothing to update. A station from before the shared\n  Worker is refused: run gh nibfin runner add.\n- No Worker is deployed and no App is changed. For an installation that has yet to accept\n  new permissions of the App it prints the link where its admin accepts them.",
+    "long": "Upgrade Nibfin. It takes no version: it moves to the latest attested image: the one this\nrelease pins, or GHCR's latest attested main image in a build from source.\n\nIt changes no repository; -R is ignored. It updates only this machine:\n\n- nibfin-host on this host gets the latest image and the current quadlet unit; its\n  providers, jobs, models, scripted jobs, verification jobs and limits are kept. It is\n  restarted only\n  once no job runs (upgrade waits on nibfin-host's status feed); running jobs keep their\n  image. A machine without a station has nothing to update. A station from before the shared\n  Worker is refused: run gh nibfin station add.\n- No Worker is deployed and no App is changed. For an installation that has yet to accept\n  new permissions of the App it prints the link where its admin accepts them.",
     "flags": [
       {
         "name": "repo",

@@ -60,7 +60,7 @@ func TestProfileHostBesideTheOther(t *testing.T) {
 
 	t.Setenv(profile.Env, "e2e")
 	side := useProfileSide(t)
-	_, r, err := Run(ctx, RunnerAdd(RunnerAddParams{Provider: "claude", Count: 2}), &yes{})
+	_, r, err := Run(ctx, StationAdd(StationAddParams{Provider: "claude", Jobs: 2}), &yes{})
 	if err != nil {
 		t.Fatalf("add: %v %v", err, r)
 	}
@@ -123,7 +123,7 @@ func TestProfileHostBesideTheOther(t *testing.T) {
 	n.put(filepath.Join(n.stub, "leftovers"), "c1\n")
 	os.Remove(filepath.Join(n.stub, "podman.log"))
 	os.Remove(filepath.Join(n.stub, "systemctl.log"))
-	p, r, err := Run(ctx, RunnerRemove(RunnerRemoveParams{Provider: "claude"}), &yes{})
+	p, r, err := Run(ctx, StationRemove(StationRemoveParams{Provider: "claude"}), &yes{})
 	if err != nil {
 		t.Fatalf("remove: %v %v", err, r)
 	}
@@ -175,7 +175,7 @@ func TestProfileKeepsAutostartForTheOtherSet(t *testing.T) {
 			n.put(mine.unit, "[Container]\n")
 			n.put(filepath.Join(n.set(tc.otherKey).dir, "settings.json"), tc.other)
 			n.put(filepath.Join(n.stub, "feed"), `{"jobs":[]}`)
-			p, r, err := Run(ctx, RunnerRemove(RunnerRemoveParams{Provider: "claude"}), &yes{})
+			p, r, err := Run(ctx, StationRemove(StationRemoveParams{Provider: "claude"}), &yes{})
 			if err != nil {
 				t.Fatalf("remove: %v %v", err, r)
 			}
@@ -209,10 +209,10 @@ func TestProfileStopsNameTheProfile(t *testing.T) {
 	checkStop(t, "login without lookup", login(), CodeInvalidArgument, "profile e2e")
 
 	useProfileSide(t)
-	checkStop(t, "remove", claudeRemove(), CodeNoRunners, "profile e2e", "gh nibfin runner add claude")
-	checkStop(t, "login", login(), CodeNoRunners, "profile e2e", "gh nibfin runner add claude")
-	checkStop(t, "login of any provider", Login(LoginParams{}), CodeNoRunners, "gh nibfin runner add <claude|codex>")
-	rt := RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1}).(*router)
+	checkStop(t, "remove", claudeRemove(), CodeNoStations, "profile e2e", "gh nibfin station add claude")
+	checkStop(t, "login", login(), CodeNoStations, "profile e2e", "gh nibfin station add claude")
+	checkStop(t, "login of any provider", Login(LoginParams{}), CodeNoStations, "gh nibfin station add <claude|codex>")
+	rt := StationAdd(StationAddParams{Provider: "claude", Jobs: 1}).(*router)
 	if o, err := rt.pick(ctx); err != nil {
 		t.Errorf("add: %v", err)
 	} else if _, ok := o.(*hostAdd); !ok {
@@ -226,15 +226,15 @@ func TestProfileStopsNameTheProfile(t *testing.T) {
 	// A host of the profile with slots of another provider, or no image.
 	mine := n.set("42-e2e")
 	n.put(filepath.Join(mine.dir, "settings.json"), `{"user":42,"providers":{"codex":{"slots":1}}}`)
-	checkStop(t, "login without slots of the provider", login(), CodeNoRunners, "gh nibfin runner add claude")
+	checkStop(t, "login without slots of the provider", login(), CodeNoStations, "gh nibfin station add claude")
 	n.put(filepath.Join(mine.dir, "settings.json"), `{"user":42,"providers":{"claude":{"slots":1}}}`)
 	_, _, err := Run(ctx, login(), &yes{})
-	if Code(err) != CodeImageUnresolved || !strings.Contains(err.Error(), "profile e2e") || !strings.Contains(err.Error(), "gh nibfin runner add") {
+	if Code(err) != CodeImageUnresolved || !strings.Contains(err.Error(), "profile e2e") || !strings.Contains(err.Error(), "gh nibfin station add") {
 		t.Errorf("settings without image: %v", err)
 	}
 }
 
-func claudeRemove() Operation { return RunnerRemove(RunnerRemoveParams{Provider: "claude"}) }
+func claudeRemove() Operation { return StationRemove(StationRemoveParams{Provider: "claude"}) }
 
 // checkStop fails unless o's Plan stops with code and a message that says
 // each of says and, when no profile is set, names none.

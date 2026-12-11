@@ -113,16 +113,16 @@ func startFull(t *testing.T, commands []Command, watch func(context.Context, fun
 		return h.next()
 	}
 	ops := Ops{
-		RunnerAdd: func(p op.RunnerAddParams) op.Operation {
+		StationAdd: func(p op.StationAddParams) op.Operation {
 			if p.Interact == nil || p.Terminal != nil {
-				t.Errorf("runner add params = %+v", p)
+				t.Errorf("station add params = %+v", p)
 			}
 			if o := h.next(); o.apply != nil {
 				return &loginOp{fakeOp: o, ia: p.Interact}
 			}
-			return entry(op.RunnerAddParams{Provider: p.Provider, Count: p.Count, VerificationSlots: p.VerificationSlots})
+			return entry(op.StationAddParams{Provider: p.Provider, Jobs: p.Jobs, VerificationJobs: p.VerificationJobs})
 		},
-		RunnerRemove: func(p op.RunnerRemoveParams) op.Operation { return entry(p) },
+		StationRemove: func(p op.StationRemoveParams) op.Operation { return entry(p) },
 		Login: func(p op.LoginParams) op.Operation {
 			if p.Interact == nil || p.Terminal != nil {
 				t.Errorf("login params = %+v", p)
@@ -518,11 +518,11 @@ func TestEveryCommandReachesItsEntry(t *testing.T) {
 	h := start(t)
 	h.open()
 	for _, c := range []struct{ command, body string }{
-		{"runner-add", `{"provider":"codex","count":3}`},
-		{"runner-add", `{"provider":"claude"}`},
-		{"runner-add", `{"provider":"claude","verificationSlots":0}`},
-		{"runner-remove", `{"provider":"claude","count":2,"deleteLogin":true}`},
-		{"runner-remove", `{"provider":"codex"}`},
+		{"station-add", `{"provider":"codex","jobs":3}`},
+		{"station-add", `{"provider":"claude"}`},
+		{"station-add", `{"provider":"claude","verificationJobs":0}`},
+		{"station-remove", `{"provider":"claude","jobs":2,"deleteLogin":true}`},
+		{"station-remove", `{"provider":"codex"}`},
 		{"login", `{"provider":"claude"}`},
 		{"login", ``},
 		{"init", `{"repo":"o/r"}`},
@@ -543,11 +543,11 @@ func TestEveryCommandReachesItsEntry(t *testing.T) {
 		}
 	}
 	want := []any{
-		op.RunnerAddParams{Provider: "codex", Count: 3},
-		op.RunnerAddParams{Provider: "claude", Count: op.DefaultRunnerAddCount},
-		op.RunnerAddParams{Provider: "claude", Count: op.DefaultRunnerAddCount, VerificationSlots: new(int)},
-		op.RunnerRemoveParams{Provider: "claude", Count: 2, DeleteLogin: true},
-		op.RunnerRemoveParams{Provider: "codex"},
+		op.StationAddParams{Provider: "codex", Jobs: 3},
+		op.StationAddParams{Provider: "claude", Jobs: op.DefaultRunnerAddCount},
+		op.StationAddParams{Provider: "claude", Jobs: op.DefaultRunnerAddCount, VerificationJobs: new(int)},
+		op.StationRemoveParams{Provider: "claude", Jobs: 2, DeleteLogin: true},
+		op.StationRemoveParams{Provider: "codex"},
 		op.LoginParams{Provider: "claude"},
 		op.LoginParams{},
 		"init:github.com/o/r",
@@ -812,9 +812,9 @@ func TestCodePostedBeforeTheLoginWaits(t *testing.T) {
 func TestRunnerAddLoginUsesTheInteractor(t *testing.T) {
 	h := start(t)
 	h.open()
-	lo := &fakeOp{plan: op.Plan{Operation: "runner add"}, apply: func(context.Context) error { return nil }}
+	lo := &fakeOp{plan: op.Plan{Operation: "station add"}, apply: func(context.Context) error { return nil }}
 	h.next = func() *fakeOp { return lo }
-	p := h.plan("runner-add", `{"provider":"claude"}`)
+	p := h.plan("station-add", `{"provider":"claude"}`)
 	resp, err := http.DefaultClient.Do(h.request("POST", "/api/plans/"+p.ID+"/apply", `{}`, nil))
 	if err != nil {
 		t.Fatal(err)
@@ -933,10 +933,10 @@ func TestServeUsesTheGivenPort(t *testing.T) {
 
 func TestCommandsServesTheSchema(t *testing.T) {
 	want := []Command{{
-		Path:  "runner add",
-		API:   "runner-add",
+		Path:  "station add",
+		API:   "station-add",
 		Short: "Add Runners",
-		Flags: []Flag{{Name: "count", Type: "int", Default: "2", Usage: "number of Runners", Param: "count"}},
+		Flags: []Flag{{Name: "jobs", Type: "int", Default: "2", Usage: "number of jobs", Param: "jobs"}},
 		Args:  []Arg{{Name: "provider", Required: true, Allowed: []string{"claude", "codex"}, Param: "provider"}},
 	}}
 	h := startWith(t, want)
@@ -967,7 +967,7 @@ func TestCommandsServesTheSchema(t *testing.T) {
 	if !reflect.DeepEqual(got.Commands, want) {
 		t.Errorf("commands = %+v, want %+v", got.Commands, want)
 	}
-	if !strings.Contains(string(body), `"path":"runner add"`) || !strings.Contains(string(body), `"repeatable":false`) {
+	if !strings.Contains(string(body), `"path":"station add"`) || !strings.Contains(string(body), `"repeatable":false`) {
 		t.Errorf("body %s", body)
 	}
 

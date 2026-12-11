@@ -17,14 +17,14 @@ func (n *nfFake) stored(t *testing.T) (int, bool) {
 	t.Helper()
 	v, set, ok := n.settings(t).VerificationSlots()
 	if !ok {
-		t.Fatalf("invalid verification slots: %s", n.settings(t).Encode())
+		t.Fatalf("invalid verification jobs: %s", n.settings(t).Encode())
 	}
 	return v, set
 }
 
 func TestVerificationSlotsRange(t *testing.T) {
 	for v, ok := range map[int]bool{-1: false, 0: true, runners.MaxSlots: true, runners.MaxSlots + 1: false} {
-		a := &runnerAdd{p: RunnerAddParams{Provider: "claude", Count: 1, VerificationSlots: slots(v)}}
+		a := &runnerAdd{p: StationAddParams{Provider: "claude", Jobs: 1, VerificationJobs: slots(v)}}
 		if err := a.validate(); (err == nil) != ok || err != nil && Code(err) != CodeInvalidArgument {
 			t.Errorf("%d: %v", v, err)
 		}
@@ -41,9 +41,9 @@ func TestHostAddVerificationSlots(t *testing.T) {
 		t.Helper()
 		var events []string
 		ectx := WithProgress(ctx, func(e Event) { events = append(events, e.ID+" "+e.Phase) })
-		p, r, err := Run(ectx, RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1, VerificationSlots: v}), &yes{})
+		p, r, err := Run(ectx, StationAdd(StationAddParams{Provider: "claude", Jobs: 1, VerificationJobs: v}), &yes{})
 		if err != nil {
-			t.Fatalf("runner add: %v\n%+v", err, r)
+			t.Fatalf("station add: %v\n%+v", err, r)
 		}
 		confirmedAll(t, r)
 		item, has := findID(p.Steps, idVerify)
@@ -56,11 +56,11 @@ func TestHostAddVerificationSlots(t *testing.T) {
 
 	// A new host without the option gets no field; nibfin-host then runs 1.
 	_, has, set, r := add(nil)
-	if _, stored := n.stored(t); has || stored || r["verificationSlots"] != 1 || !strings.Contains(set.Detail, "verification slots") {
+	if _, stored := n.stored(t); has || stored || r["verificationSlots"] != 1 || !strings.Contains(set.Detail, "verification jobs") {
 		t.Errorf("new host: item %v, stored %v, result %v, detail %q", has, stored, r["verificationSlots"], set.Detail)
 	}
 	item, _, set, r := add(slots(2))
-	if v, _ := n.stored(t); v != 2 || r["verificationSlots"] != 2 || item.Action != "set verification slots" || item.Target != "settings.json" ||
+	if v, _ := n.stored(t); v != 2 || r["verificationSlots"] != 2 || item.Action != "set verification jobs" || item.Target != "settings.json" ||
 		item.Current != "1 (default)" || item.Next != "2" || item.NoChange || strings.Contains(set.Detail, "verification") {
 		t.Errorf("set: stored %d, result %v, item %+v, detail %q", v, r["verificationSlots"], item, set.Detail)
 	}
@@ -80,12 +80,12 @@ func TestHostAddVerificationSlots(t *testing.T) {
 	// A stored value nibfin-host refuses is shown as invalid and replaced.
 	file := filepath.Join(n.hostDir(), "settings.json")
 	n.put(file, strings.Replace(n.read(t, file), `"verificationSlots": 0`, `"verificationSlots": "many"`, 1))
-	p, err := RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1, VerificationSlots: slots(3)}).Plan(ctx)
+	p, err := StationAdd(StationAddParams{Provider: "claude", Jobs: 1, VerificationJobs: slots(3)}).Plan(ctx)
 	if item, _ := findID(p.Steps, idVerify); err != nil || item.Current != "invalid" || item.NoChange {
 		t.Errorf("invalid: %+v %v", item, err)
 	}
 	// Kept as it is without the option, and then not reported.
-	_, r, err = Run(ctx, RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1}), &yes{})
+	_, r, err = Run(ctx, StationAdd(StationAddParams{Provider: "claude", Jobs: 1}), &yes{})
 	if _, reported := r["verificationSlots"]; err != nil || reported || !strings.Contains(n.read(t, file), `"many"`) {
 		t.Errorf("invalid kept: %v %v", r["verificationSlots"], err)
 	}
@@ -98,7 +98,7 @@ func TestHostAddVerificationReadBack(t *testing.T) {
 	n := newNFFake(t, f)
 	side := useSide(t)
 	side.valid = map[int64]string{}
-	o := RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1, VerificationSlots: slots(2)})
+	o := StationAdd(StationAddParams{Provider: "claude", Jobs: 1, VerificationJobs: slots(2)})
 	p, err := o.Plan(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -109,7 +109,7 @@ func TestHostAddVerificationReadBack(t *testing.T) {
 	file := filepath.Join(n.hostDir(), "settings.json")
 	n.put(file, strings.Replace(n.read(t, file), `"verificationSlots": 2`, `"verificationSlots": 1`, 1))
 	r, err := o.ReadBack(ctx, p)
-	if Code(err) != CodeRunnerMissing || !strings.Contains(err.Error(), "verification slots") {
+	if Code(err) != CodeStationMissing || !strings.Contains(err.Error(), "verification jobs") {
 		t.Fatalf("read back: %v", err)
 	}
 	for _, c := range r[ResultItems].([]Check) {
@@ -119,7 +119,7 @@ func TestHostAddVerificationReadBack(t *testing.T) {
 	}
 }
 
-// upgrade and a runner remove that leaves slots keep the stored count.
+// upgrade and a station remove that leaves slots keep the stored count.
 func TestVerificationSlotsKept(t *testing.T) {
 	ctx := context.Background()
 	f := &fakeHost{volumes: map[string]bool{}, loggedIn: map[string]bool{}}
@@ -133,7 +133,7 @@ func TestVerificationSlotsKept(t *testing.T) {
 		t.Fatalf("found %v %v", found, err)
 	}
 	steps, err := u.Plan(ctx, nfImage)
-	if err != nil || len(Changes(steps)) != 0 || !strings.Contains(steps[0].Detail, "verification slots") {
+	if err != nil || len(Changes(steps)) != 0 || !strings.Contains(steps[0].Detail, "verification jobs") {
 		t.Errorf("current: %+v %v", steps, err)
 	}
 	if steps, err = u.Plan(ctx, nfImage2); err != nil {
@@ -145,11 +145,11 @@ func TestVerificationSlotsKept(t *testing.T) {
 	if v, _ := n.stored(t); v != 3 || n.settings(t).Image != nfImage2 {
 		t.Errorf("after upgrade %s", n.settings(t).Encode())
 	}
-	p, r, err := Run(ctx, RunnerRemove(RunnerRemoveParams{Provider: "claude", Count: 1}), &yes{})
+	p, r, err := Run(ctx, StationRemove(StationRemoveParams{Provider: "claude", Jobs: 1}), &yes{})
 	if err != nil {
 		t.Fatalf("remove: %v\n%v", err, r)
 	}
-	if set, _ := findID(p.Steps, idSettings); !strings.Contains(set.Detail, "verification slots are kept") {
+	if set, _ := findID(p.Steps, idSettings); !strings.Contains(set.Detail, "verification jobs are kept") {
 		t.Errorf("detail %q", set.Detail)
 	}
 	if v, _ := n.stored(t); v != 3 || n.settings(t).Slots("claude") != 1 {
@@ -173,7 +173,7 @@ func TestVerificationInStatus(t *testing.T) {
 			t.Errorf("%s: %+v", raw, got.Verification)
 		}
 		if len(got.Slots) != 0 {
-			t.Errorf("%s: Runner slots %+v", raw, got.Slots)
+			t.Errorf("%s: concurrent jobs %+v", raw, got.Slots)
 		}
 	}
 }
@@ -185,11 +185,11 @@ func TestHostAddVerificationOnAStoppedMachine(t *testing.T) {
 		entry: host.Autostart{Kind: host.KindTask, Name: "Nibfin", Present: true, Current: true}}
 	n := newNFFake(t, f)
 	useSide(t)
-	p, r, err := Run(context.Background(), RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1, VerificationSlots: slots(2)}), &yes{})
+	p, r, err := Run(context.Background(), StationAdd(StationAddParams{Provider: "claude", Jobs: 1, VerificationJobs: slots(2)}), &yes{})
 	if err != nil {
-		t.Fatalf("runner add: %v\n%v", err, r)
+		t.Fatalf("station add: %v\n%v", err, r)
 	}
-	if s, _ := findID(p.Steps, idNibfin); !strings.Contains(s.Target, "verification slots 2") {
+	if s, _ := findID(p.Steps, idNibfin); !strings.Contains(s.Target, "verification jobs 2") {
 		t.Errorf("plan %+v", p.Steps)
 	}
 	if v, _ := n.stored(t); v != 2 {

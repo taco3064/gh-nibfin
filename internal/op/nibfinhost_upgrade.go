@@ -91,7 +91,7 @@ func (u *HostUpgradeNibfin) Plan(ctx context.Context, ref string) ([]Step, error
 		current = "unset"
 	}
 	u.steps = []Step{
-		{ID: idSettings, Action: "set image", Target: n.dir() + "/settings.json", Detail: "providers, slots, models, verification slots and limits are kept", Current: current, Next: ref, NoChange: setOK},
+		{ID: idSettings, Action: "set image", Target: n.dir() + "/settings.json", Detail: "providers, jobs, models, verification jobs and limits are kept", Current: current, Next: ref, NoChange: setOK},
 		{ID: idUnit, Action: "update unit", Target: n.unitPath(), Current: map[bool]string{true: "current", false: "outdated"}[unitOK], Next: "current", NoChange: unitOK},
 		{ID: idService, Action: "restart", Target: n.service(), Detail: "waits until no job is running; running jobs keep their image", Current: orUnknown(in.Active) + ", image " + orUnknown(in.Image), Next: "active, image " + ref, NoChange: !u.restart},
 	}
@@ -133,10 +133,10 @@ func (u *HostUpgradeNibfin) Apply(ctx context.Context, steps []Step) error {
 		var fn func() error
 		switch s.ID {
 		case idSettings:
-			fn = func() error { return n.write(ctx, CodeRunnerInstallFailed, "settings.json", u.next.Encode(), "") }
+			fn = func() error { return n.write(ctx, CodeStationInstallFailed, "settings.json", u.next.Encode(), "") }
 		case idUnit:
 			fn = func() error {
-				_, err := n.script(ctx, CodeRunnerInstallFailed, "update "+n.unitPath(), nfUnitScript, strings.NewReader(u.unit), "")
+				_, err := n.script(ctx, CodeStationInstallFailed, "update "+n.unitPath(), nfUnitScript, strings.NewReader(u.unit), "")
 				return err
 			}
 		case idService:
@@ -149,7 +149,7 @@ func (u *HostUpgradeNibfin) Apply(ctx context.Context, steps []Step) error {
 				if err := u.Pull(ctx, u.ref); err != nil {
 					return err
 				}
-				return n.systemctl(ctx, CodeRunnerInstallFailed, "restart")
+				return n.systemctl(ctx, CodeStationInstallFailed, "restart")
 			}
 		default:
 			return Errorf(CodeInvalidArgument, "unknown upgrade step %q %q", s.Action, s.Target)
@@ -197,7 +197,7 @@ func (u *HostUpgradeNibfin) ReadBack(ctx context.Context, checks *Checks, r Resu
 }
 
 // Installed reports whether nibfin-host is installed here: it has slots, its
-// unit or a running service. A nibfin-host that runner remove took to 0
+// unit or a running service. A nibfin-host that station remove took to 0
 // slots keeps only its settings, which upgrade does not install again.
 func (u *HostUpgradeNibfin) Installed() bool {
 	in, _ := u.n.inst()

@@ -246,7 +246,7 @@ func TestInitWorkerStation(t *testing.T) {
 	if reg, join := slices.Index(f.calls, "REGISTER o/app"), slices.Index(f.calls, "JOIN"); reg < 0 || join < reg {
 		t.Errorf("calls %q", f.calls)
 	}
-	wf.station.failReadBack = op.Errorf(op.CodeRunnerMissing, "the station does not serve installation 5")
+	wf.station.failReadBack = op.Errorf(op.CodeStationMissing, "the station does not serve installation 5")
 	if _, _, err := runWorker("app"); op.Code(err) != op.CodeNotApplied {
 		t.Errorf("not served: %v", err)
 	}

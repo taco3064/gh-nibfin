@@ -25,8 +25,11 @@ func connectFixture(t *testing.T) (*nfFake, *fakeSide) {
 	return n, useSide(t)
 }
 
-func connect() Operation {
-	return RunnerAdd(RunnerAddParams{Code: fullCode, Count: DefaultRunnerAddCount})
+// connect is the connection part of station add --code on its own.
+func connect() Operation { return connectCode(fullCode) }
+
+func connectCode(code string) Operation {
+	return &hostConnect{p: StationAddParams{Code: code}}
 }
 
 func connectionKey(n *nfFake) string { return filepath.Join(n.hostDir(), "host-keys", connID) }
@@ -57,26 +60,17 @@ func noSecret(t *testing.T, what string, v any) {
 
 func TestConnectRefusedInputs(t *testing.T) {
 	connectFixture(t)
-	two := 2
-	for name, p := range map[string]RunnerAddParams{
-		"a provider":         {Code: fullCode, Provider: "claude"},
-		"verification slots": {Code: fullCode, VerificationSlots: &two},
-		"another count":      {Code: fullCode, Count: 3},
-		"no provider":        {Count: 2},
-		"no installation":    {Code: regCode},
-		"no code":            {Code: "77."},
-		"installation 0":     {Code: "0." + regCode},
-		"a padded id":        {Code: "077." + regCode},
-		"a bad character":    {Code: fullCode + " x"},
+	for name, p := range map[string]StationAddParams{
+		"no provider":     {Code: fullCode, Jobs: 2},
+		"no installation": {Provider: "claude", Jobs: 2, Code: regCode},
+		"no code":         {Provider: "claude", Jobs: 2, Code: "77."},
+		"installation 0":  {Provider: "claude", Jobs: 2, Code: "0." + regCode},
+		"a padded id":     {Provider: "claude", Jobs: 2, Code: "077." + regCode},
+		"a bad character": {Provider: "claude", Jobs: 2, Code: fullCode + " x"},
 	} {
-		_, err := RunnerAdd(p).Plan(context.Background())
-		if Code(err) != CodeInvalidArgument && Code(err) != CodeNoRunners || strings.Contains(err.Error(), regCode) {
+		_, err := StationAdd(p).Plan(context.Background())
+		if Code(err) != CodeInvalidArgument || strings.Contains(err.Error(), regCode) {
 			t.Errorf("%s: %v", name, err)
-		}
-	}
-	for _, count := range []int{0, DefaultRunnerAddCount} {
-		if err := validateConnect(RunnerAddParams{Code: fullCode, Count: count}); err != nil {
-			t.Errorf("count %d: %v", count, err)
 		}
 	}
 }
@@ -84,17 +78,17 @@ func TestConnectRefusedInputs(t *testing.T) {
 func TestConnectNeedsAnInstalledHost(t *testing.T) {
 	ctx := context.Background()
 	n, side := connectFixture(t)
-	if _, err := connect().Plan(ctx); Code(err) != CodeNoRunners || !strings.Contains(err.Error(), "gh nibfin runner add <claude|codex>") {
+	if _, err := connect().Plan(ctx); Code(err) != CodeNoStations || !strings.Contains(err.Error(), "gh nibfin station add <claude|codex>") {
 		t.Errorf("no nibfin-host: %v", err)
 	}
-	// Settings without a unit, as runner remove leaves them.
+	// Settings without a unit, as station remove leaves them.
 	n.put(filepath.Join(n.hostDir(), "settings.json"), hosted)
-	if _, err := connect().Plan(ctx); Code(err) != CodeNoRunners {
+	if _, err := connect().Plan(ctx); Code(err) != CodeNoStations {
 		t.Errorf("no unit: %v", err)
 	}
 	n.installed(t, hosted, nfImage)
 	for _, own := range []string{"10.", "88."} {
-		if _, err := RunnerAdd(RunnerAddParams{Code: own + regCode}).Plan(ctx); Code(err) != CodeInvalidArgument || !strings.Contains(err.Error(), "as yours") {
+		if _, err := connectCode(own + regCode).Plan(ctx); Code(err) != CodeInvalidArgument || !strings.Contains(err.Error(), "as yours") {
 			t.Errorf("own installation %s %v", own, err)
 		}
 	}
@@ -217,7 +211,7 @@ func TestConnectFailures(t *testing.T) {
 	if Code(err) != CodeWorkerError || len(writes(n)) != 0 {
 		t.Errorf("refused code: %v, writes %v", err, writes(n))
 	}
-	if len(p.Notes) != 1 || !strings.Contains(p.Notes[0], "0 verification slots") {
+	if len(p.Notes) != 1 || !strings.Contains(p.Notes[0], "0 verification jobs") {
 		t.Errorf("notes %v", p.Notes)
 	}
 	if _, err := os.Stat(connectionKey(n)); err == nil {
@@ -231,7 +225,7 @@ func TestConnectFailures(t *testing.T) {
 		t.Fatal(err)
 	}
 	os.Remove(filepath.Join(n.stub, "active", "nibfin-host-42.service"))
-	if _, err := o.ReadBack(ctx, p); Code(err) != CodeRunnerMissing {
+	if _, err := o.ReadBack(ctx, p); Code(err) != CodeStationMissing {
 		t.Errorf("read back without applying: %v", err)
 	}
 	if err := (&hostConnect{}).Apply(ctx, p); Code(err) != CodeInvalidArgument {

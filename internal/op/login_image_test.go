@@ -63,7 +63,7 @@ func TestLoginStopsWhenTheImageIsUnresolved(t *testing.T) {
 	f.hostLines = []string{profileLine("42", `{"user":42,"providers":{"codex":{"slots":1}}}`)}
 	in := &recInteract{}
 	_, _, err := Run(context.Background(), Login(LoginParams{Provider: "codex", Interact: in}), nil)
-	if Code(err) != CodeImageUnresolved || !strings.Contains(err.Error(), "name no image; run gh nibfin runner add") {
+	if Code(err) != CodeImageUnresolved || !strings.Contains(err.Error(), "name no image; run gh nibfin station add") {
 		t.Fatalf("err = %v", err)
 	}
 	if n := imageArgs(t, f.calls, ""); n != 0 {

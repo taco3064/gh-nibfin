@@ -32,11 +32,11 @@ const (
 	CodeGitHubError          = "github_error"
 	CodeAuthUnavailable      = "auth_unavailable"
 	CodeNotApplied           = "not_applied"
-	CodeNoRunners            = "no_runners"
+	CodeNoStations           = "no_stations"
 	CodeGitHubAPIFailed      = "github_api_failed"
-	CodeRunnerInstallFailed  = "runner_install_failed"
-	CodeRunnerMissing        = "runner_missing"
-	CodeRunnerRemoveFailed   = "runner_remove_failed"
+	CodeStationInstallFailed = "station_install_failed"
+	CodeStationMissing       = "station_missing"
+	CodeStationRemoveFailed  = "station_remove_failed"
 	// CodeAutostartFailed is a refused autostart entry registration or
 	// removal, a launchctl failure, or a .wslconfig gh nibfin cannot edit.
 	CodeAutostartFailed = "autostart_failed"

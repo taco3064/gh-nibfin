@@ -220,7 +220,7 @@ func (p *NibfinHostProbe) Report(ctx context.Context) HostReport {
 		rep.NibfinHost = &nh
 		image = func() (string, error) {
 			if nh.Image == "" {
-				return "", Errorf(CodeImageUnresolved, "%s has no nibfin-host image for this gh user to check the login with; run gh nibfin runner add", p.h.Describe())
+				return "", Errorf(CodeImageUnresolved, "%s has no nibfin-host image for this gh user to check the login with; run gh nibfin station add", p.h.Describe())
 			}
 			return nh.Image, nil
 		}
@@ -251,7 +251,7 @@ func (p *NibfinHostProbe) Keys(ctx context.Context) ([]ConnectionKey, error) {
 	if Nibfin == nil {
 		return nil, errNoLookup()
 	}
-	again := Errorf(CodeWorkerMissing, "%s has no host key; run gh nibfin runner add", runners.HostName(p.user))
+	again := Errorf(CodeWorkerMissing, "%s has no host key; run gh nibfin station add", runners.HostName(p.user))
 	set, err := p.n.settings()
 	if err != nil {
 		return nil, err
@@ -264,7 +264,7 @@ func (p *NibfinHostProbe) Keys(ctx context.Context) ([]ConnectionKey, error) {
 		return nil, Errorf(CodeInvalidArgument, "%s/settings.json: %v", p.n.dir(), err)
 	}
 	if stale {
-		return nil, Errorf(CodeWorkerMissing, "this station is registered with a Worker gh nibfin no longer uses; run gh nibfin runner add <claude|codex>")
+		return nil, Errorf(CodeWorkerMissing, "this station is registered with a Worker gh nibfin no longer uses; run gh nibfin station add <claude|codex>")
 	}
 	var out []ConnectionKey
 	if in, _ := p.n.inst(); set.Worker != "" && in.Key {
@@ -446,7 +446,7 @@ func FollowNibfinHost(ctx context.Context, user int64, send func(NibfinHostRepor
 	case p.State == HostUnknown:
 		return p.Error
 	case p.State == HostAbsent:
-		return Errorf(CodeNotFound, "this host has no nibfin-host for the gh user; run gh nibfin runner add")
+		return Errorf(CodeNotFound, "this host has no nibfin-host for the gh user; run gh nibfin station add")
 	}
 	base := p.n.baseReport()
 	if in, _ := p.n.inst(); !in.Running() {

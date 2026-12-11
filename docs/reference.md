@@ -10,12 +10,11 @@ previous implementation remains in the Git history at commit `5aad9ea`.
 
 ```
 gh nibfin setup [--org ORG] [--yes]
-gh nibfin runner add <claude|codex> [--count N] [--verification-slots N] [--yes]
-gh nibfin runner add --code CODE [--yes]
-gh nibfin runner remove <claude|codex> [--count N] [--delete-login] [--yes]
-gh nibfin host code [--org ORG] [--yes]
-gh nibfin host list [--org ORG] [--json]
-gh nibfin host revoke <user id>:<name> [--org ORG] [--yes]
+gh nibfin station add <claude|codex> [--jobs N] [--verification-jobs N] [--code CODE] [--yes]
+gh nibfin station remove <claude|codex> [--jobs N] [--delete-login] [--yes]
+gh nibfin station code [--org ORG] [--yes]
+gh nibfin station list [--org ORG] [--json]
+gh nibfin station revoke <user id>:<name> [--org ORG] [--yes]
 gh nibfin login [claude|codex]
 gh nibfin init [-R OWNER/REPO] [--yes]
 gh nibfin upgrade [-R OWNER/REPO] [--yes]
@@ -54,8 +53,8 @@ the labels. Just before writing it reads the repair state again and writes
 nothing when the record changed. Without `--option` or `--reply`, `resume`
 removing `pending` makes Core run the Issue once more (R4.52).
 
-`setup` (see [Setup](#setup)), `login`, `init`, `upgrade`, `runner add`,
-`runner remove`, `host code`, `host list`, `host revoke` (see
+`setup` (see [Setup](#setup)), `login`, `init`, `upgrade`, `station add`,
+`station remove`, `station code`, `station list`, `station revoke` (see
 [Hosting](#hosting)), `status` and `dashboard` are also implemented (see [Dashboard](#dashboard)). The behaviour
 of each command is tracked as a scope Issue in this repository.
 
@@ -65,7 +64,7 @@ command shows its plan and asks to confirm; `--yes` skips the question.
 The plan lists every item the command considers, marking `[no change]` for
 those already in place and `[after start]` for those only known while it
 applies (after the machine starts, after `setup`'s authorization, or, for
-`runner add` and `init`, after the Nibfin App is authorized),
+`station add` and `init`, after the Nibfin App is authorized),
 then its notes. While it applies, each item prints
 `started:`, then `done:` or `failed:` on stderr. The result then lists each
 item as `[confirmed]` or `[not confirmed]` with the reason, also when the
@@ -101,7 +100,8 @@ tries and Podman's own error output.
 
 ## The shared Nibfin Worker
 
-`init`, `runner add`, `runner remove`, `host`, `status` and `upgrade` use one
+`init`, `station add`, `station remove`, `station code`, `list` and `revoke`,
+`status` and `upgrade` use one
 Nibfin Worker, whose URL is built into gh nibfin. User requests carry your
 Nibfin App token and host requests that connection's host key; your gh login
 token is never sent to it. A refused request is `worker_error`. When the
@@ -150,7 +150,7 @@ them; a note says the same. The result never holds a token. Errors keep their
 cause: `auth_unavailable` (the authorization), `github_api_failed` (GitHub) and
 `worker_error` (the Worker's answer).
 
-In the Dashboard, the Runner view's "Nibfin App" card opens setup in the
+In the Dashboard, the Station view's "Nibfin App" card opens setup in the
 operation dialog. The authorization and the install page show as steps with
 their URL and code.
 
@@ -177,7 +177,7 @@ shown again. A command that cannot ask you stops with `auth_unavailable`,
 registers with the shared Nibfin Worker that you use Nibfin there, has your
 station on this machine serve the repository's installation, and applies the
 repository settings Nibfin relies on (Proposal R5.35–R5.37, R5.87, R5.97). It
-writes no file, Secret or variable and installs no Runner.
+writes no file, Secret or variable and installs no station.
 
 It works only with repositories on github.com, where the Nibfin App and Worker
 exist; on another host it stops with `invalid_argument`. The App's
@@ -199,7 +199,7 @@ Init then, in this order:
    (`own-<installation id>`, key in `host-keys/own-<installation id>`). A
    running station is restarted once it runs no job. A rerun finishes a join
    that stopped before the restart. Nothing joins, and a note says why, when
-   this machine has no station (add one with `gh nibfin runner add`), its
+   this machine has no station (add one with `gh nibfin station add`), its
    podman machine is stopped, the station is from before the shared Worker, or
    it already serves that installation for its admin (a hosting connection).
 4. As an admin, applies the repository settings below where they differ.
@@ -290,16 +290,16 @@ release build "latest" is the image digest that release pins (R8.7); see
 [Release build](#release-build). It changes no repository and deploys no
 Worker; a given `-R` only gets a plan note.
 
-Without a station of the gh user on this machine, or with one `runner remove`
-took to 0 slots, it changes nothing: it says that there is nothing to update
+Without a station of the gh user on this machine, or with one `station remove`
+took to 0 jobs, it changes nothing: it says that there is nothing to update
 here and shows the permissions below. A station registered with a Worker from
 before the shared one stops it with `invalid_argument`, before any write: run
-`gh nibfin runner add <claude|codex>`, which registers it again with the
+`gh nibfin station add <claude|codex>`, which registers it again with the
 latest image.
 
 The plan reads the latest image and plans nibfin-host: `settings.json` gets the
-new `image`, keeping every provider, slot count, `model`, `scripted` slot,
-the verification slot count (`verificationSlots`) and `limits`; the quadlet unit
+new `image`, keeping every provider, job count, `model`, `scripted` provider,
+the verification job count (`verificationSlots`) and `limits`; the quadlet unit
 is rewritten when it differs; and the service is restarted when its container
 runs another image or anything changed. The restart waits until nibfin-host runs
 no job (it reads `nibfin host status --follow`; no timer), pulls the image
@@ -314,48 +314,52 @@ authorization; without one, a note says to run `gh nibfin setup`.
 A plan with nothing to apply writes nothing. The read-back checks the image and
 nibfin-host's settings, unit, service and running image.
 
-## Runners
+## Station
 
-`gh nibfin runner add <claude|codex> [--count N]` adds N Runners (default 2)
-where the Runners live: the Linux host, or the default `podman machine` VM on
-Windows and macOS. A Runner is one agent slot of nibfin-host, and
-`runner add`, `runner remove` and `login` act only on the gh user's
-nibfin-host and the Nibfin Worker.
+Your station is the nibfin-host of your gh user on this machine.
+`gh nibfin station add <claude|codex> [--jobs N]` adds N concurrent jobs of the
+provider to it (default 2); it lives on the Linux host, or in the default
+`podman machine` VM on Windows and macOS. `station add`, `station remove` and
+`login` act only on your station and the Nibfin Worker. `station add`,
+`station remove`, `station code`, `station list` and `station revoke` replace
+the commands of earlier releases, which are unknown commands now.
 
-`--verification-slots N` sets how many verification slots this host's
-nibfin-host has. Verification slots run verification work apart from Runners:
-they are not Runners and are never counted as Runners. N is an integer from 0
-to 64; any other value stops with `invalid_argument` before anything is read.
-With 0 the host takes no verification work. Without the option an existing
-count is kept; a new host gets no field, and nibfin-host then uses 1. With it,
-the preview has the item `set verification slots` (the current count, shown as
-`1 (default)` when the field is absent or `invalid` for a value nibfin-host
-refuses, → N), the count is written with the slots, the service's restart (or
-start) applies it and the read-back checks that `settings.json` holds N. In
-the Dashboard the field starts empty, which keeps the current count.
+`--verification-jobs N` sets how many verification jobs the station runs at
+once. Verification jobs run verification work apart from the providers' jobs and
+are never counted with them. N is an integer from 0 to 64; any other value stops
+with `invalid_argument` before anything is read. With 0 the station takes no
+verification work. Without the option an existing count is kept; a new station
+gets no field, and nibfin-host then uses 1. With it, the preview has the item
+`set verification jobs` (the current count, shown as `1 (default)` when the
+field is absent or `invalid` for a value nibfin-host refuses, → N), the count is
+written with the jobs, the service's restart (or start) applies it and the
+read-back checks that `settings.json` holds N. In the Dashboard the field starts
+empty, which keeps the current count.
 
 ### nibfin-host
 
-`runner add` manages the gh user's own nibfin-host, their station, on this
+`station add` manages the gh user's own nibfin-host, their station, on this
 machine. The station belongs to the user, not to a repository.
 
-`runner remove` needs nibfin-host settings for the gh user on this host;
-without them it stops with `no_runners` (add Runners first:
-`gh nibfin runner add <provider>`), and on a stopped podman machine with
-`machine_stopped`.
+`station remove` needs nibfin-host settings for the gh user on this host;
+without them it stops with `no_stations` (add a station first:
+`gh nibfin station add <provider>`), and on a stopped podman machine with
+`machine_stopped`. A failed install, a station that is not running as asked and
+a failed removal are `station_install_failed`, `station_missing` and
+`station_remove_failed`.
 
-Runner slots (nibfin-core `src/host`) are counted
-per provider. Each GitHub user id `U` has their own instance, so the hosts of
-different users never replace each other:
+Jobs (nibfin-core `src/host`) are counted per provider. Each GitHub user id `U`
+has their own instance, so the stations of different users never replace each
+other:
 
 - `~/.local/share/nibfin/host/U` (under `XDG_DATA_HOME` when set) is its
   `NIBFIN_HOST_DIR`: `settings.json` (`worker`, `installation`, `user`,
   `name`, `image`, `connections` and `providers.<p>.slots`, which gh writes;
-  `verificationSlots`, which gh writes when `--verification-slots` is given and
+  `verificationSlots`, which gh writes when `--verification-jobs` is given and
   otherwise keeps; every other field, such as a provider's `model`, a
   `scripted` provider or `limits`, is kept), `host-key` and
   `host-keys/<connection id>` (mode 0600). A provider's `model` applies to that
-  provider's Runners on this host and goes before the repository's `models` in
+  provider's jobs on this host and goes before the repository's `models` in
   `.nibfin.json`; restart nibfin-host after changing it.
 - `~/.config/containers/systemd/nibfin-host-U.container` (under
   `XDG_CONFIG_HOME` when set) is its rootless Podman quadlet: container
@@ -368,13 +372,13 @@ different users never replace each other:
   take longer than the systemd default of 90 s. It sets no pull policy and
   no `Restart=`. The service is `nibfin-host-U.service`.
 
-`runner add` plans the host items below (the `.wslconfig` key and the
+`station add` plans the host items below (the `.wslconfig` key and the
 autostart entry), linger, `podman.socket` (enabled and active), the
 `nibfin-tools` volume, the image (the attested latest digest on a first
 install; an installed nibfin-host keeps its image, which `upgrade` changes),
 the provider login when it is not logged in, in that image, the registrations,
-the slots (current → current + N, at most 64), the unit and the service (start,
-or restart to apply the slots; running job containers keep running). A Podman
+the jobs (current → current + N, at most 64), the unit and the service (start,
+or restart to apply the job count; running job containers keep running). A Podman
 without a Quadlet generator stops it before any write with
 `unsupported_host`: install or upgrade Podman (Quadlet needs cgroup v2).
 
@@ -384,56 +388,56 @@ serves as yours. The default connection (`worker` and `installation`, key in
 `host-key`, item `host-key`) serves the first; each further one is a
 connection of kind `own` named `own-<installation id>` (items
 `host-key:<id>` and `connection:<id>`). Without a usable token the plan has the
-item `login:nibfin`, and `runner add` authorizes while it applies. With no
+item `login:nibfin`, and `station add` authorizes while it applies. With no
 installation yet, nibfin-host is installed but not started, and not started at
 boot; it connects when `gh nibfin init` runs in a repository.
 
 A station registered with a Worker from before the shared one is registered
-again by `runner add`, with the latest image: its old connections leave
-`settings.json`, their keys are deleted, and providers, slots, models, limits
-and the verification slot count are kept.
+again by `station add`, with the latest image: its old connections leave
+`settings.json`, their keys are deleted, and providers, jobs, models, limits
+and the verification job count are kept.
 
 On a first install
 on a WSL podman machine, which cannot apply per-container limits,
 `settings.json` gets `"limits": {"enabled": false}`; an existing `limits` is
 never changed. The command only advises, and writes nothing, about the
 host: on WSL, to cap `[wsl2] memory=` in `%UserProfile%\.wslconfig`, leaving
-at least 3 GB per Runner, then run `wsl --shutdown`; on Linux, when `cpu`,
+at least 3 GB per concurrent job, then run `wsl --shutdown`; on Linux, when `cpu`,
 `memory` or `pids` is not delegated to the user, to delegate the cgroup v2
 controllers
 ([rootlesscontaine.rs](https://rootlesscontaine.rs/getting-started/common/cgroup2/))
 or to turn the limits off with `"limits": {"enabled": false}` in
 `settings.json`.
-The read-back checks the slots, the verification slot count when the option was
+The read-back checks the jobs, the verification job count when the option was
 given, the unit, an active service, that the Worker accepts the host key and
-the login; the result has the slot count, `verificationSlots` (the stored
+the login; the result has the job count (`slots`), `verificationSlots` (the stored
 count, 1 when absent; left out for an invalid stored value), the Worker URL,
 the host name and the Worker link state from `nibfin host status`.
 
-`gh nibfin runner remove <claude|codex> [--count N] [--delete-login]` lowers
-the provider's slots (without `--count`, to 0) and restarts nibfin-host at
+`gh nibfin station remove <claude|codex> [--jobs N] [--delete-login]` lowers
+the provider's jobs (without `--jobs`, to 0) and restarts nibfin-host at
 once: the Worker sends no new job beyond the new count, and running job
-containers keep running and finish. When no slot of any provider (`scripted`
+containers keep running and finish. When no job of any provider (`scripted`
 included) remains, it waits until nibfin-host runs no job (it reads `nibfin
 host status --follow`; no timer), then stops the service, removes the unit,
 revokes the key of every connection under its installation
 (`DELETE /installations/<id>/hosts/self`; the Worker requeues the host's
 unfinished jobs, and a key it no longer knows counts as revoked), removes the
 user's job containers that are left and deletes the keys. Hosting connections
-leave `settings.json`. `settings.json` stays with 0 slots, your own
-connections and the verification slot count (as every `runner remove` does), so
-a later `runner add` registers them again. `--delete-login` deletes
+leave `settings.json`. `settings.json` stays with 0 jobs, your own
+connections and the verification job count (as every `station remove` does), so
+a later `station add` registers them again. `--delete-login` deletes
 `nibfin-home-<provider>` once no job of that provider runs. The autostart
 entry goes when no other nibfin-host instance (of another user) needs it;
-`.wslconfig` is kept. The read-back reports the remaining slots per provider
+`.wslconfig` is kept. The read-back reports the remaining jobs per provider
 and, at 0, that the service is stopped, the unit gone and the key refused.
 Cancelling the wait, or a status feed that ends or fails before it reports no
-running job (`podman_failed`), stops `runner remove` before anything is
-stopped or revoked; the slots are already 0, and running `runner remove` for
+running job (`podman_failed`), stops `station remove` before anything is
+stopped or revoked; the jobs are already 0, and running `station remove` for
 any provider again finishes the removal.
 
-On Windows and macOS the Runners are online only while the `podman machine`
-VM runs, so `runner add` also sets up the host to keep the machine up while
+On Windows and macOS the station is online only while the `podman machine`
+VM runs, so `station add` also sets up the host to keep the machine up while
 the host is on. Each change is listed in the plan, made only when it is
 missing (a rerun changes nothing already set), and read back:
 
@@ -464,7 +468,7 @@ Power and sleep settings are never changed.
 
 An installation's admin can let a hosting operator run its verification work on
 the operator's station (Proposal R5.97, R5.99, R5.102). Every command here is
-also in the Dashboard's Runners view and runs the same operation.
+also in the Dashboard's Station view and runs the same operation.
 
 ### The admin's commands
 
@@ -474,28 +478,38 @@ authorizes one), and the Worker accepts them only from the installation's
 admin (`NOT_ADMIN` otherwise). Without the App installed there they stop with
 `app_not_installed` and the install link.
 
-- `host code` creates a registration code and shows it, as
+- `station code` creates a registration code and shows it, as
   `<installation id>.<code>`, with its expiry and the operator's command line.
   The code works once, within one hour. It is shown only in that result: gh
   nibfin stores it nowhere. A lost code expires by itself; create another.
-- `host list` prints every host registered in the installation, one per line:
+- `station list` prints every station registered in the installation, one per line:
   `<user id>:<name>`, the login that registered it (or created its code),
   `code` or `gh`, `online` or `offline`, and when it was created. `--json`
   prints them as `hosts`. It changes nothing.
-- `host revoke <user id>:<name>` revokes one: its key stops working and its
-  unfinished jobs are queued again. A host that is already gone needs no
+- `station revoke <user id>:<name>` revokes one: its key stops working and its
+  unfinished jobs are queued again. A station that is already gone needs no
   change. Revoking this machine's own station stops that link until
-  `runner add` registers it again.
+  `station add` registers it again.
 
 ### Hosting an installation
 
-`gh nibfin runner add --code CODE` connects your installed station to the
-installation that issued the code. Add the station first with
-`gh nibfin runner add <claude|codex>` (`no_runners` otherwise); a stopped
-podman machine stops with `machine_stopped`. It takes no provider,
-`--verification-slots` or `--count` other than the default, and refuses a
-malformed code (without repeating it) and an installation the station already
-serves as yours. It:
+`gh nibfin station add <claude|codex> --code CODE` makes sure the provider is on
+your station and then connects the station to the installation that issued the
+code. The provider's job count afterwards (N is `--jobs`, default 2):
+
+- no station on this machine: it is installed with N jobs of the provider, and
+  nibfin-host is started and started at boot;
+- a station without the provider: it gets N jobs of it; other providers keep
+  theirs;
+- a station where the provider already has jobs: it keeps its count, and the
+  preview says so. To add more, run `station add` without `--code`.
+
+A stopped podman machine is started first, as for any `station add`. While the
+station is not installed yet, or its machine is stopped, the preview has one
+item for the connection, marked `[after start]`. A malformed code is refused
+before the plan is confirmed, without repeating it. An installation the station
+already serves as yours is refused; what the add part already did is kept. For
+the connection it:
 
 1. registers the station under its existing name with the code, without sending
    any token;
@@ -506,7 +520,7 @@ serves as yours. It:
 
 A connection of kind `own` is another installation of the station's own user
 and takes every job; one of kind `hosting` takes only verification jobs, in
-this station's verification slots: with 0 slots it gets no work. The other
+this station's verification jobs: with 0 of them it gets no work. The other
 connections, providers, limits and image are kept. The read-back also reports
 the connection's link, or `not reported` with an image that does not serve
 connections (`gh nibfin upgrade`).
@@ -514,31 +528,31 @@ connections (`gh nibfin upgrade`).
 Running it again completes what an interrupted run left; a key the Worker
 accepts is kept and the code is not used. When the key was lost after the
 code registered the host, the code is spent and the name is taken: the admin
-revokes that host (`host revoke`) and creates a new code. A revoked host
-registers again with a new code.
+revokes that station (`station revoke`) and creates a new code. A revoked
+station registers again with a new code.
 
-`runner remove` that takes the station to 0 Runners revokes and removes its
+`station remove` that takes the station to 0 jobs revokes and removes its
 hosting connections; connecting again takes a new code.
 
 ## Login
 
-`gh nibfin login [claude|codex]` logs a provider CLI in where the Runners run.
-It offers only the providers that have slots in the gh user's nibfin-host on
+`gh nibfin login [claude|codex]` logs a provider CLI in where the station runs.
+It offers only the providers that have jobs in the gh user's nibfin-host on
 this host, and runs that nibfin-host's image. Without a nibfin-host, without
-any slot, or without a slot of the named provider, it stops with `no_runners`
-before it creates a volume or runs a container (add Runners first with
-`runner add`).
+any job, or without a job of the named provider, it stops with `no_stations`
+before it creates a volume or runs a container (add jobs first with
+`station add`).
 It creates the `nibfin-home-<provider>` Podman volume when it is missing and
 runs the CLI's own login (`claude auth login`, or `codex login --device-auth`)
 in the image the jobs run, with the jobs' user namespace and config home. It
 then reads the state back with the CLI's own check (`claude auth status`,
 `codex login status`). Without a provider it logs in every provider with
-slots on the host that is not logged in. `runner add` logs its provider in the
-same way, before the slots exist.
+jobs on the host that is not logged in. `station add` logs its provider in the
+same way, before the jobs exist.
 
 The image is the `image` of nibfin-host's `settings.json`, pinned by digest,
 so the login and its checks run what the jobs run. Settings that name no image
-stop the command with `image_unresolved`: run `gh nibfin runner add`. Without
+stop the command with `image_unresolved`: run `gh nibfin station add`. Without
 a terminal the login reports this as a `failed` step. The image is pulled only
 when it is not in local storage, retried as described above.
 
@@ -566,13 +580,13 @@ deriving a cause or advice.
 Status reads this host's nibfin-host and the Nibfin Worker (see
 [nibfin-host and the Nibfin Worker](#nibfin-host-and-the-nibfin-worker)).
 
-Every view shows the runner host:
+Every view shows the station host:
 
 - the Podman host and whether its machine is running, with the host's total
   and available memory (`MemAvailable`);
 - whether the task or LaunchAgent that starts the machine is present
   (`autostart: ... present`, marked outdated when it differs from the one
-  `runner add` registers; `absent`; or not needed on Linux), read also while
+  `station add` registers; `absent`; or not needed on Linux), read also while
   the machine is stopped;
 - each provider's login, from the CLI's own check run with `--pull=never` in
   the image of this host's nibfin-host settings, by digest (no
@@ -663,7 +677,7 @@ is the commit it was built from (`GET /live`, without a credential;
 - **`gist`**, otherwise (the value keeps its name for the format): one report
   for each of your installations, with your registrations only. Queues, job
   records, jobs and diagnostics are not read; `nibfin.note` says why: "this
-  machine has no station yet; run gh nibfin runner add to see the job records,
+  machine has no station yet; run gh nibfin station add to see the job records,
   the queued and running jobs and the Worker's diagnostics" for an absent host,
   or that this machine's nibfin-host could not be read, with the error, for an
   unknown one. When the gh user cannot be read, the host is `unknown` and
@@ -677,12 +691,12 @@ The report holds:
 - in the host part, `host.nibfinHost`: whether nibfin-host is installed
   (`null` when the host could not be read), its service state, image, Worker
   URL and host name, its link to the Worker (`connecting`, `connected` or
-  `key-refused`, with `since`), its slots per provider (total from the
+  `key-refused`, with `since`), its jobs per provider (`slots`: total from the
   settings, busy from nibfin-host's `status.json`) and its running and held
   jobs (job id, repository, Issue or commit, stage, provider, state, held
   code, start). A job whose fields are not valid is left out and counted in
   `nibfinHost.error`. `host.nibfinHost.verification` is this host's
-  verification slots (`{total, busy}`, from nibfin-host's `status.json`);
+  verification jobs (`{total, busy}`, from nibfin-host's `status.json`);
 - in `nibfin.workers`, each report: the Worker's URL, `installation`, owner,
   on the host source `queue` (queued, running, hosts online and in total),
   `hosts` and `records` (repository, Issue or commit, stage, host name, start,
@@ -691,7 +705,7 @@ The report holds:
   the host source `jobs`, `diagnostics` and `jobsError` (see
   [Queued and running jobs](#queued-and-running-jobs) and
   [The offline limit](#the-offline-limit)). `queue.verification` is the
-  Worker's verification slots (`{total, busy}`), and `hosts[].verification`
+  Worker's verification jobs (`{total, busy}`), and `hosts[].verification`
   a host's number of them;
 - on each Issue, `jobs`, newest first: this host's running and held jobs of
   the Issue (with their job id, whose log the Dashboard opens) and the
@@ -705,16 +719,16 @@ records are those with its nibfin-host name; the records carry no job id, so
 only the jobs nibfin-host lists open a log.
 
 Each of the three `verification` fields is absent when nibfin-host or the
-Worker does not report it; nothing is then shown, never 0. Verification slots
-are never counted as Runner slots.
+Worker does not report it; nothing is then shown, never 0. Verification jobs
+are never counted with the providers' jobs.
 
-The text output shows nibfin-host (service, image, link, slots and jobs; for
+The text output shows nibfin-host (service, image, link, job counts and jobs; for
 an unknown host `nibfin-host: unknown: <code>: <message>`), each Worker with
 its queue, the queue's jobs, its diagnostics and registrations, the note,
 each Issue's jobs and, in the repository view, the registration and the last
 job. When reported, the nibfin-host block adds
-`verification slots: B busy of T` after the provider slots, and the Worker's
-`queue:` line ends with `; verification slots: B busy of T`.
+`verification jobs: B busy of T` after the provider jobs, and the Worker's
+`queue:` line ends with `; verification jobs: B busy of T`.
 
 #### Queued and running jobs
 
@@ -729,7 +743,7 @@ queued job has one, and so does a running job whose host is offline.
 | --- | --- |
 | `EARLIER_JOB` | waits for an earlier job of the same Issue or commit |
 | `NO_HOST` | waits for a host that may run it to connect |
-| `NO_FREE_SLOT` | waits for a free slot on a connected host |
+| `NO_FREE_SLOT` | waits for a free job on a connected station |
 | `HOST_OFFLINE` | waits for this host to come back, or to be taken back after the offline limit |
 | `NEXT_EVENT` | starts with the next event the Worker handles |
 
@@ -819,7 +833,7 @@ binary. It removes the proof from the address bar, exchanges it and keeps the
 session in memory only. It then opens the live stream below, which keeps the
 person view current without reloading (see [Live updates](#live-updates)). It
 shows three views: Person (your open Issues with `scope` or `request`, grouped by
-repository), Repositories and Runners. The Repositories view picks a
+repository), Repositories and Station. The Repositories view picks a
 repository from a searchable list of your repositories that use Nibfin on the
 current host (the person read's host, or the open repository's), or by
 `[HOST/]OWNER/REPO` entered by hand, and reads its repository-view `status`
@@ -835,7 +849,8 @@ Light and System theme choice is the only thing it stores (in the browser).
 What the views show comes from `status` (see
 [nibfin-host and the Nibfin Worker](#nibfin-host-and-the-nibfin-worker)):
 
-- the Person view's Runners tile counts nibfin-host's slots online and busy
+- the Person view's Station tile counts the station's concurrent jobs online and
+  busy
   (unknown, with why, when the host could not be read), and each Issue's run
   strip and history show its jobs; a local job opens its log;
 - the Repositories view shows whether the repository is registered and three
@@ -846,9 +861,9 @@ What the views show comes from `status` (see
   Issues: each points to its blockers, including closed ones and those in
   other repositories. Search and stage, paused, pending and blocked filters
   hide Issues but keep the blockers of those shown visible as context;
-- the Runners view shows the host (the podman machine state and its free
+- the Station view shows the host (the podman machine state and its free
   memory), this host's nibfin-host (link, image), each provider's login and
-  one card per slot: idle, busy with the Issue, stage and time of its job and
+  one card per concurrent job: idle, busy with the Issue, stage and time of its job and
   an Open log action, or offline when the service is not active or not
   connected. It shows each Worker's queue and hosts online, with the queued
   and running jobs (repository and Issue or commit, stage, state, host with
@@ -859,17 +874,17 @@ What the views show comes from `status` (see
   (`route` and `finish` run no agent and are left out). Without records (the
   gist source, or a failed `GET /status`) it says why and shows the local
   state only. A host that could not be read shows its error instead of cards.
-  It offers `setup`, `runner add`, `runner remove`, `login` and `upgrade`; each
-  installation's report, under its account, offers `host code`, `host list` and
-  `host revoke` (an organization's with `org` filled in), and an installed
+  It offers `setup`, `station add`, `station remove`, `login` and `upgrade`; each
+  installation's report, under its account, offers `station code`, `station list` and
+  `station revoke` (an organization's with `org` filled in), and an installed
   station offers to host an installation (see [Hosting](#hosting));
-- the page opens on the Runners view, with a guide to `setup`, `runner add`
-  and `init`, when this host has no nibfin-host or one without slots (never
+- the page opens on the Station view, with a guide to `setup`, `station add`
+  and `init`, when this host has no nibfin-host or one without jobs (never
   for a host that could not be read), and on the Person view otherwise.
 
-The Runners view opens its commands in the operation dialog, built from
+The Station view opens its commands in the operation dialog, built from
 `/api/commands` and the plan and apply routes below, and reads the status
-again after the dialog closes. A login, also one `runner add` runs, shows the
+again after the dialog closes. A login, also one `station add` runs, shows the
 CLI's URL and either a field for the pasted code (Claude) or the one-time code
 to copy (Codex), then Waiting for authorization, Verifying and Done once the
 read-back confirms it. Closing the dialog while a login waits, or 15 minutes
@@ -891,19 +906,19 @@ also for `localhost`), and an `Origin` header, when present, must be exactly
   `{"session": "<value>"}` once. Every other `/api/` request needs
   `X-Nibfin-Session: <value>` (`session_required`).
 - `GET /api/commands` returns `{"commands": [...]}`: every runnable command's
-  `path` (such as `runner add`), `short` and `long` descriptions, `flags`
+  `path` (such as `station add`), `short` and `long` descriptions, `flags`
   (`name`, `shorthand`, `type`, `default`, `usage`, `required`, `allowed`) and
   positional `args` (`name`, `required`, `repeatable`, `allowed`), built at
   start from the CLI's own command definition. `api` is the command's name in
-  the plan route below (absent for `runner`, `host` and `dashboard`), and each input's
+  the plan route below (absent for `station` and `dashboard`), and each input's
   `param` is its request field there; it is empty for CLI-only inputs such as
   `--yes`, `--json`, `--port` and `--no-browser`.
 - `POST /api/commands/<command>/plan` with the command's parameters as JSON:
-  - `runner-add` `{"provider", "count", "verificationSlots"}` (count defaults
-    to 2; `verificationSlots` is optional, and absent keeps the current count),
-    or `{"code"}` to host an installation;
-  - `host-code`, `host-list` `{"org"}`, `host-revoke` `{"org", "host"}`;
-  - `runner-remove` `{"provider", "count", "deleteLogin"}` (count 0 removes
+  - `station-add` `{"provider", "jobs", "verificationJobs", "code"}` (jobs defaults
+    to 2; `verificationJobs` is optional, and absent keeps the current count;
+    `code` is optional and connects the station to an installation);
+  - `station-code`, `station-list` `{"org"}`, `station-revoke` `{"org", "station"}`;
+  - `station-remove` `{"provider", "jobs", "deleteLogin"}` (jobs 0 removes
     all);
   - `login` `{"provider"}` (empty: every provider that needs it);
   - `init`, `upgrade` `{"repo"}` (empty: the directory the server started in);
@@ -918,8 +933,8 @@ also for `localhost`), and an `Origin` header, when present, must be exactly
   the state read at plan time (absent when unknown) and `next` the resulting
   state; `noChange` marks an item already in place, which nothing applies;
   `afterStart` marks an item whose target or state is only known while the
-  plan applies: after the machine starts (such as the slots `runner add`
-  chooses), after `setup`'s authorization, or once `init` registers the
+  plan applies: after the machine starts (such as the jobs `station add`
+chooses), after `setup`'s authorization, or once `init` registers the
   repository. The dialog marks it "Known
   during apply". A step may also carry `blocked: {"code", "next"}`: a change
   this session does not apply, because only a person can (no operation of
@@ -934,7 +949,7 @@ also for `localhost`), and an `Origin` header, when present, must be exactly
   A read-only plan returns `{"plan", "result"}` and is read back at once:
   `status`, whose result is the object `status --json` prints, and a
   changing command with no changing item (`upgrade` when the Workers and this
-  host's nibfin-host are current, `login` with nothing to do, `runner remove`
+  host's nibfin-host are current, `login` with nothing to do, `station remove`
   when every item is kept). When that read-back fails, the response is the
   error body with `plan` and, when the read-back returned one, `result`,
   status `422`. Any other plan returns `{"id", "plan"}`.
@@ -1068,7 +1083,7 @@ token (Issues and Actions read) held only as the Worker secret
 It never writes to GitHub. `.github/workflows/worker.yml` deploys it from
 `dashboard/src/worker/wrangler.jsonc` and sets the secret.
 
-The Runner capacity comes from the Owner's Nibfin Worker instead of GitHub:
+The station capacity comes from the Owner's Nibfin Worker instead of GitHub:
 each check sends `GET <url>/live` to it, without any credential and without
 following a redirect, where `<url>` is the Worker secret `NIBFIN_WORKER_URL`
 (`https://nibfin-<owner id>.<subdomain>.workers.dev`). The Owner sets it once
@@ -1103,15 +1118,15 @@ Before the secret is set, pages get `auth_unavailable` and no request is made.
   were created, summed over the three repositories from search totals;
 - `runners`: from the Owner's Worker: `online` and `total` hosts, `slots`
   per provider (`total` and `busy`, online hosts only), `queued`, `running`,
-  `jobs` and `error`. `jobs` holds the work of the busy slots, each
+  `jobs` and `error`. `jobs` holds the work of the busy `slots`, each
   `{provider, repo, issue, title, stage}` with `repo` as `OWNER/REPO`. It is
   absent when the Owner's Worker reports no details (an older build, or the
   details turned off there); `title` is absent when the Worker has none. Only
-  these fields are kept, an invalid entry is dropped, and no host or Runner
-  name is sent. The page shows one card per online slot, busy or idle, and the
+  these fields are kept, an invalid entry is dropped, and no host or station
+  name is sent. The page shows one card per online job, busy or idle, and the
   number of hosts offline. A busy card shows its provider, the repository, the
   Issue number and title and the stage; without details it only says that the
-  Runner is working on an Issue.
+  job is working on an Issue.
 
 ### Release build
 
@@ -1145,7 +1160,7 @@ The nibfin-e2e release flow runs it at the commit its evidence names, with the
 image digest the full e2e run verified, and publishes the files as a Release
 (Proposal R8.7, R8.8, R8.36); gh-nibfin itself never tags or publishes.
 
-A pinned build uses only that digest in `runner add` and `upgrade`, and
+A pinned build uses only that digest in `station add` and `upgrade`, and
 `status`'s `latestImage` is the pinned image. The digest is still verified with `gh attestation verify`.
 A build without a pinned digest (`go build`, `gh extension install .`, the CI
 builds) is a development build and takes the latest signed `main` image from
@@ -1209,7 +1224,7 @@ changing a command, its flags or its arguments, regenerate it with
 fail while it is stale.
 
 The Setup and management page shows images of the Dashboard's person, repo
-and Runner views from `dashboard/src/app/assets/dashboard/`. They are captured
+and Station views from `dashboard/src/app/assets/dashboard/`. They are captured
 with fictional fixture data, at 1280 × 800 px in the dark theme, by
 `npm run docs-screenshots`, which builds like `npm run screenshots` and runs
 only the Playwright project `docs`. Rerun it and commit the images when those

@@ -447,7 +447,7 @@ func (i *initRepo) readBackWorker(ctx context.Context) (op.Result, error) {
 	}
 	r["station"] = w.station.State()
 	if err := w.station.ReadBack(ctx, &checks); err != nil {
-		if op.Code(err) != op.CodeRunnerMissing {
+		if op.Code(err) != op.CodeStationMissing {
 			return fail(err)
 		}
 		notApplied = append(notApplied, err.Error())
