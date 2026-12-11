@@ -205,7 +205,7 @@ func UnreadNibfinHost(err error) *NibfinHostProbe {
 }
 
 // Report reads the host report from the probe: the host, memory, autostart,
-// the provider logins and nibfinHost. The login check runs the image of the
+// the memory budget, the provider logins and nibfinHost. The login check runs the image of the
 // nibfin-host settings.
 func (p *NibfinHostProbe) Report(ctx context.Context) HostReport {
 	rep, running := hostBase(ctx, p.h, p.detectErr)
@@ -213,6 +213,9 @@ func (p *NibfinHostProbe) Report(ctx context.Context) HostReport {
 	if !running {
 		rep.NibfinHost = &unknown
 		return rep
+	}
+	if rep.Memory.Error == nil {
+		rep.Memory.Budget = budgetReport(ctx, p.h, p.n, p.Error, rep.Memory)
 	}
 	var image func() (string, error)
 	if p.n == nil {

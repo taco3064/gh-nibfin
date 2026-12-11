@@ -38,9 +38,38 @@ type HostInfo struct {
 
 // MemoryReport is the runner host's memory from /proc/meminfo, in kB.
 type MemoryReport struct {
-	TotalKB     int64  `json:"totalKB"`
-	AvailableKB int64  `json:"availableKB"`
-	Error       *Error `json:"error,omitempty"`
+	TotalKB     int64 `json:"totalKB"`
+	AvailableKB int64 `json:"availableKB"`
+	// Budget is the memory budget of the stations' jobs and its use; absent
+	// when the host's memory was not read.
+	Budget *BudgetReport `json:"budget,omitempty"`
+	Error  *Error        `json:"error,omitempty"`
+}
+
+// The kinds of a memory budget.
+const (
+	// BudgetSlice is the memory limit of the systemd user slice on Linux.
+	BudgetSlice = "slice"
+	// BudgetDedicated is the slice of a dedicated host, which has no limit:
+	// LimitKB is the host's total memory.
+	BudgetDedicated = "dedicated"
+	// BudgetMachine is the podman machine on Windows and macOS.
+	BudgetMachine = "machine"
+	// BudgetNone is a Linux host without the slice: nothing is limited, and
+	// the numbers are the host's memory.
+	BudgetNone = "none"
+)
+
+// BudgetReport is the memory budget and its use, in kB. With an Error the
+// numbers were not read and mean nothing.
+type BudgetReport struct {
+	// Kind is slice, dedicated, machine or none.
+	Kind    string `json:"kind"`
+	LimitKB int64  `json:"limitKB"`
+	UsedKB  int64  `json:"usedKB"`
+	// Slice is the slice's name, for slice and dedicated.
+	Slice string `json:"slice,omitempty"`
+	Error *Error `json:"error,omitempty"`
 }
 
 // ProviderReport is one provider's login on the host.

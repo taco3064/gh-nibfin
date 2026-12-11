@@ -112,6 +112,7 @@ func writeHost(w io.Writer, h op.HostReport) {
 		writeErr(w, "memory", h.Memory.Error)
 	} else if h.Host.Error == nil {
 		fmt.Fprintf(w, "memory: %s total, %s available\n", gb(h.Memory.TotalKB), gb(h.Memory.AvailableKB))
+		writeBudget(w, h.Memory.Budget)
 	}
 	for _, p := range h.Providers {
 		if p.Error != nil {
@@ -124,6 +125,29 @@ func writeHost(w io.Writer, h op.HostReport) {
 		}
 		fmt.Fprintf(w, "login %s: %s\n", p.Provider, state)
 	}
+}
+
+// writeBudget prints the memory budget of the stations' jobs and its use.
+func writeBudget(w io.Writer, b *op.BudgetReport) {
+	if b == nil {
+		return
+	}
+	if b.Error != nil {
+		writeErr(w, "memory budget", b.Error)
+		return
+	}
+	var what string
+	switch b.Kind {
+	case op.BudgetSlice:
+		what = clean(b.Slice)
+	case op.BudgetDedicated:
+		what = "dedicated: no limit, host total"
+	case op.BudgetMachine:
+		what = "podman machine"
+	default:
+		what = "not limited: the memory and cpu cgroup controllers are not delegated"
+	}
+	fmt.Fprintf(w, "memory budget: %s used of %s (%s)\n", gb(b.UsedKB), gb(b.LimitKB), what)
 }
 
 func gb(kb int64) string {

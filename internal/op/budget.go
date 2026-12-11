@@ -59,6 +59,13 @@ systemctl --user daemon-reload
 # unit that is not loaded fails.
 if systemctl --user is-active --quiet nibfin.slice; then systemctl --user stop nibfin.slice; fi
 `
+	// nfSliceMemoryScript prints the memory use and limit of the cgroup $2,
+	// each as "?" when its file cannot be read.
+	nfSliceMemoryScript = `for f in current max; do
+v=$(cat "$2/memory.$f" 2>/dev/null) || v="?"
+echo "$f ${v:-?}"
+done
+`
 	// nfCgroupScript says whether the cgroup $2 exists.
 	nfCgroupScript = `if [ -d "$2" ]; then echo present; else echo absent; fi
 `
@@ -331,6 +338,62 @@ func (b budgetPlan) readBack(ctx context.Context, n *nfHost, checks *Checks) (bo
 	}
 	checks.Set(step, good, state, sliceName+": "+state)
 	return good, nil
+}
+
+// cgroupPathPattern is a cgroup path as nibfin-host accepts it in the
+// settings.
+var cgroupPathPattern = regexp.MustCompile(`^(/[A-Za-z0-9:_.@-]+)+$`)
+
+// budgetReport is the memory budget of h and its use, for status. m is the
+// host's memory as just read; n is the gh user's nibfin-host, nil when it
+// could not be read, with why in unread. It only reads.
+func budgetReport(ctx context.Context, h runnerHost, n *nfHost, unread *Error, m MemoryReport) *BudgetReport {
+	host := BudgetReport{Kind: BudgetNone, LimitKB: m.TotalKB, UsedKB: max(m.TotalKB-m.AvailableKB, 0)}
+	if !h.Local() {
+		// The probe ran inside the podman machine, which is the budget.
+		host.Kind = BudgetMachine
+		return &host
+	}
+	if n == nil {
+		return &BudgetReport{Error: unread}
+	}
+	set, err := n.settings()
+	if err != nil {
+		return &BudgetReport{Error: AsError(err)}
+	}
+	if set == nil || set.Text(fieldCgroupPath) == "" {
+		return &host
+	}
+	path := set.Text(fieldCgroupPath)
+	r := &BudgetReport{Kind: BudgetSlice, Slice: set.Text(fieldCgroupSlice)}
+	if !cgroupPathPattern.MatchString(path) || strings.Contains(path, "..") {
+		r.Error = AsError(Errorf(CodeInvalidArgument, "%s/settings.json: %s %q is not a cgroup path", n.dir(), fieldCgroupPath, path))
+		return r
+	}
+	out, err := n.script(ctx, CodePodmanFailed, "read the memory of the cgroup of "+sliceName, nfSliceMemoryScript, nil, "", cgroupRoot+path)
+	if err != nil {
+		r.Error = AsError(err)
+		return r
+	}
+	values := map[string]string{}
+	for _, line := range strings.Split(out, "\n") {
+		k, v, _ := strings.Cut(strings.TrimSpace(line), " ")
+		values[k] = v
+	}
+	used, err := strconv.ParseInt(values["current"], 10, 64)
+	limit := values["max"]
+	if err != nil || used < 0 || limit == "" || limit == "?" {
+		r.Error = AsError(Errorf(CodePodmanFailed, "memory.current and memory.max of %s cannot be read", path))
+		return r
+	}
+	r.UsedKB = used >> 10
+	if v, err := strconv.ParseInt(limit, 10, 64); err == nil {
+		r.LimitKB = v >> 10
+	} else {
+		// "max": the slice of a dedicated host has no limit of its own.
+		r.Kind, r.LimitKB = BudgetDedicated, m.TotalKB
+	}
+	return r
 }
 
 // report is the budget as a result shows it.

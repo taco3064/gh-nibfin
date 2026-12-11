@@ -107,7 +107,7 @@ func newNFFake(t *testing.T, f *fakeHost) *nfFake {
 var nfScripts = map[string]bool{runners.HostReadScript: true, nfWriteScript: true, nfKeyReadScript: true, nfKeyDeleteScript: true, nfUnitScript: true,
 	nfUnitRemoveScript: true, nfSocketScript: true, nfServiceScript: true, nfStatusScript: true, nfLeftoverScript: true, nfLogScript: true, nfConnectionKeyScript: true,
 	nfConnectionKeyDeleteScript: true,
-	nfSliceScript:               true, nfSliceRemoveScript: true, nfCgroupScript: true}
+	nfSliceScript:               true, nfSliceRemoveScript: true, nfCgroupScript: true, nfSliceMemoryScript: true}
 
 func (n *nfFake) Shell(ctx context.Context, script string, args ...string) *exec.Cmd {
 	if script == probeScript && n.linger {
