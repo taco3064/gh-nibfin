@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ArrowUpCircle, Clock, CloudCog, ExternalLink, History, KeyRound, ListChecks, LoaderCircle, LogIn, Minus, Network, Plus, Server, ServerOff, ShieldOff, Ticket, type LucideIcon } from 'lucide-react'
+import { ArrowUpCircle, Clock, CloudCog, ExternalLink, History, KeyRound, Layers, ListChecks, LoaderCircle, LogIn, Minus, Network, Plus, Server, ServerOff, Settings2, ShieldOff, Ticket, type LucideIcon } from 'lucide-react'
 
 import { IssueItem } from '@/components/issue'
 import { Note } from '@/components/shell/note'
@@ -10,11 +10,12 @@ import type { Change } from '@/lib/issue'
 import { LoadingContext } from '@/lib/loading-context'
 import { providerTitle } from '@/lib/login'
 import type { Values } from '@/lib/operation'
-import { busyLanes, hostWorker, localRunners, recordsNote, runnerCards, verificationSlots, waitingWords, type Lane, type LaneBar, type RunnerCard, type VerificationSlots } from '@/lib/nibfin'
-import { clock, elapsed, hourTicks, slotIssueView, type Label, type SlotIssueView } from '@/lib/runner'
-import type { HostJob, NibfinHostReport, NibfinReport, PersonView, ProviderReport, WorkerJob, WorkerReport } from '@/lib/status'
+import { hostWorker, jobStates, localStation, recordsNote, stationJobs, verificationSlots, waitingWords, type StationJobs, type VerificationSlots } from '@/lib/nibfin'
+import { elapsed, slotIssueView, type Label, type SlotIssueView } from '@/lib/runner'
+import type { HostJob, HostSlot, NibfinHostReport, NibfinReport, PersonView, ProviderReport, WorkerJob, WorkerReport } from '@/lib/status'
 import { cn, formatTime } from '@/lib/utils'
 
+import { ConcurrencyChart } from './concurrency-chart'
 import { ErrorText, HostCard, Tag } from './host-card'
 import { JobLogDialog } from './job-log-dialog'
 import { StateRing } from './state-ring'
@@ -25,27 +26,26 @@ import { useSlotIssue } from './use-slot-issue'
 // to pick, or the initial values of the fields with its keys.
 export type Opener = (api: string, preset: string | Values) => void
 
-const stateText: Record<RunnerCard['state'], string> = { idle: 'Idle', busy: 'Busy', offline: 'Offline' }
-
 const linkClass = 'rounded-sm font-medium text-link underline-offset-2 hover:underline'
 
 // WorkerSections is the Station view's body (Proposal R9.5, R9.17): the host
-// with this host's nibfin-host, one section per provider with a card per
-// slot, the verification slots apart from them, the Workers with their
-// connection and queue, and the busy lanes of the last 24 hours from the
-// Worker's job records. A host that could not be
-// read shows why; no card is invented for it.
+// with this host's nibfin-host and memory budget, the station's concurrent
+// jobs with the running ones, one section per provider, the verification
+// slots apart from them, the Workers with their connection and queue, and the
+// jobs running at once over the last 24 hours from the Worker's job records. A
+// host that could not be read shows why; no count is invented for it.
 export function WorkerSections({ data, open, has }: { data: PersonView; open?: Opener; has: (api: string) => boolean }) {
   const now = useNow()
   const host = data.host
   const n = data.nibfin
   const nh = host.nibfinHost
-  const local = localRunners(data)
-  const cards = local.kind === 'slots' && nh ? runnerCards(nh) : []
-  const verification = local.kind === 'slots' && nh ? verificationSlots(nh) : undefined
+  const local = localStation(data)
+  const station = local.kind === 'station' && nh ? stationJobs(nh) : undefined
+  const verification = local.kind === 'station' && nh ? verificationSlots(nh) : undefined
+  const slots = station ? (nh?.slots ?? []) : []
   const providers: ProviderReport[] = [...(host.providers ?? [])]
-  for (const c of cards) {
-    if (!providers.some((p) => p.provider === c.provider)) providers.push({ provider: c.provider, loggedIn: false })
+  for (const s of slots) {
+    if (!providers.some((p) => p.provider === s.provider)) providers.push({ provider: s.provider, loggedIn: false })
   }
   return (
     <>
@@ -58,15 +58,14 @@ export function WorkerSections({ data, open, has }: { data: PersonView; open?: O
           never starts the machine.
         </Note>
       )}
+      {station && (station.total > 0 || station.jobs.length > 0) && <JobsCard station={station} now={now} githubHost={data.githubHost} />}
       {local.kind !== 'unknown' &&
         providers.map((p) => (
           <ProviderSection
             key={p.provider}
             provider={p}
-            cards={cards.filter((c) => c.provider === p.provider)}
-            installed={local.kind === 'slots'}
-            now={now}
-            githubHost={data.githubHost}
+            slot={slots.find((s) => s.provider === p.provider)}
+            installed={local.kind === 'station'}
             open={open}
             has={has}
           />
@@ -80,7 +79,7 @@ export function WorkerSections({ data, open, has }: { data: PersonView; open?: O
           {n.error.code}: {n.error.message}
         </Note>
       )}
-      <BusyLanes n={n} nh={nh} />
+      <Last24Hours n={n} nh={nh} />
       <UpgradeCard open={has('upgrade') ? open : undefined} />
     </>
   )
@@ -176,21 +175,18 @@ function OpenButton({ api, provider, open, has, icon: I, children }: { api: stri
   )
 }
 
-// ProviderSection is one provider's login, its commands and a card per slot.
+// ProviderSection is one provider's login, its busy jobs and its commands.
+// slot is the provider's entry while it is on the station.
 function ProviderSection({
   provider,
-  cards,
+  slot,
   installed,
-  now,
-  githubHost,
   open,
   has,
 }: {
   provider: ProviderReport
-  cards: RunnerCard[]
+  slot?: HostSlot
   installed: boolean
-  now: number
-  githubHost: string
   open?: Opener
   has: (api: string) => boolean
 }) {
@@ -212,26 +208,57 @@ function ProviderSection({
               <Tag slot="login" icon={KeyRound} label={provider.loggedIn ? { text: 'Logged in', tone: 'success' } : { text: 'Not logged in', tone: 'warning' }} />
             )}
           </div>
+          <p className="text-sm text-muted-foreground" data-slot="provider-busy">
+            {slot ? `${slot.busy} busy on this station` : `Not on ${installed ? 'this station' : 'this machine'}.`}
+          </p>
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
           <OpenButton api="login" provider={p} open={open} has={has} icon={LogIn}>
             Log in…
           </OpenButton>
-          <OpenButton api="station-add" provider={p} open={open} has={has} icon={Plus}>
-            Add jobs…
+          <OpenButton api="station-add" provider={p} open={open} has={has} icon={slot ? Settings2 : Plus}>
+            {slot ? 'Station options…' : 'Add to station…'}
           </OpenButton>
           <OpenButton api="station-remove" provider={p} open={open} has={has} icon={Minus}>
-            Remove jobs…
+            Remove from station…
           </OpenButton>
         </div>
       </CardHeader>
-      <CardContent className="px-4 sm:px-6">
-        {cards.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{installed ? `No ${p} jobs on this station.` : `No ${p} jobs on this machine.`}</p>
-        ) : (
-          <ul aria-label={`${providerTitle(p)} jobs`} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {cards.map((c) => (
-              <SlotCard key={`${c.provider}-${c.n}`} card={c} now={now} githubHost={githubHost} />
+    </Card>
+  )
+}
+
+// JobsCard is the station's concurrent jobs, which its providers share: busy
+// of total, a ring per job and the running jobs.
+function JobsCard({ station, now, githubHost }: { station: StationJobs; now: number; githubHost: string }) {
+  return (
+    <Card className="gap-4 border-border-subtle py-4" data-card="station" role="region" aria-labelledby="station-jobs-title">
+      <CardHeader className="px-4 sm:px-6">
+        <CardTitle>
+          <h2 id="station-jobs-title" className="flex items-center gap-2 text-base">
+            <Layers aria-hidden="true" className="size-5 shrink-0" />
+            Concurrent jobs
+          </h2>
+        </CardTitle>
+        <CardDescription>One count for the station, which all its providers share.</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3 px-4 sm:px-6">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <p className="font-heading text-lg font-semibold tabular-nums" data-slot="station-count">
+            {station.busy} busy of {station.total}
+          </p>
+          <Tag slot="jobs-auto" label={{ text: station.auto ? 'Automatic' : 'Fixed', tone: 'neutral' }} />
+          {!station.online && <Tag slot="station-state" icon={ServerOff} label={{ text: 'Offline', tone: 'warning' }} />}
+        </div>
+        <div className="flex flex-wrap gap-2" aria-hidden="true" data-slot="job-rings">
+          {jobStates(station.total, station.busy, station.online).map((state, i) => (
+            <StateRing key={i} state={state} />
+          ))}
+        </div>
+        {station.jobs.length > 0 && (
+          <ul aria-label="Running jobs" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {station.jobs.map((j) => (
+              <RunningJob key={j.id} job={j} now={now} githubHost={githubHost} />
             ))}
           </ul>
         )}
@@ -240,8 +267,20 @@ function ProviderSection({
   )
 }
 
+// RunningJob is one running job with its provider. Its Issue is read from its
+// repository and drawn with the shared Issue element.
+function RunningJob({ job, now, githubHost }: { job: HostJob; now: number; githubHost: string }) {
+  const read = useSlotIssue(githubHost, job)
+  return (
+    <li data-running-job={job.id} className="flex min-w-0 flex-col gap-2 rounded-lg border border-border-subtle bg-background p-3">
+      {job.provider && <p className="text-sm font-medium">{providerTitle(job.provider)}</p>}
+      <SlotJob job={job} now={now} view={slotIssueView(job, read)} loading={read.loading} onChanged={read.onChanged} />
+    </li>
+  )
+}
+
 // VerificationCard is the station's verification jobs, which are apart from
-// the providers' jobs above: busy of total, a ring per slot and whether the
+// the concurrent jobs above: busy of total, a ring per slot and whether the
 // host is offline.
 function VerificationCard({ slots }: { slots: VerificationSlots }) {
   return (
@@ -253,7 +292,7 @@ function VerificationCard({ slots }: { slots: VerificationSlots }) {
             Verification jobs
           </h2>
         </CardTitle>
-        <CardDescription>For verification runs only, apart from the providers&apos; agent jobs.</CardDescription>
+        <CardDescription>For verification runs only, apart from the concurrent agent jobs.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3 px-4 sm:px-6">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
@@ -291,28 +330,7 @@ function IssueLink({ repo, issue }: { repo: string; issue: number }) {
   )
 }
 
-// SlotCard is one slot: its state ring and name and, while busy, the
-// Issue, stage and time of its job, whose local log it opens. The Issue is
-// read from its repository and drawn with the shared Issue element.
-function SlotCard({ card, now, githubHost }: { card: RunnerCard; now: number; githubHost: string }) {
-  const j = card.job
-  const read = useSlotIssue(githubHost, j)
-  const title = `${providerTitle(card.provider)} ${card.n}`
-  return (
-    <li data-slot-card={`${card.provider}-${card.n}`} data-state={card.state} className="flex min-w-0 flex-col gap-2 rounded-lg border border-border-subtle bg-background p-3">
-      <div className="flex items-center gap-3">
-        <StateRing state={card.state} />
-        <div className="flex min-w-0 flex-col">
-          <p className="truncate text-sm font-medium">{title}</p>
-          <p className="text-sm text-muted-foreground">{stateText[card.state]}</p>
-        </div>
-      </div>
-      {j && <SlotJob job={j} now={now} view={slotIssueView(j, read)} loading={read.loading} onChanged={read.onChanged} />}
-    </li>
-  )
-}
-
-// SlotJob is a busy slot's job. With its Issue read it shows the shared
+// SlotJob is a running job. With its Issue read it shows the shared
 // Issue element; otherwise the Issue link (or the repository, for a job
 // without an Issue) and why the Issue is not shown. It always shows the
 // stage, the time and the job's log.
@@ -497,23 +515,16 @@ function window24(now: number): { from: string; to: string } {
   return { from: new Date(now - 24 * 3600_000).toISOString(), to: new Date(now).toISOString() }
 }
 
-// barLabel names one record of a lane: its Issue, stage, result and time.
-function barLabel(b: LaneBar): string {
-  const r = b.record
-  const subject = r.issue ? `${r.repo}#${r.issue}` : r.repo
-  return `${subject} · ${r.stage} · ${r.result} · ${clock(Date.parse(r.startedAt))}–${clock(Date.parse(r.endedAt))}`
-}
-
-// BusyLanes is the "Last 24 hours" card: this host's agent jobs from the
-// Worker's records, packed into lanes, one per concurrent job. Without the
-// records it says why and shows the local state only (Proposal R9.5).
-function BusyLanes({ n, nh }: { n?: NibfinReport; nh?: NibfinHostReport }) {
+// Last24Hours is the "Last 24 hours" card: how many of this station's agent
+// jobs ran at once, from the Worker's records and the jobs running now.
+// Without the records it says why and shows the local state only (Proposal
+// R9.5).
+function Last24Hours({ n, nh }: { n?: NibfinReport; nh?: NibfinHostReport }) {
   const now = useNow()
   const why = recordsNote(n)
   const w = hostWorker(n)
+  const station = nh ? stationJobs(nh) : undefined
   const { from, to } = window24(now)
-  const lanes: Lane[] = w && !why ? busyLanes(w.records ?? [], nh?.name, from, to) : []
-  const ticks = hourTicks(from, to)
   return (
     <Card className="gap-4 border-border-subtle py-4" data-card="timeline" role="region" aria-labelledby="timeline-title">
       <CardHeader className="px-4 sm:px-6">
@@ -523,69 +534,22 @@ function BusyLanes({ n, nh }: { n?: NibfinReport; nh?: NibfinHostReport }) {
             Last 24 hours
           </h2>
         </CardTitle>
-        <CardDescription>When this host was busy, from the Nibfin Worker&apos;s job records. Each lane is one job at a time.</CardDescription>
+        <CardDescription>How many jobs ran at once, from the Nibfin Worker&apos;s job records and the jobs running now.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3 px-4 sm:px-6">
         {why ? (
           <Note tone="warning" data-note="records-error">
             The last 24 hours are not available; this view shows the local state only. {why.code}: {why.message}
           </Note>
-        ) : lanes.length === 0 ? (
-          <p className="text-sm text-muted-foreground" data-slot="no-records">
-            No job of this host in the last 24 hours.
-          </p>
         ) : (
-          <>
-            <ul className="flex flex-col gap-2" aria-label="Busy lanes">
-              {lanes.map((l, i) => (
-                <li key={i} data-lane={i + 1} className="grid gap-1.5 sm:grid-cols-[6rem_1fr] sm:items-center sm:gap-3">
-                  <p className="text-sm text-muted-foreground">
-                    Lane {i + 1} · {l.bars.length} {l.bars.length === 1 ? 'job' : 'jobs'}
-                  </p>
-                  <div className="relative h-7 rounded-md border border-border-subtle bg-muted/50">
-                    {ticks.map((t) => (
-                      <span key={t.at} aria-hidden="true" className="absolute inset-y-0 w-px bg-border-subtle" style={{ left: `${t.x * 100}%` }} />
-                    ))}
-                    {l.bars.map((b, k) => (
-                      <span
-                        key={k}
-                        role="img"
-                        aria-label={barLabel(b)}
-                        title={barLabel(b)}
-                        data-period={b.failed ? 'failed' : 'busy'}
-                        className={cn('absolute inset-y-1 rounded-sm', b.failed ? 'bg-danger' : 'bg-primary')}
-                        style={{ left: `${b.x * 100}%`, width: `${b.width * 100}%`, minWidth: '3px' }}
-                      />
-                    ))}
-                  </div>
-                </li>
-              ))}
-            </ul>
-            <div className="grid sm:grid-cols-[6rem_1fr] sm:gap-3" aria-hidden="true">
-              <span className="hidden sm:block" />
-              <div className="relative h-4 text-xs text-muted-foreground tabular-nums" data-slot="axis">
-                {ticks.map((t) => (
-                  <span
-                    key={t.at}
-                    className={cn('absolute top-0 whitespace-nowrap', t.x < 0.06 ? '' : t.x > 0.94 ? '-translate-x-full' : '-translate-x-1/2')}
-                    style={{ left: `${t.x * 100}%` }}
-                  >
-                    {clock(t.at)}
-                  </span>
-                ))}
-              </div>
-            </div>
-            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-label="Legend">
-              <li className="flex items-center gap-1.5">
-                <span aria-hidden="true" className="inline-block h-2.5 w-4 rounded-sm bg-primary" />
-                Succeeded
-              </li>
-              <li className="flex items-center gap-1.5">
-                <span aria-hidden="true" className="inline-block h-2.5 w-4 rounded-sm bg-danger" />
-                Failed
-              </li>
-            </ul>
-          </>
+          <ConcurrencyChart
+            records={w?.records ?? []}
+            running={station?.jobs ?? []}
+            hostName={nh?.name}
+            total={station?.total ?? 0}
+            from={from}
+            to={to}
+          />
         )}
       </CardContent>
     </Card>

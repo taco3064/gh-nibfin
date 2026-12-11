@@ -112,7 +112,8 @@ func writeHost(w io.Writer, h op.HostReport) {
 		writeErr(w, "memory", h.Memory.Error)
 	} else if h.Host.Error == nil {
 		fmt.Fprintf(w, "memory: %s total, %s available\n", gb(h.Memory.TotalKB), gb(h.Memory.AvailableKB))
-		writeBudget(w, h.Memory.Budget)
+		nh := h.NibfinHost
+		writeBudget(w, h.Memory.Budget, nh != nil && nh.Installed != nil && !*nh.Installed)
 	}
 	for _, p := range h.Providers {
 		if p.Error != nil {
@@ -128,7 +129,7 @@ func writeHost(w io.Writer, h op.HostReport) {
 }
 
 // writeBudget prints the memory budget of the stations' jobs and its use.
-func writeBudget(w io.Writer, b *op.BudgetReport) {
+func writeBudget(w io.Writer, b *op.BudgetReport, noStation bool) {
 	if b == nil {
 		return
 	}
@@ -146,6 +147,9 @@ func writeBudget(w io.Writer, b *op.BudgetReport) {
 		what = "podman machine"
 	default:
 		what = "not limited: the memory and cpu cgroup controllers are not delegated"
+		if noStation {
+			what = "not limited: no station on this machine"
+		}
 	}
 	fmt.Fprintf(w, "memory budget: %s used of %s (%s)\n", gb(b.UsedKB), gb(b.LimitKB), what)
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Command } from './operation'
-import { clock, elapsed, freeFraction, gib, hourTicks, providerPreset, slotIssueView } from './runner'
+import { clock, elapsed, gib, hourTicks, memoryView, providerPreset, usedFraction, slotIssueView } from './runner'
 
 describe('gib', () => {
   it('shows one decimal', () => {
@@ -50,10 +50,35 @@ describe('clock', () => {
   it('shows 24-hour time', () => expect(clock(new Date(2026, 10, 26, 15, 4).getTime())).toBe('15:04'))
 })
 
-describe('freeFraction', () => {
-  it('is the free share', () => expect(freeFraction({ totalKB: 16_000_000, availableKB: 4_000_000 })).toBe(0.25))
-  it('is bounded', () => expect(freeFraction({ totalKB: 10, availableKB: 20 })).toBe(1))
-  it('is null without a total', () => expect(freeFraction({ totalKB: 0, availableKB: 0 })).toBeNull())
+describe('usedFraction', () => {
+  it('is the used share', () => expect(usedFraction({ totalKB: 16_000_000, usedKB: 4_000_000 })).toBe(0.25))
+  it('is bounded', () => expect(usedFraction({ totalKB: 10, usedKB: 20 })).toBe(1))
+  it('is null without a total', () => expect(usedFraction({ totalKB: 0, usedKB: 0 })).toBeNull())
+})
+
+describe('memoryView', () => {
+  const memory = { totalKB: 100, availableKB: 40 }
+  const budget = (over: object) => ({ ...memory, budget: { kind: 'slice', limitKB: 80, usedKB: 20, ...over } })
+  const err = { code: 'podman_failed', message: 'not read' }
+
+  it('names what limits each kind of budget', () => {
+    expect(memoryView(budget({ slice: 'nibfin.slice' }))).toEqual({ title: 'Memory budget', kind: 'nibfin.slice', usedKB: 20, totalKB: 80 })
+    expect(memoryView(budget({ kind: 'dedicated' }))).toMatchObject({ kind: 'Dedicated host: no limit, host total' })
+    expect(memoryView(budget({ kind: 'machine' }))).toMatchObject({ kind: 'Podman machine' })
+    expect(memoryView(budget({ kind: 'none' }))).toMatchObject({ kind: 'Not limited', hint: expect.stringContaining('Before each agent run') })
+  })
+
+  it('falls back to the host memory without a budget', () => {
+    expect(memoryView(memory)).toEqual({ title: 'Host memory', usedKB: 60, totalKB: 100 })
+    expect(memoryView({ totalKB: 10, availableKB: 20 })).toMatchObject({ usedKB: 0 })
+  })
+
+  it('never shows a failed or missing read as a number', () => {
+    expect(memoryView({ ...memory, error: err })).toEqual({ error: err })
+    expect(memoryView(budget({ error: err }))).toEqual({ error: err })
+    expect(memoryView({ totalKB: 0, availableKB: 0 })).toBeNull()
+    expect(memoryView(undefined)).toBeNull()
+  })
 })
 
 describe('slotIssueView', () => {

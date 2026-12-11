@@ -1,11 +1,11 @@
-// Pure logic of the runner view: memory in GiB, elapsed and clock times, the
-// time axis of the busy lanes, and the provider an operation dialog opens
+// Pure logic of the station view: memory in GiB and the budget it shows,
+// elapsed and clock times, the time axis of the last 24 hours, and the provider an operation dialog opens
 // with. It names no argument: the preset is found through the schema's
 // allowed values.
 
 import { accessOf } from '@/lib/issue'
 import { fieldsOf, type Command, type Values } from '@/lib/operation'
-import { ownerRepo, type ApiError, type HostJob, type RepoPermission, type StatusIssue } from '@/lib/status'
+import { ownerRepo, type ApiError, type HostJob, type MemoryReport, type RepoPermission, type StatusIssue } from '@/lib/status'
 import type { RepoStatus } from '@/lib/use-repo-status'
 
 export type LabelTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
@@ -65,11 +65,44 @@ export function clock(ms: number): string {
   return new Date(ms).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 }
 
-// freeFraction is the share of free memory, 0 to 1, or null when the total
+// usedFraction is the share of memory in use, 0 to 1, or null when the total
 // is unknown.
-export function freeFraction(m: { totalKB: number; availableKB: number }): number | null {
+export function usedFraction(m: { usedKB: number; totalKB: number }): number | null {
   if (!(m.totalKB > 0)) return null
-  return Math.min(1, Math.max(0, m.availableKB / m.totalKB))
+  return Math.min(1, Math.max(0, m.usedKB / m.totalKB))
+}
+
+// MemoryView is the memory the station view and the summary tile show: the
+// budget of the station's jobs, or the host's memory for data without one.
+// kind names what limits it and hint explains a budget that is not applied.
+export interface MemoryView {
+  title: 'Memory budget' | 'Host memory'
+  kind?: string
+  hint?: string
+  usedKB: number
+  totalKB: number
+}
+
+// memoryView picks them: a failed read is its error, never a number, and
+// null is memory that was not read.
+export function memoryView(m: MemoryReport | undefined): MemoryView | { error: ApiError } | null {
+  if (!m) return null
+  if (m.error) return { error: m.error }
+  const b = m.budget
+  if (b?.error) return { error: b.error }
+  if (!b) {
+    return m.totalKB > 0 ? { title: 'Host memory', usedKB: Math.max(0, m.totalKB - m.availableKB), totalKB: m.totalKB } : null
+  }
+  if (!(b.limitKB > 0)) return null
+  const view: MemoryView = { title: 'Memory budget', usedKB: b.usedKB, totalKB: b.limitKB }
+  if (b.kind === 'slice') view.kind = b.slice || 'nibfin.slice'
+  else if (b.kind === 'dedicated') view.kind = 'Dedicated host: no limit, host total'
+  else if (b.kind === 'machine') view.kind = 'Podman machine'
+  else {
+    view.kind = 'Not limited'
+    view.hint = 'No resource budget is applied here, so these are the host’s numbers. Before each agent run Nibfin checks that enough memory is free.'
+  }
+  return view
 }
 
 // SlotIssueView is what a busy slot shows of its job's Issue: none for a job

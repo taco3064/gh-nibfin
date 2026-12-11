@@ -53,18 +53,27 @@ export interface TrendDay {
 // LiveRunners is the Runner capacity of the Owner's Nibfin Worker, from
 // its read-only GET /live (Proposal R9.57): counts and the work of the
 // busy slots, never a host or Runner name (R9.11). online and total count
-// the hosts; slots are the online hosts' slots per provider; queued and
-// running are the Worker's queue. jobs is absent when the Worker reports
+// the hosts; shared is the online hosts' concurrent jobs, which their
+// providers share, and is absent from a Worker of the older form; slots are
+// the older per-provider counts, which repeat a shared count under each
+// provider; queued and running are the Worker's queue. jobs is absent when the Worker reports
 // no details. error says why the data is not current: config_missing when
 // the Worker URL is not configured.
 export interface LiveRunners {
   online: number
   total: number
   slots: SlotCount[]
+  shared?: JobCount
   queued: number
   running: number
   jobs?: RunnerJob[]
   error?: ApiError
+}
+
+// JobCount is a number of concurrent jobs and how many of them are busy.
+export interface JobCount {
+  total: number
+  busy: number
 }
 
 // SlotCount is one provider's slots on the online hosts.

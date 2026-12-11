@@ -1,9 +1,9 @@
-import type { RunnerCard } from '@/lib/nibfin'
+import type { RingState } from '@/lib/nibfin'
 
 // StateRing pictures a tile's state: a solid ring when idle, a primary ring
 // with a slowly turning arc when busy (still under reduced motion), a dashed
 // muted ring when offline. The tile's text names the state.
-export function StateRing({ state }: { state: RunnerCard['state'] }) {
+export function StateRing({ state }: { state: RingState }) {
   return (
     <svg viewBox="0 0 40 40" aria-hidden="true" data-ring={state} className="size-10 shrink-0">
       {state === 'offline' ? (

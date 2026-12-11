@@ -6,7 +6,7 @@
 // status.NibfinReport, status.WorkerReport, status.WorkerQueue,
 // status.WorkerHost, status.WorkerRecord, status.WorkerJob,
 // status.WorkerDiagnostic, status.Registration, status.IssueJob,
-// op.HostReport, op.HostInfo, op.MemoryReport, op.ProviderReport,
+// op.HostReport, op.HostInfo, op.MemoryReport, op.BudgetReport, op.ProviderReport,
 // op.NibfinHostReport, op.HostLink, op.HostSlot, op.HostJobReport and
 // op.Error); follow that file when it changes.
 
@@ -188,6 +188,21 @@ export interface HostInfo {
 export interface MemoryReport {
   totalKB: number
   availableKB: number
+  // budget is absent when the host's memory was not read, and in the data of
+  // an earlier gh nibfin.
+  budget?: BudgetReport
+  error?: ApiError
+}
+
+// BudgetReport is the memory budget of the station's jobs and its use, in kB
+// (op.BudgetReport). kind is slice, dedicated, machine or none; with an error
+// the numbers were not read and mean nothing.
+export interface BudgetReport {
+  kind: string
+  limitKB: number
+  usedKB: number
+  // slice is the systemd slice's name, for slice and dedicated.
+  slice?: string
   error?: ApiError
 }
 
@@ -214,15 +229,16 @@ export interface HostLink {
   since?: string
 }
 
-// HostSlot is one provider's slots on this host (op.HostSlot).
+// HostSlot is one provider's entry in the older form (op.HostSlot): the
+// station's total, which its providers share, and the provider's busy count.
 export interface HostSlot {
   provider: string
   total: number
   busy: number
 }
 
-// HostSlotCount is a number of verification slots and how many of them are
-// busy (op.HostSlotCount). Verification slots are not Runners.
+// HostSlotCount is a number of concurrent jobs or of verification jobs and
+// how many of them are busy (op.HostSlotCount).
 export interface HostSlotCount {
   total: number
   busy: number
@@ -253,6 +269,11 @@ export interface NibfinHostReport {
   name?: string
   // link is absent while the service is not running.
   link?: HostLink
+  // shared is the station's concurrent jobs, which its providers share;
+  // absent without a provider. jobsAuto says the total follows the resource
+  // budget.
+  shared?: HostSlotCount
+  jobsAuto?: boolean
   slots: HostSlot[] | null
   // verification is absent when nibfin-host reports none.
   verification?: HostSlotCount
@@ -288,6 +309,8 @@ export interface WorkerQueue {
   running: number
   hostsOnline: number
   hostsTotal: number
+  // shared is the concurrent jobs of the online stations.
+  shared?: HostSlotCount
   // verification is absent when the Worker reports none.
   verification?: HostSlotCount
 }
@@ -298,6 +321,8 @@ export interface WorkerHost {
   login?: string
   online: boolean
   slots: Record<string, number> | null
+  // shared is the station's concurrent jobs.
+  shared?: HostSlotCount
   busy: number
   // verification is the host's number of verification slots.
   verification?: number

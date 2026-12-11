@@ -30,7 +30,7 @@ function Dot({ state }: { state: RunnerState }) {
 
 // Job is what a busy card works on. Every value, the untrusted Issue
 // title among them, is plain text and wraps inside the card in full.
-function Job({ job, provider }: { job: RunnerJob; provider: string }) {
+function Job({ job }: { job: RunnerJob }) {
   return (
     <div className="flex min-w-0 flex-col gap-2 text-sm wrap-anywhere" data-slot="runner-job">
       <p className="m-0 font-mono text-xs text-muted-foreground" data-slot="job-issue">
@@ -46,7 +46,7 @@ function Job({ job, provider }: { job: RunnerJob; provider: string }) {
           Stage: {job.stage}
         </Badge>
         <span className="text-xs text-muted-foreground" data-slot="job-provider">
-          ({provider})
+          ({job.provider})
         </span>
       </div>
     </div>
@@ -79,10 +79,11 @@ function Card({ card }: { card: RunnerCard }) {
         </div>
       )}
       {card.job ? (
-        <Job job={card.job} provider={card.provider} />
+        <Job job={card.job} />
       ) : (
         <p className="m-0 text-sm text-muted-foreground" data-slot="runner-text">
-          {look.text} <span className="text-xs">({card.provider})</span>
+          {look.text}
+          {card.provider && <span className="text-xs"> ({card.provider})</span>}
         </p>
       )}
     </li>

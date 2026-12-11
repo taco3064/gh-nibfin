@@ -1,7 +1,7 @@
 // Pure logic of the Dashboard shell: the views, the landing rule and the
 // freshness of the data.
 
-import { noLocalRunner } from '@/lib/nibfin'
+import { noLocalStation } from '@/lib/nibfin'
 import type { PersonView } from '@/lib/status'
 
 export type View = 'person' | 'repo' | 'station'
@@ -17,7 +17,7 @@ export const viewLabels: Record<View, string> = {
 // noStation is the onboarding rule (Proposal R9.18): no nibfin-host on this
 // host or none with a job, never a host that could not be read.
 export function noStation(view: Pick<PersonView, 'nibfin' | 'host'>): boolean {
-  return noLocalRunner(view)
+  return noLocalStation(view)
 }
 
 // landingView is the view the shell opens on: the station view when this

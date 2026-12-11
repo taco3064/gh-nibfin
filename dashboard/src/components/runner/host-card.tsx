@@ -4,14 +4,14 @@ import { MemoryStick, Server, type LucideIcon } from 'lucide-react'
 import { tones } from '@/components/issue/tones'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import type { Label } from '@/lib/runner'
+import { memoryView, type Label } from '@/lib/runner'
 import type { ApiError, HostReport } from '@/lib/status'
 import { cn } from '@/lib/utils'
 
 import { MemoryGauge } from './memory-gauge'
 
-// The Runner view's basic parts: an error line, a state badge and the host
-// card with the machine and its memory.
+// The Station view's basic parts: an error line, a state badge and the host
+// card with the machine and its memory budget.
 
 export function ErrorText({ error, className }: { error: ApiError; className?: string }) {
   return (
@@ -30,11 +30,11 @@ export function Tag({ label, icon: I, slot }: { label: Label; icon?: LucideIcon;
   )
 }
 
-// HostCard is the host: its machine state and free memory, and children below
-// them.
+// HostCard is the host: its machine state and the memory budget of its
+// station's jobs, and children below them.
 export function HostCard({ host, children }: { host: HostReport; children?: ReactNode }) {
   const h = host.host
-  const m = host.memory
+  const memory = memoryView(host.memory)
   return (
     <Card className="gap-4 border-border-subtle py-4" data-card="host">
       <CardHeader className="px-4 sm:px-6">
@@ -71,13 +71,13 @@ export function HostCard({ host, children }: { host: HostReport; children?: Reac
           <div className="flex flex-col gap-1.5">
             <dt className="flex items-center gap-1.5 text-sm text-muted-foreground">
               <MemoryStick aria-hidden="true" className="size-4" />
-              Free memory
+              {memory && 'title' in memory ? memory.title : 'Memory budget'}
             </dt>
             <dd className="flex flex-col gap-1.5">
-              {m?.error ? (
-                <ErrorText error={m.error} />
-              ) : m && m.totalKB > 0 ? (
-                <MemoryGauge memory={m} />
+              {memory && 'error' in memory ? (
+                <ErrorText error={memory.error} />
+              ) : memory ? (
+                <MemoryGauge memory={memory} />
               ) : (
                 <p className="text-sm text-muted-foreground">Not read</p>
               )}
