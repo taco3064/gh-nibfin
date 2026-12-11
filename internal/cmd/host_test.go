@@ -47,11 +47,11 @@ func TestHostCommandInputs(t *testing.T) {
 	if revoked.Host != "42:box" || revoked.Org != "acme" {
 		t.Errorf("revoke %+v", revoked)
 	}
-	execute(t, "runner", "add", "--worker", "https://nibfin-77.acme.workers.dev", "--code", "c0de", "--yes")
-	if added.Code != "c0de" || added.Provider != "" || added.Count != op.DefaultRunnerAddCount || added.VerificationSlots != nil {
+	execute(t, "runner", "add", "--code", "77.c0de", "--yes")
+	if added.Code != "77.c0de" || added.Provider != "" || added.Count != op.DefaultRunnerAddCount || added.VerificationSlots != nil {
 		t.Errorf("runner add %+v", added)
 	}
-	for _, args := range [][]string{{"host"}, {"host", "nope"}, {"host", "revoke"}, {"runner", "add", "claude", "--code", ""}} {
+	for _, args := range [][]string{{"host"}, {"host", "nope"}, {"host", "revoke"}, {"runner", "add", "claude", "--code", ""}, {"runner", "add", "--org", "acme"}, {"runner", "add", "--worker", "https://nibfin-77.acme.workers.dev"}} {
 		code, _, stderr := execute(t, args...)
 		if code == 0 || !strings.HasPrefix(stderr, op.CodeInvalidArgument+":") {
 			t.Errorf("%v: %d %q", args, code, stderr)

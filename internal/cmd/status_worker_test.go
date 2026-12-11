@@ -23,8 +23,8 @@ func workerHost() op.HostReport {
 }
 
 func TestStatusWorkerPersonText(t *testing.T) {
-	n := status.NibfinReport{Path: status.PathWorker, Source: status.SourceHost, Host: op.HostPresent, Workers: []status.WorkerReport{{
-		URL: "https://nibfin-42.octo.workers.dev", Owner: "octo", Queue: &status.WorkerQueue{Queued: 3, Running: 1, HostsOnline: 1, HostsTotal: 2},
+	n := status.NibfinReport{Path: status.PathWorker, Source: status.SourceHost, Host: op.HostPresent, Build: "abc123", Workers: []status.WorkerReport{{
+		URL: "https://nibfin-42.octo.workers.dev", Installation: 10, Owner: "octo", Queue: &status.WorkerQueue{Queued: 3, Running: 1, HostsOnline: 1, HostsTotal: 2},
 		Repos: []status.Registration{{Repo: "o/r", By: "octo", At: "2026-11-30T00:00:00Z"}},
 	}}}
 	r := op.Result{
@@ -41,7 +41,7 @@ func TestStatusWorkerPersonText(t *testing.T) {
 		"  slots claude: 1 busy of 2\n",
 		"  job o/r#7  deliver  running since 2026-12-01T10:05:00Z\n",
 		"  job o/r@0123456789ab  finish  held since 2026-12-01T10:06:00Z (HOST_GIT_FAILED)\n",
-		"Worker https://nibfin-42.octo.workers.dev (octo)\n  queue: 3 queued, 1 running; hosts: 1 of 2 online\n",
+		"Nibfin Worker https://nibfin-42.octo.workers.dev (build abc123)\ninstallation 10 (octo)\n  queue: 3 queued, 1 running; hosts: 1 of 2 online\n",
 		"  registered: o/r (by octo at 2026-11-30T00:00:00Z)\n",
 		"\no/r\n  #7 Seven\n",
 		"    job deliver running here since 2026-12-01T10:05:00Z (log: gh nibfin dashboard)\n",
@@ -59,7 +59,7 @@ func TestStatusWorkerPersonText(t *testing.T) {
 func TestStatusWorkerJobsText(t *testing.T) {
 	yes, no := true, false
 	wr := status.WorkerReport{
-		URL: "https://nibfin-42.octo.workers.dev", Owner: "octo", Queue: &status.WorkerQueue{Queued: 3, Running: 2, HostsOnline: 1, HostsTotal: 2},
+		URL: "https://nibfin-42.octo.workers.dev", Installation: 10, Owner: "octo", Queue: &status.WorkerQueue{Queued: 3, Running: 2, HostsOnline: 1, HostsTotal: 2},
 		Jobs: []status.WorkerJob{
 			{Repo: "acme/app", Issue: 5, Stage: "deliver", State: "running", Host: "laptop", Online: &no, Waiting: "HOST_OFFLINE"},
 			{Repo: "acme/app", Issue: 5, Stage: "route", State: "queued", Waiting: "EARLIER_JOB"},
@@ -74,7 +74,7 @@ func TestStatusWorkerJobsText(t *testing.T) {
 	}
 	var b strings.Builder
 	writeWorkers(&b, status.NibfinReport{Workers: []status.WorkerReport{wr}})
-	want := "Worker https://nibfin-42.octo.workers.dev (octo)\n" +
+	want := "Nibfin Worker https://nibfin-42.octo.workers.dev\ninstallation 10 (octo)\n" +
 		"  queue: 3 queued, 2 running; hosts: 1 of 2 online\n" +
 		"  job acme/app#5  deliver  running on laptop (offline): waits for this host to come back, or to be taken back after the offline limit\n" +
 		"  job acme/app#5  route  queued: waits for an earlier job of the same Issue or commit\n" +
@@ -94,7 +94,7 @@ func TestStatusWorkerJobsText(t *testing.T) {
 		wr.Jobs, wr.JobsError, wr.Diagnostics = jobs, nil, nil
 		b.Reset()
 		writeWorkers(&b, status.NibfinReport{Workers: []status.WorkerReport{wr}})
-		want = "Worker https://nibfin-42.octo.workers.dev (octo)\n  queue: 3 queued, 2 running; hosts: 1 of 2 online\n  registered: none (gh nibfin init registers a repository)\n"
+		want = "Nibfin Worker https://nibfin-42.octo.workers.dev\ninstallation 10 (octo)\n  queue: 3 queued, 2 running; hosts: 1 of 2 online\n  registered: none (gh nibfin init registers a repository)\n"
 		if b.String() != want {
 			t.Errorf("text without items:\n%s", b.String())
 		}
@@ -129,7 +129,7 @@ func TestStatusWorkerRepoAndGistText(t *testing.T) {
 		out, _ := runStatus(t, []string{"status", "-R", "o/r"}, r)
 		for _, want := range append(tc.want,
 			"nibfin: worker_missing: stop\n",
-			"Worker https://nibfin-9.acme.workers.dev\n  queue: worker_error: stop\n  job records: host_missing: stop\n  registered: none (gh nibfin init registers a repository)\n",
+			"Nibfin Worker https://nibfin-9.acme.workers.dev\n  queue: worker_error: stop\n  job records: host_missing: stop\n  registered: none (gh nibfin init registers a repository)\n",
 			"registered: no (gh nibfin init registers it)\n",
 			"last job: host_missing: stop\n",
 			"  #1 One\n    jobs: host_missing: stop\n") {

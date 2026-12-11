@@ -107,7 +107,7 @@ func (o IO) Report(provider, kind, message string) {
 
 // ErrNeeded says that a person has to authorize the App and that the caller
 // gave no way to reach one.
-var ErrNeeded = op.Errorf(op.CodeAuthUnavailable, "authorization needed: authorize the Nibfin App with a device code, for example with gh nibfin setup")
+var ErrNeeded = op.ErrAuthNeeded
 
 // Session is a usable App user token and the gh account it belongs to.
 type Session struct {
@@ -479,4 +479,26 @@ func Get(ctx context.Context, token, path string, out any) error {
 		return op.Errorf(op.CodeGitHubAPIFailed, "GET %s: unexpected answer: %v", path, err)
 	}
 	return nil
+}
+
+// With calls use with the App user token of the current gh user and returns the
+// account's login. When the Worker or GitHub refuses the token, the token is
+// discarded and the account authorized once more. Without a person to reach
+// (an empty IO), a needed authorization is ErrNeeded.
+func With(ctx context.Context, gh GitHub, o IO, use func(token string) error) (string, error) {
+	session, err := Token(ctx, gh, o)
+	if err != nil {
+		return "", err
+	}
+	err = use(session.Token)
+	if !nibfinapp.UserTokenRefused(err) && !Refused(err) {
+		return session.Login, err
+	}
+	if err := Invalidate(ctx, gh); err != nil {
+		return session.Login, err
+	}
+	if session, err = Token(ctx, gh, o); err != nil {
+		return "", err
+	}
+	return session.Login, use(session.Token)
 }

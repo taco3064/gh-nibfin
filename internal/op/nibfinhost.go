@@ -33,6 +33,9 @@ mv -f "$d/$2.tmp" "$d/$2"
 	nfConnectionKeyScript = `f="${XDG_DATA_HOME:-$HOME/.local/share}/nibfin/host/$1/host-keys/$2"
 if [ -f "$f" ]; then cat "$f"; fi
 `
+	// nfConnectionKeyDeleteScript deletes the host key of the connection $2.
+	nfConnectionKeyDeleteScript = `rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/nibfin/host/$1/host-keys/$2"
+`
 	// nfKeyDeleteScript deletes the host key.
 	nfKeyDeleteScript = `rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/nibfin/host/$1/host-key"
 `
@@ -144,11 +147,6 @@ func (n *nfHost) write(ctx context.Context, code, name string, data []byte, secr
 func (n *nfHost) readKey(ctx context.Context, code string) (string, error) {
 	out, _, err := hostScript(ctx, n.h, code, "read the host key of "+runners.HostName(n.user), nfKeyReadScript, nil, "", n.uid())
 	return strings.TrimSpace(out), err
-}
-
-// quadlet is the instance's quadlet unit for the image.
-func (n *nfHost) quadlet(image string) (string, error) {
-	return runners.Quadlet(runners.QuadletSpec{User: n.user, Image: image, Dir: n.dir(), Socket: n.inv.SocketPath()})
 }
 
 // systemctl runs systemctl --user verb on the service.

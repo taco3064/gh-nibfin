@@ -43,11 +43,11 @@ func (n *nfFake) content(t *testing.T, s set) string {
 func useProfileSide(t *testing.T) *fakeSide {
 	t.Helper()
 	side := useSide(t)
-	side.worker = &fakeWorkerHost{url: profileWorker, valid: map[string]bool{}, next: "hk-e2e"}
+	side.url, side.valid, side.next = profileWorker, map[int64]string{}, "hk-e2e"
 	return side
 }
 
-const baseSettings = `{"worker":"` + nfWorker + `","user":42,"name":"box","image":"` + nfImage + `","providers":{"claude":{"slots":1}}}`
+const baseSettings = `{"worker":"` + nfWorker + `","installation":10,"user":42,"name":"box","image":"` + nfImage + `","providers":{"claude":{"slots":1}}}`
 
 func TestProfileHostBesideTheOther(t *testing.T) {
 	ctx := context.Background()
@@ -78,9 +78,7 @@ func TestProfileHostBesideTheOther(t *testing.T) {
 	if u := n.read(t, mine.unit); !strings.Contains(u, "ContainerName=nibfin-host-42-e2e\n") || !strings.Contains(u, "Volume="+mine.dir+":"+mine.dir) {
 		t.Errorf("unit\n%s", u)
 	}
-	if q := side.queries[0]; q.Saved != "" {
-		t.Errorf("the other set's Worker was offered: %+v", q)
-	}
+
 	if n.content(t, base) != before || n.read(t, filepath.Join(mine.dir, "host-key")) != "hk-e2e\n" {
 		t.Error("add touched the other set")
 	}
@@ -143,8 +141,8 @@ func TestProfileHostBesideTheOther(t *testing.T) {
 			t.Errorf("systemctl %s", l)
 		}
 	}
-	if n.content(t, base) != before || len(side.worker.revoked) != 1 || side.worker.revoked[0] != "hk-e2e" {
-		t.Errorf("remove touched the other set; revoked %v", side.worker.revoked)
+	if n.content(t, base) != before || len(side.revoked) != 1 || side.revoked[0] != "hk-e2e" {
+		t.Errorf("remove touched the other set; revoked %v", side.revoked)
 	}
 	if _, err := os.Stat(mine.unit); err == nil || settings().Total() != 0 {
 		t.Error("the profile's unit or slots left")
@@ -214,11 +212,11 @@ func TestProfileStopsNameTheProfile(t *testing.T) {
 	checkStop(t, "remove", claudeRemove(), CodeNoRunners, "profile e2e", "gh nibfin runner add claude")
 	checkStop(t, "login", login(), CodeNoRunners, "profile e2e", "gh nibfin runner add claude")
 	checkStop(t, "login of any provider", Login(LoginParams{}), CodeNoRunners, "gh nibfin runner add <claude|codex>")
-	rt := RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1, Org: "acme"}).(*router)
+	rt := RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1}).(*router)
 	if o, err := rt.pick(ctx); err != nil {
-		t.Errorf("--org: %v", err)
+		t.Errorf("add: %v", err)
 	} else if _, ok := o.(*hostAdd); !ok {
-		t.Errorf("--org: %T", o)
+		t.Errorf("add: %T", o)
 	}
 
 	f.stopped = true

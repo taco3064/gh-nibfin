@@ -68,7 +68,7 @@ func hostAddFake(t *testing.T, f *fakeHost) *nfFake {
 	t.Helper()
 	f.volumes, f.loggedIn = map[string]bool{"claude": true}, map[string]bool{"claude": true}
 	n := newNFFake(t, f)
-	useSide(t).worker.valid = map[string]bool{}
+	useSide(t).valid = map[int64]string{}
 	return n
 }
 
@@ -181,7 +181,7 @@ func TestRunnerRemoveTakesTheEntryWithTheLastSlot(t *testing.T) {
 	f := &fakeHost{volumes: map[string]bool{}, entry: current(winEntry())}
 	n := newNFFake(t, f)
 	useSide(t)
-	n.installed(t, `{"worker":"`+nfWorker+`","user":42,"name":"box","image":"`+nfImage+`","providers":{"claude":{"slots":1}}}`, nfImage)
+	n.installed(t, `{"worker":"`+nfWorker+`","installation":10,"user":42,"name":"box","image":"`+nfImage+`","providers":{"claude":{"slots":1}}}`, nfImage)
 	p, err := RunnerRemove(RunnerRemoveParams{Provider: "claude"}).Plan(context.Background())
 	if err != nil || !hasStep(p.Steps, actRemoveAutostart) {
 		t.Errorf("plan = %q, %v", steps(p), err)

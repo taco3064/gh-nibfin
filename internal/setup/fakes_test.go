@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -57,6 +58,8 @@ type world struct {
 	opened         []string
 	ia             *fakeIA
 	events         []op.Event
+	// api answers the requests under /installations.
+	api http.Handler
 }
 
 func (w *world) DoWithContext(_ context.Context, method, path string, _ io.Reader, out any) error {
@@ -124,6 +127,13 @@ func (w *world) serve(r *http.Request) (*http.Response, error) {
 		return reply(200, map[string]any{"total_count": max(w.total, len(w.repos)), "repositories": page})
 	case r.URL.Host == strings.TrimPrefix(nibfinapp.Current().WorkerURL, "https://") && r.URL.Path == "/installed":
 		return w.installation(r)
+	case w.api != nil && r.URL.Host == strings.TrimPrefix(nibfinapp.Current().WorkerURL, "https://") && strings.HasPrefix(r.URL.Path, "/installations"):
+		if r.Body == nil {
+			r.Body = http.NoBody
+		}
+		rec := httptest.NewRecorder()
+		w.api.ServeHTTP(rec, r)
+		return rec.Result(), nil
 	}
 	w.t.Errorf("unexpected request %s %s", r.Method, r.URL)
 	return reply(404, nil)

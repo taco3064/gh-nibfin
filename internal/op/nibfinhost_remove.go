@@ -3,6 +3,7 @@ package op
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/taco3064/gh-nibfin/internal/host"
@@ -25,28 +26,62 @@ const actDeleteVolume = "delete volume"
 // so the Worker sends no new job beyond the new count while running job
 // containers keep running and are re-attached. At 0 slots in total it waits
 // for the running jobs, stops nibfin-host, removes its unit, revokes the
-// host key and deletes it; settings.json stays with 0 slots, so a later
-// runner add reuses its Worker (R5.91).
+// key of every connection and deletes it; settings.json stays with 0 slots
+// and the host user's own connections, which a later runner add registers
+// again. A hosting connection is removed, since only a new code renews it.
 type hostRemove struct {
 	p      RunnerRemoveParams
 	prov   provider
 	host   runnerHost
 	caller Caller
 
-	n      *nfHost
-	cur    *runners.HostSettings
-	next   *runners.HostSettings
-	worker HostWorker
-	entry  host.Autostart
-	steps  []Step
-	// key is the host key Apply revoked, kept in memory for ReadBack.
-	key string
+	n     *nfHost
+	cur   *runners.HostSettings
+	next  *runners.HostSettings
+	entry host.Autostart
+	steps []Step
+	// conns are the connections whose keys the removal to 0 slots revokes,
+	// and revoked the keys Apply revoked, kept in memory for ReadBack.
+	conns   []revocation
+	revoked map[string]string
 	// wrote is true once Apply wrote anything.
 	wrote bool
 	// stopped is true once Apply stopped nibfin-host. Its "wait" item ran
 	// before the stop, so no job runs any more, and the container is gone:
 	// a later wait would only find no status feed to read.
 	stopped bool
+}
+
+// revocation is one connection whose key runner remove revokes and deletes.
+type revocation struct {
+	placement
+	// stale is a connection of a Worker gh nibfin no longer uses: its key
+	// is deleted without a revoke.
+	stale bool
+}
+
+// stepID is the item of the revocation: host-key for the default one.
+func (v revocation) stepID() string {
+	if v.def {
+		return idHostKey
+	}
+	return idHostKey + ":" + v.conn.ID
+}
+
+// revocations are the connections of set, the default one first.
+func revocations(set *runners.HostSettings) ([]revocation, error) {
+	conns, err := set.Connections()
+	if err != nil {
+		return nil, err
+	}
+	var out []revocation
+	if set.Worker != "" {
+		out = append(out, revocation{placement: placement{def: true, installation: set.Installation}, stale: preShared(set)})
+	}
+	for _, c := range conns {
+		out = append(out, revocation{placement: placement{conn: c, installation: c.Installation, hosting: !c.Own()}, stale: c.Stale() || !runners.SameWorker(c.Worker, Nibfin.WorkerURL())})
+	}
+	return out, nil
 }
 
 func removeSettingsStep(p string) Step {
@@ -81,6 +116,23 @@ func (r *hostRemove) Plan(ctx context.Context) (Plan, error) {
 	// the settings at 0 with nibfin-host still installed: a rerun finishes
 	// it.
 	unfinished := r.cur.Total() == 0 && (in.HasUnit || in.Running() || in.Key)
+	if r.cur.Total() == 0 && !unfinished {
+		// A named connection's key left by a cancelled removal.
+		all, err := revocations(r.cur)
+		if err != nil {
+			return plan, Errorf(CodeInvalidArgument, "%s/settings.json: %v; fix or delete it, then run the command again", n.dir(), err)
+		}
+		for _, v := range all {
+			if v.def {
+				continue
+			}
+			key, err := n.connectionKey(ctx, v.conn.ID)
+			if err != nil {
+				return plan, err
+			}
+			unfinished = unfinished || key != ""
+		}
+	}
 	if have == 0 && !r.p.DeleteLogin && !unfinished {
 		return plan, Errorf(CodeNoRunners, "no %s Runners on %s; add Runners first: gh nibfin runner add %s", p.name, where, p.name)
 	}
@@ -88,6 +140,7 @@ func (r *hostRemove) Plan(ctx context.Context) (Plan, error) {
 	if r.p.Count > 0 {
 		left = max(0, have-r.p.Count)
 	}
+	r.revoked = map[string]string{}
 	r.next = r.cur.Clone()
 	r.next.SetSlots(p.name, left)
 	total := r.next.Total()
@@ -103,13 +156,11 @@ func (r *hostRemove) Plan(ctx context.Context) (Plan, error) {
 		plan.Steps = append(plan.Steps, Step{ID: idService, Action: "restart", Target: n.service(), Detail: "applies the slots at once; running jobs keep running and finish", Current: "active", Next: "active"})
 	}
 	if total == 0 {
-		plan.Steps = append(plan.Steps, r.zeroSteps(ctx, in)...)
-		if r.worker == nil {
-			Checking(ctx, "Nibfin Worker")
-			if r.worker, err = Nibfin.Worker(ctx, WorkerQuery{Saved: r.cur.Worker}); err != nil {
-				return plan, err
-			}
+		steps, err := r.zeroSteps(ctx, in)
+		if err != nil {
+			return plan, err
 		}
+		plan.Steps = append(plan.Steps, steps...)
 	}
 	if r.p.DeleteLogin && left == 0 {
 		has, err := volumeExists(ctx, r.host, p.volume())
@@ -132,16 +183,41 @@ func (r *hostRemove) Plan(ctx context.Context) (Plan, error) {
 	return plan, nil
 }
 
-// zeroSteps are the items of the last slot: wait, stop, unit, revoke.
-func (r *hostRemove) zeroSteps(ctx context.Context, in runners.HostInstance) []Step {
+// zeroSteps are the items of the last slot: wait, stop, unit, and one revoke
+// per connection.
+func (r *hostRemove) zeroSteps(ctx context.Context, in runners.HostInstance) ([]Step, error) {
 	n := r.n
 	running := in.Running()
-	return []Step{
+	steps := []Step{
 		{ID: "wait", Action: "wait for running jobs", Target: runners.HostName(r.caller.ID), Detail: "reads nibfin-host's status feed; no timer", Next: "no job running", NoChange: !running},
 		{ID: "stop", Action: "stop", Target: n.service(), Current: orUnknown(in.Active), Next: "inactive", NoChange: !running},
 		{ID: idUnit, Action: "remove unit", Target: n.unitPath(), Current: presence(in.HasUnit), Next: "absent", NoChange: !in.HasUnit},
-		{ID: idHostKey, Action: "revoke host key", Target: r.cur.Name, Detail: "with the Nibfin Worker " + r.cur.Worker + "; then " + n.dir() + "/host-key is deleted", Current: presence(in.Key), Next: "revoked", NoChange: !in.Key},
 	}
+	var err error
+	if r.conns, err = revocations(r.cur); err != nil {
+		return nil, Errorf(CodeInvalidArgument, "%s/settings.json: %v; fix or delete it, then run the command again", n.dir(), err)
+	}
+	for _, v := range r.conns {
+		has := v.def && in.Key
+		if !v.def {
+			key, err := n.connectionKey(ctx, v.conn.ID)
+			if err != nil {
+				return nil, err
+			}
+			has = key != ""
+		}
+		s := Step{ID: v.stepID(), Action: "revoke host key", Target: r.cur.Name, Current: presence(has), Next: "revoked", NoChange: !has && !v.hosting,
+			Detail: fmt.Sprintf("of installation %d with the Nibfin Worker %s; then %s/%s is deleted", v.installation, Nibfin.WorkerURL(), n.dir(), v.keyFile())}
+		if v.stale {
+			s.Action, s.Next = "delete host key", "deleted"
+			s.Detail = n.dir() + "/" + v.keyFile() + " is for a Worker gh nibfin no longer uses; it is not revoked there"
+		}
+		if v.hosting {
+			s.Detail += "; the hosting connection " + v.conn.ID + " leaves settings.json"
+		}
+		steps = append(steps, s)
+	}
+	return steps, nil
 }
 
 // autostartSteps remove the autostart entry when no other nibfin-host, of
@@ -195,8 +271,7 @@ func (r *hostRemove) Apply(ctx context.Context, plan Plan) error {
 				_, err := n.script(ctx, CodeRunnerRemoveFailed, "remove "+n.unitPath(), nfUnitRemoveScript, nil, "")
 				return err
 			}
-		case idHostKey:
-			fn = func() error { return r.revoke(ctx) }
+
 		case "volume:" + r.prov.volume():
 			fn = func() error {
 				if !r.stopped {
@@ -218,7 +293,11 @@ func (r *hostRemove) Apply(ctx context.Context, plan Plan) error {
 				return nil
 			}
 		default:
-			return Errorf(CodeInvalidArgument, "unknown runner remove step %q %q", s.Action, s.Target)
+			v, ok := r.revocation(s.ID)
+			if !ok {
+				return Errorf(CodeInvalidArgument, "unknown runner remove step %q %q", s.Action, s.Target)
+			}
+			fn = func() error { return r.revoke(ctx, v) }
 		}
 		r.wrote = true
 		if err := Track(ctx, s, fn); err != nil {
@@ -228,26 +307,60 @@ func (r *hostRemove) Apply(ctx context.Context, plan Plan) error {
 	return nil
 }
 
-// revoke revokes the host key with the Worker (the Worker requeues the
-// host's unfinished jobs), removes the job containers left after the wait,
-// and deletes host-key.
-func (r *hostRemove) revoke(ctx context.Context) error {
+func (r *hostRemove) revocation(id string) (revocation, bool) {
+	for _, v := range r.conns {
+		if v.stepID() == id {
+			return v, true
+		}
+	}
+	return revocation{}, false
+}
+
+// revoke revokes one connection's key under its installation (the Worker
+// requeues the host's unfinished jobs), removes the job containers left after
+// the wait, and deletes the key file. A hosting connection then leaves
+// settings.json.
+func (r *hostRemove) revoke(ctx context.Context, v revocation) error {
 	n := r.n
-	key, err := n.readKey(ctx, CodeRunnerRemoveFailed)
+	var key string
+	var err error
+	if v.def {
+		key, err = n.readKey(ctx, CodeRunnerRemoveFailed)
+	} else {
+		key, err = n.connectionKey(ctx, v.conn.ID)
+	}
 	if err != nil {
 		return err
 	}
-	if key != "" {
-		if err := r.worker.Revoke(ctx, key); err != nil {
+	if key != "" && !v.stale {
+		if err := Nibfin.RevokeSelf(ctx, v.installation, key); err != nil {
 			return err
 		}
-		r.key = key
+		r.revoked[v.stepID()] = key
 	}
 	if _, err := n.script(ctx, CodeRunnerRemoveFailed, "remove the jobs left by "+runners.HostName(r.caller.ID), nfLeftoverScript, nil, "", runners.JobLabel(r.caller.ID)); err != nil {
 		return err
 	}
-	_, err = n.script(ctx, CodeRunnerRemoveFailed, "delete the host key", nfKeyDeleteScript, nil, "")
-	return err
+	if v.def {
+		_, err = n.script(ctx, CodeRunnerRemoveFailed, "delete the host key", nfKeyDeleteScript, nil, "")
+		return err
+	}
+	if _, err = n.script(ctx, CodeRunnerRemoveFailed, "delete the key of the connection "+v.conn.ID, nfConnectionKeyDeleteScript, nil, "", v.conn.ID); err != nil || !v.hosting {
+		return err
+	}
+	fresh, err := loadHost(ctx, r.host, r.caller.ID)
+	if err != nil {
+		return err
+	}
+	set, err := fresh.settings()
+	if err != nil || set == nil {
+		return err
+	}
+	next := set.Clone()
+	if err := next.RemoveConnection(v.conn.ID); err != nil {
+		return err
+	}
+	return n.write(ctx, CodeRunnerRemoveFailed, "settings.json", next.Encode(), "")
 }
 
 // ReadBack reads the remaining slots per provider (Proposal R5.32) and, at
@@ -300,16 +413,7 @@ func (r *hostRemove) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 			set(s, !in.Running(), orUnknown(in.Active), n.service()+" is still "+in.Active)
 		case idUnit:
 			set(s, !in.HasUnit, presence(in.HasUnit), "the quadlet unit is still there")
-		case idHostKey:
-			ok := !in.Key
-			if ok && r.key != "" {
-				valid, err := r.worker.KeyValid(ctx, r.key)
-				if err != nil {
-					return fail(err)
-				}
-				ok = !valid
-			}
-			set(s, ok, map[bool]string{true: "revoked", false: "still accepted or present"}[ok], "the host key is still present or accepted by the Worker")
+
 		case "volume:" + r.prov.volume():
 			has, err := volumeExists(ctx, r.host, r.prov.volume())
 			if err != nil {
@@ -322,6 +426,34 @@ func (r *hostRemove) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 				return fail(autostartError(ctx, err))
 			}
 			set(s, !as.Present, entryState(as), "the autostart entry is still registered")
+		default:
+			v, ok := r.revocation(s.ID)
+			if !ok {
+				continue
+			}
+			gone := !in.Key
+			if !v.def {
+				key, err := n.connectionKey(ctx, v.conn.ID)
+				if err != nil {
+					return fail(err)
+				}
+				gone = key == ""
+				if v.hosting && gone && in.Settings != nil {
+					conns, err := in.Settings.Connections()
+					if err != nil {
+						return fail(err)
+					}
+					gone = !slices.ContainsFunc(conns, func(c runners.Connection) bool { return c.ID == v.conn.ID })
+				}
+			}
+			if key := r.revoked[s.ID]; gone && key != "" {
+				valid, err := Nibfin.KeyValid(ctx, v.installation, key)
+				if err != nil {
+					return fail(err)
+				}
+				gone = !valid
+			}
+			set(s, gone, map[bool]string{true: s.Next, false: "still accepted or present"}[gone], "the host key is still present or accepted by the Worker")
 		}
 	}
 	checks.Fill(res, nil, nil)

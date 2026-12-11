@@ -110,7 +110,7 @@ func TestFlagPlacement(t *testing.T) {
 	var j bool
 	root := newRoot(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{}, &j)
 	want := map[string][]string{
-		"runner add":    {"code", "count", "org", "verification-slots", "worker", "yes"},
+		"runner add":    {"code", "count", "verification-slots", "yes"},
 		"runner remove": {"count", "delete-login", "yes"},
 		"host code":     {"org", "yes"},
 		"host list":     {"json", "org"},

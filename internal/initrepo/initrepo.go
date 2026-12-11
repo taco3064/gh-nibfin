@@ -1,11 +1,13 @@
 // Package initrepo is the init operation of the shared operation layer.
 //
-// For an account that has run setup (its Nibfin App exists under the
-// default slug) it registers a repository on github.com with the account's own
-// Nibfin Worker and applies the repository settings Nibfin relies on, writing
-// no file, Secret or variable and installing no Runner; old Nibfin workflow
-// files on the default branch get one PR that deletes them (Proposal
-// R5.35–R5.37, R5.87). Without setup it stops before any write.
+// It registers the current gh user in a repository on github.com that the
+// Nibfin App covers, with the shared Nibfin Worker, and applies the repository
+// settings Nibfin relies on when the user is its admin, writing no file,
+// Secret or variable and installing no Runner; a station already on this
+// machine starts serving the repository's installation, and old Nibfin
+// workflow files on the default branch get one PR that deletes them (Proposal
+// R5.35–R5.37, R5.87). Where the App does not cover the repository it stops
+// before any write.
 //
 // It lives outside internal/op because templates imports op for its error
 // codes.
@@ -67,9 +69,8 @@ var labels = []struct{ name, color, description string }{
 }
 
 // Params are the inputs of init. The CLI and the Dashboard set one of
-// Terminal and Interact, as for the commands that sign in; init itself signs
-// in nowhere, since its Worker comes from the gist record setup writes, so
-// it does not use them. Neither is serialised.
+// Terminal and Interact, through which init authorizes the Nibfin App when it
+// has no usable token. Neither is serialised.
 type Params struct {
 	Repo     string        `json:"repo"`
 	Terminal *op.Terminal  `json:"-"`
@@ -155,11 +156,11 @@ func (i *initRepo) Plan(ctx context.Context) (op.Plan, error) {
 	if err := i.readRepo(ctx); err != nil {
 		return plan, err
 	}
-	a, err := i.route(ctx)
+	login, user, err := i.route(ctx)
 	if err != nil {
 		return plan, err
 	}
-	return i.planWorker(ctx, plan, a)
+	return i.planWorker(ctx, plan, login, user)
 }
 
 // The item IDs of the repository settings.

@@ -14,7 +14,7 @@ func TestHostAdvice(t *testing.T) {
 	f := &fakeHost{volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true},
 		probe: strings.Replace(defaultProbe, "cgroup cpuset cpu io memory pids", "cgroup memory pids", 1)}
 	n := newNFFake(t, f)
-	useSide(t).worker.valid = map[string]bool{}
+	useSide(t).valid = map[int64]string{}
 	p, err := claudeAdd().Plan(context.Background())
 	if err != nil || len(p.Notes) != 1 {
 		t.Fatalf("plan: %v %q", err, p.Notes)

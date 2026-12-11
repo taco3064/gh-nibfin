@@ -1,14 +1,22 @@
 package upgrade
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/taco3064/gh-nibfin/internal/appauth"
+	"github.com/taco3064/gh-nibfin/internal/nibfinapp"
 	"github.com/taco3064/gh-nibfin/internal/op"
+	"github.com/taco3064/gh-nibfin/internal/profile"
 )
 
 const (
@@ -25,7 +33,11 @@ type fakeNibfinHost struct {
 	failRB  error
 	// removed is a nibfin-host runner remove took to 0 slots.
 	removed bool
+	stale   bool
+	staleE  error
 }
+
+func (h *fakeNibfinHost) Stale() (bool, error) { return h.stale, h.staleE }
 
 func (h *fakeNibfinHost) Describe() string { return "fake host" }
 func (h *fakeNibfinHost) Installed() bool  { return !h.removed }
@@ -51,7 +63,11 @@ func (h *fakeNibfinHost) ReadBack(_ context.Context, checks *op.Checks, r op.Res
 type fakeSide struct {
 	accErr, hostErr error
 	host            *fakeNibfinHost
+	pending         []string
+	pendingErr      error
 }
+
+func (s *fakeSide) Pending(context.Context) ([]string, error) { return s.pending, s.pendingErr }
 
 func (s *fakeSide) Account(context.Context) (caller, error) {
 	return caller{ID: 42, Login: "Octo"}, s.accErr
@@ -89,7 +105,7 @@ func runHosted(t *testing.T, p Params) (*confirm, op.Plan, op.Result, error) {
 
 func TestUpgradeTheHost(t *testing.T) {
 	h := &fakeNibfinHost{image: "old"}
-	useSide(t, &fakeSide{host: h})
+	useSide(t, &fakeSide{host: h, pending: []string{"acme has not accepted actions: write"}})
 	c, p, r, err := runHosted(t, Params{Repo: "o/r"})
 	if err != nil {
 		t.Fatalf("upgrade: %v %v", err, r)
@@ -102,7 +118,7 @@ func TestUpgradeTheHost(t *testing.T) {
 		t.Errorf("plan %v, host %+v", ids, h)
 	}
 	notes := strings.Join(p.Notes, "\n")
-	for _, want := range []string{"-R o/r is not used", "does not check the permissions"} {
+	for _, want := range []string{"-R o/r is not used", "has not accepted actions: write"} {
 		if !strings.Contains(notes, want) {
 			t.Errorf("notes lack %q: %s", want, notes)
 		}
@@ -120,20 +136,88 @@ func TestUpgradeTheHost(t *testing.T) {
 	}
 }
 
-// Without an installed nibfin-host upgrade stops before any write, since it
-// deploys no Worker.
+// Without an installed nibfin-host upgrade only reads and says so.
 func TestUpgradeWithoutAHost(t *testing.T) {
 	for name, h := range map[string]*fakeNibfinHost{"none": nil, "0 slots": {removed: true}} {
-		useSide(t, &fakeSide{host: h})
-		_, err := New(Params{}).Plan(context.Background())
-		if op.Code(err) != op.CodeWorkerMissing || !strings.Contains(err.Error(), "upgrade without a nibfin-host on this machine") {
-			t.Errorf("%s: %v", name, err)
+		useSide(t, &fakeSide{host: h, pending: []string{"pending note"}})
+		c, p, r, err := runHosted(t, Params{})
+		if err != nil || !p.ReadOnly || c.asked || len(p.Steps) != 0 {
+			t.Fatalf("%s: %v %+v", name, err, p)
+		}
+		notes := strings.Join(r[op.ResultNotes].([]string), "\n")
+		for _, want := range []string{"no station", "gh nibfin runner add", "pending note"} {
+			if !strings.Contains(notes, want) {
+				t.Errorf("%s: notes lack %q: %s", name, want, notes)
+			}
 		}
 		if h != nil && (h.pulls != 0 || len(h.applied) != 0) {
 			t.Errorf("%s: wrote %+v", name, h)
 		}
 	}
 }
+
+// A station from before the shared Worker is not updated: runner add moves it.
+func TestUpgradeRefusesAStaleStation(t *testing.T) {
+	h := &fakeNibfinHost{image: "old", stale: true}
+	useSide(t, &fakeSide{host: h})
+	if _, _, _, err := runHosted(t, Params{}); op.Code(err) != op.CodeInvalidArgument || !strings.Contains(err.Error(), "gh nibfin runner add") || h.pulls != 0 || len(h.applied) != 0 {
+		t.Errorf("stale: %v %+v", err, h)
+	}
+	h.stale, h.staleE = false, errors.New("bad settings")
+	if _, err := New(Params{}).Plan(context.Background()); !errors.Is(err, h.staleE) {
+		t.Errorf("unreadable: %v", err)
+	}
+}
+
+// Pending names, with the stored token only, what each installation has yet to
+// accept.
+func TestPending(t *testing.T) {
+	ctx := context.Background()
+	t.Setenv(profile.Env, "")
+	dir := t.TempDir()
+	oldDir, oldTransport := appauth.ConfigDir, nibfinapp.HTTPClient.Transport
+	t.Cleanup(func() { appauth.ConfigDir, nibfinapp.HTTPClient.Transport = oldDir, oldTransport })
+	appauth.ConfigDir = func() (string, error) { return dir, nil }
+	requests := 0
+	nibfinapp.HTTPClient.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+		requests++
+		if r.Header.Get("Authorization") != "Bearer ghu_stored" {
+			t.Errorf("authorization %q", r.Header.Get("Authorization"))
+		}
+		var body any = map[string]any{"installations": []any{
+			map[string]any{"id": 5, "account": map[string]string{"login": "acme"}},
+		}, "complete": true}
+		if r.URL.Path == "/installed" {
+			body = map[string]any{"installed": true, "installation": map[string]any{"id": 5, "repository_selection": "all"},
+				"pending": map[string]any{"permissions": map[string]string{"actions": "write"}}, "accept_url": "https://github.com/accept"}
+		}
+		b, _ := json.Marshal(body)
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(b))}, nil
+	})
+	s := realSide{gh: userREST{}}
+
+	notes, err := s.Pending(ctx)
+	if err != nil || len(notes) != 1 || !strings.Contains(notes[0], "gh nibfin setup") || requests != 0 {
+		t.Fatalf("no token: %v %v", notes, err)
+	}
+	token, _ := json.Marshal(map[string]any{"client_id": nibfinapp.Current().ClientID, "user_id": 42, "login": "Octo",
+		"access_token": "ghu_stored", "access_expires_at": time.Now().Add(time.Hour)})
+	file := filepath.Join(dir, "nibfin", "auth", "42.json")
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, token, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	notes, err = s.Pending(ctx)
+	if err != nil || len(notes) != 1 || !strings.Contains(notes[0], "acme has not accepted actions: write") || !strings.Contains(notes[0], "https://github.com/accept") {
+		t.Errorf("pending: %v %v", notes, err)
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestUpgradeFailures(t *testing.T) {
 	ctx := context.Background()

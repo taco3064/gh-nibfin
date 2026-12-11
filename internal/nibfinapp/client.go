@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,6 +28,9 @@ var HTTPClient = &http.Client{
 		return http.ErrUseLastResponse
 	},
 }
+
+// now is replaced by tests.
+var now = time.Now
 
 // Failure is a Worker answer that is not a success. It keeps the HTTP status
 // and the Worker's own code, so a caller can tell an answer such as
@@ -58,7 +62,8 @@ func UserTokenRefused(err error) bool {
 // Send sends one request to the built-in Worker with the bearer credential (a
 // Nibfin App user token or a host key; none when empty, never the gh login's
 // token) and the JSON body, when not nil, and decodes the answer into out. A
-// refusal is worker_error around a *Failure.
+// refusal is worker_error around a *Failure; a used-up Cloudflare daily limit
+// is worker_quota_exceeded around one.
 func Send(ctx context.Context, method, path, credential string, body, out any) error {
 	base := Current().WorkerURL
 	var r io.Reader
@@ -87,24 +92,56 @@ func Send(ctx context.Context, method, path, credential string, body, out any) e
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		var e struct {
-			Code    string `json:"code"`
-			Message string `json:"message"`
-		}
-		_ = json.Unmarshal(raw, &e)
-		if e.Code == "" {
-			e.Code = "HTTP_" + fmt.Sprint(resp.StatusCode)
-		}
-		msg := fmt.Sprintf("%s: Nibfin Worker %s %s%s answered HTTP %d", e.Code, method, base, path, resp.StatusCode)
-		if e.Message != "" {
-			msg += ": " + e.Message
-		}
-		return op.Wrap(op.CodeWorkerError, &Failure{Status: resp.StatusCode, Code: e.Code, msg: MaskCredential(msg, credential)})
+		return refusal(method, base+path, credential, resp, raw)
 	}
 	if err := json.Unmarshal(raw, out); err != nil {
 		return op.Errorf(op.CodeWorkerError, "Nibfin Worker %s %s%s: unexpected answer: %v", method, base, path, err)
 	}
 	return nil
+}
+
+// codeQuota is the Worker's code of a used-up Durable Objects daily limit.
+const codeQuota = "CLOUDFLARE_QUOTA_EXCEEDED"
+
+// refusal is the error of an answer that is not a success. Cloudflare refuses
+// a request over the Workers daily limit before the Worker runs, with an
+// answer that is not the Worker's JSON and names error 1027.
+func refusal(method, url, credential string, resp *http.Response, raw []byte) error {
+	var e struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+		ResetAt string `json:"reset_at"`
+	}
+	_ = json.Unmarshal(raw, &e)
+	if !json.Valid(raw) && bytes.Contains(raw, []byte("1027")) {
+		midnight := now().UTC().Truncate(24 * time.Hour).Add(24 * time.Hour)
+		return op.Wrap(op.CodeWorkerQuotaExceeded, &Failure{Status: resp.StatusCode, Code: "CLOUDFLARE_1027",
+			msg: "the Nibfin Worker's Cloudflare daily request limit is used up; it recovers at 00:00 UTC (" + midnight.Format(time.RFC3339) + ")"})
+	}
+	if resp.StatusCode == http.StatusServiceUnavailable && e.Code == codeQuota {
+		return op.Wrap(op.CodeWorkerQuotaExceeded, &Failure{Status: resp.StatusCode, Code: e.Code,
+			msg: "the Nibfin Worker's Cloudflare daily limit is used up; it recovers " + recovery(e.ResetAt, resp.Header.Get("Retry-After"))})
+	}
+	if e.Code == "" {
+		e.Code = "HTTP_" + fmt.Sprint(resp.StatusCode)
+	}
+	msg := fmt.Sprintf("%s: Nibfin Worker %s %s answered HTTP %d", e.Code, method, url, resp.StatusCode)
+	if e.Message != "" {
+		msg += ": " + e.Message
+	}
+	return op.Wrap(op.CodeWorkerError, &Failure{Status: resp.StatusCode, Code: e.Code, msg: MaskCredential(msg, credential)})
+}
+
+// recovery says when the quota recovers: the Worker's reset_at, else its
+// Retry-After seconds, else the next 00:00 UTC.
+func recovery(resetAt, retryAfter string) string {
+	if t, err := time.Parse(time.RFC3339, resetAt); err == nil {
+		return "at " + t.UTC().Format(time.RFC3339)
+	}
+	if s, err := strconv.ParseInt(retryAfter, 10, 64); err == nil && s >= 0 && s <= 7*24*3600 {
+		return "at " + now().UTC().Add(time.Duration(s)*time.Second).Format(time.RFC3339)
+	}
+	return "at 00:00 UTC"
 }
 
 // MaskCredential keeps a credential out of an error text.

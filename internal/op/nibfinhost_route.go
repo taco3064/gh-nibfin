@@ -95,7 +95,7 @@ func errStopped(h runnerHost, then string) error {
 
 // RunnerAdd is the entry point of runner add. It manages the gh user's
 // nibfin-host on this host. With a registration code it connects that
-// nibfin-host to the code's Worker instead.
+// nibfin-host to the code's installation instead.
 func RunnerAdd(p RunnerAddParams) Operation {
 	return &router{name: "runner add", choose: func(ctx context.Context) (Operation, error) {
 		if p.Code != "" {
@@ -111,9 +111,7 @@ func RunnerAdd(p RunnerAddParams) Operation {
 		if err := base.validate(); err != nil {
 			return nil, err
 		}
-		if p.Worker != "" && p.Org == "" {
-			return nil, Errorf(CodeInvalidArgument, "--worker needs --org (the organization's Nibfin Worker URL) or --code (the Worker URL the registration code is for)")
-		}
+
 		if Nibfin == nil {
 			return nil, errNoLookup()
 		}

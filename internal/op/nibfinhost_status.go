@@ -231,21 +231,69 @@ func (p *NibfinHostProbe) Report(ctx context.Context) HostReport {
 	return rep
 }
 
-// Key reads the host key into memory for the Worker read. Only a present
-// nibfin-host has one; the key is never part of a report or an error.
-func (p *NibfinHostProbe) Key(ctx context.Context) (string, error) {
+// ConnectionKey is the host key of one of the station's own connections.
+type ConnectionKey struct {
+	Installation int64
+	// Kind is own for the default connection and the other connections of
+	// the host's user.
+	Kind string
+	Key  string
+}
+
+// Keys reads into memory the keys of the default connection, which is first,
+// and of the host user's own connections, for the Worker reads. Hosting
+// connections are left out: their keys may not read the Worker. A key is
+// never part of a report or an error.
+func (p *NibfinHostProbe) Keys(ctx context.Context) ([]ConnectionKey, error) {
 	if p.State != HostPresent || p.n == nil {
-		return "", Errorf(CodeWorkerMissing, "this host has no nibfin-host for the gh user, so there is no host key")
+		return nil, Errorf(CodeWorkerMissing, "this host has no nibfin-host for the gh user, so there is no host key")
 	}
-	in, _ := p.n.inst()
-	if !in.Key {
-		return "", Errorf(CodeWorkerMissing, "%s has no host key; run gh nibfin runner add", runners.HostName(p.user))
+	if Nibfin == nil {
+		return nil, errNoLookup()
 	}
-	key, err := p.n.readKey(ctx, CodePodmanFailed)
-	if err == nil && key == "" {
-		err = Errorf(CodeWorkerMissing, "the host key of %s is empty; run gh nibfin runner add", runners.HostName(p.user))
+	again := Errorf(CodeWorkerMissing, "%s has no host key; run gh nibfin runner add", runners.HostName(p.user))
+	set, err := p.n.settings()
+	if err != nil {
+		return nil, err
 	}
-	return key, err
+	if set == nil {
+		return nil, again
+	}
+	stale, err := staleSettings(set)
+	if err != nil {
+		return nil, Errorf(CodeInvalidArgument, "%s/settings.json: %v", p.n.dir(), err)
+	}
+	if stale {
+		return nil, Errorf(CodeWorkerMissing, "this station is registered with a Worker gh nibfin no longer uses; run gh nibfin runner add <claude|codex>")
+	}
+	var out []ConnectionKey
+	if in, _ := p.n.inst(); set.Worker != "" && in.Key {
+		key, err := p.n.readKey(ctx, CodePodmanFailed)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, ConnectionKey{Installation: set.Installation, Kind: runners.KindOwn, Key: key})
+	}
+	conns, err := set.Connections()
+	if err != nil {
+		return nil, Errorf(CodeInvalidArgument, "%s/settings.json: %v", p.n.dir(), err)
+	}
+	for _, c := range conns {
+		if !c.Own() {
+			continue
+		}
+		key, err := p.n.connectionKey(ctx, c.ID)
+		if err != nil {
+			return nil, err
+		}
+		if key != "" {
+			out = append(out, ConnectionKey{Installation: c.Installation, Kind: runners.KindOwn, Key: key})
+		}
+	}
+	if len(out) == 0 {
+		return nil, again
+	}
+	return out, nil
 }
 
 // report is the nibfin-host part from the settings and, while the service

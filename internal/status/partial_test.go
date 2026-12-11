@@ -70,7 +70,7 @@ func blockHost(release <-chan struct{}) {
 func hostRoute(t *testing.T, routes map[string]any) *fixture {
 	t.Helper()
 	fx := setup(t, routes)
-	probe := &fakeProbe{state: op.HostPresent, worker: hostWorkerURL, report: presentHost(), key: "hk"}
+	probe := &fakeProbe{state: op.HostPresent, report: presentHost(), keys: ownKey("hk")}
 	fx.route = useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42}, probe: probe, at: map[string]*fakeWorker{hostWorkerURL: hostWorker()}})
 	return fx
 }

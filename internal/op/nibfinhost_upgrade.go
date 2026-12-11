@@ -26,6 +26,16 @@ type HostUpgradeNibfin struct {
 	steps   []Step
 }
 
+// Stale reports whether the station is registered from before the shared
+// Worker, so nibfin-host on the latest image would refuse its settings.
+func (u *HostUpgradeNibfin) Stale() (bool, error) {
+	stale, err := staleSettings(u.cur)
+	if err != nil {
+		return false, Errorf(CodeInvalidArgument, "%s/settings.json: %v; fix or delete it, then run the command again", u.n.dir(), err)
+	}
+	return stale, nil
+}
+
 // FindNibfinHost reads the gh user's nibfin-host on this host. found is
 // false when there is none, or when Podman or a running machine is not
 // there to ask.
@@ -67,14 +77,15 @@ func (u *HostUpgradeNibfin) Plan(ctx context.Context, ref string) ([]Step, error
 	u.next = u.cur.Clone()
 	u.next.Image = ref
 	u.next.SelectInstance()
-	unit, err := n.quadlet(ref)
+	unit, err := n.unitFor(ref, u.next)
 	if err != nil {
-		return nil, Errorf(CodeRunnerInstallFailed, "%v", err)
+		return nil, err
 	}
 	u.unit = unit
 	setOK := u.next.Equal(u.cur)
 	unitOK := in.HasUnit && in.Unit == unit
-	u.restart = !setOK || !unitOK || !in.Running() || in.Image != ref
+	// A station without any connection is not started.
+	u.restart = u.cur.Connected() && (!setOK || !unitOK || !in.Running() || in.Image != ref || u.unlisted(ctx))
 	current := u.cur.Image
 	if current == "" {
 		current = "unset"
@@ -89,6 +100,29 @@ func (u *HostUpgradeNibfin) Plan(ctx context.Context, ref string) ([]Step, error
 	}
 	Checked(ctx, u.steps...)
 	return u.steps, nil
+}
+
+// unlisted reports whether the running nibfin-host does not serve a
+// connection the settings name, as after a run that stopped before its
+// restart.
+func (u *HostUpgradeNibfin) unlisted(ctx context.Context) bool {
+	st, ok := u.n.status(ctx)
+	if !ok {
+		return false
+	}
+	if u.cur.Worker != "" && st.Worker.State == "" {
+		return true
+	}
+	conns, err := u.cur.Connections()
+	if err != nil {
+		return false
+	}
+	for _, c := range conns {
+		if _, ok := st.Connection(c.ID); !ok {
+			return true
+		}
+	}
+	return false
 }
 
 // Apply applies the changing steps: the settings and the unit, then, once
@@ -150,8 +184,12 @@ func (u *HostUpgradeNibfin) ReadBack(ctx context.Context, checks *Checks, r Resu
 	checks.Set(u.steps[0], img == u.ref && instanceOK, orUnknown(img), why)
 	unitOK := in.HasUnit && in.Unit == u.unit
 	checks.Set(u.steps[1], unitOK, map[bool]string{true: "current", false: "absent or different"}[unitOK], "the quadlet unit is absent or different")
-	ok := in.Running() && in.Image == u.ref
-	checks.Set(u.steps[2], ok, fmt.Sprintf("%s, image %s", orUnknown(in.Active), orUnknown(in.Image)), n.service()+" does not run "+u.ref)
+	ok := in.Running() && in.Image == u.ref || !u.cur.Connected()
+	state := fmt.Sprintf("%s, image %s", orUnknown(in.Active), orUnknown(in.Image))
+	if !u.cur.Connected() {
+		state = "not started: no connection yet"
+	}
+	checks.Set(u.steps[2], ok, state, n.service()+" does not run "+u.ref)
 	if img != u.ref || !instanceOK || !unitOK || !ok {
 		return Errorf(CodeNotApplied, "nibfin-host does not run %s after upgrade", u.ref)
 	}

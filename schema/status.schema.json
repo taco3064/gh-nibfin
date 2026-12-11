@@ -538,6 +538,12 @@
           "items": {
             "$ref": "#/$defs/status.WorkerReport"
           }
+        },
+        "build": {
+          "type": "string"
+        },
+        "buildError": {
+          "$ref": "#/$defs/op.Error"
         }
       },
       "required": [
@@ -1055,6 +1061,9 @@
       "properties": {
         "url": {
           "type": "string"
+        },
+        "installation": {
+          "type": "integer"
         },
         "owner": {
           "type": "string"

@@ -3,7 +3,10 @@ package op
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/taco3064/gh-nibfin/internal/profile"
@@ -12,8 +15,9 @@ import (
 
 // hostAdd is runner add for nibfin-host (Proposal R5.26–R5.30, R5.79): it
 // installs nibfin-host as a rootless Podman quadlet for the current gh user,
-// registers the host with the Worker and raises the provider's slots. It
-// reuses runnerAdd's host items, provider login and advice.
+// registers the host in every App installation where the user registered a
+// repository and raises the provider's slots. It reuses runnerAdd's host
+// items, provider login and advice.
 type hostAdd struct {
 	*runnerAdd
 	caller Caller
@@ -21,15 +25,23 @@ type hostAdd struct {
 	// What Plan read and decided, which Apply and ReadBack use.
 	stopped bool
 	n       *nfHost
-	worker  HostWorker
+	name    string
 	ref     string
 	cur     *runners.HostSettings
 	next    *runners.HostSettings
 	unit    string
 	steps   []Step
-	// key is the host key in memory once Apply registered the host or
-	// ReadBack read it; it is never logged or returned.
-	key string
+	// migrate is true when settings.json is from before the shared Worker:
+	// its connections are replaced.
+	migrate bool
+	// count is the provider's slot count after the run.
+	count int
+	// places are the connections of the installations the station serves as
+	// its user's own, the default one first.
+	places []placement
+	// needAuth is true while the installations are unknown for want of an
+	// authorization, which Apply asks for.
+	needAuth bool
 }
 
 // Item ids of runner add, runner remove and upgrade on nibfin-host.
@@ -104,11 +116,6 @@ func (a *hostAdd) Plan(ctx context.Context) (Plan, error) {
 	Checked(ctx, hostSteps...)
 	a.stopped = a.host.NeedsStart()
 	if a.stopped {
-		// The Worker is asked for before the machine is started, so a
-		// command that cannot register this host stops before any write.
-		if _, err := Nibfin.Worker(ctx, WorkerQuery{Org: a.p.Org, URL: a.p.Worker}); err != nil {
-			return plan, err
-		}
 		// Nothing can be asked of a stopped machine; Apply plans the rest
 		// once it has started it.
 		start := hostStep(where, true)
@@ -150,23 +157,13 @@ func (a *hostAdd) planRunning(ctx context.Context) ([]Step, []string, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	saved := ""
+	a.migrate = false
 	if a.cur != nil {
-		saved = a.cur.Worker
+		if a.migrate, err = staleSettings(a.cur); err != nil {
+			return nil, nil, Errorf(CodeInvalidArgument, "%s/settings.json: %v; fix or delete it, then run the command again", n.dir(), err)
+		}
 	}
-	Checking(ctx, "Nibfin Worker")
-	w, err := Nibfin.Worker(ctx, WorkerQuery{Org: a.p.Org, URL: a.p.Worker, Saved: saved})
-	if err != nil {
-		return nil, nil, err
-	}
-	// A nibfin-host that runner remove took to 0 slots has revoked and
-	// deleted its key; only its settings are left, so it may move to
-	// another Worker.
 	in, _ := n.inst()
-	if saved != "" && saved != w.URL() && (a.cur.Total() > 0 || in.Key) {
-		return nil, nil, Errorf(CodeInvalidArgument, "this host's nibfin-host for %s is registered with the Nibfin Worker %s, not %s; remove this host's Runners first (gh nibfin runner remove <provider>), then add them again", a.caller.Login, saved, w.URL())
-	}
-	a.worker = w
 
 	steps := []Step{}
 	linger := lingerStep(where)
@@ -184,8 +181,9 @@ func (a *hostAdd) planRunning(ctx context.Context) ([]Step, []string, error) {
 	tools.Detail, tools.Current, tools.NoChange = where, presence(has), has
 	steps = append(steps, linger, socket, tools)
 
-	// An installed nibfin-host keeps its image; upgrade changes it.
-	if a.cur != nil && a.cur.Image != "" {
+	// An installed nibfin-host keeps its image; upgrade changes it. An image
+	// from before the shared Worker cannot serve its connections.
+	if a.cur != nil && a.cur.Image != "" && !a.migrate {
 		a.ref = a.cur.Image
 	} else {
 		Checking(ctx, "Nibfin image")
@@ -217,40 +215,24 @@ func (a *hostAdd) planRunning(ctx context.Context) ([]Step, []string, error) {
 	if a.cur != nil && a.cur.Name != "" {
 		name = a.cur.Name
 	}
-	key := Step{ID: idHostKey, Action: "register host", Target: name, Detail: "with the Nibfin Worker " + w.URL() + "; the key is kept in " + n.dir() + "/host-key (mode 0600) only", Current: "absent", Next: "registered"}
-	if in.Key {
-		Checking(ctx, "host key")
-		k, err := n.readKey(ctx, CodeRunnerInstallFailed)
-		if err != nil {
-			return nil, nil, err
-		}
-		ok, err := w.KeyValid(ctx, k)
-		if err != nil {
-			return nil, nil, err
-		}
-		key.Current, key.NoChange = "refused by the Worker; registered again", ok
-		if ok {
-			key.Current = "registered"
-		}
-	}
-	steps = append(steps, key)
+	a.name = name
 
-	next := &runners.HostSettings{}
+	cur := 0
 	if a.cur != nil {
-		next = a.cur.Clone()
+		cur = a.cur.Slots(a.prov.name)
 	}
-	next.Worker, next.User, next.Name, next.Image = w.URL(), a.caller.ID, name, a.ref
-	next.SelectInstance()
-	cur := next.Slots(a.prov.name)
 	if cur+a.p.Count > runners.MaxSlots {
 		return nil, nil, Errorf(CodeInvalidArgument, "%s has %d slots on this host; nibfin-host runs at most %d per provider", a.prov.name, cur, runners.MaxSlots)
 	}
-	next.SetSlots(a.prov.name, cur+a.p.Count)
-	if a.cur == nil && a.host.WSL() && !next.Has("limits") {
-		// A WSL podman machine cannot apply per-container limits
-		// (Proposal R6.3); its .wslconfig memory cap protects the VM.
-		next.Set("limits", json.RawMessage(`{"enabled":false}`))
+	a.count = cur + a.p.Count
+	// The login is in the provider's items; the installations are read
+	// without asking anyone.
+	regs, notes, err := a.planRegistrations(ctx)
+	if err != nil {
+		return nil, nil, err
 	}
+	steps = append(steps, regs...)
+	next := a.next
 	var verify []Step
 	kept := ", verification slots"
 	if v := a.p.VerificationSlots; v != nil {
@@ -260,29 +242,194 @@ func (a *hostAdd) planRunning(ctx context.Context) ([]Step, []string, error) {
 		item.Current, item.Next = verificationState(a.cur), fmt.Sprint(*v)
 		item.NoChange = item.Current == item.Next
 		verify = []Step{item}
-		next.SetVerificationSlots(*v)
 	}
-	a.next = next
 	set := Step{ID: idSettings, Action: "set slots", Target: a.prov.name, Detail: n.dir() + "/settings.json; other providers, models" + kept + " and limits are kept",
-		Current: fmt.Sprint(cur), Next: fmt.Sprint(cur + a.p.Count)}
+		Current: fmt.Sprint(cur), Next: fmt.Sprint(a.count)}
 	if a.cur == nil {
 		set.Current = "absent"
 	}
-	if a.unit, err = n.quadlet(a.ref); err != nil {
-		return nil, nil, Errorf(CodeRunnerInstallFailed, "%v", err)
+	if a.migrate {
+		set.Detail += "; replaces the connections of the Worker gh nibfin no longer uses"
 	}
 	unit := Step{ID: idUnit, Action: "install unit", Target: n.unitPath(), Detail: "rootless Podman quadlet, started at boot (linger, default.target)", Current: presence(in.HasUnit), Next: "current", NoChange: in.HasUnit && in.Unit == a.unit}
 	if in.HasUnit && !unit.NoChange {
 		unit.Current = "outdated"
 	}
-	svc := Step{ID: idService, Action: "restart", Target: n.service(), Detail: "applies the slots; running jobs keep running", Current: orUnknown(in.Active), Next: "active"}
-	if !in.Running() {
-		svc.Action = "start"
+	if a.needAuth {
+		// Whether the station is started at boot is known only with its
+		// installations.
+		unit.NoChange = false
+	}
+	svc := a.serviceStep(in)
+	if !a.needAuth && !next.Connected() {
+		unit.Detail = "rootless Podman quadlet; not started at boot until the station has a connection"
 	}
 	steps = append(append(append(steps, set), verify...), unit, svc)
 	Checked(ctx, steps[reported:]...)
 	a.steps = steps
-	return steps, a.hostAdvice(pr, next.Total()), nil
+	return steps, append(notes, a.hostAdvice(pr, next.Total())...), nil
+}
+
+// serviceStep is the item that starts or restarts nibfin-host; a station
+// without any connection is not started.
+func (a *hostAdd) serviceStep(in runners.HostInstance) Step {
+	svc := Step{ID: idService, Action: "restart", Target: a.n.service(), Detail: "applies the slots; running jobs keep running", Current: orUnknown(in.Active), Next: "active"}
+	if !in.Running() {
+		svc.Action = "start"
+	}
+	if !a.needAuth && !a.next.Connected() {
+		svc.Detail, svc.Next, svc.NoChange = "not started: "+connectsOnInit, "not started", true
+	}
+	return svc
+}
+
+// change applies what runner add changes to set: the connections, the host's
+// identity and image and the provider's slots.
+func (a *hostAdd) change(set *runners.HostSettings) error {
+	if a.migrate {
+		conns, err := set.Connections()
+		if err != nil {
+			return err
+		}
+		set.Worker, set.Installation = "", 0
+		for _, c := range conns {
+			if c.Stale() {
+				if err := set.RemoveConnection(c.ID); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	set.User, set.Name, set.Image = a.caller.ID, a.name, a.ref
+	set.SelectInstance()
+	set.SetSlots(a.prov.name, a.count)
+	if a.cur == nil && a.host.WSL() && !set.Has("limits") {
+		// A WSL podman machine cannot apply per-container limits
+		// (Proposal R6.3); its .wslconfig memory cap protects the VM.
+		set.Set("limits", json.RawMessage(`{"enabled":false}`))
+	}
+	if v := a.p.VerificationSlots; v != nil {
+		set.SetVerificationSlots(*v)
+	}
+	for _, p := range a.places {
+		if err := p.put(set); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// planRegistrations finds the installations the station serves as its user's
+// own (those with registered repositories and those already in the settings)
+// and plans each one's registration: the default connection's item is
+// host-key, every further one has its key and connection items. It sets
+// a.places, a.next and a.unit.
+func (a *hostAdd) planRegistrations(ctx context.Context) ([]Step, []string, error) {
+	n := a.n
+	base := &runners.HostSettings{}
+	if a.cur != nil {
+		base = a.cur.Clone()
+	}
+	notes := []string{}
+	if a.migrate {
+		conns, err := base.Connections()
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, c := range conns {
+			if c.Stale() {
+				notes = append(notes, fmt.Sprintf("drops the connection %s to %s, which gh nibfin no longer uses, and deletes its key", c.ID, c.Worker))
+			}
+		}
+		if base.Worker != "" {
+			notes = append(notes, "replaces the connection to "+base.Worker+" with the shared Nibfin Worker")
+		}
+	}
+	a.places, a.needAuth = nil, false
+	// work is the settings as they will be; places are added one by one.
+	work := base.Clone()
+	a.next = work
+	if err := a.change(work); err != nil {
+		return nil, nil, err
+	}
+
+	var targets []int64
+	add := func(id int64) {
+		if id > 0 && !slices.Contains(targets, id) {
+			targets = append(targets, id)
+		}
+	}
+	if work.Worker != "" {
+		add(work.Installation)
+	}
+	conns, err := work.Connections()
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, c := range conns {
+		if c.Own() {
+			add(c.Installation)
+		}
+	}
+	Checking(ctx, "your installations of the Nibfin App")
+	list, err := Nibfin.Installations(ctx, AuthIO{})
+	switch {
+	case errors.Is(err, ErrAuthNeeded):
+		a.needAuth = true
+	case err != nil:
+		return nil, nil, err
+	}
+	for _, x := range list {
+		if len(x.Repos) > 0 {
+			add(x.ID)
+		}
+	}
+
+	var steps []Step
+	for _, id := range targets {
+		if a.needAuth {
+			break
+		}
+		p, err := place(work, a.caller.ID, id)
+		if err != nil {
+			return nil, nil, err
+		}
+		if p.hosting {
+			notes = append(notes, fmt.Sprintf("installation %d is served for its admin (a hosting connection), not as yours", id))
+			continue
+		}
+		suffix := ":" + strconv.FormatInt(id, 10)
+		stepID := idHostKey
+		if !p.def {
+			stepID += suffix
+		}
+		// A replaced connection's key was for another Worker.
+		var key Step
+		if a.migrate {
+			key = Step{ID: stepID, Action: "register host", Target: a.name, Detail: fmt.Sprintf("in installation %d with the Nibfin Worker %s; the key is kept in %s/%s (mode 0600) only", id, Nibfin.WorkerURL(), n.dir(), p.keyFile()), Current: "absent", Next: "registered"}
+		} else if key, err = n.keyStep(ctx, stepID, p, a.name); err != nil {
+			return nil, nil, err
+		}
+		steps = append(steps, key)
+		if !p.def {
+			steps = append(steps, entryStep(p))
+		}
+		if err := p.put(work); err != nil {
+			return nil, nil, err
+		}
+		a.places = append(a.places, p)
+	}
+	if a.needAuth {
+		auth := Step{ID: idAuth, Action: "authorize", Target: "Nibfin App", Detail: "with a device code; the token is kept on this machine", Current: "not authorized", Next: "authorized"}
+		key := Step{ID: idHostKey, Action: "register host", Target: a.name, Detail: "in every installation where you registered a repository, read after the authorization", Next: "registered", AfterStart: true}
+		steps = append(steps, auth, key)
+	} else if !work.Connected() {
+		notes = append(notes, connectsOnInit)
+	}
+	if a.unit, err = n.unitFor(a.ref, work); err != nil {
+		return nil, nil, err
+	}
+	return steps, notes, nil
 }
 
 func orUnknown(s string) string {
@@ -306,6 +453,10 @@ func (a *hostAdd) hostAdvice(pr hostProbe, slots int) []string {
 	}
 	return out
 }
+
+// idAuth is the authorization of the Nibfin App, which a plan without a usable
+// token asks for.
+const idAuth = "login:nibfin"
 
 func (a *hostAdd) Apply(ctx context.Context, plan Plan) error {
 	if a.host == nil || (a.n == nil && !a.stopped) {
@@ -335,7 +486,7 @@ func (a *hostAdd) Apply(ctx context.Context, plan Plan) error {
 	var logins []Step
 	for _, s := range steps {
 		byID[s.ID] = s
-		if strings.HasPrefix(s.ID, "login:") || s.ID == volumeStep(a.prov.volume()).ID {
+		if strings.HasPrefix(s.ID, "login:") && s.ID != idAuth || s.ID == volumeStep(a.prov.volume()).ID {
 			logins = append(logins, s)
 		}
 	}
@@ -373,20 +524,86 @@ func (a *hostAdd) Apply(ctx context.Context, plan Plan) error {
 			return err
 		}
 	}
+	io := AuthIO{Terminal: a.p.Terminal, Interact: a.p.Interact}
+	if auth, ok := byID[idAuth]; ok {
+		if err := Track(ctx, auth, func() error {
+			_, err := Nibfin.Installations(ctx, io)
+			return err
+		}); err != nil {
+			return err
+		}
+		regs, _, err := a.planRegistrations(ctx)
+		if err != nil {
+			return err
+		}
+		delete(byID, idHostKey)
+		for _, s := range Changes(regs) {
+			byID[s.ID] = s
+		}
+		in, _ := n.inst()
+		svc := a.serviceStep(in)
+		if svc.NoChange {
+			delete(byID, idService)
+		}
+	}
+	// Every key is written before settings.json names its connection.
+	for _, p := range a.places {
+		id := idHostKey
+		if !p.def {
+			id += ":" + strconv.FormatInt(p.installation, 10)
+		}
+		if err := do(id, func() error { return n.register(ctx, io, p, a.name) }); err != nil {
+			return err
+		}
+	}
+	var entries []Step
+	for _, p := range a.places {
+		if s, ok := byID[entryStep(p).ID]; ok {
+			entries = append(entries, s)
+		}
+	}
 	for _, x := range []struct {
 		id string
 		fn func() error
 	}{
-		{idHostKey, func() error {
-			key, err := a.worker.CheckIn(ctx, a.next.Name)
-			if err != nil {
-				return err
-			}
-			a.key = key
-			return n.write(ctx, CodeRunnerInstallFailed, "host-key", []byte(key+"\n"), key)
-		}},
 		{idSettings, func() error {
-			write := func() error { return n.write(ctx, CodeRunnerInstallFailed, "settings.json", a.next.Encode(), "") }
+			write := func() error {
+				// The settings as they are now, so what another run added
+				// meanwhile is kept.
+				fresh, err := loadHost(ctx, a.host, a.caller.ID)
+				if err != nil {
+					return err
+				}
+				cur, err := fresh.settings()
+				if err != nil {
+					return err
+				}
+				next := &runners.HostSettings{}
+				if cur != nil {
+					next = cur.Clone()
+				}
+				var dropped []string
+				if a.migrate {
+					conns, err := next.Connections()
+					if err != nil {
+						return err
+					}
+					for _, c := range conns {
+						if c.Stale() {
+							dropped = append(dropped, c.ID)
+						}
+					}
+				}
+				if err := a.change(next); err != nil {
+					return err
+				}
+				if err := TrackAll(ctx, entries, func() error {
+					return n.write(ctx, CodeRunnerInstallFailed, "settings.json", next.Encode(), "")
+				}); err != nil {
+					return err
+				}
+				return a.dropKeys(ctx, next, dropped)
+			}
 			// The one write also sets the verification slots, so its item
 			// progresses with it.
 			if s, ok := byID[idVerify]; ok {
@@ -419,6 +636,10 @@ func (a *hostAdd) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 	var checks Checks
 	checks.Expect(plan.Steps...)
 	checks.Drop(idNibfin)
+	if len(a.places) == 0 && !a.needAuth {
+		// The placeholder of the registrations found none to make.
+		checks.Drop(idHostKey)
+	}
 	r := Result{"host": where, "provider": a.prov.name}
 	fail := func(err error) (Result, error) { return checks.Fill(r, nil, err), err }
 	if err := a.readBackHostItems(ctx, &checks, r); err != nil {
@@ -474,7 +695,7 @@ func (a *hostAdd) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 	if !instanceOK {
 		why = "settings.json does not name the instance " + profile.Name()
 	}
-	checks.Set(setStep, in.Settings != nil && slots >= want && in.Settings.Worker == a.next.Worker && instanceOK, fmt.Sprint(slots), why)
+	checks.Set(setStep, in.Settings != nil && slots >= want && in.Settings.Worker == a.next.Worker && in.Settings.Installation == a.next.Installation && instanceOK, fmt.Sprint(slots), why)
 	stored, has, valid := 0, false, false
 	if in.Settings != nil {
 		stored, has, valid = in.Settings.VerificationSlots()
@@ -493,25 +714,48 @@ func (a *hostAdd) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 	}
 	unitOK := in.HasUnit && in.Unit == a.unit
 	checks.Set(Step{ID: idUnit, Action: "install unit", Target: n.unitPath()}, unitOK, map[bool]string{true: "current", false: "absent or different"}[unitOK], "the quadlet unit is absent or different")
+	connected := a.next.Connected()
 	svcStep := Step{ID: idService, Action: "restart", Target: n.service()}
 	if s, ok := findID(plan.Steps, idService); ok {
 		svcStep = s
 	}
-	checks.Set(svcStep, in.Running(), orUnknown(in.Active), n.service()+" is "+orUnknown(in.Active))
-	keyOK := false
-	if a.key == "" && in.Key {
-		if a.key, err = n.readKey(ctx, CodeRunnerInstallFailed); err != nil {
+	svcOK := in.Running() || !connected
+	svcState := orUnknown(in.Active)
+	if !connected {
+		svcState = "not started: no connection yet"
+	}
+	checks.Set(svcStep, svcOK, svcState, n.service()+" is "+orUnknown(in.Active))
+	if _, ok := findID(plan.Steps, idAuth); ok {
+		checks.Set(Step{ID: idAuth, Action: "authorize", Target: "Nibfin App"}, !a.needAuth, "authorized", "the Nibfin App is not authorized")
+	}
+	keyOK := true
+	served := []int64{}
+	for _, p := range a.places {
+		_, accepted, err := n.keyAccepted(ctx, p)
+		if err != nil {
 			return fail(err)
 		}
-	}
-	if a.key != "" {
-		if keyOK, err = a.worker.KeyValid(ctx, a.key); err != nil {
-			return fail(err)
+		id := idHostKey
+		if !p.def {
+			id += ":" + strconv.FormatInt(p.installation, 10)
 		}
+		checks.Set(Step{ID: id, Action: "register host", Target: a.name}, accepted, map[bool]string{true: "registered", false: "not accepted by the Worker"}[accepted], "the Nibfin Worker does not accept this host's key")
+		keyOK = keyOK && accepted
+		if !p.def {
+			now := false
+			if in.Settings != nil {
+				at, err := place(in.Settings, a.caller.ID, p.installation)
+				if err != nil {
+					return fail(err)
+				}
+				now = at.present
+			}
+			checks.Set(entryStep(p), now, presence(now), "settings.json does not have the connection")
+			keyOK = keyOK && now
+		}
+		served = append(served, p.installation)
 	}
-	keyStep := Step{ID: idHostKey, Action: "register host", Target: a.next.Name}
-	checks.Set(keyStep, keyOK, map[bool]string{true: "registered", false: "not accepted by the Worker"}[keyOK], "the Nibfin Worker does not accept this host's key")
-	r["slots"], r["worker"], r["name"] = slots, a.next.Worker, a.next.Name
+	r["slots"], r["worker"], r["name"], r["installations"] = slots, Nibfin.WorkerURL(), a.name, served
 	if valid {
 		r["verificationSlots"] = stored
 	}
@@ -519,16 +763,35 @@ func (a *hostAdd) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 		r["link"] = st.Worker.State
 	}
 	notes := a.hostAdvice(pr, a.next.Total())
+	if !connected {
+		notes = append([]string{connectsOnInit}, notes...)
+	}
 	checks.Fill(r, notes, nil)
 	switch {
 	case !in2:
 		return r, Errorf(CodeNotLoggedIn, "%s is not logged in after runner add", a.prov.name)
-	case !in.Running() || !unitOK || !keyOK || slots < want || !instanceOK:
-		return r, Errorf(CodeRunnerMissing, "nibfin-host is not running with %d %s slots registered with %s after runner add", want, a.prov.name, a.next.Worker)
+	case !svcOK || !unitOK || !keyOK || slots < want || !instanceOK:
+		return r, Errorf(CodeRunnerMissing, "nibfin-host is not running with %d %s slots registered with %s after runner add", want, a.prov.name, Nibfin.WorkerURL())
 	case !verifyOK:
 		return r, Errorf(CodeRunnerMissing, "settings.json does not have %d verification slots after runner add", *a.p.VerificationSlots)
 	}
 	return r, nil
+}
+
+// dropKeys deletes the keys of connections replaced because their Worker is
+// no longer used; none is revoked there. host-key goes too when set has no
+// default connection to use it.
+func (a *hostAdd) dropKeys(ctx context.Context, set *runners.HostSettings, ids []string) error {
+	for _, id := range ids {
+		if _, err := a.n.script(ctx, CodeRunnerInstallFailed, "delete the key of the connection "+id, nfConnectionKeyDeleteScript, nil, "", id); err != nil {
+			return err
+		}
+	}
+	if a.migrate && set.Worker == "" {
+		_, err := a.n.script(ctx, CodeRunnerInstallFailed, "delete the host key", nfKeyDeleteScript, nil, "")
+		return err
+	}
+	return nil
 }
 
 // findID returns the step with the id.

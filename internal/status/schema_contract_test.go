@@ -11,8 +11,8 @@ import (
 	"github.com/cli/go-gh/v2/pkg/api"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
+	"github.com/taco3064/gh-nibfin/internal/nibfinapp"
 	"github.com/taco3064/gh-nibfin/internal/op"
-	ws "github.com/taco3064/gh-nibfin/internal/setup"
 )
 
 // compileSchema compiles the committed schema file, not Schema(), so the
@@ -104,14 +104,14 @@ func TestSchemaContract(t *testing.T) {
 		report.Memory = op.MemoryReport{TotalKB: 1, AvailableKB: 1}
 		report.Autostart = op.AutostartReport{Kind: "task", Name: "n", Present: true}
 		useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42}, at: map[string]*fakeWorker{hostWorkerURL: w},
-			probe: &fakeProbe{state: op.HostPresent, worker: hostWorkerURL, report: report, key: "hk"}})
+			probe: &fakeProbe{state: op.HostPresent, report: report, keys: ownKey("hk")}})
 		fx.graph.repo("o/r", "WRITE").blockers[7] = []map[string]any{blocker("o/r", 1, "OPEN"), blocker("x/y", 2, "CLOSED")}
 		return fx
 	}
 	listed := func() *fakeWorker {
 		w := hostWorker()
-		w.status.Jobs = []ws.WorkerJob{{Repo: "o/r", Issue: 7, Stage: "deliver", State: "running", Host: "old", Online: boolp(false), Waiting: "HOST_OFFLINE"}}
-		w.status.Diagnostics = []ws.WorkerDiagnostic{{Repo: "o/r", Code: "C", Message: "m"}}
+		w.status.Jobs = []nibfinapp.WorkerJob{{Repo: "o/r", Issue: 7, Stage: "deliver", State: "running", Host: "old", Online: boolp(false), Waiting: "HOST_OFFLINE"}}
+		w.status.Diagnostics = []nibfinapp.WorkerDiagnostic{{Repo: "o/r", Code: "C", Message: "m"}}
 		return w
 	}
 
@@ -135,7 +135,7 @@ func TestSchemaContract(t *testing.T) {
 		down := op.Errorf(op.CodeWorkerError, "down")
 		stopped := op.AsError(op.Errorf(op.CodeMachineStopped, "stopped"))
 		useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42}, probe: &fakeProbe{state: op.HostUnknown, err: stopped, report: failedHost()},
-			gist: []nibfinWorker{&fakeWorker{url: gistWorkerURL, liveErr: down, regsErr: down}}})
+			gist: []nibfinWorker{&fakeWorker{url: gistWorkerURL, listErr: down, buildErr: down}}})
 		latestImage = func(context.Context) (string, error) { return "", op.Errorf(op.CodeImageUnverified, "bad") }
 		fx.graph.fail = fmt.Errorf("connection reset")
 		return fx

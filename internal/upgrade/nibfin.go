@@ -1,14 +1,17 @@
 // Package upgrade is the upgrade operation of the shared operation layer
-// (Proposal R5.38, R5.93). It changes no repository and deploys no Worker: it
-// moves this host's nibfin-host to the latest attested image. Checking the
-// permissions the Nibfin App's installation has yet to accept does not work
-// with the shared Worker yet. It lives outside internal/op because image and
-// setup import op for their error codes.
+// (Proposal R5.38, R5.40, R5.93). It changes no repository, deploys no Worker
+// and syncs no App: it moves this host's nibfin-host to the latest attested
+// image and says which installations have yet to accept the App's new
+// permissions. It lives outside internal/op because image and setup import op
+// for their error codes.
 package upgrade
 
 import (
 	"context"
+	"errors"
+	"strings"
 
+	"github.com/taco3064/gh-nibfin/internal/appauth"
 	"github.com/taco3064/gh-nibfin/internal/image"
 	"github.com/taco3064/gh-nibfin/internal/nibfinapp"
 	"github.com/taco3064/gh-nibfin/internal/op"
@@ -25,7 +28,7 @@ type Params struct {
 	// Repo is -R as given. upgrade changes no repository: it only notes that
 	// the value is not used.
 	Repo string `json:"repo,omitempty"`
-	// Terminal and Interact reach the person; upgrade asks them nothing yet.
+	// Terminal and Interact reach the person; upgrade asks them nothing.
 	Terminal *op.Terminal  `json:"-"`
 	Interact op.Interactor `json:"-"`
 }
@@ -38,6 +41,8 @@ type nibfinHost interface {
 	// Installed reports whether it has slots, its unit or a running service.
 	Installed() bool
 	Describe() string
+	// Stale reports a station registered from before the shared Worker.
+	Stale() (bool, error)
 	ImagePresent(ctx context.Context, ref string) (bool, error)
 	Pull(ctx context.Context, ref string) error
 	Plan(ctx context.Context, ref string) ([]op.Step, error)
@@ -51,6 +56,9 @@ type side interface {
 	Account(ctx context.Context) (caller, error)
 	// Host is the user's nibfin-host on this host, nil when there is none.
 	Host(ctx context.Context, user int64) (nibfinHost, error)
+	// Pending are the notes on the permissions the user's installations have
+	// yet to accept.
+	Pending(ctx context.Context) ([]string, error)
 }
 
 // newSide is the real side; tests replace it.
@@ -83,11 +91,39 @@ func (realSide) Host(ctx context.Context, user int64) (nibfinHost, error) {
 	return h, nil
 }
 
+// Pending reads each of the user's installations with the stored App user
+// token; upgrade asks nobody to authorize.
+func (s realSide) Pending(ctx context.Context) ([]string, error) {
+	var notes []string
+	_, err := appauth.With(ctx, s.gh, appauth.IO{}, func(token string) error {
+		notes = nil
+		list, _, err := nibfinapp.Installations(ctx, token)
+		if err != nil {
+			return err
+		}
+		for _, x := range list {
+			in, err := nibfinapp.Installed(ctx, token, x.Login)
+			if err != nil {
+				return err
+			}
+			if p := in.Pending(); len(p) > 0 {
+				notes = append(notes, "the installation on "+x.Login+" has not accepted "+strings.Join(p, ", ")+"; its admin accepts them at "+in.AcceptURL)
+			}
+		}
+		return nil
+	})
+	if errors.Is(err, appauth.ErrNeeded) {
+		return []string{"run gh nibfin setup to authorize the Nibfin App, so that the permissions your installations have yet to accept can be checked"}, nil
+	}
+	return notes, err
+}
+
 // hosted is upgrade; it keeps what Plan read for Apply and ReadBack.
 type hosted struct {
 	p Params
-	// run is this host's nibfin-host, nil until a Plan found it.
-	run nibfinHost
+	// run is this host's nibfin-host, nil when this machine has no station.
+	run     nibfinHost
+	planned bool
 
 	ref, commit string
 	hostSteps   []op.Step
@@ -95,47 +131,64 @@ type hosted struct {
 
 const idImage = "image"
 
-// find reads this host's nibfin-host of the gh user. Without an installed one
-// there is nothing upgrade can do yet.
-func (u *hosted) find(ctx context.Context) error {
+const noStation = "this machine has no station, so there is nothing to update here; add one with gh nibfin runner add <claude|codex>"
+
+// find reads this host's nibfin-host of the gh user and returns the pending
+// permissions' notes. A station that cannot be run on the latest image stops
+// upgrade before any write.
+func (u *hosted) find(ctx context.Context) ([]string, error) {
 	op.Checking(ctx, "gh account")
 	s, err := newSide()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	a, err := s.Account(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	h, err := s.Host(ctx, a.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// A nibfin-host that runner remove took to 0 slots is not installed
 	// again.
-	if h == nil || !h.Installed() {
-		return nibfinapp.NotMoved("upgrade without a nibfin-host on this machine")
+	if h != nil && h.Installed() {
+		stale, err := h.Stale()
+		if err != nil {
+			return nil, err
+		}
+		if stale {
+			return nil, op.Errorf(op.CodeInvalidArgument, "this station is registered with a Worker gh nibfin no longer uses; run gh nibfin runner add <claude|codex>")
+		}
+		u.run = h
 	}
-	u.run = h
-	return nil
+	op.Checking(ctx, "permissions of the Nibfin App")
+	return s.Pending(ctx)
 }
 
 func (u *hosted) Plan(ctx context.Context) (op.Plan, error) {
 	plan := op.Plan{Operation: "upgrade", Steps: []op.Step{}}
 	*u = hosted{p: u.p}
-	if err := u.find(ctx); err != nil {
+	pending, err := u.find(ctx)
+	if err != nil {
 		return plan, err
 	}
+	if u.p.Repo != "" {
+		plan.Notes = append(plan.Notes, "upgrade changes no repository; -R "+u.p.Repo+" is not used.")
+	}
+	if u.run == nil {
+		plan.Notes = append(plan.Notes, noStation)
+		plan.Notes = append(plan.Notes, pending...)
+		plan.ReadOnly, u.planned = true, true
+		return plan, nil
+	}
+	plan.Notes = append(plan.Notes, pending...)
 	op.Checking(ctx, "latest image")
 	ref, commit, err := latestImage(ctx)
 	if err != nil {
 		return plan, err
 	}
-	u.ref, u.commit = ref, commit
-	if u.p.Repo != "" {
-		plan.Notes = append(plan.Notes, "upgrade changes no repository; -R "+u.p.Repo+" is not used.")
-	}
-	plan.Notes = append(plan.Notes, "This build does not check the permissions the Nibfin App's installation has yet to accept; gh nibfin setup shows them.")
+	u.ref, u.commit, u.planned = ref, commit, true
 	if u.hostSteps, err = u.run.Plan(ctx, ref); err != nil {
 		return plan, err
 	}
@@ -160,6 +213,9 @@ func presenceOf(has bool) string {
 }
 
 func (u *hosted) Apply(ctx context.Context, plan op.Plan) error {
+	if u.planned && u.run == nil {
+		return nil
+	}
 	if u.run == nil {
 		return op.Errorf(op.CodeInvalidArgument, "upgrade: Apply needs a Plan on the same operation")
 	}
@@ -177,6 +233,10 @@ func (u *hosted) Apply(ctx context.Context, plan op.Plan) error {
 // ReadBack reads the image and nibfin-host again. The items read so far are
 // returned also with an error.
 func (u *hosted) ReadBack(ctx context.Context, plan op.Plan) (op.Result, error) {
+	if u.planned && u.run == nil {
+		var checks op.Checks
+		return checks.Fill(op.Result{}, plan.Notes, nil), nil
+	}
 	if u.run == nil {
 		return nil, op.Errorf(op.CodeInvalidArgument, "upgrade: ReadBack needs a Plan on the same operation")
 	}
