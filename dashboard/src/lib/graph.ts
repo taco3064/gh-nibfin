@@ -303,11 +303,14 @@ export interface PlacedEdge extends LayoutEdge {
   // id is "from>to".
   id: string
   // fromPort sits on the dependent's left side, toPort on the blocker's
-  // right side in LR and its left side in TB.
+  // right side in LR and its left side in TB. In TB all of a dependent's
+  // edges that close no cycle share one fromPort, so they leave it as one
+  // trunk.
   fromPort: Port
   toPort: Port
-  // lane is the edge's own vertical lane in the TB gutter, 0 nearest the
-  // nodes, of lanes in all; edges whose spans overlap never share one. LR
+  // lane is the edge's vertical lane in the TB gutter, 0 nearest the
+  // nodes, of lanes in all. A trunk has one lane for all its edges and a
+  // cycle edge has its own; those whose spans overlap never share one. LR
   // edges have lane 0 of 1.
   lane: number
   lanes: number
@@ -332,7 +335,10 @@ export const graphSpacing = { rank: 96, node: 24, row: 20, gutter: 56 } as const
 // as markers instead). LR runs dagre on blocker → dependent so blockers
 // stand left; TB stacks one node per row in layoutGraph's rank and row
 // order, blockers above. Each edge gets its own port on both nodes, ordered
-// by the position of its other end, so edges into one node stay apart.
+// by the position of its other end, so edges into one node stay apart. The
+// exception is TB's trunk: a dependent's edges that close no cycle leave it
+// from one port, ordered by the mean position of their blockers, and share
+// one lane, so a narrow gutter holds one line per dependent.
 export function positionGraph(keys: readonly string[], edges: readonly GraphEdge[], sizes: ReadonlyMap<string, Size>, direction: Direction): Placement {
   const layout = layoutGraph(keys, edges)
   const order = [...layout.columns.flat(), ...layout.unlinked]
@@ -372,44 +378,56 @@ export function positionGraph(keys: readonly string[], edges: readonly GraphEdge
     height = Math.max(height, b.y + b.height)
   }
 
-  // Ends on each side of each node, sorted by the other end's centre.
-  const ends = new Map<string, { edge: number; other: string; at: 'from' | 'to' }[]>()
-  const side = (k: string, at: 'from' | 'to') => (direction === 'TB' || at === 'from' ? `${k}|left` : `${k}|right`)
+  // leaving groups the edges by the port they leave their dependent from:
+  // each edge alone, except that TB puts a dependent's edges that close no
+  // cycle in one group, its trunk.
+  const leaving = new Map<string, number[]>()
   layout.edges.forEach((e, i) => {
-    for (const [k, other, at] of [
-      [e.from, e.to, 'from'],
-      [e.to, e.from, 'to'],
-    ] as const) {
-      const s = side(k, at)
-      ends.set(s, [...(ends.get(s) ?? []), { edge: i, other, at }])
-    }
+    const key = direction === 'TB' && !e.cycle ? e.from : `${i}`
+    leaving.set(key, [...(leaving.get(key) ?? []), i])
   })
+  const trunks = [...leaving.values()]
+  // Ends on each side of each node, sorted by the mean centre of the nodes
+  // at their other end.
   const centre = (k: string) => {
     const b = boxes.get(k)!
     return { x: b.x + b.width / 2, y: b.y + b.height / 2 }
   }
+  const ends = new Map<string, { edges: number[]; at: 'from' | 'to'; x: number; y: number }[]>()
+  const addEnd = (k: string, at: 'from' | 'to', group: number[], others: string[]) => {
+    const s = direction === 'TB' || at === 'from' ? `${k}|left` : `${k}|right`
+    const mean = (axis: 'x' | 'y') => others.reduce((sum, o) => sum + centre(o)[axis], 0) / others.length
+    ends.set(s, [...(ends.get(s) ?? []), { edges: group, at, x: mean('x'), y: mean('y') }])
+  }
+  for (const group of trunks) addEnd(layout.edges[group[0]].from, 'from', group, group.map((i) => layout.edges[i].to))
+  layout.edges.forEach((e, i) => addEnd(e.to, 'to', [i], [e.from]))
   const ports = layout.edges.map(() => ({ from: { index: 0, count: 1 }, to: { index: 0, count: 1 } }))
   for (const list of ends.values()) {
-    list.sort((a, b) => centre(a.other).y - centre(b.other).y || centre(a.other).x - centre(b.other).x || a.edge - b.edge)
-    list.forEach((end, index) => (ports[end.edge][end.at] = { index, count: list.length }))
+    list.sort((a, b) => a.y - b.y || a.x - b.x || a.edges[0] - b.edges[0])
+    list.forEach((end, index) => {
+      for (const i of end.edges) ports[i][end.at] = { index, count: list.length }
+    })
   }
-  // TB lanes: by span, shortest first, each edge takes the lowest lane no
-  // overlapping edge holds, so shorter edges nest inside longer ones.
+  // TB lanes: by span, shortest first, each trunk or cycle edge takes the
+  // lowest lane no overlapping one holds, so shorter ones nest inside longer
+  // ones.
   const lane = layout.edges.map(() => 0)
   let lanes = 1
   if (direction === 'TB') {
-    const span = layout.edges.map((e, i) => {
-      const a = portPoint(boxes.get(e.from)!, ports[i].from, false).y
-      const b = portPoint(boxes.get(e.to)!, ports[i].to, false).y
-      return { i, top: Math.min(a, b), bottom: Math.max(a, b) }
+    const span = trunks.map((group) => {
+      const ys = group.flatMap((i) => {
+        const e = layout.edges[i]
+        return [portPoint(boxes.get(e.from)!, ports[i].from, false).y, portPoint(boxes.get(e.to)!, ports[i].to, false).y]
+      })
+      return { group, top: Math.min(...ys), bottom: Math.max(...ys) }
     })
-    span.sort((x, y) => x.bottom - x.top - (y.bottom - y.top) || x.top - y.top || x.i - y.i)
+    span.sort((x, y) => x.bottom - x.top - (y.bottom - y.top) || x.top - y.top || x.group[0] - y.group[0])
     const taken: { top: number; bottom: number }[][] = []
     for (const sp of span) {
       let l = 0
       while (taken[l]?.some((t) => t.top <= sp.bottom + 2 && sp.top <= t.bottom + 2)) l++
       ;(taken[l] ??= []).push(sp)
-      lane[sp.i] = l
+      for (const i of sp.group) lane[i] = l
     }
     lanes = Math.max(1, taken.length)
   }
@@ -439,8 +457,8 @@ export function laneX(lane: number, lanes: number): number {
 // edgePath is the SVG path of one placed edge, from the dependent to the
 // blocker, where the arrow head goes. In LR it leaves the dependent's left
 // side and reaches the blocker's right side; in TB both ends are on the
-// left side and the edge runs along its own lane in the gutter, past the
-// nodes between.
+// left side and the edge runs along its lane in the gutter, past the nodes
+// between. Edges of one trunk coincide until each branches to its blocker.
 export function edgePath(placement: Pick<Placement, 'direction' | 'boxes'>, edge: PlacedEdge): string {
   const a = placement.boxes.get(edge.from)
   const b = placement.boxes.get(edge.to)

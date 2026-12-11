@@ -480,7 +480,8 @@ for (const [width, theme] of [
     expect(new Set(ends).size).toBe(ends.length)
     const intoOne = page.locator('[data-slot=edges] path[data-edge$=">acme/platform#1"]')
     if (width < 700) {
-      // Top to bottom, edges into one node overlap, so each runs in its own lane.
+      // Top to bottom, these edges come from different dependents whose
+      // spans overlap, so each dependent's trunk takes its own lane.
       const lanes = await intoOne.evaluateAll((ps) => ps.map((p) => p.getAttribute('data-lane')))
       expect(new Set(lanes).size).toBe(lanes.length)
     }
@@ -539,6 +540,104 @@ for (const [width, theme] of [
     await page.keyboard.press('Tab')
     await expect(page.locator('.react-flow__node :focus')).toHaveCount(1)
     await expectClean(w)
+  })
+}
+
+for (const [width, theme] of [
+  [390, 'dark'],
+  [1280, 'light'],
+] as const) {
+  test.describe(`pinning at ${width}px`, () => {
+    // The phone width taps with a touch screen.
+    test.use({ hasTouch: width < 700 })
+
+    test(`a click or tap pins an Issue's arrows until let go, ${theme}`, async ({ page }) => {
+      const { w } = await open(page, width, theme)
+      await pick(page, 'acme/platform')
+      await edgesDrawn(page, edgeCount(platform, 'acme/platform'))
+      const region = graphRegion(page)
+      const press = (target: Locator) => (width < 700 ? target.tap() : target.click())
+      // #100 depends on #15 and #33.
+      const id = 'acme/platform#100'
+      const node = region.locator(`.react-flow__node[data-id="${id}"]`)
+      const own = page.locator(`[data-slot=edges] path[data-edge^="${id}>"]`)
+      const active = page.locator('[data-slot=edges] path[data-active]')
+      await expect(own).toHaveCount(2)
+      if (width < 700) {
+        // Top to bottom its arrows leave it as one trunk.
+        const trunk = await own.evaluateAll((ps) =>
+          (ps as SVGPathElement[]).map((p) => {
+            const start = p.getPointAtLength(0)
+            return `${start.x} ${start.y} ${p.getAttribute('data-lane')}`
+          }),
+        )
+        expect(new Set(trunk).size).toBe(1)
+      }
+      // pressNode presses the node's own area, clear of its links and buttons:
+      // a point just inside its left edge.
+      const pressNode = async () => {
+        await node.scrollIntoViewIfNeeded()
+        const box = (await node.boundingBox())!
+        const [x, y] = [box.x + 4, box.y + box.height / 2]
+        if (width < 700) await page.touchscreen.tap(x, y)
+        else await page.mouse.click(x, y)
+      }
+      // Wide, focus pans the canvas to what is about to be clicked.
+      const reveal = async (target: Locator) => {
+        if (width < 700) return
+        await target.focus()
+        await expectInside(page, target)
+        await target.blur()
+      }
+      const pin = async () => {
+        await reveal(node)
+        await pressNode()
+        await page.mouse.move(0, 0)
+        await expect(active).toHaveCount(2)
+      }
+      await pin()
+      await shot(page, `repo-graph-pinned-${theme}-${width}`, false)
+      // Hover and focus on another node leave the pin alone.
+      await region.locator('.react-flow__node[data-id="acme/platform#1"]').focus()
+      await expect(active).toHaveCount(2)
+      await pressNode()
+      await expect(active).toHaveCount(0)
+
+      // The empty gutter or pane beside the node lets go.
+      await pin()
+      await node.scrollIntoViewIfNeeded()
+      const box = (await node.boundingBox())!
+      if (width < 700) {
+        const pane = (await region.boundingBox())!
+        await page.touchscreen.tap(pane.x + 3, box.y + box.height / 2)
+      } else await page.mouse.click(box.x - 12, box.y + box.height / 2)
+      await expect(active).toHaveCount(0)
+
+      // So does a click outside the graph.
+      await pin()
+      await press(page.locator('[data-slot=graph-count]'))
+      await expect(active).toHaveCount(0)
+
+      // The closed marker and its list neither pin nor let go.
+      await pin()
+      const marker = region.locator('[data-node="acme/platform#2"] [data-slot=closed-blockers]')
+      await reveal(marker)
+      await press(marker)
+      const list = page.locator('[data-slot=closed-list]')
+      await expect(list).toBeVisible()
+      await press(list.getByRole('heading'))
+      await page.mouse.move(0, 0)
+      await expect(list).toBeVisible()
+      await expect(active).toHaveCount(2)
+
+      // A pinned Issue that a search removes drops the pin.
+      await page.keyboard.press('Escape')
+      await page.getByRole('searchbox', { name: 'Search Issues' }).fill('chain 2 step 6')
+      await edgesDrawn(page, 6)
+      await expect(active).toHaveCount(0)
+      await expect(page.locator('[data-slot=edges] path.opacity-25')).toHaveCount(0)
+      await expectClean(w)
+    })
   })
 }
 
