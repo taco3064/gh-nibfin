@@ -91,6 +91,34 @@ a machine, split it by giving each one its own `--jobs`.
   then `wsl --shutdown` on Windows, or `podman machine set --memory` on macOS.
   There, `--memory` and `--dedicated` only change the recommendation.
 
+#### What more concurrent jobs cost
+
+- **A lever, not free speed.** Concurrent jobs is the main lever for how much
+  Nibfin gets done in a day. More jobs means more Issues worked on in parallel, as
+  long as enough Issues are ready. Issues waiting on `Blocked by` don't run sooner.
+- **Your subscription is used faster.** Every agent Job runs on the station owner's
+  own Claude or Codex subscription. Route, finish and verification jobs run no
+  agent. More agent Jobs at once means more model usage per hour, so your plan's
+  usage limits are reached sooner.
+- **At the limit.** The agent's Job stops and the Issue gets `pending` with
+  [`AGENT_USAGE_LIMIT`](../cli/#common-failure-codes). The repair stage then waits
+  in a Job until the reset time the provider CLI reported, and removes `pending`.
+  It can leave advice for a person instead, for example when there is no reset
+  time or it is past the Job time limit. Either way, a higher count gets nothing
+  more done past the plan's limit.
+- **Seeing the cost.** Each Issue's [token-usage comment](../how-it-works/#token-usage)
+  and closing comment show how many tokens each stage used.
+- **The automatic count follows memory, not usage.** It does not consider your
+  plan. If Issues often stop on `AGENT_USAGE_LIMIT`, lower the count with
+  `--jobs N`.
+- **Providers share the count.** With both Claude and Codex logged in, the station's
+  concurrent jobs are shared between them, and usage is spread across the two
+  subscriptions.
+- **Your machine.** More concurrent jobs also use more memory and CPU, within the
+  budget above. When memory runs short, an Issue can stop with
+  [`STAGE_HOST_MEMORY_LOW`](../cli/#common-failure-codes) or
+  [`JOB_MEMORY_EXHAUSTED`](../cli/#common-failure-codes).
+
 ### Verification jobs
 
 A verification job runs a [`verify`](#verify) stage declared with `run`.
