@@ -1,4 +1,4 @@
-import { Component, createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type ReactNode } from 'react'
+import { Component, createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type MouseEvent, type ReactNode } from 'react'
 import { Check, Search, X } from 'lucide-react'
 import {
   Controls,
@@ -459,10 +459,42 @@ function GraphRegion({
   }, [placement, direction, keys, context, rf, region])
 
   const lr = direction === 'LR'
-  // active is the node whose edges stand out: the one hovered or holding
-  // keyboard focus. The others' edges fade, so one edge can be followed
-  // even where many share the gutter.
+  // active is the node hovered or holding keyboard focus; pinned is the one
+  // clicked or tapped, which a touch screen has instead of hover. The edges
+  // of the pinned node, else of the active one, stand out and the others
+  // fade, so one edge can be followed even where many share the gutter.
   const [active, setActive] = useState<string | null>(null)
+  const [pinned, setPinned] = useState<string | null>(null)
+  // A pinned node that a search, a filter or new data removed would fade
+  // every edge, so its pin is dropped.
+  if (pinned !== null && !keys.includes(pinned)) setPinned(null)
+  const shown = pinned ?? active
+  // Letting go also forgets hover and focus: a tap leaves both on the node,
+  // which would keep the same edges standing out.
+  const unpin = useCallback(() => {
+    setPinned(null)
+    setActive(null)
+  }, [])
+  const onNodeClick = (e: MouseEvent, n: FlowNode) => {
+    const target = e.target as Element
+    // Popovers and dialogs opened from a node are drawn outside it, but
+    // React still hands their clicks to the node.
+    if (!e.currentTarget.contains(target) || target.closest('a, button, [data-slot=closed-list]')) return
+    if (pinned === n.id) unpin()
+    else setPinned(n.id)
+  }
+  // A click outside the graph lets go too. It is watched in the capture
+  // phase, while the clicked element is still in the document.
+  const isPinned = pinned !== null
+  useEffect(() => {
+    if (!isPinned || !region) return
+    const onClick = (e: globalThis.MouseEvent) => {
+      const target = e.target as Element
+      if (!region.contains(target) && !target.closest('[data-slot=closed-list]')) unpin()
+    }
+    document.addEventListener('click', onClick, true)
+    return () => document.removeEventListener('click', onClick, true)
+  }, [isPinned, region, unpin])
   // Keyboard focus on a node, or on a link or button inside one, pans the
   // view so the focused element is in sight. React Flow's own pan on node
   // focus covers only the node itself, and only with its keyboard handling,
@@ -490,7 +522,7 @@ function GraphRegion({
   const onBlur = useCallback((e: FocusEvent<HTMLDivElement>) => {
     if (!e.currentTarget.contains(e.relatedTarget as globalThis.Node | null)) setActive(null)
   }, [])
-  const touches = (e: { from: string; to: string }) => active !== null && (e.from === active || e.to === active)
+  const touches = (e: { from: string; to: string }) => shown !== null && (e.from === shown || e.to === shown)
   const content = placement ? placement.height + (lr ? pad + band : 2 * pad) : 320
   // The minimap helps only when the whole graph is not fitted on load, so
   // the view opens on part of it.
@@ -502,7 +534,7 @@ function GraphRegion({
     <div className="flex flex-col gap-2">
       <p className="text-sm text-muted-foreground" data-slot="legend" data-direction={direction}>
         {lr ? 'Blockers stand left of the Issues they block' : 'Blockers stand above the Issues they block'}; arrows point from an Issue to what blocks it
-        {cycle && '; dashed arrows close a cycle'}. Point at or focus an Issue to bring out its arrows. A grey “closed” marker on an Issue lists its closed blockers.
+        {cycle && '; dashed arrows close a cycle'}. Point at, focus or tap an Issue to bring out its arrows. A grey “closed” marker on an Issue lists its closed blockers.
         {lr && ' Drag to pan; zoom with the buttons or Ctrl or ⌘ and the scroll wheel.'}
       </p>
       <div
@@ -544,6 +576,10 @@ function GraphRegion({
           ariaLabelConfig={ariaLabelConfig}
           onNodeMouseEnter={(_, n) => setActive(n.id)}
           onNodeMouseLeave={() => setActive(null)}
+          onNodeClick={onNodeClick}
+          onPaneClick={() => {
+            if (pinned !== null) unpin()
+          }}
         >
           <ViewportPortal>
             {placement && (
@@ -566,7 +602,7 @@ function GraphRegion({
                     <path d="M 0 0 L 10 5 L 0 10 z" className="fill-warning" />
                   </marker>
                 </defs>
-                {/* The active node's edges come last, so they are drawn on top. */}
+                {/* The edges that stand out come last, so they are drawn on top. */}
                 {[...placement.edges.filter((e) => !touches(e)), ...placement.edges.filter(touches)].map((e) => (
                   <path
                     key={e.id}
@@ -580,7 +616,7 @@ function GraphRegion({
                     className={cn(
                       'fill-none',
                       touches(e) ? 'stroke-foreground' : e.cycle ? 'stroke-warning' : 'stroke-muted-foreground',
-                      active !== null && !touches(e) && 'opacity-25',
+                      shown !== null && !touches(e) && 'opacity-25',
                     )}
                     strokeWidth={touches(e) ? 2.5 : 1.5}
                     strokeDasharray={e.cycle ? '6 4' : undefined}
