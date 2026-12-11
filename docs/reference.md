@@ -1456,3 +1456,55 @@ placeholder `NIBFIN_CSP_NONCE` (Vite's `html.cspNonce`); the server replaces it
 in `meta[property=csp-nonce]` and in the policy's `style-src`, and the client
 passes it to the scroll lock of shadcn/ui dialogs, menus and selects through
 `get-nonce`'s `setNonce`.
+
+### The MCP App
+
+`dashboard/` also builds the Dashboard as an MCP App for Claude: one
+self-contained HTML file that Claude on the web and on the desktop shows in the
+chat. `npm run build` writes it with `vite build --mode mcp-app`, after Astro
+has filled `dist-site/`, to `dist-site/mcp-app/dashboard.html`, which the site
+deploy publishes at `<site>/gh-nibfin/mcp-app/dashboard.html`. The Go binary
+does not embed it. Its entry is `dashboard/mcp-app/dashboard.html` with
+`src/mcp-app/`; `npm run screenshots` builds it into `.screenshots-dist/`
+too (mode `mcp-app-screenshots`).
+
+- **What it shows.** The same person, repo and Station views and dialogs, over
+  `mcpSource`, a data source that calls the Nibfin Worker's MCP tools through
+  the host: `view_person`, `view_repo`, `view_hosts`, `whoami`, `init`,
+  `setup`, `station_code`, `station_revoke`, `exclusion`, `pause` and
+  `resume`. The first view follows the tool that opened it (`view_repo` the
+  repo view, `view_hosts` the Station view, anything else the person view),
+  and that tool's result is the first read of the view. The header says the
+  view is refreshed by hand; nothing updates itself.
+- **What it offers.** `init`, `setup` (read-only: whether the App is
+  installed, and its install link), station code, station revoke, answering a
+  repair choice (an option or a reply) and single and bulk pause and resume.
+  Every write runs inputs, preview, confirm, progress and read-back, and a
+  preview can be cancelled: it calls its tool without the confirmation, which
+  writes nothing, and a cancel makes no further call. The forms come from the
+  CLI's command definition (`src/app/data/commands.json`), because a view cannot
+  list the tools; the table in `mcp-source.ts` only translates each command's
+  flags and arguments into a tool's, and a unit test checks that every name
+  in it exists in the definition. `station add`, `station remove`, `login`,
+  `upgrade` and job logs are not offered.
+- **No local data.** The source has `localData: false`, so the views show
+  nothing of a machine (memory, podman machine, provider logins, image, job logs);
+  the repository list is shown as not read, with manual `OWNER/REPO` entry.
+- **Contract version.** The file's `<head>` holds
+  `<meta name="nibfin-mcp-app-contract" content="1">`, written by the build from
+  `contractVersion` in `src/mcp-app/contract.ts`. Raise it whenever a tool name,
+  an argument or a result field that `mcpSource` reads changes in a way an older
+  Worker or view would misread. nibfin-core serves the file as a `ui://`
+  resource only when its own tools speak the same version.
+- **No connection, no Sentry.** An MCP App runs under a policy that allows no
+  outside connection, font, script or image but `data:`. The file makes no
+  request of its own, contains no Sentry code, uses the host's font when it
+  gives one (else the system font; the brand fonts cannot load) and follows
+  Claude's light or dark theme. Links open through the host's `ui/open-link`;
+  without it the address is shown as text.
+
+`npm run screenshots` also runs the Playwright project `mcp-app`: a harness
+host page (`mcp-host.html`, never shipped) embeds the built file in an
+iframe under that policy through `AppBridge`, answers its tool calls with
+fictional results, captures the views and dialogs, and checks that the frame
+makes no request and that the file has the contract tag and no Sentry code.

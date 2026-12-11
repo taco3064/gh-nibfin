@@ -9,6 +9,11 @@ const port = 4790
 const sitePort = 4791
 const siteBase = '/gh-nibfin/'
 const siteSpec = /site\.spec\.ts$/
+// mcp-app.spec.ts runs the built MCP App file in a harness host page, which
+// Vite's preview serves from .screenshots-dist/ (no Go server: the file is not
+// part of the Dashboard).
+const mcpPort = 4792
+const mcpSpec = /mcp-app\.spec\.ts$/
 // docs.spec.ts writes the website's tracked Dashboard images; only npm run
 // docs-screenshots runs it.
 const docsSpec = /docs\.spec\.ts$/
@@ -26,7 +31,8 @@ export default defineConfig({
     colorScheme: 'light',
   },
   projects: [
-    { name: 'chromium', testIgnore: [siteSpec, docsSpec] },
+    { name: 'chromium', testIgnore: [siteSpec, docsSpec, mcpSpec] },
+    { name: 'mcp-app', testMatch: mcpSpec, use: { baseURL: `http://127.0.0.1:${mcpPort}` } },
     { name: 'docs', testMatch: docsSpec },
     { name: 'site', testMatch: siteSpec, use: { baseURL: `http://127.0.0.1:${sitePort}${siteBase}` } },
   ],
@@ -38,6 +44,14 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 180_000,
       // The server prints its real session URL; keep it out of the output.
+      stdout: 'ignore',
+      stderr: 'pipe',
+    },
+    {
+      command: `npx vite preview --outDir .screenshots-dist --base / --port ${mcpPort} --strictPort --host 127.0.0.1`,
+      url: `http://127.0.0.1:${mcpPort}/mcp-host.html`,
+      reuseExistingServer: false,
+      timeout: 60_000,
       stdout: 'ignore',
       stderr: 'pipe',
     },

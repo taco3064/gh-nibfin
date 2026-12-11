@@ -53,12 +53,13 @@ function contractTag(): Plugin {
 export default defineConfig(({ mode }) => {
   // The MCP App: one self-contained HTML file for Claude, built apart from the
   // Dashboard. It is never embedded by the Go binary.
-  if (mode === 'mcp-app') {
+  if (mode === 'mcp-app' || mode === 'mcp-app-screenshots') {
     return {
       plugins: [react(), tailwindcss(), viteSingleFile(), contractTag()],
       resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
       build: {
-        outDir: siteDir,
+        // The screenshots variant writes next to the harness host page.
+        outDir: mode === 'mcp-app' ? siteDir : screenshotsDir,
         emptyOutDir: false,
         rollupOptions: { input: fileURLToPath(new URL('./mcp-app/dashboard.html', import.meta.url)) },
       },
@@ -80,6 +81,7 @@ export default defineConfig(({ mode }) => {
               index: fileURLToPath(new URL('./index.html', import.meta.url)),
               screenshots: fileURLToPath(new URL('./screenshots.html', import.meta.url)),
               operation: fileURLToPath(new URL('./operation.html', import.meta.url)),
+              mcpHost: fileURLToPath(new URL('./mcp-host.html', import.meta.url)),
               diagram: fileURLToPath(new URL('./diagram.html', import.meta.url)),
             },
           },
