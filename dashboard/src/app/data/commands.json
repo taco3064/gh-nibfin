@@ -198,7 +198,7 @@
         "shorthand": "",
         "type": "string",
         "default": "",
-        "usage": "the station's concurrent jobs, N (1 to 64) or auto; without the flag the current count is kept, and a new station's is automatic",
+        "usage": "the station's concurrent jobs, a COUNT from 1 to 64 or auto; without the flag the current count is kept, and a new station's is automatic",
         "required": false,
         "param": "jobs"
       },

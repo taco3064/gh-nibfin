@@ -239,7 +239,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	}
 	declareArgs(stationAdd, providerArg(true))
 	declareAPI(stationAdd, "station-add")
-	stationAdd.Flags().StringVar(&addJobs, "jobs", "", "the station's concurrent jobs, N (1 to 64) or auto; without the flag the current count is kept, and a new station's is automatic")
+	stationAdd.Flags().StringVar(&addJobs, "jobs", "", "the station's concurrent jobs, a COUNT from 1 to 64 or auto; without the flag the current count is kept, and a new station's is automatic")
 	declareParam(stationAdd, "jobs", "jobs")
 	stationAdd.Flags().StringVar(&addMemory, "memory", "", "memory budget of this machine, SIZE (such as 12G) or auto; without the flag the current one is kept")
 	declareParam(stationAdd, "memory", "memory")

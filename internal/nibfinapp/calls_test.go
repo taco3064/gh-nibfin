@@ -194,7 +194,7 @@ func TestQuota(t *testing.T) {
 func TestHostStatus(t *testing.T) {
 	ctx := context.Background()
 	a := &answer{status: 200, body: `{"queued":-1,"running":1,"verification":{"total":2,"busy":-1},
-		"hosts":[{"name":"box","login":"octo","online":true,"slots":{"claude":2,"B D":1},"busy":1,"verification":-2},{"name":"a/b"}],
+		"hosts":[{"name":"box","login":"octo","online":true,"slots":{"claude":2,"B D":1},"busy":1,"verification":-2,"shared":{"total":4,"busy":1}},{"name":"a/b"}],"shared":{"total":4,"busy":1},
 		"records":[{"repo":"o/r","issue":1,"stage":"shape","host":"box","startedAt":1765000000000,"endedAt":1765000060000,"result":"success"},{"repo":"o/r"}],
 		"jobs":[{"repo":"o/r","issue":1,"stage":"shape","state":"queued","waiting":"NO_HOST"},
 			{"repo":"o/r","sha":"0123456789abcdef0123456789abcdef01234567","stage":"shape","state":"running","host":"box","online":true},
@@ -205,7 +205,7 @@ func TestHostStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Queued != 0 || st.Running != 1 || st.Verification.Total != 2 || st.Verification.Busy != 0 || len(st.Hosts) != 1 || len(st.Hosts[0].Slots) != 1 ||
+	if st.Queued != 0 || st.Running != 1 || st.Shared == nil || st.Shared.Total != 4 || st.Hosts[0].Shared == nil || st.Hosts[0].Shared.Busy != 1 || st.Verification.Total != 2 || st.Verification.Busy != 0 || len(st.Hosts) != 1 || len(st.Hosts[0].Slots) != 1 ||
 		*st.Hosts[0].Verification != 0 || st.Invalid != 2 || len(st.Records) != 1 || st.Records[0].StartedAt != "2025-12-06T05:46:40Z" ||
 		len(st.Jobs) != 2 || len(st.Diagnostics) != 1 || st.InvalidItems != 4 {
 		t.Errorf("status %+v", st)
