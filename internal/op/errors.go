@@ -31,6 +31,9 @@ const (
 	CodeLabelMissing         = "label_missing"
 	CodeGitHubError          = "github_error"
 	CodeAuthUnavailable      = "auth_unavailable"
+	// CodeLoginNeeded is a provider login that a person has to make in their
+	// own terminal, reported by a command told never to prompt.
+	CodeLoginNeeded          = "login_needed"
 	CodeNotApplied           = "not_applied"
 	CodeNoStations           = "no_stations"
 	CodeGitHubAPIFailed      = "github_api_failed"
@@ -87,6 +90,11 @@ const (
 type Error struct {
 	Code string
 	Err  error
+	// Command is the command line the person has to run in their own
+	// terminal to fix the cause, such as a privileged command; "" when none.
+	Command string
+	// Plan is the plan the failed command computed, when it got that far.
+	Plan *Plan
 }
 
 func (e *Error) Error() string {
@@ -98,12 +106,65 @@ func (e *Error) Error() string {
 
 func (e *Error) Unwrap() error { return e.Err }
 
-// MarshalJSON renders the error as {"code","message"}.
+// MarshalJSON renders the error as {"code","message"} and, when set, "plan"
+// and "command". The command and plan are those of the innermost error in the
+// chain that has one.
 func (e *Error) MarshalJSON() ([]byte, error) {
 	return json.Marshal(struct {
 		Code    string `json:"code"`
 		Message string `json:"message"`
-	}{Code(e), e.Error()})
+		Plan    *Plan  `json:"plan,omitempty"`
+		Command string `json:"command,omitempty"`
+	}{Code(e), e.Error(), PlanOf(e), CommandOf(e)})
+}
+
+// ErrorWithCommand builds a coded error that also carries the command line a
+// person has to run in their own terminal. The message stays as formatted.
+func ErrorWithCommand(code, command, format string, args ...any) error {
+	return &Error{Code: code, Err: fmt.Errorf(format, args...), Command: command}
+}
+
+// CommandOf returns the command of the innermost error in err's chain that
+// has one, or "".
+func CommandOf(err error) string {
+	cmd := ""
+	for err != nil {
+		var e *Error
+		if !errors.As(err, &e) {
+			break
+		}
+		if e.Command != "" {
+			cmd = e.Command
+		}
+		err = e.Err
+	}
+	return cmd
+}
+
+// PlanOf returns the plan of the innermost error in err's chain that has
+// one, or nil.
+func PlanOf(err error) *Plan {
+	var plan *Plan
+	for err != nil {
+		var e *Error
+		if !errors.As(err, &e) {
+			break
+		}
+		if e.Plan != nil {
+			plan = e.Plan
+		}
+		err = e.Err
+	}
+	return plan
+}
+
+// WithPlan returns err carrying plan, unless it already carries one. The code
+// and message do not change.
+func WithPlan(err error, plan Plan) error {
+	if err == nil || PlanOf(err) != nil {
+		return err
+	}
+	return &Error{Code: Code(err), Err: err, Plan: &plan}
 }
 
 // Wrap returns err with the given code. If err already carries a code, that

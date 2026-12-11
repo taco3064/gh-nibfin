@@ -189,7 +189,9 @@ func TestCommandSchemaOfTheCLI(t *testing.T) {
 		{Name: "code", Type: "string", Usage: "one-time registration code of an installation's admin: after making sure the provider is on the station, register the station in that installation for verification jobs", Param: "code"},
 		{Name: "dedicated", Type: "bool", Default: "false", Usage: "this host only runs Nibfin: set no memory limit", Param: "dedicated"},
 		{Name: "jobs", Type: "string", Usage: "the station's concurrent jobs, a COUNT from 1 to 64 or auto; without the flag the current count is kept, and a new station's is automatic", Param: "jobs"},
+		{Name: "json", Type: "bool", Default: "false", Usage: "print the result as JSON"},
 		{Name: "memory", Type: "string", Usage: "memory budget of this machine, SIZE (such as 12G) or auto; without the flag the current one is kept", Param: "memory"},
+		{Name: "no-prompt", Type: "bool", Default: "false", Usage: "never start the Nibfin App authorization or a provider login: stop with auth_unavailable or login_needed and the command to run in your own terminal"},
 		{Name: "verification-jobs", Type: "int", Usage: "verification jobs the station runs at once, apart from the concurrent jobs (default 1 on a new station; without the flag the current count is kept)", Param: "verificationJobs"},
 		{Name: "yes", Type: "bool", Default: "false", Usage: "apply the plan without asking to confirm"},
 	}

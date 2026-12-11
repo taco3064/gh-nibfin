@@ -133,7 +133,20 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	run := func(c *cobra.Command, o op.Operation, yes bool) error {
 		// Each item's progress is one line on stderr.
 		ctx := op.WithProgress(c.Context(), func(e op.Event) { fmt.Fprintln(stderr, progressLine(e)) })
-		_, r, err := op.Run(ctx, o, confirmer{yes: yes, stdin: stdin, stderr: stderr})
+		planned := &plannedOp{Operation: o}
+		p, r, err := op.Run(ctx, planned, confirmer{yes: yes, stdin: stdin, stderr: stderr})
+		if *jsonOut {
+			// One object per run: the plan and the read-back here on success,
+			// the error object from Execute on failure, with the plan.
+			if err != nil {
+				if planned.ok {
+					err = op.WithPlan(err, p)
+				}
+				return err
+			}
+			writeJSON(stdout, map[string]any{"plan": p, "result": resultOrEmpty(r)})
+			return nil
+		}
 		// The items read back are printed also when the read-back fails.
 		if r != nil {
 			writeResult(stdout, r, false)
@@ -157,6 +170,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	var addDedicated bool
 	var addYes bool
 	var addCode string
+	var addNoPrompt bool
 	var addVerification optionalInt
 	stationAdd := &cobra.Command{
 		Use:   "add <claude|codex>",
@@ -164,7 +178,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 		Long: "Add a provider to your station on this host (the Linux host, or the podman machine VM) and\n" +
 			"set the station's concurrent jobs and the machine's resource budget:\n\n" +
 			"  station add <claude|codex> [--jobs N|auto] [--memory SIZE|auto | --dedicated]\n" +
-			"                             [--verification-jobs N] [--code CODE]\n\n" +
+			"                             [--verification-jobs N] [--code CODE] [--no-prompt] [--json]\n\n" +
 			"The station is the nibfin-host of your gh user, which belongs to you and not to a\n" +
 			"repository. A provider is added after the ones the station already has. station add\n" +
 			"registers the station with the shared Nibfin Worker, with the Nibfin App's authorization (it\n" +
@@ -205,6 +219,14 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			"A provider's model in nibfin-host's settings.json applies to every kind of work of that\n" +
 			"provider's jobs on this host, ahead of the repository's models entry in .nibfin/settings.json;\n" +
 			"restart nibfin-host after changing it.\n\n" +
+			"Without a terminal station add still reads a pasted code from stdin for an authorization or a\n" +
+			"login, and shows what to open and enter on stderr. --no-prompt, for a caller that must not\n" +
+			"prompt, never starts either: when the Nibfin App authorization is needed it stops before any\n" +
+			"write with auth_unavailable, and when only a provider login is needed with login_needed,\n" +
+			"naming in command the station add line to run in your own terminal (on a stopped podman\n" +
+			"machine it stops after starting it). --json prints one JSON object on stdout: {plan, result}\n" +
+			"on success, {code, message, plan, command} on failure (plan once planned, command when you\n" +
+			"have to run something yourself).\n\n" +
 			"With --code the station also serves an installation as a hosting operator: the code, shown\n" +
 			"as <installation id>.<code> by gh nibfin station code, comes from that installation's admin\n" +
 			"and works once, within one hour. station add first makes sure the provider is on the\n" +
@@ -234,7 +256,14 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			if err := op.CheckStationAdd(p); err != nil {
 				return err
 			}
-			p.Terminal, p.Interact = loginIO(stdin, stdout, stderr)
+			if addNoPrompt {
+				// Neither a terminal nor an interactor: the authorization and the
+				// login can only stop the run, never ask.
+				p.NoPrompt = true
+			} else {
+				p.Terminal, p.Interact = loginIO(stdin, stdout, stderr)
+				quietTerminal(p.Terminal, *jsonOut)
+			}
 			return run(c, ops.StationAdd(p), addYes)
 		},
 	}
@@ -252,7 +281,9 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	declareParam(stationAdd, "verification-jobs", "verificationJobs")
 	stationAdd.Flags().StringVar(&addCode, "code", "", "one-time registration code of an installation's admin: after making sure the provider is on the station, register the station in that installation for verification jobs")
 	declareParam(stationAdd, "code", "code")
+	stationAdd.Flags().BoolVar(&addNoPrompt, "no-prompt", false, "never start the Nibfin App authorization or a provider login: stop with auth_unavailable or login_needed and the command to run in your own terminal")
 	addYesFlag(stationAdd, &addYes)
+	addJSONFlag(stationAdd, jsonOut)
 
 	// Each of code, list and revoke acts on the installation of the caller's
 	// account, or with --org of an organization's.
@@ -341,7 +372,9 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			"job of it remains. The resource budget slice nibfin.slice and the autostart entry go when no\n" +
 			"other nibfin-host on this host needs them; .wslconfig is kept.\n\n" +
 			"Without a station of yours on this host it stops with no_stations; add one first with\n" +
-			"gh nibfin station add <provider>. On a stopped podman machine it stops with machine_stopped.",
+			"gh nibfin station add <provider>. On a stopped podman machine it stops with machine_stopped.\n\n" +
+			"--json prints one JSON object on stdout: {plan, result} on success, {code, message, plan} on\n" +
+			"failure.",
 		RunE: func(c *cobra.Command, args []string) error {
 			return run(c, ops.StationRemove(op.StationRemoveParams{Provider: args[0], DeleteLogin: deleteLogin}), removeYes)
 		},
@@ -351,6 +384,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	stationRemove.Flags().BoolVar(&deleteLogin, "delete-login", false, "also delete the provider login once no job of it remains")
 	declareParam(stationRemove, "delete-login", "deleteLogin")
 	addYesFlag(stationRemove, &removeYes)
+	addJSONFlag(stationRemove, jsonOut)
 	station.AddCommand(stationAdd, stationRemove, hostCode, hostList, hostRevoke)
 
 	login := &cobra.Command{
@@ -479,6 +513,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 		RunE: func(c *cobra.Command, _ []string) error {
 			p := upgrade.Params{Repo: upgradeRepo}
 			p.Terminal, p.Interact = loginIO(stdin, stdout, stderr)
+			quietTerminal(p.Terminal, *jsonOut)
 			return run(c, ops.Upgrade(p), upgradeYes)
 		},
 	}
@@ -486,6 +521,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	declareAPI(upgradeCmd, "upgrade")
 	addRepoFlag(upgradeCmd, &upgradeRepo)
 	addYesFlag(upgradeCmd, &upgradeYes)
+	addJSONFlag(upgradeCmd, jsonOut)
 	upgradeCmd.Long = "Upgrade Nibfin. It takes no version: it moves to the latest attested image: the one this\n" +
 		"release pins, or GHCR's latest attested main image in a build from source.\n\n" +
 		"It changes no repository; -R is ignored. It updates only this machine:\n\n" +
@@ -496,7 +532,9 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 		"  image. A machine without a station has nothing to update. A station from before the shared\n" +
 		"  Worker is refused: run gh nibfin station add.\n" +
 		"- No Worker is deployed and no App is changed. For an installation that has yet to accept\n" +
-		"  new permissions of the App it prints the link where its admin accepts them."
+		"  new permissions of the App it prints the link where its admin accepts them." +
+		"\n\n--json prints one JSON object on stdout: {plan, result} on success, {code, message, plan} on\n" +
+		"failure."
 
 	var statusRepo string
 	statusCmd := &cobra.Command{
@@ -692,6 +730,14 @@ func (o *optionalInt) String() string {
 }
 
 func (o *optionalInt) Type() string { return "int" }
+
+// resultOrEmpty is the read-back of a run, or an empty object when there is none.
+func resultOrEmpty(r op.Result) op.Result {
+	if r == nil {
+		return op.Result{}
+	}
+	return r
+}
 
 func writeJSON(w io.Writer, v any) {
 	b, err := json.MarshalIndent(v, "", "  ")

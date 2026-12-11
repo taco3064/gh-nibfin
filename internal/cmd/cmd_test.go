@@ -114,14 +114,14 @@ func TestFlagPlacement(t *testing.T) {
 	var j bool
 	root := newRoot(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{}, &j)
 	want := map[string][]string{
-		"station add":    {"code", "dedicated", "jobs", "memory", "verification-jobs", "yes"},
-		"station remove": {"delete-login", "yes"},
+		"station add":    {"code", "dedicated", "jobs", "json", "memory", "no-prompt", "verification-jobs", "yes"},
+		"station remove": {"delete-login", "json", "yes"},
 		"station code":   {"org", "yes"},
 		"station list":   {"json", "org"},
 		"station revoke": {"org", "yes"},
 		"login":          {},
 		"init":           {"repo", "yes"},
-		"upgrade":        {"repo", "yes"},
+		"upgrade":        {"json", "repo", "yes"},
 		"status":         {"json", "repo"},
 		"pause":          {"repo"},
 		"resume":         {"option", "reply", "repo"},

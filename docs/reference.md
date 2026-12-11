@@ -10,14 +10,14 @@ previous implementation remains in the Git history at commit `5aad9ea`.
 
 ```
 gh nibfin setup [--org ORG] [--yes]
-gh nibfin station add <claude|codex> [--jobs N|auto] [--memory SIZE|auto | --dedicated] [--verification-jobs N] [--code CODE] [--yes]
-gh nibfin station remove <claude|codex> [--delete-login] [--yes]
+gh nibfin station add <claude|codex> [--jobs N|auto] [--memory SIZE|auto | --dedicated] [--verification-jobs N] [--code CODE] [--no-prompt] [--json] [--yes]
+gh nibfin station remove <claude|codex> [--delete-login] [--json] [--yes]
 gh nibfin station code [--org ORG] [--yes]
 gh nibfin station list [--org ORG] [--json]
 gh nibfin station revoke <user id>:<name> [--org ORG] [--yes]
 gh nibfin login [claude|codex]
 gh nibfin init [-R OWNER/REPO] [--yes]
-gh nibfin upgrade [-R OWNER/REPO] [--yes]
+gh nibfin upgrade [-R OWNER/REPO] [--json] [--yes]
 gh nibfin status [-R OWNER/REPO] [--json]
 gh nibfin pause <issue>... [-R OWNER/REPO]
 gh nibfin resume <issue>... [-R OWNER/REPO] [--option N | --reply TEXT]
@@ -179,6 +179,33 @@ can no longer be refreshed, or GitHub or the Worker refuses it, the code is
 shown again. A command that cannot ask you stops with `auth_unavailable`,
 "authorization needed".
 
+`station add --no-prompt` never starts the device flow: when the App is not
+authorized it stops before any write with `auth_unavailable` and a `command`
+(see [Running without a terminal](#running-without-a-terminal)).
+
+## Running without a terminal
+
+A caller without a terminal, such as the Claude Code plugin or a script,
+uses these (Proposal R5.21, R14.3, R14.14, R14.15):
+
+- A command that needs confirmation and runs without a terminal and without
+  `--yes` writes its plan to stderr, the text a terminal shows, before it ends
+  with `confirmation_required`. Nothing is written. Rerun with `--yes` to apply.
+- `station add`, `station remove` and `upgrade` take `--json`. Each run writes
+  exactly one JSON object to stdout: on success `{"plan", "result"}`, the plan
+  that was applied (every item with `current`, `next`, `detail` and `noChange`)
+  and the read-back (`items`, `notes` and the command's keys), the same layout
+  as the Dashboard's apply answer; on failure `{"code", "message"}` with `plan`
+  when the plan was computed and `command` when you must run something yourself.
+  Progress and login output go to stderr. The exit code and the
+  `<code>: <message>` stderr line do not change.
+- `command` is also set on a failure that needs privileges: a linger that
+  cannot be enabled is `station_install_failed` with `command` `sudo loginctl
+  enable-linger `. A caller tells such a failure apart by `command` and
+  need not parse the message.
+- `station add --no-prompt` stops with `auth_unavailable` or `login_needed`
+  instead of prompting; see [Station](#station).
+
 ## Init
 
 `gh nibfin init [-R OWNER/REPO] [--yes]` prepares one repository for Nibfin: it
@@ -306,7 +333,7 @@ keys for an admin, `items` and `notes`; never a token or a host key.
 
 ## Upgrade
 
-`gh nibfin upgrade [-R OWNER/REPO] [--yes]` takes no version: it moves this
+`gh nibfin upgrade [-R OWNER/REPO] [--json] [--yes]` takes no version: it moves this
 host's nibfin-host to the latest attested image (Proposal R5.38, R5.93). In a
 release build "latest" is the image digest that release pins (R8.7); see
 [Release build](#release-build). It changes no repository and deploys no
@@ -472,6 +499,20 @@ connection of kind `own` named `own-<installation id>` (items
 item `login:nibfin`, and `station add` authorizes while it applies. With no
 installation yet, nibfin-host is installed but not started, and not started at
 boot; it connects when `gh nibfin init` runs in a repository.
+
+`station add --no-prompt`, for a caller that must not prompt, never starts the
+App authorization or a provider login. When the plan has the item `login:nibfin`
+it stops with `auth_unavailable`, and when only a `login:<provider>` item is a
+change it stops with `login_needed`, in both before any write, with the plan and
+a `command`: the `gh nibfin station add ...` line with the options given
+(without `--yes`, `--json` and `--no-prompt`), which previews, asks and guides
+the authorization and the login in your own terminal. On a stopped podman
+machine the login is known only after the machine starts, so the host items and
+the start are applied (both previewed, and shown as no change on a rerun) and
+the command stops after the start. Without `--no-prompt`, logins behave as
+before: without a terminal they print `open <URL>`, `enter code <CODE>` and the
+paste prompt on stderr and read the code from stdin. The flag has no Dashboard
+field.
 
 A station registered with a Worker from before the shared one is registered
 again by `station add`, with the latest image: its old connections leave
