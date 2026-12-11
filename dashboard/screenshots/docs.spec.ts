@@ -86,6 +86,7 @@ test('Station view', async ({ page }) => {
   await tab(page, 'Station').click()
   await expect(page.locator('[data-card=host]')).toBeVisible()
   await expect(page.locator('[data-provider=codex]')).toBeVisible()
-  await expect(page.locator('[data-slot-card]')).toHaveCount(3)
+  await expect(page.locator('[data-card=station] [data-ring]')).toHaveCount(3)
+  await expect(page.locator('[data-card=timeline] [data-slot=concurrency]')).toBeVisible()
   await capture(page, w, 'station')
 })

@@ -430,7 +430,7 @@ test('live page without job details keeps the busy text', async ({ page }) => {
       const errors = await open(page, 'live/', theme, width, worker)
       const busy = page.locator('[data-slot=runner-card][data-runner-state=busy]')
       await expect(busy).toHaveCount(3)
-      await expect(busy.first().locator('[data-slot=runner-text]')).toHaveText('Working on an Issue. (claude)')
+      await expect(busy.first().locator('[data-slot=runner-text]')).toHaveText('Working on an Issue.')
       await expect(page.locator('[data-slot=runner-job]')).toHaveCount(0)
       await expect(page.locator('[data-note=runners-error]')).toHaveCount(0)
       await expectNoRunnerName(page)
