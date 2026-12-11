@@ -55,7 +55,9 @@ systemctl --user set-property --runtime nibfin.slice "MemoryMax=$2" MemorySwapMa
 	nfSliceRemoveScript = `set -e
 rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/nibfin.slice"
 systemctl --user daemon-reload
-systemctl --user stop nibfin.slice
+# An inactive slice is no longer loaded once its file is gone, and stopping a
+# unit that is not loaded fails.
+if systemctl --user is-active --quiet nibfin.slice; then systemctl --user stop nibfin.slice; fi
 `
 	// nfCgroupScript says whether the cgroup $2 exists.
 	nfCgroupScript = `if [ -d "$2" ]; then echo present; else echo absent; fi

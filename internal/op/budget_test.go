@@ -314,6 +314,18 @@ func TestHostRemoveSlice(t *testing.T) {
 	if _, err := os.Stat(n.sliceFile()); err == nil {
 		t.Errorf("rerun left the slice: %+v", p.Steps)
 	}
+
+	// A slice that is on disk but not active, as after a reboot with nothing
+	// running in it, goes too, and the autostart entry after it.
+	add(t, StationAddParams{})
+	if err := os.Remove(filepath.Join(n.stub, "active", sliceName)); err != nil {
+		t.Fatal(err)
+	}
+	f.events, f.entry.Present = nil, true
+	remove()
+	if _, err := os.Stat(n.sliceFile()); err == nil || !hasEvent(f.events, "remove autostart") {
+		t.Errorf("inactive slice left: %v", f.events)
+	}
 }
 
 func TestHostUpgradeConvertsTheOldForm(t *testing.T) {
