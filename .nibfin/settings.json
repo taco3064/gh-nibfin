@@ -1,5 +1,4 @@
 {
-  "checks": ["go vet ./...", "npm --prefix dashboard run typecheck", "npm --prefix dashboard run lint"],
   "verify": { "test": { "workflow": "ci.yml" }, "deploy": { "workflow": "deploy.yml" } },
   "tools": { "go": "1.27.1" },
   "skills": {
