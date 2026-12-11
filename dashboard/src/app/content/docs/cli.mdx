@@ -51,8 +51,8 @@ for that Issue.
    `pause`. Nibfin reads the Issue's state from GitHub again and continues the
    unfinished stage.
 
-**An environment problem** is the second kind, for example an expired login, a usage
-limit, too little memory on a station or a rejected push. The comment names the
+**An environment problem** is the second kind, for example an expired login,
+too little memory on a station or a rejected push. The comment names the
 cause code, the message and the Job's id, and the [Job's log](#reading-a-jobs-log) has
 the full output. Fix the cause the comment names, then remove `pending`. A comment
 that says the failure _looks temporary_ (a network or GitHub error, or a single agent
@@ -113,7 +113,7 @@ The log is on the station that ran the Job, which keeps it for 7 days.
 - `STAGE_HOST_MEMORY_LOW`: The station had too little free memory to start an agent. Free memory on the station, or lower its concurrent jobs or raise its memory budget, then remove `pending`.
 - `JOB_MEMORY_EXHAUSTED`: The station's memory budget ran out and the system ended a process of the job. Lower the station's concurrent jobs (`gh nibfin station add <provider> --jobs N`) or raise its memory budget (`--memory SIZE`), then remove `pending`.
 - `STAGE_NO_PROGRESS`: The stage ended without progress, and the same stage would run again. Read the comment and the [Job's log](#reading-a-jobs-log), fix what they name, then remove `pending`.
-- `AGENT_USAGE_LIMIT`: The provider's usage limit was reached. Remove `pending` after the reset time the comment gives.
+- `AGENT_USAGE_LIMIT`: The provider's usage limit was reached. Nibfin waits for the reset time the provider CLI reported, then removes `pending` itself. Act only when a comment gives advice instead, for example with no reset time or one past the Job time limit: follow the advice, then remove `pending` after the reset.
 - `GITHUB_READ_FAILED`: A read from GitHub failed. Usually temporary: remove `pending` to retry.
 
 </details>
