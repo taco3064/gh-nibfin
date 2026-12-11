@@ -86,7 +86,7 @@ The log is on the station that ran the Job, which keeps it for 7 days.
 - `machine_missing`: Windows or macOS has no `podman machine`. Run `podman machine init`.
 - `machine_start_failed`: The `podman machine` did not start. Start it with `podman machine start` and read its error.
 - `machine_stopped`: `status` could not read a part because the machine is stopped. `status` never starts it; see [An offline station](#an-offline-station).
-- `no_stations`: This machine has no station of yours. Add one first with `gh nibfin station add <provider>`.
+- `no_stations`: This machine has no station of yours, or your station does not have that provider. Add it first with `gh nibfin station add <provider>`.
 - `not_logged_in`: The provider CLI is not logged in after `login` or `station add`. Run `gh nibfin login <provider>` again.
 - `scope_missing`: Your `gh` login lacks a scope the command needs. Run the `gh auth refresh` command the message names, for example `gh auth refresh -s read:org`.
 - `station_install_failed`: nibfin-host could not be installed, changed or started. Fix what the message names where nibfin-host runs, then run the command again.

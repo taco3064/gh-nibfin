@@ -1142,7 +1142,8 @@ following a redirect, where `<url>` is the Worker secret `NIBFIN_WORKER_URL`
 (the shared Nibfin Worker's URL, an https origin, whose `/live` carries the
 summary of the Owner's own installation, Proposal R9.57). The Owner sets it once
 with `wrangler secret put NIBFIN_WORKER_URL`; it is not kept in the
-repository. Without it, or with another URL, no request is made and
+repository. Without it, or when it is not a plain `https://` origin (no user info, path,
+query or fragment), no request is made and
 `runners.error` is `config_missing`; a failed read keeps the last counts and
 job details with `runners.error`. The read takes one request of the check's budget. The
 token only needs Issues and Actions read; a token that still has

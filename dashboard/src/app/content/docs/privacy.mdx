@@ -26,7 +26,7 @@ For each installation of the Nibfin App:
 | Stations, each with the SHA-256 of its key | Until the station is removed or revoked, or the App is removed |
 | Registration codes, as hashes only | A code works once, within one hour; what is stored goes with the App's removal at the latest |
 | Queued and running Jobs, with the Issue title of the delivery that woke them | Until the Job ends or the App is removed. A queued Job is also removed when its repository leaves the installation |
-| Job records: repository, Issue or commit, stage, station, start, end and result | Shown for 24 hours, then deleted once their day is counted, normally at the installation's next request after the day ends |
+| Job records: repository, Issue or commit, stage, station, start, end and result | Shown for 24 hours and never after. Kept until their day is counted, normally at the installation's first request after the day ends, then deleted a few at a time as later Jobs end and the status is read |
 | What was read of each repository's offline limit | Until the repository leaves the installation or the App is removed |
 | The App's bot account and whether the installation is suspended | Until the App is removed |
 | Daily counts (below) | 400 days, also after the App is removed |
