@@ -201,7 +201,7 @@ uses these (Proposal R5.21, R14.3, R14.14, R14.15):
   `<code>: <message>` stderr line do not change.
 - `command` is also set on a failure that needs privileges: a linger that
   cannot be enabled is `station_install_failed` with `command` `sudo loginctl
-  enable-linger `. A caller tells such a failure apart by `command` and
+  enable-linger $USER`. A caller tells such a failure apart by `command` and
   need not parse the message.
 - `station add --no-prompt` stops with `auth_unavailable` or `login_needed`
   instead of prompting; see [Station](#station).
