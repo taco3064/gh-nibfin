@@ -81,8 +81,11 @@ type fakeHost struct {
 	calls      [][]string
 
 	// The runner host, for Shell (see fixture_test.go).
-	vm, wsl   bool
-	probe     string
+	vm, wsl bool
+	probe   string
+	// computer is the memory of the computer that runs the podman machine,
+	// 0 when it cannot be read.
+	computer  int64
 	linger    bool
 	shells    []shellCall
 	shellExit map[string]int

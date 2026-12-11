@@ -72,7 +72,7 @@ func hostAddFake(t *testing.T, f *fakeHost) *nfFake {
 	return n
 }
 
-func claudeAdd() Operation { return StationAdd(StationAddParams{Provider: "claude", Jobs: 1}) }
+func claudeAdd() Operation { return StationAdd(StationAddParams{Provider: "claude", Jobs: "1"}) }
 
 func TestRunnerAddHostSteps(t *testing.T) {
 	f := &fakeHost{vm: true, wsl: true, entry: winEntry()}

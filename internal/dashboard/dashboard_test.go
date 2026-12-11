@@ -518,10 +518,10 @@ func TestEveryCommandReachesItsEntry(t *testing.T) {
 	h := start(t)
 	h.open()
 	for _, c := range []struct{ command, body string }{
-		{"station-add", `{"provider":"codex","jobs":3}`},
+		{"station-add", `{"provider":"codex","jobs":"3"}`},
 		{"station-add", `{"provider":"claude"}`},
 		{"station-add", `{"provider":"claude","verificationJobs":0}`},
-		{"station-remove", `{"provider":"claude","jobs":2,"deleteLogin":true}`},
+		{"station-remove", `{"provider":"claude","deleteLogin":true}`},
 		{"station-remove", `{"provider":"codex"}`},
 		{"login", `{"provider":"claude"}`},
 		{"login", ``},
@@ -543,10 +543,10 @@ func TestEveryCommandReachesItsEntry(t *testing.T) {
 		}
 	}
 	want := []any{
-		op.StationAddParams{Provider: "codex", Jobs: 3},
-		op.StationAddParams{Provider: "claude", Jobs: op.DefaultRunnerAddCount},
-		op.StationAddParams{Provider: "claude", Jobs: op.DefaultRunnerAddCount, VerificationJobs: new(int)},
-		op.StationRemoveParams{Provider: "claude", Jobs: 2, DeleteLogin: true},
+		op.StationAddParams{Provider: "codex", Jobs: "3"},
+		op.StationAddParams{Provider: "claude"},
+		op.StationAddParams{Provider: "claude", VerificationJobs: new(int)},
+		op.StationRemoveParams{Provider: "claude", DeleteLogin: true},
 		op.StationRemoveParams{Provider: "codex"},
 		op.LoginParams{Provider: "claude"},
 		op.LoginParams{},

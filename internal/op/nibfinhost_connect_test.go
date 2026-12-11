@@ -61,12 +61,12 @@ func noSecret(t *testing.T, what string, v any) {
 func TestConnectRefusedInputs(t *testing.T) {
 	connectFixture(t)
 	for name, p := range map[string]StationAddParams{
-		"no provider":     {Code: fullCode, Jobs: 2},
-		"no installation": {Provider: "claude", Jobs: 2, Code: regCode},
-		"no code":         {Provider: "claude", Jobs: 2, Code: "77."},
-		"installation 0":  {Provider: "claude", Jobs: 2, Code: "0." + regCode},
-		"a padded id":     {Provider: "claude", Jobs: 2, Code: "077." + regCode},
-		"a bad character": {Provider: "claude", Jobs: 2, Code: fullCode + " x"},
+		"no provider":     {Code: fullCode, Jobs: "2"},
+		"no installation": {Provider: "claude", Jobs: "2", Code: regCode},
+		"no code":         {Provider: "claude", Jobs: "2", Code: "77."},
+		"installation 0":  {Provider: "claude", Jobs: "2", Code: "0." + regCode},
+		"a padded id":     {Provider: "claude", Jobs: "2", Code: "077." + regCode},
+		"a bad character": {Provider: "claude", Jobs: "2", Code: fullCode + " x"},
 	} {
 		_, err := StationAdd(p).Plan(context.Background())
 		if Code(err) != CodeInvalidArgument || strings.Contains(err.Error(), regCode) {

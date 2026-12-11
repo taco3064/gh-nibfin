@@ -48,11 +48,18 @@ func writeNibfinHost(w io.Writer, n status.NibfinReport, h *op.NibfinHostReport)
 		}
 	}
 	fmt.Fprintf(w, "nibfin-host: %s %s, image %s, Worker %s\n", clean(h.Name), clean(h.Service), shortImage(h.Image), link)
-	if len(h.Slots) == 0 {
+	if c := h.Shared; c != nil {
+		how := "fixed"
+		if h.JobsAuto {
+			how = "automatic"
+		}
+		var each []string
+		for _, s := range h.Slots {
+			each = append(each, fmt.Sprintf("%s %d", clean(s.Provider), s.Busy))
+		}
+		fmt.Fprintf(w, "  station: %d concurrent jobs (%s), %d busy (%s)\n", c.Total, how, c.Busy, strings.Join(each, ", "))
+	} else {
 		fmt.Fprintln(w, "  jobs: none")
-	}
-	for _, s := range h.Slots {
-		fmt.Fprintf(w, "  jobs %s: %d busy of %d\n", clean(s.Provider), s.Busy, s.Total)
 	}
 	if v := h.Verification; v != nil {
 		fmt.Fprintf(w, "  verification jobs: %d busy of %d\n", v.Busy, v.Total)
@@ -104,6 +111,9 @@ func writeWorkers(w io.Writer, n status.NibfinReport) {
 			verification := ""
 			if v := q.Verification; v != nil {
 				verification = fmt.Sprintf("; verification jobs: %d busy of %d", v.Busy, v.Total)
+			}
+			if c := q.Shared; c != nil {
+				verification = fmt.Sprintf("; concurrent jobs: %d busy of %d", c.Busy, c.Total) + verification
 			}
 			fmt.Fprintf(w, "  queue: %d queued, %d running; stations: %d of %d online%s\n", q.Queued, q.Running, q.HostsOnline, q.HostsTotal, verification)
 		}

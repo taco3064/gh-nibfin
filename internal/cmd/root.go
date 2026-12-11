@@ -152,22 +152,41 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	}
 	declareArgs(station)
 
-	var addJobs int
+	var addJobs, addMemory string
+	var addDedicated bool
 	var addYes bool
 	var addCode string
 	var addVerification optionalInt
 	stationAdd := &cobra.Command{
 		Use:   "add <claude|codex>",
-		Short: "Add a provider's concurrent jobs to your station",
-		Long: "Add concurrent jobs of a provider to your station on this host (the Linux host, or the\n" +
-			"podman machine VM):\n\n" +
-			"  station add <claude|codex> [--jobs N] [--verification-jobs N] [--code CODE]\n\n" +
-			"station add adds --jobs concurrent jobs of the provider to your station, the nibfin-host of\n" +
-			"your gh user, which belongs to you and not to a repository. It registers the station with\n" +
-			"the shared Nibfin Worker, with the Nibfin App's authorization (it shows a device code when\n" +
-			"it has no usable token), in every installation where you have registered a repository with\n" +
-			"gh nibfin init. With none yet, nibfin-host is installed but not started; it connects when\n" +
-			"gh nibfin init runs in a repository.\n\n" +
+		Short: "Add a provider to your station and set its concurrent jobs and resource budget",
+		Long: "Add a provider to your station on this host (the Linux host, or the podman machine VM) and\n" +
+			"set the station's concurrent jobs and the machine's resource budget:\n\n" +
+			"  station add <claude|codex> [--jobs N|auto] [--memory SIZE|auto | --dedicated]\n" +
+			"                             [--verification-jobs N] [--code CODE]\n\n" +
+			"The station is the nibfin-host of your gh user, which belongs to you and not to a\n" +
+			"repository. A provider is added after the ones the station already has. station add\n" +
+			"registers the station with the shared Nibfin Worker, with the Nibfin App's authorization (it\n" +
+			"shows a device code when it has no usable token), in every installation where you have\n" +
+			"registered a repository with gh nibfin init. With none yet, nibfin-host is installed but not\n" +
+			"started; it connects when gh nibfin init runs in a repository.\n\n" +
+			"A station has one number of concurrent jobs that its providers share. By default it is\n" +
+			"automatic: the budget's memory divided by 2 GiB, less the verification jobs, from 1 to 64.\n" +
+			"--jobs N (1 to 64) fixes it and --jobs auto makes it automatic again.\n\n" +
+			"On Linux the budget is the systemd user slice nibfin.slice\n" +
+			"(~/.config/systemd/user/nibfin.slice): a memory limit of the total memory less 4 GiB or 25%\n" +
+			"of it, whichever is larger, no swap, and a CPU weight below your programs. --memory SIZE (at\n" +
+			"least 2G, such as 12G) sets the limit, --memory auto returns to the default, and\n" +
+			"--dedicated, for a host that only runs Nibfin, sets no memory limit. Every station of your\n" +
+			"system user (other GitHub accounts and test profiles) shares the slice. Each computes its\n" +
+			"automatic number from the whole budget, so split the budget with --jobs. When a run changes\n" +
+			"the budget, the other stations' automatic numbers change too and their nibfin-host restarts.\n" +
+			"When the memory and cpu cgroup controllers are not delegated to your user, no slice is\n" +
+			"written, only the memory check before each agent run protects the host, and --memory and\n" +
+			"--dedicated have no effect until the controllers are delegated. On Windows and macOS the\n" +
+			"budget is the podman machine's memory: station add only prints the recommended size when it\n" +
+			"does not fit, which --memory and --dedicated change.\n\n" +
+			"Options you do not give keep their last value; the first run uses the defaults.\n\n" +
 			"The first run installs nibfin-host from the latest attested image as a rootless Podman\n" +
 			"quadlet, the systemd user service nibfin-host-<user id>.service (unit\n" +
 			"~/.config/containers/systemd/nibfin-host-<user id>.container; settings and host key in\n" +
@@ -178,9 +197,9 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			"a Worker from before the shared one is registered again, with the latest image.\n" +
 			"Each GitHub user on the host has their own station; they never replace each other.\n" +
 			"A Podman without Quadlet stops station add before any write: install or upgrade Podman.\n" +
-			"Settings you added, such as a provider's model, limits or other providers, are kept.\n" +
+			"Settings you added, such as a provider's model, are kept.\n" +
 			"--verification-jobs sets how many verification jobs the station runs at once, apart from\n" +
-			"the providers' jobs (0 to 64): without it the current count is kept, and a new station\n" +
+			"the concurrent jobs (0 to 64): without it the current count is kept, and a new station\n" +
 			"has 1.\n\n" +
 			"A provider's model in nibfin-host's settings.json applies to every kind of work of that\n" +
 			"provider's jobs on this host, ahead of the repository's models entry in .nibfin/settings.json;\n" +
@@ -188,25 +207,31 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			"With --code the station also serves an installation as a hosting operator: the code, shown\n" +
 			"as <installation id>.<code> by gh nibfin station code, comes from that installation's admin\n" +
 			"and works once, within one hour. station add first makes sure the provider is on the\n" +
-			"station, installing the station when there is none, and gives a provider that has no jobs\n" +
-			"yet --jobs of them; a provider that already has jobs keeps its count (to add more, run\n" +
-			"station add without --code). Then it registers the station under its name with the code,\n" +
-			"keeps the key only in host-keys/hosting-<installation id> (mode 0600), adds one hosting\n" +
-			"connection to settings.json and restarts nibfin-host. That connection runs verification\n" +
-			"jobs only; your own connections and settings are kept. It refuses an installation the\n" +
-			"station already serves as yours. When a run lost the key (the code is then spent), the\n" +
-			"admin revokes the station (gh nibfin station revoke) and gives a new code.",
+			"station, installing the station when there is none, with the same options as without\n" +
+			"--code. Then it registers the station under its name with the code, keeps the key only in\n" +
+			"host-keys/hosting-<installation id> (mode 0600), adds one hosting connection to\n" +
+			"settings.json and restarts nibfin-host. That connection runs verification jobs only; your\n" +
+			"own connections and settings are kept. It refuses an installation the station already serves\n" +
+			"as yours. When a run lost the key (the code is then spent), the admin revokes the station\n" +
+			"(gh nibfin station revoke) and gives a new code.",
 		RunE: func(c *cobra.Command, args []string) error {
-			if err := checkCount(addJobs); err != nil {
-				return err
+			// An empty value would read as the option not given.
+			if c.Flags().Changed("jobs") && addJobs == "" {
+				return op.Errorf(op.CodeInvalidArgument, "--jobs is empty")
+			}
+			if c.Flags().Changed("memory") && addMemory == "" {
+				return op.Errorf(op.CodeInvalidArgument, "--memory is empty")
 			}
 			// An empty --code would read as the form without one.
 			if c.Flags().Changed("code") && addCode == "" {
 				return op.Errorf(op.CodeInvalidArgument, "--code is empty")
 			}
-			p := op.StationAddParams{Provider: args[0], Jobs: addJobs, Code: addCode}
+			p := op.StationAddParams{Provider: args[0], Jobs: addJobs, Memory: addMemory, Dedicated: addDedicated, Code: addCode}
 			if c.Flags().Changed("verification-jobs") {
 				p.VerificationJobs = addVerification.n
+			}
+			if err := op.CheckStationAdd(p); err != nil {
+				return err
 			}
 			p.Terminal, p.Interact = loginIO(stdin, stdout, stderr)
 			return run(c, ops.StationAdd(p), addYes)
@@ -214,12 +239,17 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	}
 	declareArgs(stationAdd, providerArg(true))
 	declareAPI(stationAdd, "station-add")
-	stationAdd.Flags().IntVar(&addJobs, "jobs", op.DefaultRunnerAddCount, "number of the provider's concurrent jobs to add; with --code, the provider's jobs when it has none on the station yet")
+	stationAdd.Flags().StringVar(&addJobs, "jobs", "", "the station's concurrent jobs, N (1 to 64) or auto; without the flag the current count is kept, and a new station's is automatic")
 	declareParam(stationAdd, "jobs", "jobs")
+	stationAdd.Flags().StringVar(&addMemory, "memory", "", "memory budget of this machine, SIZE (such as 12G) or auto; without the flag the current one is kept")
+	declareParam(stationAdd, "memory", "memory")
+	stationAdd.Flags().BoolVar(&addDedicated, "dedicated", false, "this host only runs Nibfin: set no memory limit")
+	declareParam(stationAdd, "dedicated", "dedicated")
+	stationAdd.MarkFlagsMutuallyExclusive("memory", "dedicated")
 
-	stationAdd.Flags().Var(&addVerification, "verification-jobs", "verification jobs the station runs at once, apart from the providers' jobs (default 1 on a new station; without the flag the current count is kept)")
+	stationAdd.Flags().Var(&addVerification, "verification-jobs", "verification jobs the station runs at once, apart from the concurrent jobs (default 1 on a new station; without the flag the current count is kept)")
 	declareParam(stationAdd, "verification-jobs", "verificationJobs")
-	stationAdd.Flags().StringVar(&addCode, "code", "", "one-time registration code of an installation's admin: after making sure the provider is on the station, register the station in that installation for verification jobs; a provider that already has jobs keeps its count")
+	stationAdd.Flags().StringVar(&addCode, "code", "", "one-time registration code of an installation's admin: after making sure the provider is on the station, register the station in that installation for verification jobs")
 	declareParam(stationAdd, "code", "code")
 	addYesFlag(stationAdd, &addYes)
 
@@ -293,40 +323,31 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	addHostOrgFlag(hostRevoke, &revokeOrg)
 	addYesFlag(hostRevoke, &revokeYes)
 
-	var removeJobs int
 	var removeYes, deleteLogin bool
 	stationRemove := &cobra.Command{
 		Use:   "remove <claude|codex>",
-		Short: "Remove a provider's concurrent jobs from your station",
-		Long: "Remove concurrent jobs of a provider from your station on this host (the Linux host, or the\n" +
-			"podman machine VM).\n\n" +
-			"station remove lowers the provider's jobs of your gh user's station (without --jobs, all\n" +
-			"of them) and restarts nibfin-host at once: running jobs keep running and finish, and no new\n" +
-			"job beyond the new count starts. When no job of any provider remains, it waits until no job\n" +
-			"runs (it reads nibfin-host's status feed; no timer), stops nibfin-host, removes its unit,\n" +
-			"revokes the key of every connection with the Worker and deletes them. settings.json stays\n" +
-			"with 0 jobs, its verification job count and your own connections, which a later station add\n" +
-			"registers again; hosting connections are removed, as only a new code renews them.\n" +
-			"--delete-login deletes the provider's login (the\n" +
-			"nibfin-home-<provider> volume) once no job of it remains. The autostart entry goes\n" +
-			"when no other nibfin-host on this host needs it.\n\n" +
+		Short: "Remove a provider from your station",
+		Long: "Remove a provider from your station on this host (the Linux host, or the podman machine\n" +
+			"VM).\n\n" +
+			"station remove takes the provider off your gh user's station and restarts nibfin-host at\n" +
+			"once: running jobs keep running and finish, and no new job of the provider starts. The\n" +
+			"station keeps its concurrent jobs for the other providers. With the last provider it waits\n" +
+			"until no job runs (it reads nibfin-host's status feed; no timer), stops nibfin-host, removes\n" +
+			"its unit, revokes the key of every connection with the Worker and deletes them. settings.json\n" +
+			"stays without providers, with its verification job count and your own connections, which a\n" +
+			"later station add registers again; hosting connections are removed, as only a new code renews\n" +
+			"them. --delete-login deletes the provider's login (the nibfin-home-<provider> volume) once no\n" +
+			"job of it remains. The resource budget slice nibfin.slice and the autostart entry go when no\n" +
+			"other nibfin-host on this host needs them; .wslconfig is kept.\n\n" +
 			"Without a station of yours on this host it stops with no_stations; add one first with\n" +
 			"gh nibfin station add <provider>. On a stopped podman machine it stops with machine_stopped.",
 		RunE: func(c *cobra.Command, args []string) error {
-			// Without --jobs, 0 removes them all.
-			if c.Flags().Changed("jobs") {
-				if err := checkCount(removeJobs); err != nil {
-					return err
-				}
-			}
-			return run(c, ops.StationRemove(op.StationRemoveParams{Provider: args[0], Jobs: removeJobs, DeleteLogin: deleteLogin}), removeYes)
+			return run(c, ops.StationRemove(op.StationRemoveParams{Provider: args[0], DeleteLogin: deleteLogin}), removeYes)
 		},
 	}
 	declareArgs(stationRemove, providerArg(true))
 	declareAPI(stationRemove, "station-remove")
-	stationRemove.Flags().IntVar(&removeJobs, "jobs", 0, "number of the provider's concurrent jobs to remove (default: all)")
-	declareParam(stationRemove, "jobs", "jobs")
-	stationRemove.Flags().BoolVar(&deleteLogin, "delete-login", false, "also delete the provider login when no job of it remains")
+	stationRemove.Flags().BoolVar(&deleteLogin, "delete-login", false, "also delete the provider login once no job of it remains")
 	declareParam(stationRemove, "delete-login", "deleteLogin")
 	addYesFlag(stationRemove, &removeYes)
 	station.AddCommand(stationAdd, stationRemove, hostCode, hostList, hostRevoke)
@@ -335,9 +356,9 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 		Use:   "login [claude|codex]",
 		Short: "Log in to a provider for your station",
 		Long: "Log in to a provider for your station on this host, in the Nibfin image.\n\n" +
-			"Only providers with jobs in your gh user's station on this host are offered, and the\n" +
-			"login runs that nibfin-host's image. Without such a job it stops with no_stations: add\n" +
-			"jobs first with gh nibfin station add <provider>.",
+			"Only the providers of your gh user's station on this host are offered, and the login runs\n" +
+			"that nibfin-host's image. Without such a provider it stops with no_stations: add it first\n" +
+			"with gh nibfin station add <provider>.",
 		RunE: func(c *cobra.Command, args []string) error {
 			p := op.LoginParams{}
 			if len(args) == 1 {
@@ -633,13 +654,6 @@ func wrapArgs(v cobra.PositionalArgs) cobra.PositionalArgs {
 	return func(c *cobra.Command, args []string) error {
 		return op.Wrap(op.CodeInvalidArgument, v(c, args))
 	}
-}
-
-func checkCount(n int) error {
-	if n < 1 {
-		return op.Errorf(op.CodeInvalidArgument, "--jobs must be at least 1, got %d", n)
-	}
-	return nil
 }
 
 // optionalInt is an integer flag without a default value: it stays nil when

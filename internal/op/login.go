@@ -105,6 +105,8 @@ type runnerHost interface {
 	IdleTimeoutSet() (bool, error)
 	EnsureIdleTimeout() (bool, error)
 	CheckWSL(ctx context.Context) error
+	// TotalMemory is the memory of the computer that runs a podman machine.
+	TotalMemory(ctx context.Context) (int64, error)
 }
 
 var detectHost = func(ctx context.Context) (runnerHost, error) {

@@ -13,8 +13,9 @@ func workerHost() op.HostReport {
 	yes := true
 	h := hostReport()
 	h.NibfinHost = &op.NibfinHostReport{Installed: &yes, Service: "active", Image: digestA, Name: "box",
-		Link:  &op.HostLink{State: "connected", Since: "2026-12-01T10:00:00Z"},
-		Slots: []op.HostSlot{{Provider: "claude", Total: 2, Busy: 1}},
+		Link:   &op.HostLink{State: "connected", Since: "2026-12-01T10:00:00Z"},
+		Shared: &op.HostSlotCount{Total: 2, Busy: 1}, JobsAuto: true,
+		Slots: []op.HostSlot{{Provider: "claude", Total: 2, Busy: 1}, {Provider: "codex", Total: 2}},
 		Jobs: []op.HostJobReport{
 			{ID: "0b8e6c1e-4c1a-4f6e-9a39-2f1b6f0c9d11", Repo: "o/r", Issue: 7, Stage: "deliver", State: "running", StartedAt: "2026-12-01T10:05:00Z"},
 			{ID: "1c9f7d2f-5d2b-4a7f-8b4a-3a2c7a1dae22", Repo: "o/r", SHA: "0123456789abcdef0123456789abcdef01234567", Stage: "finish", State: "held", Code: "HOST_GIT_FAILED", StartedAt: "2026-12-01T10:06:00Z"},
@@ -24,7 +25,7 @@ func workerHost() op.HostReport {
 
 func TestStatusWorkerPersonText(t *testing.T) {
 	n := status.NibfinReport{Path: status.PathWorker, Source: status.SourceHost, Host: op.HostPresent, Build: "abc123", Workers: []status.WorkerReport{{
-		URL: "https://nibfin-42.octo.workers.dev", Installation: 10, Owner: "octo", Queue: &status.WorkerQueue{Queued: 3, Running: 1, HostsOnline: 1, HostsTotal: 2},
+		URL: "https://nibfin-42.octo.workers.dev", Installation: 10, Owner: "octo", Queue: &status.WorkerQueue{Queued: 3, Running: 1, HostsOnline: 1, HostsTotal: 2, Shared: &op.HostSlotCount{Total: 4, Busy: 1}},
 		Repos: []status.Registration{{Repo: "o/r", By: "octo", At: "2026-11-30T00:00:00Z"}},
 	}}}
 	r := op.Result{
@@ -38,10 +39,10 @@ func TestStatusWorkerPersonText(t *testing.T) {
 	out, _ := runStatus(t, []string{"status"}, r)
 	for _, want := range []string{
 		"nibfin-host: box active, image sha256:aaaaaaaaaaaa, Worker connected since 2026-12-01T10:00:00Z\n",
-		"  jobs claude: 1 busy of 2\n",
+		"  station: 2 concurrent jobs (automatic), 1 busy (claude 1, codex 0)\n",
 		"  job o/r#7  deliver  running since 2026-12-01T10:05:00Z\n",
 		"  job o/r@0123456789ab  finish  held since 2026-12-01T10:06:00Z (HOST_GIT_FAILED)\n",
-		"Nibfin Worker https://nibfin-42.octo.workers.dev (build abc123)\ninstallation 10 (octo)\n  queue: 3 queued, 1 running; stations: 1 of 2 online\n",
+		"Nibfin Worker https://nibfin-42.octo.workers.dev (build abc123)\ninstallation 10 (octo)\n  queue: 3 queued, 1 running; stations: 1 of 2 online; concurrent jobs: 1 busy of 4\n",
 		"  registered: o/r (by octo at 2026-11-30T00:00:00Z)\n",
 		"\no/r\n  #7 Seven\n",
 		"    job deliver running here since 2026-12-01T10:05:00Z (log: gh nibfin dashboard)\n",
@@ -158,7 +159,7 @@ func TestStatusWorkerRepoAndGistText(t *testing.T) {
 	}
 	// An installed host without slots, stopped.
 	h = workerHost()
-	h.NibfinHost.Slots, h.NibfinHost.Jobs, h.NibfinHost.Link = nil, nil, nil
+	h.NibfinHost.Shared, h.NibfinHost.Slots, h.NibfinHost.Jobs, h.NibfinHost.Link = nil, nil, nil, nil
 	var b strings.Builder
 	writeNibfinHost(&b, n, h.NibfinHost)
 	if !strings.Contains(b.String(), "Worker not running\n  jobs: none\n") {

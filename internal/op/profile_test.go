@@ -60,7 +60,7 @@ func TestProfileHostBesideTheOther(t *testing.T) {
 
 	t.Setenv(profile.Env, "e2e")
 	side := useProfileSide(t)
-	_, r, err := Run(ctx, StationAdd(StationAddParams{Provider: "claude", Jobs: 2}), &yes{})
+	_, r, err := Run(ctx, StationAdd(StationAddParams{Provider: "claude", Jobs: "2"}), &yes{})
 	if err != nil {
 		t.Fatalf("add: %v %v", err, r)
 	}
@@ -144,7 +144,7 @@ func TestProfileHostBesideTheOther(t *testing.T) {
 	if n.content(t, base) != before || len(side.revoked) != 1 || side.revoked[0] != "hk-e2e" {
 		t.Errorf("remove touched the other set; revoked %v", side.revoked)
 	}
-	if _, err := os.Stat(mine.unit); err == nil || settings().Total() != 0 {
+	if _, err := os.Stat(mine.unit); err == nil || settings().Count() != 0 {
 		t.Error("the profile's unit or slots left")
 	}
 }
@@ -212,7 +212,7 @@ func TestProfileStopsNameTheProfile(t *testing.T) {
 	checkStop(t, "remove", claudeRemove(), CodeNoStations, "profile e2e", "gh nibfin station add claude")
 	checkStop(t, "login", login(), CodeNoStations, "profile e2e", "gh nibfin station add claude")
 	checkStop(t, "login of any provider", Login(LoginParams{}), CodeNoStations, "gh nibfin station add <claude|codex>")
-	rt := StationAdd(StationAddParams{Provider: "claude", Jobs: 1}).(*router)
+	rt := StationAdd(StationAddParams{Provider: "claude", Jobs: "1"}).(*router)
 	if o, err := rt.pick(ctx); err != nil {
 		t.Errorf("add: %v", err)
 	} else if _, ok := o.(*hostAdd); !ok {

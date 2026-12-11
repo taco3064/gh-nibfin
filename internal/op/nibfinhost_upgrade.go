@@ -11,15 +11,18 @@ import (
 
 // HostUpgradeNibfin is upgrade's nibfin-host part (Proposal R5.38, R5.40,
 // R5.55): it moves the gh user's nibfin-host on this host to the latest
-// image and the current unit, keeping every provider, model, scripted slot
-// and limit in its settings (R6.26, R8.26), and restarts it only once no
-// job is running. Running jobs keep their image.
+// image and the current unit and aligns its settings and resource budget:
+// settings of the older form get one count of concurrent jobs, every provider,
+// model and the scripted provider are kept (R5.105, R6.26, R8.26), an
+// automatic count follows the budget and the user's choices stay. It restarts
+// nibfin-host only once no job is running. Running jobs keep their image.
 type HostUpgradeNibfin struct {
 	host runnerHost
 	n    *nfHost
 	cur  *runners.HostSettings
 
 	ref     string
+	budget  budgetPlan
 	next    *runners.HostSettings
 	unit    string
 	restart bool
@@ -68,8 +71,8 @@ func (u *HostUpgradeNibfin) Pull(ctx context.Context, ref string) error {
 	return PullImage(ctx, u.host.Podman, ref, "for nibfin-host", PullMissing)
 }
 
-// Plan plans the move to ref: the settings' image, the unit and the
-// restart. It only reads.
+// Plan plans the move to ref: the resource budget, the settings, the unit and
+// the restart. It only reads.
 func (u *HostUpgradeNibfin) Plan(ctx context.Context, ref string) ([]Step, error) {
 	u.ref = ref
 	n := u.n
@@ -77,6 +80,23 @@ func (u *HostUpgradeNibfin) Plan(ctx context.Context, ref string) ([]Step, error
 	u.next = u.cur.Clone()
 	u.next.Image = ref
 	u.next.SelectInstance()
+	u.budget = budgetPlan{}
+	// A station that station remove took off the machine has no budget to
+	// align.
+	if u.cur.Count() > 0 {
+		pr, err := probeHost(ctx, u.host, CodeStationInstallFailed)
+		if err != nil {
+			return nil, err
+		}
+		if u.budget, err = planBudget(ctx, u.host, pr, n.inv.Slice, nil); err != nil {
+			return nil, err
+		}
+		u.next.Convert()
+		if u.next.JobsAuto {
+			u.next.Jobs = u.budget.count(verificationCount(u.next, nil))
+		}
+		u.budget.apply(u.next)
+	}
 	unit, err := n.unitFor(ref, u.next)
 	if err != nil {
 		return nil, err
@@ -85,30 +105,39 @@ func (u *HostUpgradeNibfin) Plan(ctx context.Context, ref string) ([]Step, error
 	setOK := u.next.Equal(u.cur)
 	unitOK := in.HasUnit && in.Unit == unit
 	// A station without any connection is not started.
-	u.restart = u.cur.Connected() && (!setOK || !unitOK || !in.Running() || in.Image != ref || u.unlisted(ctx))
+	u.restart = u.cur.Connected() && (!setOK || !unitOK || !in.Running() || in.Image != ref || u.behind(ctx))
 	current := u.cur.Image
 	if current == "" {
 		current = "unset"
 	}
 	u.steps = []Step{
-		{ID: idSettings, Action: "set image", Target: n.dir() + "/settings.json", Detail: "providers, jobs, models, verification jobs and limits are kept", Current: current, Next: ref, NoChange: setOK},
+		{ID: idSettings, Action: "align settings", Target: n.dir() + "/settings.json", Detail: "providers, models, verification jobs and your choices are kept", Current: current, Next: ref, NoChange: setOK},
 		{ID: idUnit, Action: "update unit", Target: n.unitPath(), Current: map[bool]string{true: "current", false: "outdated"}[unitOK], Next: "current", NoChange: unitOK},
 		{ID: idService, Action: "restart", Target: n.service(), Detail: "waits until no job is running; running jobs keep their image", Current: orUnknown(in.Active) + ", image " + orUnknown(in.Image), Next: "active, image " + ref, NoChange: !u.restart},
 	}
+	if u.next.Count() > 0 {
+		u.steps[0].Detail += fmt.Sprintf("; %s concurrent jobs", countState(u.next.Count(), u.next.JobsAuto))
+	}
 	if !u.cur.InstanceSelected() {
 		u.steps[0].Detail += "; sets the instance " + profile.Name()
+	}
+	if item, ok := u.budget.step(); ok {
+		u.steps = append([]Step{item}, u.steps...)
 	}
 	Checked(ctx, u.steps...)
 	return u.steps, nil
 }
 
-// unlisted reports whether the running nibfin-host does not serve a
-// connection the settings name, as after a run that stopped before its
-// restart.
-func (u *HostUpgradeNibfin) unlisted(ctx context.Context) bool {
+// behind reports whether the running nibfin-host does not serve a connection
+// the settings name or does not run their count of concurrent jobs, as after
+// a run that stopped before its restart.
+func (u *HostUpgradeNibfin) behind(ctx context.Context) bool {
 	st, ok := u.n.status(ctx)
 	if !ok {
 		return false
+	}
+	if u.cur.Jobs > 0 && st.Shared != nil && !st.TotalsMatch(u.cur) {
+		return true
 	}
 	if u.cur.Worker != "" && st.Worker.State == "" {
 		return true
@@ -125,13 +154,15 @@ func (u *HostUpgradeNibfin) unlisted(ctx context.Context) bool {
 	return false
 }
 
-// Apply applies the changing steps: the settings and the unit, then, once
+// Apply applies the changing steps: the slice, the settings and the unit, then, once
 // no job runs, the restart.
 func (u *HostUpgradeNibfin) Apply(ctx context.Context, steps []Step) error {
 	n := u.n
 	for _, s := range steps {
 		var fn func() error
 		switch s.ID {
+		case idBudget:
+			fn = func() error { return u.budget.writeSlice(ctx, n) }
 		case idSettings:
 			fn = func() error { return n.write(ctx, CodeStationInstallFailed, "settings.json", u.next.Encode(), "") }
 		case idUnit:
@@ -171,6 +202,14 @@ func (u *HostUpgradeNibfin) ReadBack(ctx context.Context, checks *Checks, r Resu
 	}
 	u.n = n
 	in, _ := n.inst()
+	sliceOK, err := u.budget.readBack(ctx, n, checks)
+	if err != nil {
+		return err
+	}
+	step := func(id string) Step {
+		s, _ := findID(u.steps, id)
+		return s
+	}
 	img := ""
 	if in.Settings != nil {
 		img = in.Settings.Image
@@ -181,25 +220,32 @@ func (u *HostUpgradeNibfin) ReadBack(ctx context.Context, checks *Checks, r Resu
 	if !instanceOK {
 		why = "settings.json does not name the instance " + profile.Name()
 	}
-	checks.Set(u.steps[0], img == u.ref && instanceOK, orUnknown(img), why)
+	countOK := true
+	if in.Settings != nil && u.next.Count() > 0 && (in.Settings.Count() != u.next.Count() || in.Settings.JobsAuto != u.next.JobsAuto) {
+		countOK, why = false, "settings.json does not have "+countState(u.next.Count(), u.next.JobsAuto)+" concurrent jobs"
+	}
+	checks.Set(step(idSettings), img == u.ref && instanceOK && countOK, orUnknown(img), why)
 	unitOK := in.HasUnit && in.Unit == u.unit
-	checks.Set(u.steps[1], unitOK, map[bool]string{true: "current", false: "absent or different"}[unitOK], "the quadlet unit is absent or different")
+	checks.Set(step(idUnit), unitOK, map[bool]string{true: "current", false: "absent or different"}[unitOK], "the quadlet unit is absent or different")
 	ok := in.Running() && in.Image == u.ref || !u.cur.Connected()
 	state := fmt.Sprintf("%s, image %s", orUnknown(in.Active), orUnknown(in.Image))
 	if !u.cur.Connected() {
 		state = "not started: no connection yet"
 	}
-	checks.Set(u.steps[2], ok, state, n.service()+" does not run "+u.ref)
+	checks.Set(step(idService), ok, state, n.service()+" does not run "+u.ref)
+	if !sliceOK || !countOK {
+		return Errorf(CodeNotApplied, "the settings or %s are not in place after upgrade", sliceName)
+	}
 	if img != u.ref || !instanceOK || !unitOK || !ok {
 		return Errorf(CodeNotApplied, "nibfin-host does not run %s after upgrade", u.ref)
 	}
 	return nil
 }
 
-// Installed reports whether nibfin-host is installed here: it has slots, its
-// unit or a running service. A nibfin-host that station remove took to 0
-// slots keeps only its settings, which upgrade does not install again.
+// Installed reports whether nibfin-host is installed here: it has concurrent
+// jobs, its unit or a running service. A nibfin-host whose last provider
+// station remove removed keeps only its settings, which upgrade does not install again.
 func (u *HostUpgradeNibfin) Installed() bool {
 	in, _ := u.n.inst()
-	return u.cur.Total() > 0 || in.HasUnit || in.Running()
+	return u.cur.Count() > 0 || in.HasUnit || in.Running()
 }

@@ -36,9 +36,11 @@ is-active) if [ -f "$STUB/active/$2" ]; then echo active; else echo inactive; fi
 start|restart)
   [ -n "$STUB_FAIL" ] && { echo "$STUB_FAIL" >&2; exit 1; }
   mkdir -p "$STUB/active"; : > "$STUB/active/$2"
+  case $2 in *.slice) mkdir -p "$STUB/cgroup/user.slice/user-1000.slice/user@1000.service/$2"; exit 0 ;; esac
   n=${2%.service}
   sed -n 's/^Image=//p' "$XDG_CONFIG_HOME/containers/systemd/$n.container" > "$STUB/image-${n#nibfin-host-}" ;;
-stop) rm -f "$STUB/active/$2" ;;
+stop) rm -f "$STUB/active/$2"
+  case $2 in *.slice) rm -rf "$STUB/cgroup/user.slice/user-1000.slice/user@1000.service/$2" ;; esac ;;
 enable) mkdir -p "$STUB/active"; : > "$STUB/active/$3" ;;
 esac
 exit 0
@@ -85,6 +87,9 @@ func newNFFake(t *testing.T, f *fakeHost) *nfFake {
 	old := runners.QuadletGenerators
 	runners.QuadletGenerators = []string{gen}
 	t.Cleanup(func() { runners.QuadletGenerators = old })
+	oldRoot := cgroupRoot
+	cgroupRoot = filepath.Join(n.stub, "cgroup")
+	t.Cleanup(func() { cgroupRoot = oldRoot })
 	n.env = []string{"PATH=" + bin + ":" + os.Getenv("PATH"), "STUB=" + n.stub, "XDG_DATA_HOME=" + n.data, "XDG_CONFIG_HOME=" + n.conf, "XDG_RUNTIME_DIR=/run/user/1000"}
 	useHost(t, f)
 	old2 := detectHost
@@ -95,7 +100,8 @@ func newNFFake(t *testing.T, f *fakeHost) *nfFake {
 
 var nfScripts = map[string]bool{runners.HostReadScript: true, nfWriteScript: true, nfKeyReadScript: true, nfKeyDeleteScript: true, nfUnitScript: true,
 	nfUnitRemoveScript: true, nfSocketScript: true, nfServiceScript: true, nfStatusScript: true, nfLeftoverScript: true, nfLogScript: true, nfConnectionKeyScript: true,
-	nfConnectionKeyDeleteScript: true}
+	nfConnectionKeyDeleteScript: true,
+	nfSliceScript:               true, nfSliceRemoveScript: true, nfCgroupScript: true}
 
 func (n *nfFake) Shell(ctx context.Context, script string, args ...string) *exec.Cmd {
 	if script == probeScript && n.linger {
@@ -264,17 +270,17 @@ func TestHostAddFirstInstall(t *testing.T) {
 	n := newNFFake(t, f)
 	side := useSide(t)
 	side.valid = map[int64]string{}
-	p, r, err := Run(context.Background(), StationAdd(StationAddParams{Provider: "claude", Jobs: 2}), &yes{})
+	p, r, err := Run(context.Background(), StationAdd(StationAddParams{Provider: "claude", Jobs: "2"}), &yes{})
 	if err != nil {
 		t.Fatalf("station add: %v\n%+v", err, r)
 	}
 	confirmedAll(t, r)
 	s := n.settings(t)
 	name := side.names[0]
-	if s.Worker != nfWorker || s.User != nfUser || s.Image != nfImage || s.Slots("claude") != 2 || s.Name != name || !strings.HasPrefix(name, "my-host-01-") || s.Has("limits") {
+	if s.Worker != nfWorker || s.User != nfUser || s.Image != nfImage || s.Count() != 2 || s.Name != name || !strings.HasPrefix(name, "my-host-01-") || s.Has("limits") {
 		t.Errorf("settings %s", n.read(t, filepath.Join(n.hostDir(), "settings.json")))
 	}
-	if r["slots"] != 2 || r["worker"] != nfWorker || r["name"] != name {
+	if r["jobs"] != 2 || r["jobsAuto"] != false || r["worker"] != nfWorker || r["name"] != name {
 		t.Errorf("result %v", r)
 	}
 	key := filepath.Join(n.hostDir(), "host-key")
@@ -314,12 +320,12 @@ func TestHostAddFirstInstall(t *testing.T) {
 	// Adding again keeps everything else and restarts.
 	n.put(filepath.Join(n.hostDir(), "settings.json"), `{"worker":"`+nfWorker+`","installation":10,"user":42,"name":"`+name+`","image":"`+nfImage+`","providers":{"scripted":{"slots":1},"claude":{"slots":2,"model":"opus"},"codex":{"slots":1}},"limits":{"cpus":2}}`)
 	side.names = nil
-	_, r, err = Run(context.Background(), StationAdd(StationAddParams{Provider: "claude", Jobs: 1}), &yes{})
+	_, r, err = Run(context.Background(), StationAdd(StationAddParams{Provider: "claude", Jobs: "1"}), &yes{})
 	if err != nil {
 		t.Fatalf("again: %v", err)
 	}
 	s = n.settings(t)
-	if s.Slots("claude") != 3 || s.Slots("scripted") != 1 || s.Slots("codex") != 1 || s.Providers[1].Model() != "opus" || !s.Has("limits") || len(side.names) != 0 {
+	if s.Count() != 1 || strings.Join(s.ProviderNames(), ",") != "scripted,claude,codex" || s.Providers[1].Model() != "opus" || !s.Has("limits") || len(side.names) != 0 {
 		t.Errorf("again: %s, registrations %v", n.read(t, filepath.Join(n.hostDir(), "settings.json")), side.names)
 	}
 	if !strings.Contains(n.log(t, "systemctl.log"), "--user restart nibfin-host-42.service") {
@@ -328,31 +334,31 @@ func TestHostAddFirstInstall(t *testing.T) {
 
 	// A key the Worker refuses registers again.
 	side.valid, side.next = map[int64]string{}, "hk-3"
-	p, err = StationAdd(StationAddParams{Provider: "claude", Jobs: 1}).Plan(context.Background())
+	p, err = StationAdd(StationAddParams{Provider: "claude", Jobs: "1"}).Plan(context.Background())
 	if k, _ := findID(p.Steps, idHostKey); err != nil || k.NoChange || !strings.Contains(k.Current, "refused") {
 		t.Errorf("refused key: %+v %v", k, err)
 	}
 
-	// Too many slots are refused.
-	if _, err := StationAdd(StationAddParams{Provider: "claude", Jobs: 62}).Plan(context.Background()); Code(err) != CodeInvalidArgument {
+	// More than 64 jobs are refused.
+	if _, err := StationAdd(StationAddParams{Provider: "claude", Jobs: "65"}).Plan(context.Background()); Code(err) != CodeInvalidArgument {
 		t.Errorf("too many: %v", err)
 	}
 	side.instErr = Errorf(CodeWorkerQuotaExceeded, "quota")
-	if _, err := StationAdd(StationAddParams{Provider: "claude", Jobs: 1}).Plan(context.Background()); Code(err) != CodeWorkerQuotaExceeded {
+	if _, err := StationAdd(StationAddParams{Provider: "claude", Jobs: "1"}).Plan(context.Background()); Code(err) != CodeWorkerQuotaExceeded {
 		t.Errorf("quota: %v", err)
 	}
 	side.instErr = nil
 	side.validErr = Errorf(CodeWorkerError, "down")
-	if _, err := StationAdd(StationAddParams{Provider: "claude", Jobs: 1}).Plan(context.Background()); Code(err) != CodeWorkerError {
+	if _, err := StationAdd(StationAddParams{Provider: "claude", Jobs: "1"}).Plan(context.Background()); Code(err) != CodeWorkerError {
 		t.Errorf("Worker down: %v", err)
 	}
 	side.validErr = nil
 	n.put(filepath.Join(n.hostDir(), "settings.json"), "{bad")
-	if _, err := StationAdd(StationAddParams{Provider: "claude", Jobs: 1}).Plan(context.Background()); Code(err) != CodeInvalidArgument || !strings.Contains(err.Error(), "settings.json") {
+	if _, err := StationAdd(StationAddParams{Provider: "claude", Jobs: "1"}).Plan(context.Background()); Code(err) != CodeInvalidArgument || !strings.Contains(err.Error(), "settings.json") {
 		t.Errorf("bad settings: %v", err)
 	}
 	runners.QuadletGenerators = []string{"/nonexistent"}
-	if _, err := StationAdd(StationAddParams{Provider: "claude", Jobs: 1}).Plan(context.Background()); Code(err) != CodeUnsupportedHost {
+	if _, err := StationAdd(StationAddParams{Provider: "claude", Jobs: "1"}).Plan(context.Background()); Code(err) != CodeUnsupportedHost {
 		t.Errorf("no quadlet: %v", err)
 	}
 }
@@ -371,7 +377,7 @@ func TestHostAddFailures(t *testing.T) {
 	n := newNFFake(t, f)
 	side := useSide(t)
 	side.regErr = Errorf(CodeWorkerError, "NOT_MEMBER")
-	if _, _, err := Run(context.Background(), StationAdd(StationAddParams{Provider: "claude", Jobs: 1}), &yes{}); Code(err) != CodeWorkerError {
+	if _, _, err := Run(context.Background(), StationAdd(StationAddParams{Provider: "claude", Jobs: "1"}), &yes{}); Code(err) != CodeWorkerError {
 		t.Errorf("check-in refused: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(n.hostDir(), "settings.json")); err == nil {
@@ -379,22 +385,22 @@ func TestHostAddFailures(t *testing.T) {
 	}
 	side.regErr = nil
 	n.env = append(n.env, "STUB_FAIL=unit failed to start")
-	_, r, err := Run(context.Background(), StationAdd(StationAddParams{Provider: "claude", Jobs: 1}), &yes{})
+	_, r, err := Run(context.Background(), StationAdd(StationAddParams{Provider: "claude", Jobs: "1"}), &yes{})
 	if Code(err) != CodeStationInstallFailed || !strings.Contains(err.Error(), "unit failed to start") || r != nil {
 		t.Errorf("start failed: %v", err)
 	}
 	// The rerun sees the written key and settings, and starts the service.
 	n.env = n.env[:len(n.env)-1]
-	p, r, err := Run(context.Background(), StationAdd(StationAddParams{Provider: "claude", Jobs: 1}), &yes{})
+	p, r, err := Run(context.Background(), StationAdd(StationAddParams{Provider: "claude", Jobs: "1"}), &yes{})
 	if err != nil {
 		t.Fatalf("rerun: %v", err)
 	}
-	if k, _ := findID(p.Steps, idHostKey); !k.NoChange || n.settings(t).Slots("claude") != 2 || r["slots"] != 2 {
+	if k, _ := findID(p.Steps, idHostKey); !k.NoChange || n.settings(t).Count() != 1 || r["jobs"] != 1 {
 		t.Errorf("rerun plan %+v", p.Steps)
 	}
 	// A login that is not there fails the read-back.
 	f.loggedIn["claude"] = false
-	o := StationAdd(StationAddParams{Provider: "claude", Jobs: 1})
+	o := StationAdd(StationAddParams{Provider: "claude", Jobs: "1"})
 	p, _ = o.Plan(context.Background())
 	if _, err := o.ReadBack(context.Background(), p); Code(err) != CodeNotLoggedIn {
 		t.Errorf("not logged in: %v", err)
@@ -413,11 +419,11 @@ func TestHostAddFailures(t *testing.T) {
 }
 
 func TestHostAddMachine(t *testing.T) {
-	f := &fakeHost{vm: true, wsl: true, idleSet: true, stopped: true, volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true},
+	f := &fakeHost{vm: true, wsl: true, idleSet: true, stopped: true, computer: 16 << 30, volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true},
 		entry: host.Autostart{Kind: host.KindTask, Name: "Nibfin", Present: true, Current: true}}
 	n := newNFFake(t, f)
 	useSide(t)
-	p, r, err := Run(context.Background(), StationAdd(StationAddParams{Provider: "claude", Jobs: 2}), &yes{})
+	p, r, err := Run(context.Background(), StationAdd(StationAddParams{Provider: "claude", Jobs: "2"}), &yes{})
 	if err != nil {
 		t.Fatalf("station add: %v\n%v", err, r)
 	}
@@ -432,7 +438,7 @@ func TestHostAddMachine(t *testing.T) {
 		t.Errorf("WSL limits: %s", s.Encode())
 	}
 	notes := r[ResultNotes].([]string)
-	if len(notes) != 1 || !strings.Contains(notes[0], "6 GB for 2 concurrent jobs") {
+	if len(notes) != 1 || !strings.Contains(notes[0], "[wsl2] memory=12GB") {
 		t.Errorf("notes %v", notes)
 	}
 	confirmedAll(t, r)
@@ -458,7 +464,7 @@ func TestRunnerRouting(t *testing.T) {
 	checkStop(t, "remove without lookup", claudeRemove(), CodeInvalidArgument, "Nibfin Worker lookup")
 	side := useSide(t)
 	checkStop(t, "remove without nibfin-host", claudeRemove(), CodeNoStations, "gh nibfin station add claude")
-	checkStop(t, "unknown provider to add", StationAdd(StationAddParams{Provider: "x", Jobs: 1}), CodeInvalidArgument, "unknown provider")
+	checkStop(t, "unknown provider to add", StationAdd(StationAddParams{Provider: "x", Jobs: "1"}), CodeInvalidArgument, "unknown provider")
 	checkStop(t, "unknown provider to remove", StationRemove(StationRemoveParams{Provider: "x"}), CodeInvalidArgument, "unknown provider")
 
 	f.stopped = true
@@ -505,33 +511,36 @@ func TestHostRemoveSome(t *testing.T) {
 	useSide(t)
 	n.installed(t, twoProviders, nfImage)
 	n.put(filepath.Join(n.stub, "status"), `{"slots":{"claude":{"total":3,"busy":1},"codex":{"total":1,"busy":0}},"jobs":[{"provider":"claude","state":"running"}]}`)
-	p, r, err := Run(context.Background(), StationRemove(StationRemoveParams{Provider: "claude", Jobs: 1}), &yes{})
+	p, r, err := Run(context.Background(), StationRemove(StationRemoveParams{Provider: "claude"}), &yes{})
 	if err != nil {
 		t.Fatalf("remove: %v\n%v", err, r)
 	}
 	confirmedAll(t, r)
-	if s := n.settings(t); s.Slots("claude") != 2 || s.Slots("codex") != 1 {
+	if s := n.settings(t); s.Count() != 4 || strings.Join(s.ProviderNames(), ",") != "codex" {
 		t.Errorf("settings %s", s.Encode())
 	}
-	if set, _ := findID(p.Steps, idSettings); !strings.Contains(set.Detail, "1 of them busy") {
+	if set, _ := findID(p.Steps, idSettings); !strings.Contains(set.Detail, "1 of its jobs running") {
 		t.Errorf("plan %+v", p.Steps)
 	}
 	log := n.log(t, "systemctl.log")
 	if !strings.Contains(log, "restart nibfin-host-42.service") || strings.Contains(log, "stop") || strings.Contains(n.log(t, "podman.log"), "--follow") {
 		t.Errorf("systemctl %s", log)
 	}
-	if rem := r["remaining"].(map[string]int); rem["claude"] != 2 || rem["codex"] != 1 {
+	if rem := r["remaining"].(map[string]int); len(rem) != 1 || rem["codex"] != 4 {
 		t.Errorf("remaining %v", rem)
 	}
-	// Removing more than there are leaves 0 of the provider; a provider
-	// without slots is no_stations.
-	if _, _, err := Run(context.Background(), StationRemove(StationRemoveParams{Provider: "codex", Jobs: 5}), &yes{}); err != nil {
-		t.Fatal(err)
+	// A provider that is not on the station is no_stations.
+	n.put(filepath.Join(n.stub, "status"), `{"shared":{"total":4,"busy":0},"providers":{"codex":{"busy":0}}}`)
+	if _, err := StationRemove(StationRemoveParams{Provider: "claude"}).Plan(context.Background()); Code(err) != CodeNoStations {
+		t.Errorf("no claude: %v", err)
 	}
-	if _, err := StationRemove(StationRemoveParams{Provider: "codex"}).Plan(context.Background()); Code(err) != CodeNoStations {
-		t.Errorf("no codex: %v", err)
+	// A run that stopped before its restart is finished by the next one.
+	n.put(filepath.Join(n.stub, "status"), `{"shared":{"total":4,"busy":0},"providers":{"claude":{"busy":0},"codex":{"busy":0}}}`)
+	p, err = StationRemove(StationRemoveParams{Provider: "claude"}).Plan(context.Background())
+	if svc, ok := findID(p.Steps, idService); err != nil || !ok || svc.NoChange || len(Changes(p.Steps)) != 1 {
+		t.Errorf("missed restart: %+v %v", p.Steps, err)
 	}
-	for _, p := range []StationRemoveParams{{Provider: "x"}, {Provider: "claude", Jobs: -1}} {
+	for _, p := range []StationRemoveParams{{Provider: "x"}, {Provider: ""}} {
 		if _, err := StationRemove(p).Plan(context.Background()); Code(err) != CodeInvalidArgument {
 			t.Errorf("%+v: %v", p, err)
 		}
@@ -574,7 +583,7 @@ func TestHostRemoveAll(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(n.hostDir(), "host-key")); err == nil {
 		t.Error("key left")
 	}
-	if n.settings(t).Total() != 0 || n.settings(t).Worker != nfWorker {
+	if n.settings(t).Count() != 0 || n.settings(t).Worker != nfWorker {
 		t.Error("settings not kept with 0 slots")
 	}
 	if len(side.revoked) != 1 || side.revoked[0] != "hk-1" || f.volumes["claude"] || !hasEvent(f.events, "remove autostart") {
@@ -667,9 +676,22 @@ func TestHostUpgrade(t *testing.T) {
 	if err != nil || !found || u.cur.Worker != nfWorker || u.Describe() != "fake" {
 		t.Fatalf("found %v %v", found, err)
 	}
-	// Up to date: nothing changes.
+	// The older form is converted and gets the budget; then nothing changes.
 	steps, err := u.Plan(ctx, nfImage)
-	if err != nil || len(Changes(steps)) != 0 {
+	if err != nil || len(Changes(steps)) != 3 {
+		t.Fatalf("older form: %+v %v", steps, err)
+	}
+	n.put(filepath.Join(n.stub, "feed"), `{"jobs":[]}`)
+	if err := u.Apply(ctx, Changes(steps)); err != nil {
+		t.Fatal(err)
+	}
+	if err := u.ReadBack(ctx, &Checks{}, Result{}); err != nil {
+		t.Fatalf("read back: %v", err)
+	}
+	if u, _, err = FindNibfinHost(ctx, nfUser); err != nil {
+		t.Fatal(err)
+	}
+	if steps, err = u.Plan(ctx, nfImage); err != nil || len(Changes(steps)) != 0 {
 		t.Errorf("current: %+v %v", steps, err)
 	}
 	// A new image: settings, unit and an idle restart.
@@ -691,7 +713,7 @@ func TestHostUpgrade(t *testing.T) {
 		t.Fatalf("read back: %v %+v", err, checks.List(nil))
 	}
 	s := n.settings(t)
-	if s.Image != nfImage2 || s.Slots("scripted") != 1 || s.Providers[1].Model() != "opus" || !s.Has("limits") {
+	if s.Image != nfImage2 || s.Count() != 3 || s.JobsAuto || !s.HasProvider("scripted") || s.Providers[1].Model() != "opus" || !s.Has("limits") {
 		t.Errorf("settings %s", s.Encode())
 	}
 	if pl := n.log(t, "podman.log"); !strings.Contains(pl, "--follow") {

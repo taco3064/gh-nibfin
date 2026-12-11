@@ -85,7 +85,7 @@ func planNibfin(t *testing.T, f *fakeHost) *nfFake {
 func TestPlanProgressRunnerAdd(t *testing.T) {
 	planNibfin(t, &fakeHost{loginWorks: true})
 	var r planRecorder
-	p, err := StationAdd(StationAddParams{Provider: "claude", Jobs: 2}).Plan(r.ctx())
+	p, err := StationAdd(StationAddParams{Provider: "claude", Jobs: "2"}).Plan(r.ctx())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestPlanProgressRunnerAddStopped(t *testing.T) {
 	planNibfin(t, &fakeHost{stopped: true, vm: true, loginWorks: true,
 		volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true}})
 	var r planRecorder
-	p, err := StationAdd(StationAddParams{Provider: "claude", Jobs: 2}).Plan(r.ctx())
+	p, err := StationAdd(StationAddParams{Provider: "claude", Jobs: "2"}).Plan(r.ctx())
 	if err != nil {
 		t.Fatal(err)
 	}

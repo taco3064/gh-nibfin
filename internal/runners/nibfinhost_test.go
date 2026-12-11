@@ -2,6 +2,7 @@ package runners
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"os"
@@ -20,16 +21,16 @@ func TestSettingsKeepWhatGhDoesNotOwn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Slots("claude") != 2 || s.Slots("scripted") != 1 || s.Slots("codex") != 0 || s.Total() != 3 || !s.Has("limits") || s.Has("nope") {
+	if s.Slots("claude") != 2 || s.Slots("scripted") != 1 || s.Slots("codex") != 0 || s.Count() != 3 || !s.Has("limits") || s.Has("nope") {
 		t.Fatalf("parsed %+v", s)
 	}
 	if s.Providers[1].Model() != "opus" || s.Providers[0].Model() != "" {
 		t.Errorf("models %+v", s.Providers)
 	}
 	c := s.Clone()
-	c.SetSlots("claude", 4)
-	c.SetSlots("codex", 1)
-	if s.Slots("claude") != 2 {
+	c.Providers[1].Slots = 4
+	c.AddProvider("codex")
+	if s.Slots("claude") != 2 || len(s.Providers) != 2 {
 		t.Error("Clone shares the providers")
 	}
 	again, err := ParseSettings(c.Encode())
@@ -170,17 +171,30 @@ func TestStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	set, _ := ParseSettings([]byte(sampleSettings))
-	if s.Worker.State != "connected" || s.Running("") != 1 || s.Running("codex") != 0 || s.Busy("claude") != 1 || !s.TotalsMatch(set) {
+	if s.Worker.State != "connected" || s.Running("") != 1 || s.Running("codex") != 0 || s.BusyOf("claude") != 1 {
 		t.Errorf("status %+v", s)
 	}
-	set.SetSlots("claude", 3)
+	// An earlier status: the first provider has the whole count.
+	set.Convert()
+	if s.TotalsMatch(set) {
+		t.Error("an earlier status matches another count")
+	}
+	whole := HostStatus{Slots: map[string]SlotCount{"scripted": {Total: 3}, "claude": {}}}
+	if !whole.TotalsMatch(set) {
+		t.Error("the first provider's total does not match")
+	}
+	// The shared count decides when the status has it.
+	s, _ = DecodeStatus([]byte(`{"shared":{"total":3,"busy":2},"providers":{"claude":{"busy":2}}}`))
+	if !s.TotalsMatch(set) || s.BusyOf("claude") != 2 || s.BusyOf("scripted") != 0 {
+		t.Errorf("shared status %+v", s)
+	}
+	set.Jobs = 4
 	if s.TotalsMatch(set) {
 		t.Error("totals match after a change")
 	}
-	set.SetSlots("claude", 2)
-	s.Slots["codex"] = s.Slots["scripted"]
-	if s.TotalsMatch(set) {
-		t.Error("totals match with an extra provider")
+	none := &HostSettings{}
+	if (HostStatus{Slots: map[string]SlotCount{"claude": {Total: 1}}}).TotalsMatch(none) || !(HostStatus{}).TotalsMatch(none) {
+		t.Error("totals of a station without providers")
 	}
 	if _, err := DecodeStatus([]byte("{")); err == nil {
 		t.Error("bad status decoded")
@@ -207,11 +221,59 @@ func TestDecodeStatusJobs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Name != "box" || s.User != 42 || s.Worker.Since != "t" || s.UpdatedAt != "u" || s.Busy("claude") != 1 || s.Running("") != 1 {
+	if s.Name != "box" || s.User != 42 || s.Worker.Since != "t" || s.UpdatedAt != "u" || s.BusyOf("claude") != 1 || s.Running("") != 1 {
 		t.Errorf("status = %+v", s)
 	}
 	want := HostJob{ID: "a", Repo: "o/r", Issue: 7, Stage: "deliver", Provider: "claude", State: "running", Code: "C", StartedAt: "s"}
 	if len(s.Jobs) != 3 || s.Jobs[0] != want || !s.Jobs[1].Malformed || s.Jobs[1].ID != "b" || s.Jobs[1].State != "held" || !s.Jobs[2].Malformed {
 		t.Errorf("jobs = %+v", s.Jobs)
+	}
+}
+
+func TestConvertAndEncodeTheSharedCount(t *testing.T) {
+	s, err := ParseSettings([]byte(`{"user":7,"providers":{"claude":{"slots":60,"model":"opus"},"codex":{"slots":0},"scripted":{"slots":9}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Count() != MaxSlots || s.HasProvider("codex") || !s.HasProvider("claude") {
+		t.Errorf("older form: %d %v", s.Count(), s.ProviderNames())
+	}
+	s.Convert()
+	out := string(s.Encode())
+	for _, want := range []string{`"slots": 64,`, `"claude": {"model":"opus","slots":64}`, `"scripted": {"slots":0}`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("lacks %s:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "codex") || strings.Contains(out, "jobsAuto") {
+		t.Errorf("encoded:\n%s", out)
+	}
+	s.JobsAuto = true
+	again, err := ParseSettings(s.Encode())
+	if err != nil || again.Jobs != 64 || !again.JobsAuto || !again.Equal(s) {
+		t.Errorf("round trip: %v %s", err, s.Encode())
+	}
+	again.RemoveProvider("claude")
+	if again.Count() != 64 || s.Count() != 64 || len(s.Providers) != 2 {
+		t.Errorf("after one removal: %s", again.Encode())
+	}
+	again.RemoveProvider("scripted")
+	if again.Count() != 0 || again.JobsAuto || strings.Contains(string(again.Encode()), "slots") {
+		t.Errorf("after the last removal: %s", again.Encode())
+	}
+}
+
+func TestParseHostsSlice(t *testing.T) {
+	b := func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
+	dirs := "dirs " + b("/h") + " " + b("/q") + " " + b("/r") + " 1 active\n"
+	inv, err := ParseHosts(dirs + "slice b64:" + b("[Slice]\n") + " active\n")
+	if err != nil || !inv.Slice.Present || inv.Slice.Text != "[Slice]\n" || inv.Slice.Active != "active" {
+		t.Errorf("slice: %v %+v", err, inv)
+	}
+	if _, err := ParseHosts(dirs + "slice x active\n"); err == nil {
+		t.Error("a bad slice field")
+	}
+	if k := (HostInstance{User: 7, Profile: "e2e"}).InstanceKey(); k != "7-e2e" {
+		t.Errorf("key %s", k)
 	}
 }

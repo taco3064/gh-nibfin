@@ -99,6 +99,9 @@ type WorkerQueue struct {
 	// Verification are the verification slots, apart from the providers' slots;
 	// absent when the Worker reports none.
 	Verification *op.HostSlotCount `json:"verification,omitempty"`
+	// Shared is the concurrent jobs of the stations online and how many are
+	// busy; absent when the Worker reports none.
+	Shared *op.HostSlotCount `json:"shared,omitempty"`
 }
 
 // WorkerHost is one host registered with the Worker.
@@ -112,6 +115,9 @@ type WorkerHost struct {
 	// Verification is how many verification slots it has, absent when the
 	// Worker reports none.
 	Verification *int `json:"verification,omitempty"`
+	// Shared is its concurrent jobs and how many are busy, absent when the
+	// Worker reports none.
+	Shared *op.HostSlotCount `json:"shared,omitempty"`
 }
 
 // WorkerRecord is one job the Worker finished in the last 24 hours
@@ -362,12 +368,12 @@ func readStatus(ctx context.Context, w nibfinWorker, wr WorkerReport, key string
 		wr.QueueError, wr.StatusError = e, e
 		return wr
 	}
-	q := &WorkerQueue{Queued: st.Queued, Running: st.Running, HostsTotal: len(st.Hosts), Verification: st.Verification}
+	q := &WorkerQueue{Queued: st.Queued, Running: st.Running, HostsTotal: len(st.Hosts), Verification: st.Verification, Shared: st.Shared}
 	for _, h := range st.Hosts {
 		if h.Online {
 			q.HostsOnline++
 		}
-		wr.Hosts = append(wr.Hosts, WorkerHost{Name: h.Name, Login: h.Login, Online: h.Online, Slots: h.Slots, Busy: h.Busy, Verification: h.Verification})
+		wr.Hosts = append(wr.Hosts, WorkerHost{Name: h.Name, Login: h.Login, Online: h.Online, Slots: h.Slots, Busy: h.Busy, Verification: h.Verification, Shared: h.Shared})
 	}
 	wr.Queue = q
 	for _, r := range st.Records {

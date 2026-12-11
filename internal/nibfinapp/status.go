@@ -27,6 +27,9 @@ type WorkerStatus struct {
 	// Verification are the Worker's verification slots, nil when it reports
 	// none.
 	Verification *op.HostSlotCount
+	// Shared is the concurrent jobs of the stations online and how many are
+	// busy, nil when the Worker reports none.
+	Shared *op.HostSlotCount
 	// Invalid counts the hosts and records left out because a field is not
 	// what the Worker documents.
 	Invalid int
@@ -74,6 +77,9 @@ type WorkerHost struct {
 	// Slots are its slots per provider while it is online.
 	Slots map[string]int
 	Busy  int
+	// Shared is its concurrent jobs and how many are busy, nil when the
+	// Worker reports none.
+	Shared *op.HostSlotCount
 	// Verification is how many verification slots it has, nil when the
 	// Worker reports none.
 	Verification *int
@@ -124,10 +130,12 @@ func HostStatus(ctx context.Context, id int64, key string) (WorkerStatus, error)
 			Busy   int            `json:"busy"`
 			// Decoded apart, so a wrong value does not fail the whole answer.
 			Verification json.RawMessage `json:"verification"`
+			Shared       json.RawMessage `json:"shared"`
 		} `json:"hosts"`
 		Queued       int             `json:"queued"`
 		Running      int             `json:"running"`
 		Verification json.RawMessage `json:"verification"`
+		Shared       json.RawMessage `json:"shared"`
 		Records      []struct {
 			Repo      string  `json:"repo"`
 			Issue     int     `json:"issue"`
@@ -149,7 +157,7 @@ func HostStatus(ctx context.Context, id int64, key string) (WorkerStatus, error)
 		return WorkerStatus{}, err
 	}
 	out := WorkerStatus{Queued: max(r.Queued, 0), Running: max(r.Running, 0), Hosts: []WorkerHost{}, Records: []JobRecord{}}
-	out.Verification = readSlotCount(r.Verification)
+	out.Verification, out.Shared = readSlotCount(r.Verification), readSlotCount(r.Shared)
 	for _, h := range r.Hosts {
 		if !readNamePattern.MatchString(h.Name) || h.Login != "" && !loginPattern.MatchString(h.Login) || h.Busy < 0 {
 			out.Invalid++
@@ -161,7 +169,7 @@ func HostStatus(ctx context.Context, id int64, key string) (WorkerStatus, error)
 				slots[p] = n
 			}
 		}
-		out.Hosts = append(out.Hosts, WorkerHost{Name: h.Name, Login: h.Login, Online: h.Online, Slots: slots, Busy: h.Busy, Verification: readCount(h.Verification)})
+		out.Hosts = append(out.Hosts, WorkerHost{Name: h.Name, Login: h.Login, Online: h.Online, Slots: slots, Busy: h.Busy, Verification: readCount(h.Verification), Shared: readSlotCount(h.Shared)})
 	}
 	for _, rec := range r.Records {
 		start, ok1 := millis(rec.StartedAt)
@@ -192,7 +200,7 @@ func readCount(raw json.RawMessage) *int {
 	return n
 }
 
-// readSlotCount reads the verification slots' total and busy numbers, each 0
+// readSlotCount reads a total and busy pair, each 0
 // when negative; nil when the Worker sends none or not both numbers.
 func readSlotCount(raw json.RawMessage) *op.HostSlotCount {
 	var c struct {

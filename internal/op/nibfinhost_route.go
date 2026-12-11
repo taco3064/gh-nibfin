@@ -153,10 +153,10 @@ func StationRemove(p StationRemoveParams) Operation {
 	}}
 }
 
-// hostLogin is login's rule: the providers with jobs in the gh user's
+// hostLogin is login's rule: the providers on the gh user's
 // nibfin-host on this host are the ones login acts on (Proposal R5.34), and
 // the login runs that nibfin-host's image. Without a nibfin-host, or without
-// a job of the named provider (or of any, without one), it is no_stations.
+// the named provider on it (or any, without one), it is no_stations.
 func (l *login) hostLogin(ctx context.Context) (map[string]bool, error) {
 	if Nibfin == nil {
 		return nil, errNoLookup()
@@ -179,7 +179,7 @@ func (l *login) hostLogin(ctx context.Context) (map[string]bool, error) {
 	have := map[string]bool{}
 	if set != nil {
 		for _, p := range providerTable {
-			if set.Slots(p.name) > 0 {
+			if set.HasProvider(p.name) {
 				have[p.name] = true
 			}
 		}

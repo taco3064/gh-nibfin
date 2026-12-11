@@ -23,7 +23,7 @@ func TestHostAddServesEveryInstallation(t *testing.T) {
 	side := useSide(t)
 	side.valid = map[int64]string{}
 	secondInstallation(side)
-	p, r, err := Run(ctx, StationAdd(StationAddParams{Provider: "claude", Jobs: 1}), &yes{})
+	p, r, err := Run(ctx, StationAdd(StationAddParams{Provider: "claude", Jobs: "1"}), &yes{})
 	if err != nil {
 		t.Fatalf("station add: %v\n%+v", err, r)
 	}
@@ -68,7 +68,7 @@ func TestHostAddWithoutInstallations(t *testing.T) {
 	n := newNFFake(t, f)
 	side := useSide(t)
 	side.installations = nil
-	_, r, err := Run(ctx, StationAdd(StationAddParams{Provider: "claude", Jobs: 1}), &yes{})
+	_, r, err := Run(ctx, StationAdd(StationAddParams{Provider: "claude", Jobs: "1"}), &yes{})
 	if err != nil {
 		t.Fatalf("station add: %v\n%+v", err, r)
 	}
@@ -197,14 +197,14 @@ func TestHostAddMigratesAPreSharedStation(t *testing.T) {
 		t.Errorf("stale %v %v", stale, err)
 	}
 
-	_, r, err := Run(ctx, StationAdd(StationAddParams{Provider: "claude", Jobs: 1}), &yes{})
+	_, r, err := Run(ctx, StationAdd(StationAddParams{Provider: "claude", Jobs: "1"}), &yes{})
 	if err != nil {
 		t.Fatalf("station add: %v\n%+v", err, r)
 	}
 	confirmedAll(t, r)
 	s := n.settings(t)
 	raw := string(s.Encode())
-	if s.Worker != nfWorker || s.Installation != nfInst || s.Image != nfImage2 || s.Slots("claude") != 2 || strings.Contains(raw, "beta") {
+	if s.Worker != nfWorker || s.Installation != nfInst || s.Image != nfImage2 || s.Count() != 1 || strings.Contains(raw, "beta") {
 		t.Errorf("settings %s", raw)
 	}
 	if _, err := os.Stat(filepath.Join(n.hostDir(), "host-keys", "beta")); err == nil {
@@ -222,7 +222,7 @@ func TestHostAddAuthorizesInApply(t *testing.T) {
 	n := newNFFake(t, f)
 	side := useSide(t)
 	side.valid, side.needAuth = map[int64]string{}, true
-	o := StationAdd(StationAddParams{Provider: "claude", Jobs: 1, Interact: &recInteract{}})
+	o := StationAdd(StationAddParams{Provider: "claude", Jobs: "1", Interact: &recInteract{}})
 	p, err := o.Plan(ctx)
 	if err != nil {
 		t.Fatal(err)

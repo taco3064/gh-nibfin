@@ -11,23 +11,23 @@ import (
 	"github.com/taco3064/gh-nibfin/internal/runners"
 )
 
-// StationRemoveParams are the inputs of station remove. Jobs 0 removes all of
-// the provider's jobs on the station.
+// StationRemoveParams are the inputs of station remove.
 type StationRemoveParams struct {
 	Provider    string `json:"provider"`
-	Jobs        int    `json:"jobs"`
 	DeleteLogin bool   `json:"deleteLogin"`
 }
 
 const actDeleteVolume = "delete volume"
 
 // hostRemove is station remove for nibfin-host (Proposal R5.31, R5.32,
-// R6.23): it lowers the provider's slots and restarts nibfin-host at once,
-// so the Worker sends no new job beyond the new count while running job
-// containers keep running and are re-attached. At 0 slots in total it waits
-// for the running jobs, stops nibfin-host, removes its unit, revokes the
-// key of every connection and deletes it; settings.json stays with 0 slots
-// and the host user's own connections, which a later station add registers
+// R6.23): it removes the provider and restarts nibfin-host at once, so the
+// Worker sends it no new job while running job containers keep running and
+// are re-attached; the other providers keep the station's count. With the
+// last provider the count is 0: it waits for the running jobs, stops
+// nibfin-host, removes its unit, revokes the key of every connection and
+// deletes it, and removes the resource budget slice and the autostart entry
+// when no other station needs them. settings.json stays without providers,
+// with the host user's own connections, which a later station add registers
 // again. A hosting connection is removed, since only a new code renews it.
 type hostRemove struct {
 	p      StationRemoveParams
@@ -85,7 +85,7 @@ func revocations(set *runners.HostSettings) ([]revocation, error) {
 }
 
 func removeSettingsStep(p string) Step {
-	return Step{ID: idSettings, Action: "set jobs", Target: p}
+	return Step{ID: idSettings, Action: "remove provider", Target: p}
 }
 
 func (r *hostRemove) Plan(ctx context.Context) (Plan, error) {
@@ -93,9 +93,6 @@ func (r *hostRemove) Plan(ctx context.Context) (Plan, error) {
 	p, ok := lookupProvider(r.p.Provider)
 	if !ok {
 		return plan, Errorf(CodeInvalidArgument, "unknown provider %q; use claude or codex", r.p.Provider)
-	}
-	if r.p.Jobs < 0 {
-		return plan, Errorf(CodeInvalidArgument, "jobs must not be negative, got %d", r.p.Jobs)
 	}
 	r.prov = p
 	where := r.host.Describe()
@@ -110,13 +107,20 @@ func (r *hostRemove) Plan(ctx context.Context) (Plan, error) {
 	if r.cur == nil {
 		return plan, Errorf(CodeNoStations, "no nibfin-host for %s on %s; add a station first: gh nibfin station add %s", r.caller.Login, where, p.name)
 	}
-	have := r.cur.Slots(p.name)
+	conv := r.cur.Clone()
+	conv.Convert()
+	have := conv.HasProvider(p.name)
 	in, _ := n.inst()
-	// A removal to 0 slots that was cancelled, or whose wait failed, left
-	// the settings at 0 with nibfin-host still installed: a rerun finishes
-	// it.
-	unfinished := r.cur.Total() == 0 && (in.HasUnit || in.Running() || in.Key)
-	if r.cur.Total() == 0 && !unfinished {
+	// A removal of the last provider that was cancelled, or whose wait
+	// failed, left the settings without one with nibfin-host still
+	// installed: a rerun finishes it.
+	count := conv.Count()
+	unfinished := count == 0 && (in.HasUnit || in.Running() || in.Key)
+	// So did one that stopped before it removed the slice.
+	if count == 0 && r.lastStation() && r.sliceLeft() {
+		unfinished = true
+	}
+	if count == 0 && !unfinished {
 		// A named connection's key left by a cancelled removal.
 		all, err := revocations(r.cur)
 		if err != nil {
@@ -133,27 +137,31 @@ func (r *hostRemove) Plan(ctx context.Context) (Plan, error) {
 			unfinished = unfinished || key != ""
 		}
 	}
-	if have == 0 && !r.p.DeleteLogin && !unfinished {
-		return plan, Errorf(CodeNoStations, "no %s jobs on %s; add jobs first: gh nibfin station add %s", p.name, where, p.name)
-	}
-	left := 0
-	if r.p.Jobs > 0 {
-		left = max(0, have-r.p.Jobs)
+	st, live := n.status(ctx)
+	// One that stopped before its restart left a nibfin-host that still
+	// serves the provider.
+	_, served := st.Providers[p.name]
+	served = live && !have && count > 0 && (served || st.Slots[p.name].Total > 0)
+	if !have && !r.p.DeleteLogin && !unfinished && !served {
+		return plan, Errorf(CodeNoStations, "no %s on the station on %s; add it first: gh nibfin station add %s", p.name, where, p.name)
 	}
 	r.revoked = map[string]string{}
-	r.next = r.cur.Clone()
-	r.next.SetSlots(p.name, left)
-	total := r.next.Total()
-	st, live := n.status(ctx)
+	r.next = conv.Clone()
+	r.next.RemoveProvider(p.name)
+	total := r.next.Count()
 	busy := "no job running"
 	if live {
-		busy = fmt.Sprintf("%d of them busy; running jobs finish first", st.Busy(p.name))
+		busy = fmt.Sprintf("%d of its jobs running; running jobs finish first", st.BusyOf(p.name))
 	}
 	set := removeSettingsStep(p.name)
-	set.Detail, set.Current, set.Next, set.NoChange = n.dir()+"/settings.json; "+busy+"; verification jobs are kept", fmt.Sprint(have), fmt.Sprint(left), have == left
+	set.Detail, set.Current, set.Next, set.NoChange = n.dir()+"/settings.json; "+busy+"; verification jobs are kept", presence(have), "absent", !have
 	plan.Steps = append(plan.Steps, set)
-	if in.Running() && (!set.NoChange || live && !st.TotalsMatch(r.cur)) {
-		plan.Steps = append(plan.Steps, Step{ID: idService, Action: "restart", Target: n.service(), Detail: "applies the job count at once; running jobs keep running and finish", Current: "active", Next: "active"})
+	if in.Running() && (have || served || live && !st.TotalsMatch(conv)) {
+		detail := "applies the removal at once; running jobs keep running and finish"
+		if total > 0 {
+			detail += fmt.Sprintf("; the station keeps %d concurrent jobs", total)
+		}
+		plan.Steps = append(plan.Steps, Step{ID: idService, Action: "restart", Target: n.service(), Detail: detail, Current: "active", Next: "active"})
 	}
 	if total == 0 {
 		steps, err := r.zeroSteps(ctx, in)
@@ -162,7 +170,7 @@ func (r *hostRemove) Plan(ctx context.Context) (Plan, error) {
 		}
 		plan.Steps = append(plan.Steps, steps...)
 	}
-	if r.p.DeleteLogin && left == 0 {
+	if r.p.DeleteLogin {
 		has, err := volumeExists(ctx, r.host, p.volume())
 		if err != nil {
 			return plan, err
@@ -170,7 +178,11 @@ func (r *hostRemove) Plan(ctx context.Context) (Plan, error) {
 		vs := Step{ID: "volume:" + p.volume(), Action: actDeleteVolume, Target: p.volume(), Detail: "once no " + p.name + " job runs", Current: presence(has), Next: "absent", NoChange: !has}
 		plan.Steps = append(plan.Steps, vs)
 	}
-	if total == 0 {
+	if total == 0 && r.lastStation() {
+		slice := Step{ID: idBudget, Action: "remove", Target: sliceName, Detail: "the resource budget; no other station of this user remains", Current: presence(r.sliceLeft()), Next: "absent", NoChange: !r.sliceLeft()}
+		if n.inv.Slice.Present || r.sliceLeft() {
+			plan.Steps = append(plan.Steps, slice)
+		}
 		steps, err := r.autostartSteps(ctx)
 		if err != nil {
 			return plan, err
@@ -183,7 +195,7 @@ func (r *hostRemove) Plan(ctx context.Context) (Plan, error) {
 	return plan, nil
 }
 
-// zeroSteps are the items of the last slot: wait, stop, unit, and one revoke
+// zeroSteps are the items of the last provider: wait, stop, unit, and one revoke
 // per connection.
 func (r *hostRemove) zeroSteps(ctx context.Context, in runners.HostInstance) ([]Step, error) {
 	n := r.n
@@ -220,15 +232,26 @@ func (r *hostRemove) zeroSteps(ctx context.Context, in runners.HostInstance) ([]
 	return steps, nil
 }
 
-// autostartSteps remove the autostart entry when no other nibfin-host, of
-// another user or another profile, remains on the host (Proposal R5.16).
-func (r *hostRemove) autostartSteps(ctx context.Context) ([]Step, error) {
+// lastStation reports whether no other nibfin-host, of another user or
+// another profile, remains on the host, so what the stations share goes too
+// (Proposal R5.16).
+func (r *hostRemove) lastStation() bool {
 	for _, h := range r.n.inv.Hosts {
 		own := h.User == r.caller.ID && h.Profile == profile.Name()
 		if !own && h.NeedsAutostart() {
-			return nil, nil
+			return false
 		}
 	}
+	return true
+}
+
+// sliceLeft reports whether the slice's file or the slice itself is there.
+func (r *hostRemove) sliceLeft() bool {
+	return r.n.inv.Slice.Present || r.n.inv.Slice.Active == "active"
+}
+
+// autostartSteps remove the autostart entry.
+func (r *hostRemove) autostartSteps(ctx context.Context) ([]Step, error) {
 	as, err := r.host.Autostart(ctx)
 	if err != nil {
 		return nil, autostartError(ctx, err)
@@ -256,6 +279,11 @@ func (r *hostRemove) Apply(ctx context.Context, plan Plan) error {
 			fn = func() error { return n.write(ctx, CodeStationRemoveFailed, "settings.json", r.next.Encode(), "") }
 		case idService:
 			fn = func() error { return n.systemctl(ctx, CodeStationRemoveFailed, "restart") }
+		case idBudget:
+			fn = func() error {
+				_, err := n.script(ctx, CodeStationRemoveFailed, "remove "+sliceName, nfSliceRemoveScript, nil, "")
+				return err
+			}
 		case "wait":
 			fn = func() error { return n.waitIdle(ctx, s, "") }
 		case "stop":
@@ -380,15 +408,16 @@ func (r *hostRemove) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 	}
 	r.n = n
 	in, _ := n.inst()
+	// The providers left, each with the station's count they share.
 	remaining := map[string]int{}
 	if in.Settings != nil {
-		for _, p := range in.Settings.Providers {
-			remaining[p.Name] = p.Slots
+		for _, name := range in.Settings.ProviderNames() {
+			remaining[name] = in.Settings.Count()
 		}
+		res["jobs"] = in.Settings.Count()
 	}
 	res["remaining"] = remaining
-	want := r.next.Slots(r.prov.name)
-	got := remaining[r.prov.name]
+	want := r.next.Count()
 	var missing []string
 	set := func(s Step, ok bool, state, why string) {
 		checks.Set(s, ok, state, why)
@@ -399,10 +428,11 @@ func (r *hostRemove) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 	for _, s := range plan.Steps {
 		switch s.ID {
 		case idSettings:
-			set(s, in.Settings != nil && got == want, fmt.Sprint(got), fmt.Sprintf("%d jobs in settings.json, not %d", got, want))
+			_, listed := remaining[r.prov.name]
+			set(s, in.Settings != nil && !listed && in.Settings.Count() == want, presence(listed), fmt.Sprintf("settings.json does not have the station without %s and with %d jobs", r.prov.name, want))
 		case idService:
-			if r.next.Total() == 0 {
-				// Restarted with 0 slots, then stopped below.
+			if want == 0 {
+				// Restarted without providers, then stopped below.
 				checks.Set(s, true, "restarted, then stopped", "")
 				continue
 			}
@@ -420,6 +450,9 @@ func (r *hostRemove) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 				return fail(err)
 			}
 			set(s, !has, presence(has), "the volume still exists")
+		case idBudget:
+			left := r.sliceLeft()
+			set(s, !left, presence(left), sliceName+" is still there")
 		case "autostart":
 			as, err := r.host.Autostart(ctx)
 			if err != nil {

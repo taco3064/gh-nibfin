@@ -40,9 +40,6 @@ func (s *server) build(command string, r *http.Request, ia *interactor) (op.Oper
 		if err := decode(r, &p); err != nil {
 			return nil, http.StatusBadRequest, err
 		}
-		if p.Jobs == 0 {
-			p.Jobs = op.DefaultRunnerAddCount
-		}
 		p.Interact = ia
 		return ops.StationAdd(p), 0, nil
 	case "station-remove":

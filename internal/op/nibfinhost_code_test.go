@@ -16,15 +16,17 @@ func codeFixture(t *testing.T) (*nfFake, *fakeSide) {
 }
 
 func addWithCode(provider string) Operation {
-	return StationAdd(StationAddParams{Provider: provider, Jobs: DefaultRunnerAddCount, Code: fullCode})
+	return StationAdd(StationAddParams{Provider: provider, Code: fullCode})
 }
 
 const station = `{"worker":"` + nfWorker + `","installation":10,"user":42,"name":"box","image":"` + nfImage + `","providers":{"claude":{"slots":3}}}`
 
-func jobsOf(t *testing.T, n *nfFake) (claude, codex int, hosting bool) {
+// jobsOf is the station's count, its providers and whether it has the hosting
+// connection.
+func jobsOf(t *testing.T, n *nfFake) (count int, providers string, hosting bool) {
 	t.Helper()
 	s := n.settings(t)
-	return s.Slots("claude"), s.Slots("codex"), strings.Contains(n.read(t, filepath.Join(n.hostDir(), "settings.json")), connID)
+	return s.Count(), strings.Join(s.ProviderNames(), ","), strings.Contains(n.read(t, filepath.Join(n.hostDir(), "settings.json")), connID)
 }
 
 func TestAddWithCodeInstallsTheStation(t *testing.T) {
@@ -40,8 +42,8 @@ func TestAddWithCodeInstallsTheStation(t *testing.T) {
 	if s, ok := findID(p.Steps, idConnection); !ok || !s.AfterStart {
 		t.Errorf("connection item %+v", p.Steps)
 	}
-	if claude, _, hosting := jobsOf(t, n); claude != 2 || !hosting {
-		t.Errorf("claude %d, hosting %v", claude, hosting)
+	if count, p, hosting := jobsOf(t, n); count != 4 || p != "claude" || !hosting {
+		t.Errorf("%d jobs of %s, hosting %v", count, p, hosting)
 	}
 	if !strings.Contains(n.read(t, n.unitFile()), "WantedBy=default.target") || !strings.Contains(n.log(t, "systemctl.log"), "--user restart nibfin-host-42.service") && !strings.Contains(n.log(t, "systemctl.log"), "--user start nibfin-host-42.service") {
 		t.Errorf("not started at boot:\n%s", n.log(t, "systemctl.log"))
@@ -66,8 +68,8 @@ func TestAddWithCodeWithoutRepositories(t *testing.T) {
 			t.Errorf("notes %v", r[ResultNotes])
 		}
 	}
-	if claude, _, hosting := jobsOf(t, n); claude != 2 || !hosting || !strings.Contains(n.read(t, n.unitFile()), "WantedBy=default.target") {
-		t.Errorf("claude %d, hosting %v, unit %s", claude, hosting, n.read(t, n.unitFile()))
+	if count, _, hosting := jobsOf(t, n); count != 4 || !hosting || !strings.Contains(n.read(t, n.unitFile()), "WantedBy=default.target") {
+		t.Errorf("%d jobs, hosting %v, unit %s", count, hosting, n.read(t, n.unitFile()))
 	}
 }
 
@@ -79,8 +81,8 @@ func TestAddWithCodeAddsAMissingProvider(t *testing.T) {
 		t.Fatalf("%v\n%+v", err, r)
 	}
 	confirmedAll(t, r)
-	if claude, codex, hosting := jobsOf(t, n); claude != 3 || codex != 2 || !hosting {
-		t.Errorf("claude %d, codex %d, hosting %v", claude, codex, hosting)
+	if count, p, hosting := jobsOf(t, n); count != 3 || p != "claude,codex" || !hosting {
+		t.Errorf("%d jobs of %s, hosting %v", count, p, hosting)
 	}
 }
 
@@ -88,6 +90,10 @@ func TestAddWithCodeKeepsAProvidersJobs(t *testing.T) {
 	ctx := context.Background()
 	n, side := codeFixture(t)
 	n.installed(t, station, nfImage)
+	// The station is aligned first, so the code form has nothing to add.
+	if _, _, err := Run(ctx, StationAdd(StationAddParams{Provider: "claude"}), &yes{}); err != nil {
+		t.Fatal(err)
+	}
 
 	// The code is refused after the add: no job was added, and a redo adds
 	// none either.
@@ -100,11 +106,8 @@ func TestAddWithCodeKeepsAProvidersJobs(t *testing.T) {
 		if s, _ := findID(p.Steps, idSettings); !s.NoChange {
 			t.Errorf("jobs item %+v", s)
 		}
-		if !strings.Contains(strings.Join(p.Notes, "\n"), "claude keeps its 3 jobs") {
-			t.Errorf("notes %v", p.Notes)
-		}
-		if claude, _, hosting := jobsOf(t, n); claude != 3 || hosting {
-			t.Errorf("claude %d, hosting %v", claude, hosting)
+		if count, _, hosting := jobsOf(t, n); count != 3 || hosting {
+			t.Errorf("%d jobs, hosting %v", count, hosting)
 		}
 	}
 
@@ -114,22 +117,7 @@ func TestAddWithCodeKeepsAProvidersJobs(t *testing.T) {
 		t.Fatalf("%v\n%+v", err, r)
 	}
 	confirmedAll(t, r)
-	if claude, _, hosting := jobsOf(t, n); claude != 3 || !hosting {
-		t.Errorf("claude %d, hosting %v", claude, hosting)
-	}
-}
-
-// A provider at the most jobs nibfin-host runs still takes a code: the code
-// form adds none.
-func TestAddWithCodeAtTheJobLimit(t *testing.T) {
-	n, _ := codeFixture(t)
-	n.installed(t, strings.Replace(station, `"slots":3`, `"slots":63`, 1), nfImage)
-	_, r, err := Run(context.Background(), addWithCode("claude"), &yes{})
-	if err != nil {
-		t.Fatalf("%v\n%+v", err, r)
-	}
-	confirmedAll(t, r)
-	if claude, _, hosting := jobsOf(t, n); claude != 63 || !hosting {
-		t.Errorf("claude %d, hosting %v", claude, hosting)
+	if count, _, hosting := jobsOf(t, n); count != 3 || !hosting {
+		t.Errorf("%d jobs, hosting %v", count, hosting)
 	}
 }

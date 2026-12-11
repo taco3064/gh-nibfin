@@ -8,37 +8,6 @@ import (
 	"unicode/utf8"
 )
 
-// The cgroup advice names only nibfin-host's limits setting, and the memory
-// advice counts concurrent jobs.
-func TestHostAdvice(t *testing.T) {
-	f := &fakeHost{volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true},
-		probe: strings.Replace(defaultProbe, "cgroup cpuset cpu io memory pids", "cgroup memory pids", 1)}
-	n := newNFFake(t, f)
-	useSide(t).valid = map[int64]string{}
-	p, err := claudeAdd().Plan(context.Background())
-	if err != nil || len(p.Notes) != 1 {
-		t.Fatalf("plan: %v %q", err, p.Notes)
-	}
-	last := p.Notes[0]
-	if !strings.Contains(last, "cpu are not delegated") || !strings.Contains(last, "Delegate=cpu cpuset io memory pids") ||
-		!strings.Contains(last, `"limits": {"enabled": false} in `) || !strings.Contains(last, "settings.json") || strings.Contains(last, "NIBFIN_CONTAINER_LIMITS") {
-		t.Errorf("advice = %q", last)
-	}
-	f.vm, f.wsl, f.probe = true, true, strings.Replace(defaultProbe, "memkb 16000000", "memkb 8000000", 1)
-	n.linger = false
-	p, err = StationAdd(StationAddParams{Provider: "claude", Jobs: 4}).Plan(context.Background())
-	if err != nil || len(p.Notes) != 1 || !strings.Contains(p.Notes[0], `%UserProfile%\.wslconfig, leaving at least 12 GB for 4 concurrent jobs (3 GB each)`) ||
-		!strings.Contains(p.Notes[0], "the VM has 7.6 GB, below that minimum") || !strings.Contains(p.Notes[0], "wsl --shutdown") || strings.Contains(p.Notes[0], "NIBFIN_") {
-		t.Errorf("WSL advice: %v %q", err, p.Notes)
-	}
-	if got := wslMemoryAdvice(hostProbe{memKB: 32 << 20}, 2); !strings.HasSuffix(got, "; the VM has 32.0 GB") {
-		t.Errorf("enough memory: %q", got)
-	}
-	if got := cgroupAdvice(hostProbe{}, "x"); !strings.HasPrefix(got, "the delegated cgroup controllers cannot be read") {
-		t.Errorf("unreadable: %q", got)
-	}
-}
-
 func TestOutputTailBounds(t *testing.T) {
 	if got := outputTail(" \n\n"); got != "" {
 		t.Errorf("blank = %q", got)
@@ -97,15 +66,15 @@ func TestRegisterName(t *testing.T) {
 }
 
 func TestStationAddParamsJSON(t *testing.T) {
-	b, err := json.Marshal(StationAddParams{Provider: "claude", Jobs: 2, Terminal: &Terminal{}, Interact: &recInteract{}})
-	if err != nil || string(b) != `{"provider":"claude","jobs":2}` {
+	b, err := json.Marshal(StationAddParams{Provider: "claude", Jobs: "2", Terminal: &Terminal{}, Interact: &recInteract{}})
+	if err != nil || string(b) != `{"provider":"claude","jobs":"2"}` {
 		t.Errorf("json = %s, %v", b, err)
 	}
 }
 
 func TestStationRemoveParamsJSON(t *testing.T) {
-	b, err := json.Marshal(StationRemoveParams{Provider: "claude", Jobs: 2, DeleteLogin: true})
-	if err != nil || string(b) != `{"provider":"claude","jobs":2,"deleteLogin":true}` {
+	b, err := json.Marshal(StationRemoveParams{Provider: "claude", DeleteLogin: true})
+	if err != nil || string(b) != `{"provider":"claude","deleteLogin":true}` {
 		t.Errorf("json = %s, %v", b, err)
 	}
 }

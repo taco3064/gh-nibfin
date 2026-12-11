@@ -48,7 +48,7 @@ func TestHostCommandInputs(t *testing.T) {
 		t.Errorf("revoke %+v", revoked)
 	}
 	execute(t, "station", "add", "claude", "--code", "77.c0de", "--yes")
-	if added.Code != "77.c0de" || added.Provider != "claude" || added.Jobs != op.DefaultRunnerAddCount || added.VerificationJobs != nil {
+	if added.Code != "77.c0de" || added.Provider != "claude" || added.Jobs != "" || added.VerificationJobs != nil {
 		t.Errorf("station add %+v", added)
 	}
 	for _, args := range [][]string{{"runner"}, {"host"}, {"station"}, {"station", "nope"}, {"station", "revoke"}, {"station", "add", "claude", "--code", ""}, {"station", "add", "--code", "77.c0de"}, {"station", "add", "claude", "--org", "acme"}, {"station", "add", "claude", "--worker", "https://nibfin-77.acme.workers.dev"}, {"runner", "add", "claude"}, {"host", "list"}} {
