@@ -4,7 +4,7 @@ description: Install gh nibfin, install the Nibfin App, add a station, log in, p
 ---
 
 This guide takes one repository from nothing to its first Issue running on your
-own station.
+own machine.
 
 ## Requirements
 

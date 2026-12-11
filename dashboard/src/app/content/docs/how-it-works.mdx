@@ -86,8 +86,10 @@ it.
   before it passes, and a stage you do not declare is skipped. `deploy` is your
   production deployment.
 - **Where it runs.** A `workflow` stage runs on GitHub's runners. A `run` stage runs in
-  a [verification job](../setup/#verification-jobs) of a station, but only one with a
-  free verification job of a user who registered that repository, or a
+  a [verification job](../setup/#verification-jobs) of a station. A station is
+  installed on your own computer or any machine you manage, and runs the work. A
+  `run` stage goes only to a station with a free verification job of a user who
+  registered that repository, or a
   [hosting operator's](../setup/#hosting) station registered with the installation
   admin's code. A member who only uses other repositories never receives it.
   [`gh nibfin status`](../cli/#status) lists, for an ordinary member, only the Jobs of
