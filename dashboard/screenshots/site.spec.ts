@@ -27,6 +27,8 @@ const pages = [
   { name: 'live', path: 'live/' },
   { name: 'extended-uses', path: 'extended-uses/' },
   { name: 'measured-results', path: 'measured-results/' },
+  { name: 'privacy', path: 'privacy/' },
+  { name: 'support', path: 'support/' },
 ]
 
 type Theme = (typeof themes)[number]
@@ -246,7 +248,7 @@ test('keyboard reaches the skip link first', async ({ page }) => {
   expect(errors).toEqual([])
 })
 
-const navLabels = ['Home', 'Quick start', 'How it works', 'Setup and management', 'Organization', 'CLI commands', 'Live', 'Extended uses', 'Measured results']
+const navLabels = ['Home', 'Quick start', 'How it works', 'Setup and management', 'Organization', 'CLI commands', 'Live', 'Extended uses', 'Measured results', 'Privacy policy', 'Support']
 
 test('mobile menu', async ({ page }) => {
   for (const theme of themes) {
@@ -734,10 +736,10 @@ test('the Setup and CLI sections open with a summary and fold advanced detail', 
     )
   const errors = await open(page, 'setup/', 'dark', 1280)
   const setup = await sectionsOpenWithSummary()
-  expect(setup.map((s) => s.id)).toEqual(['runners', 'the-claude-login-and-connectors', 'collaborators-runners', 'hosting', 'working-with-several-people', 'default-branch-protection', 'required-reviews', 'dashboard', 'nibfinjson'])
+  expect(setup.map((s) => s.id)).toEqual(['stations', 'the-claude-login-and-connectors', 'collaborators', 'hosting', 'working-with-several-people', 'default-branch-protection', 'required-reviews', 'dashboard', 'nibfinjson'])
   for (const s of setup) expect(s, s.id).toEqual({ id: s.id, summary: true })
   const folded = page.locator('.sl-markdown-content details')
-  await expect(folded.locator('> summary')).toHaveText(['Example rule in .rulesync/rules/', 'Example settings.json', 'How image updates, upgrade and runner remove treat these settings'])
+  await expect(folded.locator('> summary')).toHaveText(['Example rule in .rulesync/rules/', 'Example settings.json', 'How image updates, upgrade and station remove treat these settings'])
   for (const d of await folded.all()) await expect(d).not.toHaveAttribute('open')
   await expect(page.getByText('"deniedMcpServers": [')).toBeHidden()
   await folded.nth(1).locator('> summary').focus()
@@ -767,10 +769,32 @@ test('the Setup and CLI pages link to anchors that exist', async ({ page }) => {
   await expect(page.locator('.sl-markdown-content img')).toHaveCount(3)
   const toCli = await page.locator('.sl-markdown-content a[href*="cli/#"]').evaluateAll((as) => as.map((a) => a.getAttribute('href')!.split('#')[1]))
   expect(toCli.length).toBeGreaterThan(0)
-  // The website's pages still name the commands the CLI reference had before
-  // they were renamed to station; the pages are rewritten separately.
-  const renamed = ['runner-add', 'runner-remove', 'host-code', 'host-list', 'host-revoke']
-  for (const id of toCli.filter((x) => !renamed.includes(x))) expect(cliIds).toContain(id)
+  for (const id of toCli) expect(cliIds).toContain(id)
+  expect(errors).toEqual([])
+})
+
+// Every link between the site's pages, the Privacy policy's and Support's
+// included, reaches a page and an anchor that exist.
+test('the pages link to pages and anchors that exist', async ({ page }) => {
+  test.slow()
+  const errors = await open(page, './', 'dark', 1280)
+  const home = page.url()
+  const links = new Set<string>()
+  for (const { path } of pages) {
+    await page.goto(path)
+    const hrefs = await page.locator('.sl-markdown-content a[href]').evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).href))
+    for (const href of hrefs) if (href.startsWith(home)) links.add(href)
+  }
+  expect(links.size).toBeGreaterThan(0)
+  for (const href of links) {
+    await page.goto(href)
+    await expect(page.locator('main h1').first(), href).toBeVisible()
+    await expect(page.locator('main h1').first(), href).not.toHaveText('404')
+    const id = new URL(href).hash.slice(1)
+    if (id) await expect(page.locator(`[id="${id}"]`), href).toHaveCount(1)
+  }
+  await page.goto('support/')
+  await expect(page.locator('.sl-markdown-content a[href="https://github.com/taco3064/gh-nibfin/issues"]')).toBeVisible()
   expect(errors).toEqual([])
 })
 

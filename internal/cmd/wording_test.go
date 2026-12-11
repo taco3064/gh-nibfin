@@ -26,16 +26,23 @@ var allowedWording = []*regexp.Regexp{
 	// GitHub's own runners.
 	regexp.MustCompile(`GitHub Actions('s)? (self-hosted )?runners?`),
 	regexp.MustCompile(`GitHub-hosted runners?`),
+	regexp.MustCompile(`GitHub's runners`),
 	regexp.MustCompile(`GitHub's Windows Server 2025 runners?`),
 	regexp.MustCompile(`--deny-self-hosted-runners`),
 	// Workflow files of earlier releases, which init still removes.
 	regexp.MustCompile(`nibfin-shared-runner\.yml|nibfin-runner-request\.yml`),
-	// The website's Dashboard image keeps its file name.
-	regexp.MustCompile(`assets/dashboard/runner\.png`),
 	// Field names of settings.json, status.json, the Worker's /status and the
 	// Live data, quoted as such.
 	regexp.MustCompile("`(providers\\.<p>\\.)?slots`|`runners(\\.error)?`"),
 }
+
+// perUserWording is how the website described an App and a Worker of each
+// user's own, and the commands and flags of that time.
+var perUserWording = regexp.MustCompile(`(?i:\byour own (Nibfin )?(App|Worker)\b|\byour account's own\b|\byour (own )?Cloudflare account\b|\byour (Nibfin )?Worker\b|gh nibfin runner\b|--count\b|--worker\b)`)
+
+// settingsSlots is the field of settings.json as a JSON example on the website
+// quotes it.
+var settingsSlots = regexp.MustCompile(`"slots":`)
 
 // wireLiterals are whole string literals that are field names or messages
 // about a field of data nibfin-host, the Worker or the Live data define.
@@ -117,14 +124,40 @@ func TestNoOldWording(t *testing.T) {
 			}
 		}
 	})
+	t.Run("website", func(t *testing.T) {
+		files := []string{
+			filepath.Join(root, "dashboard", "astro.config.mjs"),
+			// The architecture figure's own text, which the page shows.
+			filepath.Join(root, "dashboard", "src", "app", "components", "ArchitectureDiagram.tsx"),
+			filepath.Join(root, "dashboard", "src", "app", "lib", "architecture.ts"),
+		}
+		eachFile(t, filepath.Join(root, "dashboard", "src", "app", "content", "docs"), func(path string) {
+			if ext := filepath.Ext(path); ext == ".md" || ext == ".mdx" {
+				files = append(files, path)
+			}
+		})
+		for _, f := range files {
+			b, err := os.ReadFile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i, line := range strings.Split(string(b), "\n") {
+				where := filepath.ToSlash(f) + ":" + strconv.Itoa(i+1)
+				checkWording(t, where, settingsSlots.ReplaceAllString(line, ""))
+				if found := perUserWording.FindString(line); found != "" {
+					t.Errorf("%s says %q", where, found)
+				}
+			}
+		}
+	})
 	t.Run("front end", func(t *testing.T) {
 		src := filepath.Join(root, "dashboard", "src")
 		for _, dir := range []string{"dashboard", "components", "lib", "app", "worker"} {
 			eachFile(t, filepath.Join(src, dir), func(path string) {
 				slash := filepath.ToSlash(path)
 				ext := filepath.Ext(path)
-				// The website's pages are written separately, and the command
-				// reference data is read above.
+				// The website's pages and the command reference data are read
+				// above.
 				if ext != ".ts" && ext != ".tsx" && ext != ".astro" || strings.Contains(slash, "/src/app/content/") || strings.Contains(slash, ".test.") || strings.HasSuffix(slash, "/worker/testing.ts") {
 					return
 				}

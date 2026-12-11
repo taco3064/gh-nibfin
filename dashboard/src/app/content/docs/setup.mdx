@@ -1,109 +1,137 @@
 ---
 title: Setup and management
-description: Runners, verification slots, the Claude login and its connectors, collaborators' Runners, hosting, working with several people, required reviews, the Dashboard and .nibfin.json.
+description: Stations and concurrent jobs, verification jobs, the Claude login and its connectors, collaborators, hosting, working with several people, required reviews, the Dashboard and .nibfin.json.
 ---
 
 import { Card, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 
-This page covers running Nibfin day to day: the Runners that do the work, what a
+This page covers running Nibfin day to day: the stations that do the work, what a
 Job can reach through the Claude login and how to limit it, adding your team,
 letting a hosting operator run your verification work, how reviews fit in, the local Dashboard, and the per-repository
 `.nibfin.json`. The [CLI commands](../cli/) page lists every command's flags and
 arguments.
 
-## Runners
+## Stations
 
 <Card title="In this section">
 
-How Runners are added, kept running, removed and given a model on each host. Read it before your first `runner add`, or when a host goes offline.
+How a station is added, how many jobs it runs at once and what it may use, and how it is kept running, removed and given a model. Read it before your first `station add`, or when a station goes offline.
 
 </Card>
 
-A Runner is one agent slot of **nibfin-host**, the service that runs Nibfin's Jobs
-in Podman containers on your machine. Each Runner works on one Job at a time for
-one provider. On Linux nibfin-host is a systemd user service on the host. On
+A **station** is installed on your own computer or on any machine you manage, and
+runs the work. It is **nibfin-host**, the service that runs Nibfin's Jobs in
+Podman containers. On Linux nibfin-host is a systemd user service on the host. On
 Windows and macOS it runs inside the `podman machine` Linux VM. It only connects
-out to your Nibfin Worker and opens no inbound port.
+out to the Nibfin Worker and opens no inbound port.
 
-### Adding Runners
+### Adding a station
 
-[`gh nibfin runner add <claude|codex> [--count N]`](../cli/#runner-add) adds N
-Runners for one provider, two by default. Run
-[`gh nibfin setup`](../quick-start/#2-set-up-your-nibfin-app-and-worker) once for
-your account first.
+[`gh nibfin station add <claude|codex>`](../cli/#station-add) adds a provider to
+your station on this machine. Install the Nibfin App with
+[`gh nibfin setup`](../quick-start/#2-install-the-nibfin-app) first.
 
 <Steps>
 
-1. **Run `gh nibfin runner add <claude|codex> [--count N]`** on the machine where
-   the agents should run, from any directory.
+1. **Run `gh nibfin station add <claude|codex>`** on the machine where the agents
+   should run, from any directory.
 
-2. **Log in when asked.** When the provider is not logged in yet, `runner add`
+2. **Log in when asked.** When the provider is not logged in yet, `station add`
    runs [`login`](../cli/#login) for it.
 
 </Steps>
 
-- The first run on a host installs nibfin-host and registers the host with your
-  Nibfin Worker. The Worker gives the host its own key, which stays on that host.
-- The Runners work on Issues whose first Assignee is you, in every repository you
-  registered with [`init`](../cli/#init).
-- The provider comes from the Runner that takes the Job. No Issue or repository
-  setting chooses it.
-- Each GitHub user on a host has their own nibfin-host, with their own Runners.
+- A GitHub account has **one station per machine**. Each GitHub user on a machine
+  has their own, and they never replace each other.
+- A station's providers share **one number of concurrent jobs**. To use both
+  providers, run `station add` for each.
+- The first run installs nibfin-host and registers the station with the Nibfin
+  Worker. The station gets its own key, which stays on the machine.
+- The station works on Issues whose first Assignee is you, in every repository you
+  registered with [`init`](../cli/#init). With no registered repository yet, it is
+  installed but not started, and connects when `init` runs.
+- No Issue or repository setting chooses the provider.
 
-To use both providers, add Runners for each. To switch a provider, remove its
-Runners and add Runners for the other.
+The options of `station add` are:
 
-#### Finding the Worker
+- `--jobs N|auto`: the station's concurrent jobs, 1 to 64, or automatic.
+- `--memory SIZE|auto` or `--dedicated`: the machine's memory budget, below.
+- `--verification-jobs N`: the [verification jobs](#verification-jobs).
+- `--code CODE`: serve another installation as a [hosting operator](#hosting).
 
-`setup` records your Worker's URL and your App's public identifiers in a secret
-gist of your own GitHub account. The record holds no key, secret or token. The other
-commands read it with your `gh` login, so they find the Worker without a Cloudflare
-sign-in. If you delete the gist, run `setup` again to write it.
+An option you do not give keeps its last value; the first run uses the defaults.
 
-### Verification slots
+### Concurrent jobs and the resource budget
 
-A verification slot is a place on your nibfin-host where a
-[`verify`](#verify) stage declared with `run` executes. Verification slots are
-separate from Runners and are never counted as Runners.
+A station's **concurrent jobs** is the number of agent Jobs it runs at once,
+shared by its providers. By default it is automatic: the memory budget divided by
+2 GiB, less the verification jobs, at least 1 and at most 64. An automatic count
+is recomputed when the budget changes. `--jobs N` fixes it and `--jobs auto` makes
+it automatic again.
 
-- A host has one verification slot by default. Set the number with
-  [`gh nibfin runner add <claude|codex> --verification-slots N`](../cli/#runner-add),
-  from 0 to 64. With 0 the host takes no verification work. Without the option the
-  current number is kept. The same command also adds Runners, two unless `--count`
-  says otherwise.
-- Verification containers have a lower CPU priority than agent Jobs, so agents go
-  first when the host is busy.
-- No agent runs in a verification slot, and no AI provider login is used or mounted.
-- Your Worker sends a `run` stage to any of its connected hosts with a free
-  verification slot, whether the host is yours, another member's or a
-  [hosting operator's](#hosting).
+A machine has **one resource budget**, shared by every station of the same system
+user, such as stations of other GitHub accounts and test profiles. Each station
+computes its automatic count from the whole budget, so when several stations share
+a machine, split it by giving each one its own `--jobs`.
+
+- **Memory.** By default the budget is the total memory less 4 GiB or 25% of it,
+  whichever is larger, with no swap. `--memory SIZE` (at least 2G, such as `12G`)
+  sets it, `--memory auto` returns to the default, and `--dedicated`, for a machine
+  that only runs Nibfin, keeps nothing back and sets no memory limit.
+- **CPU.** Jobs run with a lower CPU weight than your programs.
+- **Linux.** The budget is the systemd user slice `nibfin.slice`. When the
+  `memory` and `cpu` cgroup controllers are not delegated to your user, no slice
+  is written: only the memory check before each agent run protects the machine,
+  and `--memory` and `--dedicated` have no effect until the controllers are
+  delegated.
+- **Windows and macOS.** The budget is the memory of the `podman machine`, which
+  Nibfin does not change. When it does not fit, `station add` prints the
+  recommended size. Set it with `[wsl2] memory=` in `%UserProfile%\.wslconfig` and
+  then `wsl --shutdown` on Windows, or `podman machine set --memory` on macOS.
+  There, `--memory` and `--dedicated` only change the recommendation.
+
+### Verification jobs
+
+A verification job runs a [`verify`](#verify) stage declared with `run`.
+Verification jobs are apart from the concurrent jobs and are never counted with
+them.
+
+- A new station runs one verification job at a time. Set the number with
+  `gh nibfin station add <claude|codex> --verification-jobs N`, from 0 to 64. With
+  0 the station takes no verification work.
+- Verification jobs share the machine's resource budget.
+- No agent runs in a verification job, and no AI provider login is used or mounted.
+- The Nibfin Worker sends a `run` stage only to a station with a free verification
+  job of a user who registered that repository, or to a
+  [hosting operator's](#hosting) station registered with the installation admin's
+  code. A member who only uses other repositories never receives it.
 - A repository has one verification round at a time. Different repositories can run
   in parallel.
 - [`gh nibfin status`](../cli/#status) and the [Dashboard](#dashboard) show
-  verification slots apart from Runners.
+  verification jobs apart from concurrent jobs.
 
 ### Always on
 
-nibfin-host only takes Jobs while it runs, so `runner add` keeps it running while
-the host is on. It never changes power or sleep settings.
+nibfin-host only takes Jobs while it runs, so `station add` keeps it running while
+the machine is on. It never changes power or sleep settings.
 
 <Tabs syncKey="platform">
   <TabItem label="Windows">
 
-`runner add` sets `[wsl2] vmIdleTimeout=-1` in `%UserProfile%\.wslconfig`,
+`station add` sets `[wsl2] vmIdleTimeout=-1` in `%UserProfile%\.wslconfig`,
 keeping your other settings, and adds the Task Scheduler task
 `Nibfin podman machine`. The task starts the machine at logon and on resume
 from sleep.
 
-When the host's last Runner goes, the task goes with it. The `.wslconfig`
-setting stays, since other WSL users may rely on it.
+When the last station on the machine goes, the task goes with it. The
+`.wslconfig` setting stays, since other WSL users may rely on it.
 
   </TabItem>
   <TabItem label="macOS">
 
-`runner add` adds a LaunchAgent that starts the machine at login.
+`station add` adds a LaunchAgent that starts the machine at login.
 
-When the host's last Runner goes, the LaunchAgent goes with it.
+When the last station on the machine goes, the LaunchAgent goes with it.
 
   </TabItem>
   <TabItem label="Linux">
@@ -111,56 +139,60 @@ When the host's last Runner goes, the LaunchAgent goes with it.
 nibfin-host is a systemd user service, and linger keeps it running after you log
 out and starts it when the host boots.
 
+When the last station on the machine goes, the resource budget slice
+`nibfin.slice` goes with it.
+
   </TabItem>
 </Tabs>
 
-### Removing Runners
+### Removing a provider
 
-[`gh nibfin runner remove <claude|codex> [--count N] [--delete-login]`](../cli/#runner-remove)
-removes N Runners of a provider, all of them without `--count`.
+[`gh nibfin station remove <claude|codex> [--delete-login]`](../cli/#station-remove)
+removes a provider from your station.
 
-- The Runners go at once: your Worker sends no new Job beyond the new number, and
-  Jobs already running finish.
-- When no Runner of any provider is left, the command waits for running Jobs to end,
-  stops nibfin-host and revokes the host's key.
-- `--delete-login` also deletes the provider's login, once no Runner of it remains
-  and no Job of it runs.
+- nibfin-host restarts at once: no new Job of the provider starts, and running Jobs
+  keep running and finish. The station keeps its concurrent jobs for the other
+  providers.
+- With the last provider, the command waits until no Job runs, then stops
+  nibfin-host and revokes the station's key.
+- `--delete-login` also deletes the provider's login, once no Job of it remains.
 
-### Offline Runners
+### Offline stations
 
 [`gh nibfin status`](../cli/#status) shows whether the machine runs, nibfin-host's
-service, its connection to your Worker and its Runners.
+service, its connection to the Nibfin Worker and its Jobs.
 
-While all your hosts are offline, work for you waits in your Worker's queue. The Issue
-gets no `pending` and the work is not moved to someone else. It runs in order when a
-host connects again. See [An offline Runner](../cli/#an-offline-runner).
+While all your stations are offline, work for you waits in the Worker's queue. The
+Issue gets no `pending` and the work is not moved to someone else. It runs in order
+when a station connects again. See
+[An offline station](../cli/#an-offline-station).
 
-A Job whose host goes offline while running it waits for that host. When the host stays
-offline past the limit, 60 minutes unless the repository sets
-[`offlineRequeueMinutes`](#offlinerequeueminutes), your Worker takes the Job back. It
-returns to its place in the queue and goes to another connected host of the same
-member, never to someone else. When the old host reconnects, it is told to stop its
-run. [`gh nibfin status`](../cli/#status) lists every queued and running Job with its
-host and why it waits.
+A Job whose station goes offline while running it waits for that station. When the
+station stays offline past the limit, 60 minutes unless the repository sets
+[`offlineRequeueMinutes`](#offlinerequeueminutes), the Worker takes the Job back. It
+returns to its place in the queue and goes to another connected station of the same
+member, never to someone else. When the old station reconnects, it is told to stop
+its run. [`gh nibfin status`](../cli/#status) lists every queued and running Job with
+its station and why it waits.
 
-### Choosing a Runner's model
+### Choosing a station's model
 
-A Runner and a repository can both name a model. The first of these that is set
+A station and a repository can both name a model. The first of these that is set
 applies:
 
-1. The Runner's own model, `NIBFIN_MODEL`. It applies to every kind of work the Runner
-   does.
-2. The repository's [`models`](#models) entry in `.nibfin.json` for the Runner's
-   provider and that kind of work.
+1. The station's own model for the provider, `NIBFIN_MODEL`. It applies to every
+   kind of work of that provider's Jobs.
+2. The repository's [`models`](#models) entry in `.nibfin.json` for the provider
+   and that kind of work.
 3. Nibfin's default for the provider (Claude: Opus; Codex: the Codex CLI's own default).
 
-On nibfin-host, the provider's `model` in its settings is this `NIBFIN_MODEL` setting,
-and nibfin-host must be restarted after a change. No repository variable chooses the
-model.
+On nibfin-host, the provider's `model` in its settings is this `NIBFIN_MODEL`
+setting, and nibfin-host must be restarted after a change. No repository variable
+chooses the model.
 
-To set the Runner's model, edit nibfin-host's settings on the Linux host or inside the
-`podman machine`. `<user id>` is your GitHub user id, which `gh api user --jq .id`
-prints.
+To set the station's model, edit nibfin-host's settings on the Linux host or inside
+the `podman machine`. `<user id>` is your GitHub user id, which
+`gh api user --jq .id` prints.
 
 <Steps>
 
@@ -174,8 +206,10 @@ prints.
 2. **Add `model` to the provider** and leave everything else as it is:
 
    ```json
+   "slots": 4,
    "providers": {
-     "claude": { "slots": 2, "model": "<model>" }
+     "claude": { "slots": 4, "model": "<model>" },
+     "codex": { "slots": 0 }
    }
    ```
 
@@ -188,18 +222,18 @@ prints.
 
 </Steps>
 
-Remove `model` and restart nibfin-host to let repositories choose again. `runner add`
-and `upgrade` keep the setting.
+Remove `model` and restart nibfin-host to let repositories choose again.
+`station add` and `upgrade` keep the setting.
 
 ## The Claude login and connectors
 
 <Card title="In this section">
 
-What a Claude Runner's Jobs can reach through its claude.ai login, and how to limit those connectors. For anyone running Claude Runners with connectors on claude.ai.
+What a Claude Job on your station can reach through its claude.ai login, and how to limit those connectors. For anyone running Claude with connectors on claude.ai.
 
 </Card>
 
-A Claude Runner's Jobs use the login stored in the `nibfin-home-claude` volume.
+Claude Jobs on a station use the login stored in the `nibfin-home-claude` volume.
 What that login can reach, a Job can reach too.
 
 ### What a Job loads
@@ -333,12 +367,12 @@ documentation.
 ### What keeps or removes these settings
 
 <details>
-<summary>How image updates, `upgrade` and `runner remove` treat these settings</summary>
+<summary>How image updates, `upgrade` and `station remove` treat these settings</summary>
 
 - They live in the login volume, not in the image. Image updates and
   [`gh nibfin upgrade`](../cli/#upgrade) leave them as they are; Nibfin only
   merges `enableAllProjectMcpServers` into the file.
-- [`gh nibfin runner remove claude --delete-login`](../cli/#runner-remove)
+- [`gh nibfin station remove claude --delete-login`](../cli/#station-remove)
   deletes the whole volume, these settings included.
 
 </details>
@@ -350,7 +384,7 @@ in the Job log. It comes from your own settings, not from an organization
 policy, and does not affect the Job.
 :::
 
-## Collaborators' Runners
+## Collaborators
 
 <Card title="In this section">
 
@@ -358,8 +392,9 @@ How team members and organization members run Nibfin on their own machines, and 
 
 </Card>
 
-A collaborator runs Nibfin with their own App, Worker and host. Issues whose first
-Assignee is them then run on their machine.
+A collaborator runs Nibfin on their own station. Issues whose first Assignee is
+them then run on their machine. For an organization, see also
+[Organization](../organization/).
 
 ### Joining
 
@@ -368,61 +403,34 @@ Assignee is them then run on their machine.
 1. **The collaborator gets write access** to the repository, so Issues can be
    assigned to them.
 
-2. **They set up Nibfin for themselves,** with their own GitHub and Cloudflare
-   accounts and on their own machine:
+2. **An admin of the repository installs the Nibfin App** on it, once, with
+   [`gh nibfin setup`](../cli/#setup) or the install link that `init` prints with
+   `app_not_installed`.
+
+3. **The collaborator adds their station and registers the repository:**
 
    ```sh
-   gh nibfin setup
-   gh nibfin runner add claude
-   ```
-
-3. **They register the repository with their own Worker:**
-
-   ```sh
+   gh nibfin station add claude
    gh nibfin init -R OWNER/REPO
    ```
 
-   Without admin rights on the repository, `init` changes none of its settings. It
-   prints the install link of the collaborator's App.
-
-4. **An admin opens that link and installs the App** on the repository. Installing it
-   is the approval. For an organization's repository, an organization owner may have
-   to do it, because the App asks to read the repository's administration settings
-   ([GitHub's rule](https://docs.github.com/en/apps/using-github-apps/installing-a-github-app-from-a-third-party)).
+   Without admin rights on the repository, `init` changes none of its settings; it
+   only registers.
 
 </Steps>
 
-- The collaborator's App can write only to repositories where it is installed.
-- Neither side gets the other's credentials.
-- Job records and logs stay with the collaborator, on their Worker and host.
+- Each person uses their own station and their own provider login.
+- [`gh nibfin status`](../cli/#status) lists, for an ordinary member, only the Jobs
+  of repositories they registered. An admin of the installation sees all.
 
 ### Withdrawing access
 
-An admin uninstalls the collaborator's App from the repository to withdraw the
-approval. The collaborator's own `gh nibfin runner remove` affects only their host.
-
-### An organization's Runners
-
-An organization can have its own App and Worker, which its members share. An admin sets
-them up once with `gh nibfin setup --org ORG`; see [Organization](../organization/).
-
-An active member then registers their own host with the organization's Worker:
-
-```sh
-gh nibfin runner add claude --org ORG --worker URL
-```
-
-- The admin gives the member the Worker's URL, which `setup` shows. It is needed only
-  the first time: the host keeps it. The admin who ran `setup --org` can leave
-  `--worker` out.
-- Members need no Cloudflare account. Their `gh` login needs the `read:org` scope:
-  `gh auth refresh -s read:org`.
-- A nibfin-host's Runners work for one Worker. To move Runners from your own Worker
-  to the organization's, remove them first. Other Workers can still connect to the
-  host [for verification only](#hosting).
+Removing the repository from the App's installation withdraws it for everyone: all
+registrations of it and its queued Jobs are removed. A person's own
+[`gh nibfin station remove`](../cli/#station-remove) affects only their station.
 
 :::caution[Only for teams that trust each other]
-A collaborator's host runs the repository's code and uses the collaborator's own
+A collaborator's station runs the repository's code and uses the collaborator's own
 provider CLI login. Work this way only within a team whose members trust each other
 with that.
 :::
@@ -436,25 +444,25 @@ Windows user folder. gh nibfin does not change that setting.
 
 <Card title="In this section">
 
-How a Worker's owner lets a hosting operator run verification work on the operator's host, how the operator connects it, and what that host sees. For both sides of a hosting arrangement.
+How an installation's admin lets a hosting operator run verification work on the operator's station, how the operator connects it, and what that station sees. For both sides of a hosting arrangement.
 
 </Card>
 
-A nibfin-host can connect to several Workers. A Worker's owner can use this to have a
-hosting operator run the Worker's verification work, the [`verify`](#verify) stages
-declared with `run`, on the operator's host. For now such a connection runs
-verification jobs only, never agent Jobs.
+A station can serve several installations. An installation's admin can use this to
+have a hosting operator run the installation's verification work, the
+[`verify`](#verify) stages declared with `run`, on the operator's station. Such a
+connection runs verification jobs only, never agent Jobs.
 
-### For the Worker's owner
+### For the installation's admin
 
-Only the personal account that owns the Worker, or an active admin of the
-organization that owns it, runs these commands. For an organization's Worker, add
-`--org ORG`.
+The admin is the account of a personal installation, or an active admin of the
+organization. Only an admin runs these commands. For an organization's
+installation, add `--org ORG`.
 
 <Steps>
 
 1. **Create a registration code** with
-   [`gh nibfin host code [--org ORG]`](../cli/#host-code). The code works once,
+   [`gh nibfin station code [--org ORG]`](../cli/#station-code). The code works once,
    within one hour, and is shown only once.
 
 2. **Give the operator the code** and the operator's command line, which the same
@@ -462,48 +470,49 @@ organization that owns it, runs these commands. For an organization's Worker, ad
 
 </Steps>
 
-- [`gh nibfin host list [--org ORG]`](../cli/#host-list) shows every host
-  registered to the Worker: its `<user id>:<name>`, the login that registered it or
-  created its code, whether it registered by `code` or by `gh` login, whether it is
-  online and when it was created.
-- [`gh nibfin host revoke <user id>:<name> [--org ORG]`](../cli/#host-revoke)
-  revokes a host. Its key stops working, and its unfinished jobs are queued again.
+- [`gh nibfin station list [--org ORG]`](../cli/#station-list) shows every station
+  registered in the installation: its `<user id>:<name>`, the login that registered
+  it or created its code, whether it registered by `code` or by `gh` login, whether
+  it is online and when it was created.
+- [`gh nibfin station revoke <user id>:<name> [--org ORG]`](../cli/#station-revoke)
+  revokes a station. Its key stops working, and its unfinished jobs are queued again.
 - The [Dashboard](#dashboard) offers the same commands on the Worker's card.
 
-:::caution[What the operator's host sees]
-The operator's host reads your repository's code at the commit being verified, runs
-your `run` command and holds its log. Give a code only to an operator you would let
-read that code.
+:::caution[What the operator's station sees]
+The operator's station reads your repository's code at the commit being verified,
+runs your `run` command and holds its log. Give a code only to an operator you would
+let read that code.
 
 - The verification container gets no GitHub token and mounts no login.
-- Each connected Worker's jobs, logs and tool cache are kept apart from the others'.
+- Each connected installation's jobs, logs and tool cache are kept apart from the
+  others'.
 - Your deployment credentials stay in GitHub, because `deploy` accepts only
   `workflow`.
 :::
 
 ### For the hosting operator
 
-Your nibfin-host needs [Runners](#adding-runners) of its own first. Then connect it
-to the owner's Worker with the code, or use **Host another Worker…** in the
-[Dashboard](#dashboard):
+Connect your station with the code, shown as `<installation id>.<code>`.
+`station add` first makes sure the provider is on your station, installing the
+station when there is none:
 
 ```sh wrap
-gh nibfin runner add --worker URL --code CODE
+gh nibfin station add claude --code CODE
 ```
 
-- Your own Worker, providers and other connections are kept, and your `gh` token is
-  never sent to the owner's Worker.
-- The connection runs only verification jobs for now, in this host's
-  [verification slots](#verification-slots). With 0 slots it gets no work.
-- The connection shares those slots with your own verification work, in the order
-  jobs arrive.
-- Removing the host's last Runner stops the hosting connections too. Their settings
-  are kept, and a later `runner add` resumes them.
-- When a code has registered the host but the host's key is lost, the code is spent.
-  The owner revokes that host and creates a new code. A revoked host also needs a
+The [Dashboard](#dashboard) offers the same with **Host an installation…**.
+
+- Your own connections and settings are kept, and your `gh` token is never sent to
+  the Nibfin Worker.
+- The connection runs only verification jobs, within your station's
+  [verification jobs](#verification-jobs). With 0 it gets no work.
+- The connection shares them with your own verification work, in the order jobs
+  arrive.
+- Removing your station's last provider removes hosting connections too. Only a new
+  code renews them.
+- When a code has registered the station but its key is lost, the code is spent. The
+  admin revokes that station and creates a new code. A revoked station also needs a
   new code.
-- A Worker or nibfin-host image from before hosting needs
-  [`gh nibfin upgrade`](../cli/#upgrade).
 
 ## Working with several people
 
@@ -513,16 +522,16 @@ Who runs an Issue, and the consent step before work for someone else starts. For
 
 </Card>
 
-Assign an Issue to one person. Nibfin runs it on that person's hosts.
+Assign an Issue to one person. Nibfin runs it on that person's stations.
 
 ### Who gets the Job
 
-- Only the **first Assignee** GitHub returns counts. Other Assignees' Workers do
+- Only the **first Assignee** GitHub returns counts. Other Assignees' stations do
   nothing.
-- If the first Assignee has not registered the repository with their Worker, it is an
-  ordinary assignment: Nibfin does nothing and leaves no comment.
-- If all their hosts are offline, the work waits in their Worker's queue. It is never
-  moved to someone else.
+- If the first Assignee has not registered the repository, it is an ordinary
+  assignment: Nibfin does nothing and leaves no comment.
+- If all their stations are offline, the work waits in the Nibfin Worker's queue for
+  them. It is never moved to someone else.
 - Changing the Assignee does not stop queued or running work. The next dispatch uses
   the new first Assignee.
 - An Issue has one Job at a time, so it never has two Writers at once.
@@ -598,7 +607,7 @@ the base branch requires approving reviews:
 - The reviewer can review by hand, or first with their own agent on their own
   machine. Either way the approval is their own GitHub account.
 
-Nibfin's pull requests are opened by your Nibfin App's bot, `<slug>[bot]`. GitHub does
+Nibfin's pull requests are opened by the Nibfin App's bot, `<slug>[bot]`. GitHub does
 not let
 [authors approve their own pull requests](https://docs.github.com/en/pull-requests/how-tos/review-pull-requests/approving-a-pull-request-with-required-reviews),
 but the bot is the author, so you can approve them yourself, also when you are the only
@@ -618,8 +627,8 @@ first page that opens that URL gets the only session, with the same access as
 your `gh` login, so keep the URL private and restart the command for a new
 one.
 
-It has three views. It opens on **Runners** while this host has no Runner yet, with a
-guide to `setup`, `runner add` and `init`, and on **Person** otherwise.
+It has three views. It opens on **Station** while this machine has no station yet,
+with a guide to `setup`, `station add` and `init`, and on **Person** otherwise.
 
 ### Person
 
@@ -634,27 +643,30 @@ view updates live.
 ![The Repositories view of a repository: registered with the Nibfin Worker, health lights for Nibfin runs, image and Worker connection, and the Issue dependency graph.](../../assets/dashboard/repo.png)
 
 Pick one of your registered repositories, or enter `OWNER/REPO`. It shows whether the
-repository is registered with your Worker, `init`, a graph of the open Issues and what
+repository is registered with the Nibfin Worker, `init`, a graph of the open Issues and what
 blocks them, and three lights:
 
 - **Nibfin runs:** whether the repository's last Job succeeded.
 - **Image:** whether nibfin-host uses the latest image.
-- **Worker connection:** whether nibfin-host is connected to your Worker.
+- **Worker connection:** whether nibfin-host is connected to the Nibfin Worker.
 
-### Runners
+### Station
 
-![The Runners view: the podman machine with its free memory, nibfin-host and its Worker connection, then each provider's login and Runners, busy or idle.](../../assets/dashboard/runner.png)
+![The Station view: the podman machine with its free memory, nibfin-host and its Worker connection, then each provider's login and concurrent jobs, busy or idle.](../../assets/dashboard/station.png)
 
 The podman machine and its free memory, nibfin-host, then each provider's login and
-Runners: busy with which Issue, idle or offline. **Open log** shows the log of a Job on
-this host. Below are your Worker's queue and the busy periods of the last 24 hours. The
-queue lists every queued and running Job with its repository, stage, host and why it
-waits, and warns about a setting your Worker cannot use. From here you run `setup`, add and remove Runners, log in and `upgrade`.
+the station's concurrent jobs: busy with which Issue, idle or offline. **Open log**
+shows the log of a Job on this machine. Below are the Worker's queue and the busy
+periods of the last 24 hours. The queue lists every queued and running Job with its
+repository, stage, station and why it waits, and warns about a setting the Worker
+cannot use. From here you run `setup`, add and remove providers, log in and
+`upgrade`.
 
-A **Verification slots** card shows how many of this host's
-[verification slots](#verification-slots) are busy, apart from the Runners. For
-[hosting](#hosting), the Worker's card has **Registration code…**, **Hosts…** and
-**Revoke host…**, and an installed nibfin-host has **Host another Worker…**.
+A **Verification jobs** card shows how many of this station's
+[verification jobs](#verification-jobs) are busy, apart from the concurrent jobs.
+For [hosting](#hosting), the Worker's card has **Registration code…**,
+**Stations…** and **Revoke station…**, and the station's card has **Host an installation…**
+for a hosting operator's code.
 
 ### Operations
 
@@ -668,13 +680,13 @@ at once.
 
 <Card title="In this section">
 
-The optional file that sets a repository's tool versions, role skill changes, the models of each kind of work, how long a Job waits for an offline host, the delivery mode and the verification line, and the paths Nibfin's agents never change. For repositories that need specific tool versions, role skill changes, models, another offline limit, verification after merges or the traditional delivery mode.
+The optional file that sets a repository's tool versions, role skill changes, the models of each kind of work, how long a Job waits for an offline station, the delivery mode and the verification line, and the paths Nibfin's agents never change. For repositories that need specific tool versions, role skill changes, models, another offline limit, verification after merges or the traditional delivery mode.
 
 </Card>
 
 An optional `.nibfin.json` at a repository's root describes the environment of
 that repository's Jobs, the models of each kind of work, how long a Job waits for
-an offline host, and the repository's [delivery mode](#waitforci) and
+an offline station, and the repository's [delivery mode](#waitforci) and
 [verification line](#verify). It cannot choose who works on an Issue, the provider
 or credentials, and it is no source of workflows or scripts, except the workflows
 and commands that [`verify`](#verify) declares. Without the file the defaults
@@ -731,37 +743,37 @@ Chooses the model for each kind of work, separately for the providers `claude` a
 
 - Every provider and every key is optional. An unknown provider or key makes the
   file invalid.
-- Only the entries of the Runner's provider are used. They do not choose the
-  provider or the Runner.
-- The Runner's `NIBFIN_MODEL` goes before the entry here, and without either,
+- Only the entries of the provider that runs the Job are used. They do not choose
+  the provider or the station.
+- The station's `NIBFIN_MODEL` goes before the entry here, and without either,
   Nibfin's default for the provider applies. See
-  [Choosing a Runner's model](#choosing-a-runners-model).
+  [Choosing a station's model](#choosing-a-stations-model).
 - A name goes to the provider's CLI unchanged; Nibfin keeps no list of models. The
-  Runner owner's plan must offer the model. A name the CLI rejects fails the run,
+  station owner's plan must offer the model. A name the CLI rejects fails the run,
   and no other model is tried.
 - The file takes effect from the default branch, so a pull request that changes it
   does not change the models of its own Jobs.
 - A Nibfin image from before this setting rejects `models` as an unknown key. Run
-  `gh nibfin upgrade` before you add it; everyone whose Runners work on the
+  `gh nibfin upgrade` before you add it; everyone whose stations work on the
   repository does the same.
 
 ### `offlineRequeueMinutes`
 
-How long a host may stay offline before your Worker takes back a Job of this
-repository that it was running. See [Offline Runners](#offline-runners) for what
+How long a station may stay offline before the Nibfin Worker takes back a Job of
+this repository that it was running. See [Offline stations](#offline-stations) for what
 happens to the Job.
 
-- It is a whole number of minutes, 1 or more, and 60 by default. Your Worker reads it
+- It is a whole number of minutes, 1 or more, and 60 by default. The Worker reads it
   from the default branch.
 - An invalid value, or a file that cannot be used, means 60 minutes, and
   [`gh nibfin status`](../cli/#status) and the Dashboard show what to correct. An
   invalid value alone stops no Job.
-- The limit is checked when your Worker handles another event, so taking a Job back
+- The limit is checked when the Worker handles another event, so taking a Job back
   can take longer.
-- With a value below 60 minutes, another host can get the Job while the old host
+- With a value below 60 minutes, another station can get the Job while the old station
   still holds a valid token.
 - A Nibfin image from before this setting rejects it as an unknown key. Everyone
-  whose hosts work on the repository runs `gh nibfin upgrade` before you add it.
+  whose stations work on the repository runs `gh nibfin upgrade` before you add it.
 
 ### `verify`
 
@@ -772,9 +784,15 @@ value takes one of two forms:
 - `{ "workflow": "<file>" }`: Nibfin starts that workflow of your repository through
   `workflow_dispatch` and waits for its result. It runs on GitHub's runners, as the
   workflow's own `runs-on` says.
-- `{ "run": "<command>" }`: the command runs on your nibfin-host in a verification
-  slot, with the [`tools`](#tools) versions. See
-  [Verification slots](#verification-slots) for which hosts can run it.
+- `{ "run": "<command>" }`: the command runs on a station in a
+  [verification job](#verification-jobs), with the [`tools`](#tools) versions.
+
+`workflow` is the default and recommended form for `test` and `e2e`, as the first
+example below shows. Use `run` only when you want those stages on your own
+stations' verification jobs. A `run` stage goes only to a station with a free
+verification job of a user who registered that repository, or to a
+[hosting operator's](#hosting) station registered with the installation admin's
+code.
 
 `deploy` is your production deployment and accepts only `workflow`, so the deployment
 credentials stay in GitHub.
@@ -820,7 +838,7 @@ and there is no verification line.
 
 [`gh nibfin init`](../cli/#init) adds required status checks only in this mode; see
 [Default branch protection](#default-branch-protection). Run `gh nibfin upgrade`
-before you change the mode; everyone whose Runners work on the repository does the
+before you change the mode; everyone whose stations work on the repository does the
 same.
 
 ### Protected paths

@@ -80,7 +80,7 @@ describe('architecture', () => {
 
   it('draws what the commands set up', () => {
     expect(edge('cli', 'app')?.label).toMatch(/^setup/)
-    expect(edge('cli', 'worker')?.label).toMatch(/^setup/)
+    expect(edge('cli', 'worker')?.label).toMatch(/register/)
     expect(edge('cli', 'nibfin-host')?.label).toMatch(/^station add/)
     expect(edge('machine', 'nibfin-host')).toBeDefined()
     expect(node('dashboard')?.detail).toMatch(/gh nibfin dashboard/)

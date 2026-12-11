@@ -1,6 +1,6 @@
 ---
 title: Nibfin
-description: Nibfin takes a GitHub Issue from scope to a merged, delivered change with AI agents on your own Runners.
+description: Nibfin takes a GitHub Issue from scope to a merged, delivered change with AI agents on your own stations.
 tableOfContents: false
 hero:
   title: Issues in, delivered changes out
@@ -39,7 +39,7 @@ Each point below quotes that article, then says what Nibfin does.
 **Nibfin:** state is what really happened on GitHub: labels, branches, pull requests
 and the result of each run. An Issue is `delivered` after a lawful merge that meets the
 repository's delivery mode: the merge itself by default, or a passing CD in
-[traditional mode](how-it-works/#traditional-mode). A failed Job adds `pending`.
+[traditional mode](how-it-works/#traditional-mode). A Job that needs a person adds `pending`.
 
 </Card>
 
@@ -49,9 +49,10 @@ repository's delivery mode: the merge itself by default, or a passing CD in
 >
 > — Tejas Kumar, [the article](https://tej.as/blog/ai-software-factories-were-a-mistake)
 
-**Nibfin:** agents work only in the [Runner slots](setup/#runners) you add, one Job
-each, and an Issue waits while its native `Blocked by` Issues are open. Both bound how
-much is in progress at once.
+**Nibfin:** agents work only within the concurrent jobs of the
+[stations](setup/#stations) you add, and an Issue waits while its native `Blocked by`
+Issues are open. A station is installed on your own computer or any machine you
+manage, and runs the work. Both bound how much is in progress at once.
 
 </Card>
 
@@ -63,7 +64,8 @@ much is in progress at once.
 
 **Nibfin:** the question stays on the Issue. [`pending`](how-it-works/#pending-and-pause)
 comes with a comment giving the background and, where a decision is needed, numbered
-options to choose from.
+options to choose from. Many `pending` usually point to parts of the Proposal that
+need more detail, not to an unstable pipeline.
 
 </Card>
 
@@ -76,7 +78,9 @@ options to choose from.
 **Nibfin:** verification is [independent](how-it-works/#the-stages) and follows only
 the specification. A separate validator checks each implementation plan, a fresh
 Acceptor checks the change before the pull request opens, and the review judges it
-against the Issue and that plan.
+against the Issue and that plan. Full verification
+[runs after the merge](how-it-works/#why-verify-after-the-merge), because it cannot
+keep up otherwise, and a failure comes back as an Issue that the same pipeline fixes.
 
 </Card>
 
@@ -106,19 +110,18 @@ repository. Every decision it makes reads Issues, labels, branches, pull request
 and checks from GitHub, and every result is written back there. The delivery state
 lives only in Git and GitHub.
 
-**Your Nibfin App and Nibfin Worker** connect GitHub to your machines. GitHub sends
-events to your account's own GitHub App, and the Worker in your own Cloudflare account
-hands the work to **nibfin-host** on your machine. The Worker holds only the queue,
-recent Job records and which repositories and hosts are registered.
+**The Nibfin App and Nibfin Worker** connect GitHub to your machines. The Nibfin
+owner runs both: you install the shared App, GitHub sends it the events of your
+repositories, and the Worker hands the work to **nibfin-host** on your machine, your
+station. The Worker keeps only what the [Privacy policy](privacy/) lists.
 
 **gh nibfin** is the operator's side: a GitHub CLI extension and a local Dashboard.
-It sets up your App and Worker, adds the Runners where the agents work, logs their
-provider CLI in, registers repositories with `init`, and shows where each Issue
-stands.
+It installs the App, adds your station, logs its provider CLI in, registers
+repositories with `init`, and shows where each Issue stands.
 
 ## From Issue to merge
 
-An Issue with the `scope` label runs on its first Assignee's Runners, so assign it to
+An Issue with the `scope` label runs on its first Assignee's stations, so assign it to
 one person. Each stage hands over through GitHub, and a person can stop it at any
 point. By default the Issue is delivered when its pull request merges, and any
 [verification you declare](how-it-works/#the-verification-line) runs after the merge.
