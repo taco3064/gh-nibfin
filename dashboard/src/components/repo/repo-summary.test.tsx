@@ -68,7 +68,6 @@ describe('RepoPicker', () => {
     expect(html).toContain('>private<')
     expect(html).toContain('>admin<')
     expect(html).toContain('data-slot="manual-entry"')
-  })
     // No form: a sandboxed frame without allow-forms blocks submission.
     const entry = html.slice(html.indexOf('data-slot="manual-entry"'))
     expect(entry).not.toContain('<form')
