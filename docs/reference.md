@@ -205,6 +205,7 @@ uses these (Proposal R5.21, R14.3, R14.14, R14.15):
   need not parse the message.
 - `station add --no-prompt` stops with `auth_unavailable` or `login_needed`
   instead of prompting; see [Station](#station).
+- On a Linux host the [MCP command relay](#commands-from-mcp-linux) runs the commands MCP relays through these, as a plan and with `--yes` only for an apply, never prompting.
 
 ## Init
 
@@ -366,6 +367,8 @@ Nibfin App asks for that the installation has not accepted, with the link where
 its admin accepts them. It uses only the stored token and asks for no
 authorization; without one, a note says to run `gh nibfin setup`.
 
+On a Linux host `upgrade` also installs or aligns the [MCP command relay](#commands-from-mcp-linux); a missing or outdated relay changes `commands/runner.json`, which restarts nibfin-host once no job runs, and an aligned one changes nothing.
+
 A plan with nothing to apply writes nothing. The read-back checks the image and
 nibfin-host's settings, unit, service and running image.
 
@@ -380,6 +383,8 @@ changes nothing unless an option is given. `station add`, `station remove` and
 `login` act only on your station and the Nibfin Worker. `station add`,
 `station remove`, `station code`, `station list` and `station revoke` replace
 the commands of earlier releases, which are unknown commands now.
+
+On a Linux host `station add` also installs the [MCP command relay](#commands-from-mcp-linux), which runs the commands MCP starts, and `station remove` of the last provider removes it.
 
 `--verification-jobs N` sets how many verification jobs the station runs at
 once. Verification jobs run verification work apart from the concurrent jobs and
@@ -578,6 +583,84 @@ missing (a rerun changes nothing already set), and read back:
 
 Linux needs none of this: nibfin-host is a systemd user service with linger.
 Power and sleep settings are never changed.
+
+### Commands from MCP (Linux)
+
+MCP can start four commands for your station (Proposal R14.15): upgrade, set the
+concurrent jobs, remove a provider and serve another installation. nibfin-host
+runs in a container and cannot run `gh nibfin`, so on a Linux host `station add`
+and `upgrade` install the MCP command relay, which runs them for you. Nothing is
+installed on Windows or macOS, where the MCP tools keep answering with the
+command to run.
+
+The relay is, per station (`K` is the station's key, `<user id>` with `-<profile>`
+for a test profile):
+
+- the systemd user path unit `nibfin-relay-K.path` in
+  `~/.config/systemd/user` (`XDG_CONFIG_HOME` when set). It watches
+  `NIBFIN_HOST_DIR/commands` with inotify (`PathChanged=`), so nothing polls and
+  no timer runs;
+- the user service `nibfin-relay-K.service` the path unit starts, and that also
+  starts when your user manager starts, which runs a request left from before a
+  reboot. It has no `Restart=` and no start rate limit, as each result it writes
+  triggers the path unit once more; a run with nothing to do writes nothing;
+- its own copy of `gh-nibfin`, `~/.local/share/nibfin/relay/gh-nibfin-K` (mode
+  0700, outside `NIBFIN_HOST_DIR`, so nibfin-host cannot change what runs), which
+  `gh extension upgrade` can replace safely while the relay runs;
+- `NIBFIN_HOST_DIR/commands/runner.json`, `{"version": "<gh-nibfin version>"}`
+  (`development` in a build from source). nibfin-host reads it only when it
+  starts, so a `station add` or `upgrade` that changes it restarts nibfin-host
+  (`upgrade` once no job runs).
+
+The service gets `GH_PATH`, the absolute path of gh at install time, and `PATH`,
+`XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `GH_CONFIG_DIR` and `NIBFIN_PROFILE` when your
+shell has them. No other variable and no token is copied. A value a unit file
+cannot hold is left out, or, for a path, the relay is not installed and the plan
+says why. The plan item is `relay` (`install MCP command relay`); an up-to-date
+`upgrade` on a station without the relay, or with a different one, installs it
+and restarts nibfin-host once idle, and with the relay in place it changes
+nothing. The service is never restarted by the install, since it may be what runs
+the `station add` or `upgrade`.
+
+For each request `<id>.json` without a `<id>.result.json`, oldest first, the
+relay first checks that gh's current account is the station's owner (R5.22; it
+never switches the account), then runs one fixed command line without a shell,
+each with `--json` and as a plan, and with `--yes` only for `apply`:
+
+| Command | Plan | Apply |
+| --- | --- | --- |
+| upgrade | `gh extension upgrade nibfin --dry-run`, then `gh nibfin upgrade` | `gh extension upgrade nibfin`, then `gh nibfin upgrade --yes` |
+| jobs (1 to 64 or `auto`) | `gh nibfin station add <provider> --jobs <N\|auto> --no-prompt` | the same with `--yes` |
+| remove a provider (`claude` or `codex`) | `gh nibfin station remove <provider>` | the same with `--yes` |
+| serve an installation | `gh nibfin station add <provider> --no-prompt`, which must plan the installation's registration | that plan, then the same with `--yes` |
+
+`<provider>` is the station's first `claude` or `codex` provider; the count of
+jobs belongs to the station, so one run sets it. No command takes an installation
+id: `station add` serves the installations where you registered a repository
+with `gh nibfin init`. When the installation is not among them the result is
+`refused` with `installation_not_served` and nothing is applied. The upgrade
+preview is the current version's; after the extension upgrade the new version
+plans again.
+
+The relay never prompts, never reads stdin and never starts a device code or a
+login. It writes `<id>.result.json` (at most 64 KiB, through a temporary file and
+a rename, never holding a credential; `.<id>.result.json.tmp` is not a result)
+and never deletes or changes `<id>.json`; nibfin-host posts the result and
+deletes both files. A result has `state`, and optionally `command`, `output` (the
+`--json` output; `upgrade` has `{"extension", "upgrade"}`), `code` and `message`:
+
+| `state` | When |
+| --- | --- |
+| `done` | The command ran. Also a plan's preview (`confirmation_required`), and a `remove_provider` whose provider is already gone (`code` `no_stations` with its message, as after a rerun of a removal that was applied). |
+| `auth_needed` | The Nibfin App authorization is needed (`auth_unavailable`), or gh has no login that GitHub accepts (a missing token or a 401), with `command` `gh nibfin setup` or `gh auth login`. |
+| `login_needed` | A provider login is needed (`login_needed`), with `command` set to the `gh nibfin station add …` line to run in your own terminal. |
+| `refused` | Nothing ran: `not_station_owner` (another gh account), `invalid_argument` (an unknown command or value, a provider other than `claude` or `codex`, an id that is not the file's, a file over 64 KiB), `expired` (a request older than 24 hours, as long as the Nibfin Worker keeps a command), `installation_not_served`, or `no_stations` (no `claude` or `codex` provider). |
+| `failed` | The command ended with another `code`, with `message`, `command` when you must run something yourself (such as linger) and `output`. Also `github_api_failed` or `cancelled` when GitHub failed while the account was checked (nothing ran; issue the command again), `extension_upgrade_failed` (with the end of gh's output; `gh nibfin upgrade` does not run) and `relay_failed` (no JSON object). |
+
+When the last provider is removed, by any route, `station remove` also removes the
+relay's units, its copy of `gh-nibfin` and `runner.json`, without stopping the
+relay's service, which may be running that removal and finishes writing its
+result. A rerun after an interruption removes what is left.
 
 ## Hosting
 
