@@ -43,8 +43,10 @@ for CI and CD. The swimlane shows who acts at each step.
    clean review merges it with a method the repository allows. GitHub still enforces
    the rules the repository sets itself, such as required checks and approvals.
 5. **Delivered at merge.** The merge completes the delivery. Nibfin writes the marked
-   `delivered` comment with the pull requests and their merge commits, adds
-   `delivered`, closes the Issue and wakes the Issues it blocked at once.
+   `delivered` comment with each merged pull request's title, merge commit, files
+   changed and lines added and removed, followed by the Issue's
+   [token usage](#token-usage) summary. It then adds `delivered`, closes the Issue and
+   wakes the Issues it blocked at once.
 
 </details>
 
@@ -109,8 +111,9 @@ repository's owner when there is none, and Scope corrects it in the same way.
 With [`"waitForCi": true`](../setup/#waitforci), Nibfin waits for the pull request's
 CI before the review and sends CI failures back to Deliver. After the merge it waits
 for CD, fixes a CD failure on a new branch in a new pull request, and delivers and
-closes the Issue only when CD passes. Its `delivered` comment also lists the CI and CD
-results and the number of fixes. There is no verification line. See
+closes the Issue only when CD passes. Its `delivered` comment also lists the CI of each
+merged head, the CD results and the number of fixes and reviews, before the token usage
+summary. There is no verification line. See
 [Default branch protection](../setup/#default-branch-protection) for the required
 checks `init` adds in this mode.
 
@@ -143,6 +146,38 @@ row, marked Nothing runs, A stage runs or Delivered. The CI and CD rows apply on
 - **Consent.** When the first Assignee does not own the Issue's repository, Nibfin
   adds `pause` before the first stage and asks them in a comment. Removing `pause` is
   the go-ahead.
+
+## Token usage
+
+Nibfin keeps one token-usage comment on each Issue it works on. The first agent run
+creates it, and every later run updates it in place, including a failed run, a
+usage-limit stop and a retry in the same session. Review runs on a pull request count on
+that pull request's Issue.
+
+- **The table.** The comment's **Token usage** table has one row for each stage that
+  ran (Scope, Shape, Deliver, Review, Repair) and a **Total** row.
+- **Columns.** **Stage**, **Runs**, **Uncached input**, **Cache read**, **Cache write**,
+  **Output**, **Retry uncached input**, **Retry cache read**, **Retry cache write**,
+  **Retry output** and **Provider and model**, which lists every provider and model the
+  stage used.
+- **Retries.** A retry is every run of a role on the Issue after its first, counted for
+  each role within a stage: fix rounds, reruns after a failure or `pending`, a retry in
+  the same session, and a Job sent again or taken back. For example, Deliver's Writer
+  and Acceptor each have their own first run. Retries are part of the totals.
+- **Missing counts.** A count the provider does not report shows `—`, for example
+  Codex's cache write when Codex does not report it.
+- **Incomplete runs.** A stage is marked `(incomplete)` when a run ended without a
+  final report: only what the provider CLI had reported is counted. A run lost with its
+  whole Job is not counted.
+- **Not a bill.** The numbers are the provider CLI's own token counts, not a bill or a
+  price. Nibfin shows no money amount.
+- **Closing comments.** The `delivered` comment lists what was delivered and ends with
+  this summary. A request that Scope closes, whether its Issues were published or the
+  work was already done, gets the summary too.
+- **Visibility.** On a public repository these comments are public like any other Nibfin
+  comment. They hold token counts, providers and models, and no credentials.
+- **A failed write.** If the usage comment cannot be written, Nibfin only logs it. The
+  stage does not fail and no `pending` is added.
 
 ## Architecture
 
