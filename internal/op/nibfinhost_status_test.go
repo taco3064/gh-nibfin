@@ -16,7 +16,7 @@ import (
 const (
 	jobA     = "0b8e6c1e-4c1a-4f6e-9a39-2f1b6f0c9d11"
 	jobB     = "1c9f7d2f-5d2b-4a7f-8b4a-3a2c7a1dae22"
-	twoSlots = `{"worker":"` + nfWorker + `","user":42,"name":"box","image":"` + nfImage + `","providers":{"claude":{"slots":2}}}`
+	twoSlots = `{"worker":"` + nfWorker + `","installation":10,"user":42,"name":"box","image":"` + nfImage + `","providers":{"claude":{"slots":2}}}`
 	// busyStatus is status.json with one running job, one held job and one
 	// whose id is not a UUID.
 	busyStatus = `{"name":"box","user":42,"worker":{"state":"connected","since":"2026-12-01T10:00:00.000Z"},
@@ -31,6 +31,7 @@ const (
 
 func TestProbeNibfinHostPresent(t *testing.T) {
 	n := newNFFake(t, &fakeHost{volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true}})
+	useSide(t)
 	n.installed(t, twoSlots, nfImage)
 	n.put(filepath.Join(n.stub, "status"), busyStatus)
 
@@ -66,9 +67,9 @@ func TestProbeNibfinHostPresent(t *testing.T) {
 		}
 	}
 
-	key, err := p.Key(context.Background())
-	if key != "hk-1" || err != nil {
-		t.Errorf("key = %q, %v", key, err)
+	keys, err := p.Keys(context.Background())
+	if err != nil || len(keys) != 1 || keys[0] != (ConnectionKey{Installation: nfInst, Kind: runners.KindOwn, Key: "hk-1"}) {
+		t.Errorf("keys = %+v, %v", keys, err)
 	}
 }
 
@@ -87,7 +88,7 @@ func TestProbeNibfinHostAbsent(t *testing.T) {
 	if Code(rep.Providers[0].Error) != CodeImageUnresolved || !strings.Contains(rep.Providers[0].Error.Error(), "runner add") {
 		t.Errorf("providers = %+v", rep.Providers)
 	}
-	if _, err := p.Key(context.Background()); Code(err) != CodeWorkerMissing {
+	if _, err := p.Keys(context.Background()); Code(err) != CodeWorkerMissing {
 		t.Errorf("key err = %v", err)
 	}
 	if err := FollowNibfinHost(context.Background(), nfUser, func(NibfinHostReport) { t.Error("sent") }); Code(err) != CodeNotFound {

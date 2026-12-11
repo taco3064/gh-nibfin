@@ -10,15 +10,15 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/taco3064/gh-nibfin/internal/appauth"
 	"github.com/taco3064/gh-nibfin/internal/nibfinapp"
 	"github.com/taco3064/gh-nibfin/internal/op"
 )
 
-// This file is hosting (Proposal R5.97, R5.99): the Worker's owner creates a
-// one-time host registration code, lists the hosts registered to the Worker
-// and revokes one (nibfin-core src/worker/README.md). The CLI and the
-// Dashboard call the same operations. They do not work with the shared Worker
-// yet, so each stops in Plan before any write.
+// This file is hosting (Proposal R5.97, R5.99): an installation's admin
+// creates a one-time host registration code, lists the hosts registered in
+// the installation and revokes one (nibfin-core src/worker/README.md). The
+// CLI and the Dashboard call the same operations.
 
 // hostNamePattern is the host name the Worker accepts.
 var hostNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
@@ -66,15 +66,6 @@ func plainWord(s string) bool {
 	return s != "" && !strings.ContainsFunc(s, func(c rune) bool { return unicode.IsSpace(c) || !unicode.IsPrint(c) })
 }
 
-// unsupported explains a Worker too old to have the registration code
-// endpoints, which answers them as unknown routes; any other error stays.
-func unsupported(err error) error {
-	if f := nibfinapp.FailureOf(err); f != nil && (f.Status == http.StatusNotFound || f.Status == http.StatusMethodNotAllowed) {
-		return op.Errorf(op.CodeWorkerError, "%w; this Worker does not support registration codes yet: run gh nibfin upgrade", err)
-	}
-	return err
-}
-
 // maxRegistrationCode bounds the registration code the Worker may return.
 const maxRegistrationCode = 256
 
@@ -86,7 +77,7 @@ func (w ownerWorker) createCode(ctx context.Context) (code, expiresAt string, er
 		ExpiresAt string `json:"expires_at"`
 	}
 	if err := w.call(ctx, http.MethodPost, "/hosts/codes", &r); err != nil {
-		return "", "", unsupported(err)
+		return "", "", err
 	}
 	if _, err := time.Parse(time.RFC3339, r.ExpiresAt); err != nil || !plainWord(r.Code) || len(r.Code) > maxRegistrationCode {
 		return "", "", op.Errorf(op.CodeWorkerError, "Nibfin Worker %s/hosts/codes returned no usable code and expiry", w.base)
@@ -107,7 +98,7 @@ func (w ownerWorker) hosts(ctx context.Context) ([]RegisteredHost, error) {
 		} `json:"hosts"`
 	}
 	if err := w.call(ctx, http.MethodGet, "/hosts", &r); err != nil {
-		return nil, unsupported(err)
+		return nil, err
 	}
 	if r.Hosts == nil {
 		return nil, op.Errorf(op.CodeWorkerError, "Nibfin Worker %s/hosts returned no list of hosts", w.base)
@@ -145,8 +136,8 @@ func (w ownerWorker) revokeHost(ctx context.Context, userID int64, name string) 
 
 // HostCodeParams are the inputs of host code.
 type HostCodeParams struct {
-	// Org is the organization whose Worker is meant, which the caller is an
-	// active admin of; "" is the caller's own Worker.
+	// Org is the organization whose installation is meant, which the caller
+	// is an admin of; "" is the caller's own account.
 	Org string `json:"org,omitempty"`
 }
 
@@ -162,19 +153,57 @@ type HostRevokeParams struct {
 	Host string `json:"host"`
 }
 
-// ownerWorker is the Worker the owner commands act on, at base, with the
-// credential token.
-type ownerWorker struct{ base, token string }
+// ownerWorker is the installation the admin commands act on: its URL at the
+// Worker, base, and the App user token's account.
+type ownerWorker struct {
+	base string
+	// path is the installation's prefix of every endpoint.
+	path string
+	gh   RESTClient
+}
 
+// call sends one request under the installation with the App user token,
+// authorizing again without a person when it is refused.
 func (w ownerWorker) call(ctx context.Context, method, path string, out any) error {
-	return nibfinapp.Send(ctx, method, path, w.token, nil, out)
+	_, err := appauth.With(ctx, w.gh, appauth.IO{}, func(token string) error {
+		return nibfinapp.Send(ctx, method, w.path+path, token, nil, out)
+	})
+	return err
 }
 
-// ownedWorker finds that Worker for command, which acts on the caller's own
-// installation or the organization org's. Tests replace it.
-var ownedWorker = func(_ context.Context, _, command string) (ownerWorker, error) {
-	return ownerWorker{}, nibfinapp.NotMoved(command)
+// ownedInstallation finds the App's installation on the caller's account, or
+// on the organization org. The Worker itself checks that the caller is its
+// admin.
+func ownedInstallation(ctx context.Context, org string) (ownerWorker, error) {
+	gh, err := newGitHub()
+	if err != nil {
+		return ownerWorker{}, err
+	}
+	account := org
+	if account == "" {
+		if account, _, err = ReadUser(ctx, gh); err != nil {
+			return ownerWorker{}, err
+		}
+	} else if !loginPattern.MatchString(account) {
+		return ownerWorker{}, op.Errorf(op.CodeInvalidArgument, "--org %q is not an organization login", org)
+	}
+	op.Checking(ctx, "installation of the Nibfin App")
+	var in nibfinapp.Installation
+	if _, err := appauth.With(ctx, gh, appauth.IO{}, func(token string) (err error) {
+		in, err = nibfinapp.Installed(ctx, token, account)
+		return err
+	}); err != nil {
+		return ownerWorker{}, err
+	}
+	if !in.Installed {
+		return ownerWorker{}, op.Errorf(op.CodeAppNotInstalled, "the Nibfin App is not installed on %s; install it at %s", account, nibfinapp.InstallURL())
+	}
+	path := "/installations/" + strconv.FormatInt(in.ID, 10)
+	return ownerWorker{base: nibfinapp.Current().WorkerURL + path, path: path, gh: gh}, nil
 }
+
+// installation is the installation id of w.
+func (w ownerWorker) installation() string { return strings.TrimPrefix(w.path, "/installations/") }
 
 const idHostCode = "host-code"
 
@@ -198,7 +227,7 @@ func (c *hostCode) step() op.Step {
 func (c *hostCode) Plan(ctx context.Context) (op.Plan, error) {
 	plan := op.Plan{Operation: "host code", Steps: []op.Step{}, Confirm: true}
 	var err error
-	if c.w, err = ownedWorker(ctx, c.p.Org, "host code"); err != nil {
+	if c.w, err = ownedInstallation(ctx, c.p.Org); err != nil {
 		return plan, err
 	}
 	plan.Steps = append(plan.Steps, c.step())
@@ -222,10 +251,12 @@ func (c *hostCode) ReadBack(context.Context, op.Plan) (op.Result, error) {
 	}
 	var checks op.Checks
 	checks.Set(c.step(), true, "created, expires "+c.expires, "")
-	r := op.Result{"worker": c.w.base, "code": c.code, "expiresAt": c.expires}
+	// The operator enters only the code, so it names its installation.
+	code := c.w.installation() + "." + c.code
+	r := op.Result{"worker": c.w.base, "code": code, "expiresAt": c.expires}
 	return checks.Fill(r, []string{
-		"Registration code (one-time, expires " + c.expires + "): " + c.code,
-		"On the hosting operator's host: gh nibfin runner add --worker " + c.w.base + " --code " + c.code,
+		"Registration code (one-time, expires " + c.expires + "): " + code,
+		"On the hosting operator's host: gh nibfin runner add --code " + code,
 	}, nil), nil
 }
 
@@ -247,7 +278,7 @@ func hostReadStep(h RegisteredHost) op.Step {
 func (l *hostList) Plan(ctx context.Context) (op.Plan, error) {
 	plan := op.Plan{Operation: "host list", Steps: []op.Step{}, ReadOnly: true}
 	var err error
-	if l.w, err = ownedWorker(ctx, l.p.Org, "host list"); err != nil {
+	if l.w, err = ownedInstallation(ctx, l.p.Org); err != nil {
 		return plan, err
 	}
 	op.Checking(ctx, "hosts of the Nibfin Worker")
@@ -324,7 +355,7 @@ func (x *hostRevoke) Plan(ctx context.Context) (op.Plan, error) {
 	if x.userID, x.name, err = parseHost(x.p.Host); err != nil {
 		return plan, err
 	}
-	if x.w, err = ownedWorker(ctx, x.p.Org, "host revoke"); err != nil {
+	if x.w, err = ownedInstallation(ctx, x.p.Org); err != nil {
 		return plan, err
 	}
 	h, err := x.find(ctx)

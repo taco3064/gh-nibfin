@@ -85,12 +85,21 @@ func jobSubject(repo string, issue int, sha string) string {
 // writeWorkers prints each Worker read and the note of the gist source.
 func writeWorkers(w io.Writer, n status.NibfinReport) {
 	writeErr(w, "nibfin", n.Error)
-	for _, wr := range n.Workers {
-		owner := ""
-		if wr.Owner != "" {
-			owner = " (" + clean(wr.Owner) + ")"
+	if len(n.Workers) > 0 {
+		build := ""
+		if n.Build != "" {
+			build = " (build " + clean(n.Build) + ")"
 		}
-		fmt.Fprintf(w, "Worker %s%s\n", clean(wr.URL), owner)
+		fmt.Fprintf(w, "Nibfin Worker %s%s\n", clean(n.Workers[0].URL), build)
+		writeErr(w, "  build", n.BuildError)
+	}
+	for _, wr := range n.Workers {
+		switch {
+		case wr.Owner != "":
+			fmt.Fprintf(w, "installation %d (%s)\n", wr.Installation, clean(wr.Owner))
+		case wr.Installation != 0:
+			fmt.Fprintf(w, "installation %d\n", wr.Installation)
+		}
 		if q := wr.Queue; q != nil {
 			verification := ""
 			if v := q.Verification; v != nil {

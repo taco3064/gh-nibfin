@@ -8,7 +8,6 @@
 package nibfinapp
 
 import (
-	"github.com/taco3064/gh-nibfin/internal/op"
 	"github.com/taco3064/gh-nibfin/internal/profile"
 )
 
@@ -46,10 +45,4 @@ func Current() Values {
 // InstallURL is the App's install page.
 func InstallURL() string {
 	return "https://github.com/apps/" + Current().AppSlug + "/installations/new"
-}
-
-// NotMoved stops a command whose Worker calls do not work with the shared
-// Worker yet; what names the command. It is returned before any write.
-func NotMoved(what string) error {
-	return op.Errorf(op.CodeWorkerMissing, "%s does not work with the shared Nibfin Worker in this build yet; it moves in the next release. gh nibfin setup installs the Nibfin App now.", what)
 }

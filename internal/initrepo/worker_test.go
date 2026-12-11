@@ -7,51 +7,66 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/taco3064/gh-nibfin/internal/appauth"
 	"github.com/taco3064/gh-nibfin/internal/nibfinapp"
 	"github.com/taco3064/gh-nibfin/internal/op"
 	"github.com/taco3064/gh-nibfin/internal/templates"
 )
 
-const workerURL = "https://nibfin-7.octo.workers.dev"
+const (
+	installation = int64(5)
+	joinKeyItem  = "host-key:5"
+)
 
-// fakeFinder is a lookup of the Worker. It records its reads in the fake GitHub's calls as "GET FIND", so their
-// order against GitHub's writes can be checked.
-type fakeFinder struct {
-	gh      *fakeGitHub
-	findErr error
-	finds   int
-	w       *fakeWorker
-}
+var workerURL = nibfinapp.Current().WorkerURL
 
-func (f *fakeFinder) Step() op.Step {
-	return op.Step{ID: "worker", Action: "find", Target: "Nibfin Worker " + workerURL, Next: "found"}
-}
-
-func (f *fakeFinder) Find(context.Context) (worker, error) {
-	f.gh.calls = append(f.gh.calls, "GET FIND")
-	f.finds++
-	if f.findErr != nil {
-		return nil, f.findErr
-	}
-	return f.w, nil
-}
-
-// fakeWorker is the Nibfin Worker.
+// fakeWorker is the shared Worker. It records its reads and registrations in
+// the fake GitHub calls, so their order against GitHub writes can be checked.
 type fakeWorker struct {
-	gh        *fakeGitHub
-	statusErr error
+	gh *fakeGitHub
+	// needAuth refuses every call that cannot reach a person, until one does.
+	needAuth  bool
+	uncovered bool
+	coverErr  error
+	reposErr  error
 	repos     []string
 	puts      []string
 	forget    bool // a registration that does not stay
 }
 
-func (w *fakeWorker) URL() string { return workerURL }
-
-func (w *fakeWorker) Repos(context.Context) ([]string, error) {
-	return slices.Clone(w.repos), w.statusErr
+func (w *fakeWorker) authorize(o appauth.IO) error {
+	if !w.needAuth {
+		return nil
+	}
+	if o.Terminal == nil && o.Interact == nil {
+		return appauth.ErrNeeded
+	}
+	w.needAuth = false
+	return nil
 }
 
-func (w *fakeWorker) Register(_ context.Context, owner, name string) error {
+func (w *fakeWorker) Covered(_ context.Context, o appauth.IO, _ string) (int64, bool, error) {
+	if err := w.authorize(o); err != nil {
+		return 0, false, err
+	}
+	w.gh.calls = append(w.gh.calls, "GET INSTALLED")
+	if w.uncovered {
+		return 0, false, w.coverErr
+	}
+	return installation, true, w.coverErr
+}
+
+func (w *fakeWorker) Repos(_ context.Context, o appauth.IO, _ int64) ([]string, error) {
+	if err := w.authorize(o); err != nil {
+		return nil, err
+	}
+	return slices.Clone(w.repos), w.reposErr
+}
+
+func (w *fakeWorker) Register(_ context.Context, o appauth.IO, _ int64, owner, name string) error {
+	if err := w.authorize(o); err != nil {
+		return err
+	}
 	w.gh.calls = append(w.gh.calls, "REGISTER "+owner+"/"+name)
 	w.puts = append(w.puts, owner+"/"+name)
 	if !w.forget {
@@ -60,24 +75,74 @@ func (w *fakeWorker) Register(_ context.Context, owner, name string) error {
 	return nil
 }
 
-type workerFixture struct {
-	finder  *fakeFinder
-	worker  *fakeWorker
-	finders int
+// fakeStation is the station of this machine; absent, it has no items.
+type fakeStation struct {
+	gh      *fakeGitHub
+	present bool
+	joined  bool
+	// installations are the installations it was asked to join.
+	installations []int64
+	installation  int64
+	failReadBack  error
+	notes         []string
+	steps         []op.Step
 }
 
-// stubWorker is stub with a Worker that answers.
+func (j *fakeStation) Plan(context.Context) ([]op.Step, error) {
+	j.steps = nil
+	j.installations = append(j.installations, j.installation)
+	switch {
+	case !j.present:
+	case j.installation == 0:
+		j.steps = []op.Step{{ID: op.StationItem, Action: "serve the installation", Target: "nibfin-host", AfterStart: true}}
+	default:
+		j.steps = []op.Step{{ID: joinKeyItem, Action: "register host", Target: "box", NoChange: j.joined}}
+	}
+	return j.steps, nil
+}
+
+func (j *fakeStation) Apply(context.Context) error {
+	if j.present && !j.joined {
+		j.gh.calls = append(j.gh.calls, "JOIN")
+		j.joined = true
+	}
+	return nil
+}
+
+func (j *fakeStation) ReadBack(_ context.Context, checks *op.Checks) error {
+	checks.Expect(j.steps...)
+	for _, s := range j.steps {
+		checks.Set(s, j.joined && j.failReadBack == nil, "registered", "not registered")
+	}
+	return j.failReadBack
+}
+
+func (j *fakeStation) State() string {
+	if j.present {
+		return op.StationJoined
+	}
+	return op.StationNone
+}
+
+func (j *fakeStation) Notes() []string { return j.notes }
+
+type workerFixture struct {
+	worker  *fakeWorker
+	station *fakeStation
+}
+
+// stubWorker is stub with a shared Worker that covers the repository, on a
+// machine without a station.
 func stubWorker(t *testing.T, f *fakeGitHub) *workerFixture {
 	t.Helper()
 	stub(t, f)
-	wf := &workerFixture{}
-	wf.worker = &fakeWorker{gh: f}
-	wf.finder = &fakeFinder{gh: f, w: wf.worker}
-	old := newFinder
-	t.Cleanup(func() { newFinder = old })
-	newFinder = func() finder {
-		wf.finders++
-		return wf.finder
+	wf := &workerFixture{worker: &fakeWorker{gh: f}, station: &fakeStation{gh: f}}
+	oldWorker, oldJoin := newWorker, newJoin
+	t.Cleanup(func() { newWorker, newJoin = oldWorker, oldJoin })
+	newWorker = func(appauth.GitHub) sharedWorker { return wf.worker }
+	newJoin = func(_, installation int64, _ *op.Terminal, _ op.Interactor) stationJoin {
+		wf.station.installation = installation
+		return wf.station
 	}
 	return wf
 }
@@ -112,53 +177,95 @@ func noFileWrites(t *testing.T, f *fakeGitHub) {
 }
 
 func TestInitRoute(t *testing.T) {
-	f := newFake("app")
-	wf := stubWorker(t, f)
-	p, err := New(Params{Repo: "github.com/o/app", Interact: ia{}}).Plan(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if wf.finders != 1 || !slices.ContainsFunc(p.Steps, func(s op.Step) bool { return s.ID == registerItem }) {
-		t.Errorf("not registered: %v", allActions(p))
-	}
-
-	// Registering with the shared Worker does not work yet: init stops in
-	// Plan, before any write.
+	// The App does not cover the repository: init stops in Plan with the
+	// install link, before any write.
 	for _, admin := range []bool{true, false} {
-		f = newFake("app")
+		f := newFake("app")
 		f.admin = admin
-		stub(t, f)
-		old := newFinder
-		newFinder = func() finder { return pendingFinder{} }
-		_, _, err = run(t)
-		newFinder = old
-		if op.Code(err) != op.CodeWorkerMissing || !strings.Contains(err.Error(), "init does not work with the shared Nibfin Worker") || len(f.writes()) != 0 {
+		wf := stubWorker(t, f)
+		wf.worker.uncovered = true
+		_, _, err := runWorker("app")
+		if op.Code(err) != op.CodeAppNotInstalled || !strings.Contains(err.Error(), nibfinapp.InstallURL()) || len(f.writes()) != 0 || len(wf.worker.puts) != 0 {
 			t.Errorf("admin %v: %v, writes %q", admin, err, f.writes())
 		}
-	}
-	if st := (pendingFinder{}).Step(); st.ID != workerItem || !strings.Contains(st.Target, nibfinapp.Current().WorkerURL) {
-		t.Errorf("worker item %+v", st)
+		if strings.Contains(err.Error(), "ask an admin") == admin {
+			t.Errorf("admin %v: %v", admin, err)
+		}
 	}
 
 	// Another host stops before any write.
-	f = newFake("app")
+	f := newFake("app")
 	stubWorker(t, f)
 	newClient = func(string) (Client, error) { return f, nil }
-	_, _, err = op.Run(context.Background(), New(Params{Repo: "ghe.example.com/o/app"}), yes{})
+	_, _, err := op.Run(context.Background(), New(Params{Repo: "ghe.example.com/o/app"}), yes{})
 	if op.Code(err) != op.CodeInvalidArgument || !strings.Contains(err.Error(), "github.com") || len(f.writes()) != 0 {
 		t.Errorf("other host: %v, %q", err, f.calls)
+	}
+}
+
+// Without a usable token the plan holds the authorization and the items that
+// depend on the installation, which Apply reads once it has it.
+func TestInitWorkerAuthorizes(t *testing.T) {
+	f := newFake("app")
+	wf := stubWorker(t, f)
+	wf.worker.needAuth, wf.station.present = true, true
+	p, r, err := runWorker("app")
+	if err != nil {
+		t.Fatalf("init: %v\n%v", err, r)
+	}
+	steps := byID(p.Steps)
+	for _, id := range []string{loginItem, registerItem, op.StationItem} {
+		if _, ok := steps[id]; !ok {
+			t.Errorf("no item %s in %v", id, allActions(p))
+		}
+	}
+	if !steps[registerItem].AfterStart || !slices.Equal(wf.station.installations, []int64{0, installation}) {
+		t.Errorf("plan %+v, joins %v", p.Steps, wf.station.installations)
+	}
+	checks := itemChecks(t, r)
+	for _, id := range []string{loginItem, registerItem, joinKeyItem} {
+		if !checks[id].Confirmed {
+			t.Errorf("item %s: %+v", id, checks)
+		}
+	}
+	if _, ok := checks[op.StationItem]; ok {
+		t.Errorf("placeholder read back: %+v", checks)
+	}
+}
+
+// The repository is registered before the station joins its installation, and
+// a station that does not serve it reads back as not applied.
+func TestInitWorkerStation(t *testing.T) {
+	f := newFake("app")
+	wf := stubWorker(t, f)
+	wf.station.present = true
+	_, r, err := runWorker("app")
+	if err != nil || r["station"] != op.StationJoined || r["installation"] != installation {
+		t.Fatalf("init: %v %v", err, r)
+	}
+	if reg, join := slices.Index(f.calls, "REGISTER o/app"), slices.Index(f.calls, "JOIN"); reg < 0 || join < reg {
+		t.Errorf("calls %q", f.calls)
+	}
+	wf.station.failReadBack = op.Errorf(op.CodeRunnerMissing, "the station does not serve installation 5")
+	if _, _, err := runWorker("app"); op.Code(err) != op.CodeNotApplied {
+		t.Errorf("not served: %v", err)
+	}
+	wf.station.failReadBack = op.Errorf(op.CodeWorkerQuotaExceeded, "quota")
+	if _, _, err := runWorker("app"); op.Code(err) != op.CodeWorkerQuotaExceeded {
+		t.Errorf("quota: %v", err)
 	}
 }
 
 func TestInitWorkerFirstRun(t *testing.T) {
 	f := newFake("app")
 	wf := stubWorker(t, f)
+	wf.station.notes = []string{"this machine has no station yet"}
 	p, r, err := runWorker("app")
 	if err != nil {
 		t.Fatalf("init: %v\n%v", err, r)
 	}
 	steps := byID(p.Steps)
-	for _, id := range []string{"worker", registerItem, labelItem("scope"), settingItem("merge_method"), oldItem} {
+	for _, id := range []string{registerItem, labelItem("scope"), settingItem("merge_method"), oldItem} {
 		if _, ok := steps[id]; !ok {
 			t.Errorf("no item %s in %v", id, allActions(p))
 		}
@@ -168,17 +275,13 @@ func TestInitWorkerFirstRun(t *testing.T) {
 			t.Errorf("item %+v", s)
 		}
 	}
-	if !p.Confirm || !steps[oldItem].NoChange || !steps[registerItem].AfterStart {
+	if !p.Confirm || !steps[oldItem].NoChange || steps[registerItem].AfterStart {
 		t.Errorf("plan %+v", p)
 	}
-	// The Worker is found in Plan, read-only: no image, no sign-in and
-	// nothing Cloudflare.
-	if w := steps["worker"]; !w.NoChange || w.Current != "found: "+workerURL || w.AfterStart {
-		t.Errorf("worker item %+v", w)
-	}
-	for _, s := range p.Steps {
-		if s.ID == "image" || strings.HasPrefix(s.ID, "login:") {
-			t.Errorf("item %+v", s)
+	// A usable token: no authorization and no sign-in item.
+	for _, st := range p.Steps {
+		if st.ID == "image" || strings.HasPrefix(st.ID, "login:") {
+			t.Errorf("item %+v", st)
 		}
 	}
 	for _, n := range p.Notes {
@@ -186,11 +289,11 @@ func TestInitWorkerFirstRun(t *testing.T) {
 			t.Errorf("note %q", n)
 		}
 	}
-	if wf.finder.finds != 1 {
-		t.Errorf("finds %d", wf.finder.finds)
+	if r["station"] != op.StationNone || !slices.ContainsFunc(p.Notes, func(n string) bool { return strings.Contains(n, "no station") }) {
+		t.Errorf("station %v, notes %q", r["station"], p.Notes)
 	}
-	// The Worker comes first: nothing is written before it is found.
-	order := []string{"GET FIND", "REGISTER o/app", "POST repos/o/app/labels", "PATCH repos/o/app", "POST repos/o/app/rulesets"}
+	// The installation is checked first: nothing is written before it.
+	order := []string{"GET INSTALLED", "REGISTER o/app", "POST repos/o/app/labels", "PATCH repos/o/app", "POST repos/o/app/rulesets"}
 	var got []string
 	for _, c := range f.calls {
 		if slices.Contains(order, c) && !slices.Contains(got, c) {
@@ -218,7 +321,7 @@ func TestInitWorkerFirstRun(t *testing.T) {
 			t.Errorf("item %s not confirmed: %+v", id, c)
 		}
 	}
-	if checks[registerItem].State != stateRegister || checks["worker"].State != "found: "+workerURL || checks[oldItem].State != "none on main" {
+	if checks[registerItem].State != stateRegister || checks[oldItem].State != "none on main" {
 		t.Errorf("states %+v", checks)
 	}
 	// A run again changes nothing.
@@ -237,7 +340,7 @@ func TestInitWorkerFirstRun(t *testing.T) {
 	for _, s := range p.Changes() {
 		changing = append(changing, s.ID)
 	}
-	if !reflect.DeepEqual(changing, []string{registerItem}) {
+	if len(changing) != 0 {
 		t.Errorf("changing again %q", changing)
 	}
 	if itemChecks(t, r)[registerItem].State != stateNoChange {
@@ -326,7 +429,7 @@ func TestInitWorkerNotAdmin(t *testing.T) {
 	for _, s := range p.Steps {
 		ids = append(ids, s.ID)
 	}
-	if !reflect.DeepEqual(ids, []string{"worker", registerItem}) {
+	if !reflect.DeepEqual(ids, []string{registerItem}) {
 		t.Errorf("items %q", ids)
 	}
 	if !strings.Contains(p.Notes[0], noAdminSetting) {
@@ -340,13 +443,8 @@ func TestInitWorkerNotAdmin(t *testing.T) {
 	if w := f.writes(); !reflect.DeepEqual(w, []string{"REGISTER o/app"}) {
 		t.Errorf("writes %q", w)
 	}
-	link := nibfinapp.InstallURL()
-	if r["install"].(map[string]string)["url"] != link || r["admin"] != false {
+	if r["install"] != nil || r["admin"] != false {
 		t.Errorf("result %v", r)
-	}
-	notes := r[op.ResultNotes].([]string)
-	if !slices.ContainsFunc(notes, func(n string) bool { return strings.Contains(n, "ask an admin of o/app") && strings.Contains(n, link) }) {
-		t.Errorf("notes %q", notes)
 	}
 	if _, ok := r["labels"]; ok {
 		t.Errorf("settings read back: %v", r)
@@ -359,42 +457,34 @@ func TestInitWorkerOtherOwner(t *testing.T) {
 	stubWorker(t, f)
 	p, r, err := runWorker("app")
 	if err != nil {
-		t.Fatalf("init: %v", err)
-	}
-	if !slices.ContainsFunc(p.Notes, func(n string) bool { return strings.Contains(n, "follows once init is applied") }) {
-		t.Errorf("plan notes %q", p.Notes)
+		t.Fatalf("init: %v %v", err, p.Notes)
 	}
 	notes := r[op.ResultNotes].([]string)
-	if r["install"] == nil || !slices.ContainsFunc(notes, func(n string) bool { return strings.Contains(n, "install the Nibfin App on o/app") }) {
+	link := nibfinapp.InstallURL()
+	if r["install"] == nil || !slices.ContainsFunc(notes, func(n string) bool { return strings.Contains(n, link) }) {
 		t.Errorf("result %v", r)
 	}
 }
 
 func TestInitWorkerFailures(t *testing.T) {
-	// A Worker that cannot be found: init stops in Plan, before
+	// A Worker that cannot be read: init stops in Plan, before
 	// confirmation, and nothing is written.
-	for _, code := range []string{op.CodeWorkerMissing, op.CodeWorkerError} {
+	for _, code := range []string{op.CodeWorkerError, op.CodeWorkerQuotaExceeded} {
 		f := newFake("app")
 		wf := stubWorker(t, f)
-		wf.finder.findErr = op.Errorf(code, "no Worker record")
-		if _, err := New(Params{Repo: "github.com/o/app", Interact: ia{}}).Plan(context.Background()); op.Code(err) != code {
-			t.Errorf("plan: %v", err)
-		}
+		wf.worker.coverErr = op.Errorf(code, "refused")
 		if _, _, err := runWorker("app"); op.Code(err) != code || len(f.writes()) != 0 || len(wf.worker.puts) != 0 {
-			t.Errorf("missing: %v, %q", err, f.writes())
+			t.Errorf("covered %s: %v, %q", code, err, f.writes())
 		}
-	}
-
-	f := newFake("app")
-	wf := stubWorker(t, f)
-	wf.worker.statusErr = op.Errorf(op.CodeWorkerError, "NOT_OWNER")
-	if _, _, err := runWorker("app"); op.Code(err) != op.CodeWorkerError || len(f.writes()) != 0 {
-		t.Errorf("status: %v, %q", err, f.writes())
+		wf.worker.coverErr, wf.worker.reposErr = nil, op.Errorf(code, "refused")
+		if _, _, err := runWorker("app"); op.Code(err) != code || len(f.writes()) != 0 || len(wf.worker.puts) != 0 {
+			t.Errorf("repos %s: %v, %q", code, err, f.writes())
+		}
 	}
 
 	// A registration that does not stay is not applied.
-	f = newFake("app")
-	wf = stubWorker(t, f)
+	f := newFake("app")
+	wf := stubWorker(t, f)
 	wf.worker.forget = true
 	_, r, err := runWorker("app")
 	if op.Code(err) != op.CodeNotApplied || itemChecks(t, r)[registerItem].Confirmed || r["registered"] != false {

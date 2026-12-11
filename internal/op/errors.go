@@ -65,9 +65,15 @@ const (
 	// CodeWorkerError is a Nibfin Worker endpoint that refused or failed;
 	// the message carries the Worker's own code.
 	CodeWorkerError = "worker_error"
-	// CodeWorkerMissing is a command that needs the Nibfin Worker when it
-	// cannot reach it: its calls have not moved to the shared Worker yet.
+	// CodeWorkerMissing is a read that needs the Nibfin Worker when there is
+	// no Worker data or no host key to read it with.
 	CodeWorkerMissing = "worker_missing"
+	// CodeWorkerQuotaExceeded is a used-up Cloudflare daily limit of the
+	// Nibfin Worker; the message says when it recovers.
+	CodeWorkerQuotaExceeded = "worker_quota_exceeded"
+	// CodeAppNotInstalled is an account or repository the Nibfin App does not
+	// cover; the message carries the install link.
+	CodeAppNotInstalled = "app_not_installed"
 	// CodeHostLogMissing is a job log nibfin-host does not have: an unknown
 	// job, or one older than the 7 days nibfin-host keeps logs.
 	CodeHostLogMissing = "host_log_missing"
@@ -140,3 +146,7 @@ func AsError(err error) *Error {
 	}
 	return &Error{Code: code, Err: err}
 }
+
+// ErrAuthNeeded says that a person has to authorize the Nibfin App and that
+// the caller gave no way to reach one.
+var ErrAuthNeeded = Errorf(CodeAuthUnavailable, "authorization needed: authorize the Nibfin App with a device code, for example with gh nibfin setup")

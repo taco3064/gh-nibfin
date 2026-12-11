@@ -11,62 +11,64 @@ import (
 
 	"github.com/cli/go-gh/v2/pkg/api"
 
+	"github.com/taco3064/gh-nibfin/internal/appauth"
 	"github.com/taco3064/gh-nibfin/internal/nibfinapp"
 	"github.com/taco3064/gh-nibfin/internal/op"
-	ws "github.com/taco3064/gh-nibfin/internal/setup"
 )
 
 const (
 	hostWorkerURL = "https://nibfin-42.octo.workers.dev"
 	gistWorkerURL = "https://nibfin-9.octo.workers.dev"
 	jobRunning    = "0b8e6c1e-4c1a-4f6e-9a39-2f1b6f0c9d11"
+	buildCommit   = "2222222222222222222222222222222222222222"
 )
 
 // fakeProbe is this host's nibfin-host read.
 type fakeProbe struct {
 	state    string
 	err      *op.Error
-	worker   string
 	report   op.HostReport
-	key      string
+	keys     []op.ConnectionKey
 	keyErr   error
 	keyReads int
 }
 
 func (p *fakeProbe) State() (string, *op.Error)           { return p.state, p.err }
-func (p *fakeProbe) Worker() string                       { return p.worker }
 func (p *fakeProbe) Report(context.Context) op.HostReport { return p.report }
-func (p *fakeProbe) Key(context.Context) (string, error) {
+func (p *fakeProbe) Keys(context.Context) ([]op.ConnectionKey, error) {
 	p.keyReads++
-	return p.key, p.keyErr
+	return p.keys, p.keyErr
 }
 
-// fakeWorker is one Nibfin Worker; keys are the host keys it was sent.
+// ownKey is the key of the default connection, to installation 10.
+func ownKey(key string) []op.ConnectionKey {
+	return []op.ConnectionKey{{Installation: 10, Kind: "own", Key: key}}
+}
+
+// fakeWorker is the Nibfin Worker; keys are the host keys it was sent.
 type fakeWorker struct {
-	url, owner, ownerType string
-	status                ws.WorkerStatus
-	statusErr             error
-	live                  ws.WorkerLive
-	liveErr               error
-	regs                  []ws.Registration
-	regsErr               error
-	keys                  []string
-	lives                 int
+	url           string
+	status        nibfinapp.WorkerStatus
+	statusErr     error
+	installations []nibfinapp.UserInstallation
+	listErr       error
+	buildErr      error
+	keys          []string
 }
 
-func (w *fakeWorker) URL() string        { return w.url }
-func (w *fakeWorker) OwnerLogin() string { return w.owner }
-func (w *fakeWorker) OwnerType() string  { return w.ownerType }
-func (w *fakeWorker) HostStatus(_ context.Context, key string) (ws.WorkerStatus, error) {
+func (w *fakeWorker) URL() string { return w.url }
+func (w *fakeWorker) HostStatus(_ context.Context, _ int64, key string) (nibfinapp.WorkerStatus, error) {
 	w.keys = append(w.keys, key)
 	return w.status, w.statusErr
 }
-func (w *fakeWorker) Live(context.Context) (ws.WorkerLive, error) {
-	w.lives++
-	return w.live, w.liveErr
+func (w *fakeWorker) Installations(context.Context) ([]nibfinapp.UserInstallation, error) {
+	return w.installations, w.listErr
 }
-func (w *fakeWorker) Registrations(context.Context) ([]ws.Registration, error) {
-	return w.regs, w.regsErr
+func (w *fakeWorker) Build(context.Context) (string, error) {
+	if w.buildErr != nil {
+		return "", w.buildErr
+	}
+	return buildCommit, nil
 }
 
 // routeFixture is what routing reads. The one Worker is gist's first, else
@@ -118,16 +120,16 @@ func presentHost() op.HostReport {
 }
 
 func hostWorker() *fakeWorker {
-	return &fakeWorker{url: hostWorkerURL, owner: "octo", ownerType: "User",
-		status: ws.WorkerStatus{Queued: 3, Running: 1,
+	return &fakeWorker{url: hostWorkerURL,
+		status: nibfinapp.WorkerStatus{Queued: 3, Running: 1,
 			Verification: &op.HostSlotCount{Total: 2, Busy: 1},
-			Hosts:        []ws.WorkerHost{{Name: "box", Login: "octo", Online: true, Slots: map[string]int{"claude": 2}, Busy: 1, Verification: new(int)}, {Name: "old", Login: "octo"}},
-			Records: []ws.JobRecord{
+			Hosts:        []nibfinapp.WorkerHost{{Name: "box", Login: "octo", Online: true, Slots: map[string]int{"claude": 2}, Busy: 1, Verification: new(int)}, {Name: "old", Login: "octo"}},
+			Records: []nibfinapp.JobRecord{
 				{Repo: "o/r", Issue: 7, Stage: "shape", Host: "box", StartedAt: "2026-12-01T09:00:00Z", EndedAt: "2026-12-01T09:10:00Z", Result: "success"},
 				{Repo: "o/r", Issue: 8, Stage: "scope", Host: "box", StartedAt: "2026-12-01T09:20:00Z", EndedAt: "2026-12-01T09:30:00Z", Result: "JOB_FAILED"},
 				{Repo: "o/other", Issue: 7, Stage: "shape", Host: "box", StartedAt: "2026-12-01T08:00:00Z", EndedAt: "2026-12-01T08:10:00Z", Result: "success"},
 			}},
-		regs: []ws.Registration{{Repo: "o/r", By: "octo", At: "2026-11-30T00:00:00Z"}, {Repo: "o/gone"}}}
+		installations: []nibfinapp.UserInstallation{{ID: 10, Login: "octo", Type: "User", Repos: []string{"o/r", "o/gone"}}}}
 }
 
 // workerRoutes are the GitHub answers of both views of o/r.
@@ -156,7 +158,7 @@ func decodeRes(t *testing.T, res op.Result) map[string]any {
 func TestWorkerPathHostSource(t *testing.T) {
 	fx := setup(t, workerRoutes())
 	w := hostWorker()
-	probe := &fakeProbe{state: op.HostPresent, worker: hostWorkerURL, report: presentHost(), key: "hk-secret"}
+	probe := &fakeProbe{state: op.HostPresent, report: presentHost(), keys: ownKey("hk-secret")}
 	useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42}, probe: probe, at: map[string]*fakeWorker{hostWorkerURL: w}})
 
 	res := run(t, "")
@@ -181,7 +183,7 @@ func TestWorkerPathHostSource(t *testing.T) {
 	}
 	wr := n["workers"].([]any)[0].(map[string]any)
 	q := wr["queue"].(map[string]any)
-	if q["queued"] != float64(3) || q["hostsOnline"] != float64(1) || q["hostsTotal"] != float64(2) || wr["owner"] != "octo" || len(wr["records"].([]any)) != 3 {
+	if q["queued"] != float64(3) || q["hostsOnline"] != float64(1) || q["hostsTotal"] != float64(2) || wr["owner"] != "octo" || wr["installation"] != float64(10) || n["build"] != buildCommit || len(wr["records"].([]any)) != 3 {
 		t.Errorf("worker = %v", wr)
 	}
 	// Verification slots travel beside the Runner slots, never among them.
@@ -219,12 +221,12 @@ func TestWorkerPathHostSource(t *testing.T) {
 func TestWorkerPathRepoView(t *testing.T) {
 	setup(t, workerRoutes())
 	w := hostWorker()
-	probe := &fakeProbe{state: op.HostPresent, worker: hostWorkerURL, report: presentHost(), key: "hk"}
+	probe := &fakeProbe{state: op.HostPresent, report: presentHost(), keys: ownKey("hk")}
 	useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42}, probe: probe, at: map[string]*fakeWorker{hostWorkerURL: w}})
 
 	res := run(t, "github.com/o/r")
 	m := decodeRes(t, res)
-	if m["registered"] != true || m["registration"].(map[string]any)["by"] != "octo" {
+	if m["registered"] != true || m["registration"].(map[string]any)["by"] != "me" {
 		t.Errorf("registered = %v %v", m["registered"], m["registration"])
 	}
 	last := m["lastJob"].(map[string]any)
@@ -255,8 +257,7 @@ func TestWorkerPathGistSource(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			setup(t, workerRoutes())
-			gw := &fakeWorker{url: gistWorkerURL, owner: "acme", ownerType: "Organization",
-				live: ws.WorkerLive{HostsOnline: 1, HostsTotal: 3, Queued: 2, Verification: &op.HostSlotCount{Total: 4}}, regs: []ws.Registration{{Repo: "O/R"}}}
+			gw := &fakeWorker{url: gistWorkerURL, installations: []nibfinapp.UserInstallation{{ID: 10, Login: "acme", Type: "Organization", Repos: []string{"O/R"}}}}
 			tc.probe.report = op.HostReport{NibfinHost: &op.NibfinHostReport{Slots: []op.HostSlot{}, Jobs: []op.HostJobReport{}, Error: tc.probe.err}}
 			useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42}, probe: tc.probe, gist: []nibfinWorker{gw}})
 
@@ -271,11 +272,8 @@ func TestWorkerPathGistSource(t *testing.T) {
 					t.Errorf("unknown host = %v", n)
 				}
 				wr := n["workers"].([]any)[0].(map[string]any)
-				if wr["queue"].(map[string]any)["queued"] != float64(2) || len(wr["repos"].([]any)) != 1 || wr["statusError"].(map[string]any)["code"] != tc.code {
+				if wr["queue"] != nil || wr["queueError"].(map[string]any)["code"] != tc.code || len(wr["repos"].([]any)) != 1 || wr["statusError"].(map[string]any)["code"] != tc.code {
 					t.Errorf("worker = %v", wr)
-				}
-				if v := wr["queue"].(map[string]any)["verification"].(map[string]any); v["total"] != float64(4) {
-					t.Errorf("live verification = %v", v)
 				}
 				if tc.probe.keyReads != 0 || len(gw.keys) != 0 {
 					t.Errorf("host key read %d, sent %q", tc.probe.keyReads, gw.keys)
@@ -302,15 +300,15 @@ func TestWorkerPathGistSource(t *testing.T) {
 // kept apart from the list an earlier Worker does not send, and invalid
 // items leave the records and Issue jobs as they are.
 func TestWorkerPathJobs(t *testing.T) {
-	jobs := []ws.WorkerJob{
+	jobs := []nibfinapp.WorkerJob{
 		{Repo: "o/r", Issue: 7, Stage: "deliver", State: "running", Host: "old", Online: boolp(false), Waiting: "HOST_OFFLINE"},
 		{Repo: "o/r", SHA: "0123456789abcdef0123456789abcdef01234567", Stage: "route", State: "queued", Waiting: "NO_HOST"},
 	}
-	diags := []ws.WorkerDiagnostic{{Repo: "o/r", Code: "OFFLINE_REQUEUE_INVALID", Message: "The default of 60 minutes applies."}}
+	diags := []nibfinapp.WorkerDiagnostic{{Repo: "o/r", Code: "OFFLINE_REQUEUE_INVALID", Message: "The default of 60 minutes applies."}}
 	for _, tc := range []struct {
 		name    string
-		jobs    []ws.WorkerJob
-		diags   []ws.WorkerDiagnostic
+		jobs    []nibfinapp.WorkerJob
+		diags   []nibfinapp.WorkerDiagnostic
 		invalid int
 		want    []string
 		lacks   []string
@@ -318,15 +316,15 @@ func TestWorkerPathJobs(t *testing.T) {
 		{"listed", jobs, diags, 0, []string{
 			`"jobs":[{"repo":"o/r","issue":7,"stage":"deliver","state":"running","host":"old","online":false,"waiting":"HOST_OFFLINE"},{"repo":"o/r","sha":"0123456789abcdef0123456789abcdef01234567","stage":"route","state":"queued","waiting":"NO_HOST"}]`,
 			`"diagnostics":[{"repo":"o/r","code":"OFFLINE_REQUEUE_INVALID","message":"The default of 60 minutes applies."}]`}, []string{`"jobsError":{"code":"worker_error"`}},
-		{"empty", []ws.WorkerJob{}, []ws.WorkerDiagnostic{}, 0, []string{`"jobs":[],"diagnostics":[],"repos"`}, nil},
+		{"empty", []nibfinapp.WorkerJob{}, []nibfinapp.WorkerDiagnostic{}, 0, []string{`"jobs":[],"diagnostics":[],"repos"`}, nil},
 		{"earlier Worker", nil, nil, 0, nil, []string{`"diagnostics"`, `"jobs":[],"diagnostics"`, `"statusError"`}},
-		{"invalid items", []ws.WorkerJob{}, nil, 2, []string{`"jobsError":{"code":"worker_error"`, "listed 2 job(s) or diagnostic(s)"}, []string{`"statusError"`}},
+		{"invalid items", []nibfinapp.WorkerJob{}, nil, 2, []string{`"jobsError":{"code":"worker_error"`, "listed 2 job(s) or diagnostic(s)"}, []string{`"statusError"`}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			setup(t, workerRoutes())
 			w := hostWorker()
 			w.status.Jobs, w.status.Diagnostics, w.status.InvalidItems = tc.jobs, tc.diags, tc.invalid
-			probe := &fakeProbe{state: op.HostPresent, worker: hostWorkerURL, report: presentHost(), key: "hk"}
+			probe := &fakeProbe{state: op.HostPresent, report: presentHost(), keys: ownKey("hk")}
 			useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42}, probe: probe, at: map[string]*fakeWorker{hostWorkerURL: w}})
 			res := run(t, "")
 			n := res["nibfin"].(NibfinReport)
@@ -358,17 +356,17 @@ func TestWorkerPathJobs(t *testing.T) {
 	}
 }
 
-// Without nibfin-host status reads the shared Worker's public counts; the
-// gh user it cannot read leaves the host unknown.
+// Without nibfin-host status reads the user's installations and
+// registrations; the gh user it cannot read leaves the host unknown.
 func TestRouteWithoutHost(t *testing.T) {
 	down := op.Errorf(op.CodeWorkerError, "down")
-	gw := &fakeWorker{url: gistWorkerURL, liveErr: down, regsErr: down}
+	gw := &fakeWorker{url: gistWorkerURL, listErr: down, buildErr: down}
 	useRoute(t, &routeFixture{caller: op.Caller{ID: 42}, probe: &fakeProbe{state: op.HostAbsent}, gist: []nibfinWorker{gw}})
 	n := ReadNibfin(context.Background())
-	if n.Path != PathWorker || n.Source != SourceGist || n.Error != nil || n.Note == "" {
+	if n.Path != PathWorker || n.Source != SourceGist || n.Error != nil || n.Note == "" || ecode(n.BuildError) != op.CodeWorkerError {
 		t.Fatalf("report = %+v %v", n, n.Error)
 	}
-	if w := n.Workers[0]; ecode(w.QueueError) != op.CodeWorkerError || ecode(w.ReposError) != op.CodeWorkerError || w.Queue != nil || len(w.Repos) != 0 {
+	if w := n.Workers[0]; ecode(w.QueueError) != op.CodeHostMissing || ecode(w.ReposError) != op.CodeWorkerError || w.Queue != nil || len(w.Repos) != 0 {
 		t.Errorf("worker = %+v", w)
 	}
 	if reg, ok, err := registration(&n, "o/r"); reg != nil || ok || ecode(err) != op.CodeWorkerError {
@@ -384,38 +382,54 @@ func TestRouteWithoutHost(t *testing.T) {
 	}
 }
 
-// The shared Worker's reads that have not moved say so, without a request,
-// while its public counts are read from the built-in URL without a
-// credential.
+// A station serving two installations has one report for each, the default
+// one first, and the job records of both.
+func TestWorkerPathTwoInstallations(t *testing.T) {
+	w := hostWorker()
+	w.installations = append(w.installations, nibfinapp.UserInstallation{ID: 20, Login: "acme", Type: "Organization", Repos: []string{"acme/b", "acme/A"}})
+	keys := append(ownKey("hk"), op.ConnectionKey{Installation: 20, Kind: "own", Key: "hk-20"})
+	useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42}, probe: &fakeProbe{state: op.HostPresent, keys: keys}, at: map[string]*fakeWorker{hostWorkerURL: w}})
+	n := ReadNibfin(context.Background())
+	if len(n.Workers) != 2 || n.Workers[0].Installation != 10 || n.Workers[1].Installation != 20 || n.Workers[1].Owner != "acme" ||
+		len(n.Workers[1].Repos) != 2 || n.Workers[1].Repos[0].Repo != "acme/A" || !slices.Equal(w.keys, []string{"hk", "hk-20"}) {
+		t.Fatalf("workers = %+v, keys %v", n.Workers, w.keys)
+	}
+	if recs, err := n.records(); err != nil || len(recs) != 6 || recs[0].Stage != "scope" {
+		t.Errorf("records = %v %v", recs, err)
+	}
+	if repos, err := n.registered(); err != nil || len(repos) != 4 {
+		t.Errorf("registered = %v %v", repos, err)
+	}
+}
+
+// The shared Worker is read at its built-in URL: its build without a
+// credential, a station's status with the host key, and nothing of the user's
+// without a stored token.
 func TestSharedWorkerReads(t *testing.T) {
 	var sent []string
-	old := nibfinapp.HTTPClient.Transport
-	t.Cleanup(func() { nibfinapp.HTTPClient.Transport = old })
+	oldT, oldDir := nibfinapp.HTTPClient.Transport, appauth.ConfigDir
+	t.Cleanup(func() { nibfinapp.HTTPClient.Transport, appauth.ConfigDir = oldT, oldDir })
+	dir := t.TempDir()
+	appauth.ConfigDir = func() (string, error) { return dir, nil }
 	nibfinapp.HTTPClient.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
-		sent = append(sent, r.URL.String()+" "+r.Header.Get("Authorization"))
-		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"hosts":{"online":1,"total":2},"queued":3,"verification":{"total":2,"busy":-1}}`))}, nil
+		sent = append(sent, r.URL.Path+" "+r.Header.Get("Authorization"))
+		body := `{"build":"` + buildCommit + `"}`
+		if strings.HasSuffix(r.URL.Path, "/status") {
+			body = `{"hosts":[],"queued":3,"running":0,"records":[]}`
+		}
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})
-	oldC, oldP := readCaller, probeHost
-	t.Cleanup(func() { readCaller, probeHost = oldC, oldP })
-	readCaller = func(context.Context) (op.Caller, error) { return op.Caller{ID: 42}, nil }
-	for _, probe := range []*fakeProbe{{state: op.HostAbsent}, {state: op.HostPresent, key: "hk-secret"}} {
-		sent = nil
-		probeHost = func(context.Context, int64) nibfinProbe { return probe }
-		n := ReadNibfin(context.Background())
-		w := n.Workers[0]
-		if w.URL != nibfinapp.Current().WorkerURL || ecode(w.ReposError) != op.CodeWorkerMissing || !strings.Contains(w.ReposError.Error(), "next release") {
-			t.Errorf("%s: %+v", probe.state, w)
-		}
-		if probe.state == op.HostPresent {
-			if ecode(w.StatusError) != op.CodeWorkerMissing || len(sent) != 0 {
-				t.Errorf("host source: %+v, sent %q", w, sent)
-			}
-			continue
-		}
-		if w.Queue == nil || w.Queue.Queued != 3 || w.Queue.HostsTotal != 2 || *w.Queue.Verification != (op.HostSlotCount{Total: 2}) ||
-			!slices.Equal(sent, []string{nibfinapp.Current().WorkerURL + "/live "}) {
-			t.Errorf("gist source: %+v, sent %q", w.Queue, sent)
-		}
+	if (realWorker{}).URL() != nibfinapp.Current().WorkerURL {
+		t.Error("URL")
+	}
+	if build, err := (realWorker{}).Build(context.Background()); build != buildCommit || err != nil {
+		t.Errorf("build %q %v", build, err)
+	}
+	if st, err := (realWorker{}).HostStatus(context.Background(), 10, "hk-secret"); err != nil || st.Queued != 3 {
+		t.Errorf("status %+v %v", st, err)
+	}
+	if want := []string{"/live ", "/installations/10/status Bearer hk-secret"}; !slices.Equal(sent, want) {
+		t.Errorf("sent %q", sent)
 	}
 }
 
@@ -424,13 +438,13 @@ type roundTrip func(*http.Request) (*http.Response, error)
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestHostWorkerFailures(t *testing.T) {
-	present := func() *fakeProbe { return &fakeProbe{state: op.HostPresent, worker: hostWorkerURL, key: "hk"} }
+	present := func() *fakeProbe { return &fakeProbe{state: op.HostPresent, keys: ownKey("hk")} }
 	// The key cannot be read: no GET /status.
 	p := present()
 	p.keyErr = op.Errorf(op.CodePodmanFailed, "cat failed")
 	w := hostWorker()
 	useRoute(t, &routeFixture{caller: op.Caller{ID: 42}, probe: p, at: map[string]*fakeWorker{hostWorkerURL: w}})
-	if wr := ReadNibfin(context.Background()).Workers[0]; ecode(wr.StatusError) != op.CodePodmanFailed || len(w.keys) != 0 || len(wr.Repos) != 2 {
+	if wr := ReadNibfin(context.Background()).Workers[0]; ecode(wr.StatusError) != op.CodePodmanFailed || len(w.keys) != 0 || len(wr.Repos) != 0 {
 		t.Errorf("key = %+v", wr)
 	}
 	// The Worker refuses the key; invalid records are reported.
@@ -550,14 +564,14 @@ func TestRealProbe(t *testing.T) {
 	if s, e := p.State(); s != op.HostAbsent || e != nil {
 		t.Errorf("probe = %v %v", s, e)
 	}
-	if _, err := p.Key(context.Background()); op.Code(err) != op.CodeWorkerMissing {
+	if _, err := p.Keys(context.Background()); op.Code(err) != op.CodeWorkerMissing {
 		t.Errorf("key = %v", err)
 	}
 }
 
 func TestWorkerPathPartial(t *testing.T) {
 	setup(t, workerRoutes())
-	probe := &fakeProbe{state: op.HostPresent, worker: hostWorkerURL, report: presentHost(), key: "hk"}
+	probe := &fakeProbe{state: op.HostPresent, report: presentHost(), keys: ownKey("hk")}
 	useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42}, probe: probe, at: map[string]*fakeWorker{hostWorkerURL: hostWorker()}})
 	var loads [][]string
 	ctx := WithPartial(context.Background(), func(_ op.Result, loading []string) { loads = append(loads, loading) })

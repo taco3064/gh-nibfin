@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/taco3064/gh-nibfin/internal/appauth"
+	"github.com/taco3064/gh-nibfin/internal/nibfinapp"
 	"github.com/taco3064/gh-nibfin/internal/op"
 	ws "github.com/taco3064/gh-nibfin/internal/setup"
 )
@@ -13,10 +15,10 @@ import (
 // This file decides which Nibfin Worker data status reads and reads it
 // (Proposal R5.43–R5.50, R5.89, R5.90).
 //
-// With the gh user's nibfin-host here status reads the Worker with the host's
-// key; without it, only what needs no host key. The Worker is the shared one
-// whose URL is built into gh nibfin; of it, only the public counts can be
-// read yet.
+// With the gh user's nibfin-host here status reads each installation it serves
+// with that connection's host key; without it, only the user's installations
+// and registrations, with the Nibfin App user token. The Worker is the shared
+// one whose URL is built into gh nibfin; its build commit is public.
 
 // SchemaVersion is the version of the status --json format. The format
 // before it was versioned counts as 1.
@@ -50,14 +52,20 @@ type NibfinReport struct {
 	Note string `json:"note,omitempty"`
 	// Error is a routing failure.
 	Error *op.Error `json:"error,omitempty"`
-	// Workers are the Workers read.
+	// Workers are the Workers read: one per App installation.
 	Workers []WorkerReport `json:"workers,omitempty"`
+	// Build is the nibfin-core commit the Worker was built from, "" when it
+	// reports none; BuildError says why it is unknown.
+	Build      string    `json:"build,omitempty"`
+	BuildError *op.Error `json:"buildError,omitempty"`
 }
 
 // WorkerReport is one Nibfin Worker as status read it.
 type WorkerReport struct {
 	URL string `json:"url"`
-	// Owner is the account or organization that owns it; OwnerType is
+	// Installation is the App installation this report is of.
+	Installation int64 `json:"installation,omitempty"`
+	// Owner is the account or organization of the installation; OwnerType is
 	// User or Organization.
 	Owner     string `json:"owner,omitempty"`
 	OwnerType string `json:"ownerType,omitempty"`
@@ -77,7 +85,7 @@ type WorkerReport struct {
 	Jobs        []WorkerJob        `json:"jobs,omitzero"`
 	Diagnostics []WorkerDiagnostic `json:"diagnostics,omitzero"`
 	JobsError   *op.Error          `json:"jobsError,omitempty"`
-	// Repos are the registered repositories (GET /repos).
+	// Repos are the repositories the user registered in the installation.
 	Repos      []Registration `json:"repos"`
 	ReposError *op.Error      `json:"reposError,omitempty"`
 }
@@ -178,31 +186,55 @@ type IssueJob struct {
 var (
 	readCaller   = func(ctx context.Context) (op.Caller, error) { return ws.HostSide{}.Caller(ctx) }
 	probeHost    = func(ctx context.Context, user int64) nibfinProbe { return realProbe{op.ProbeNibfinHost(ctx, user)} }
-	sharedWorker = func() nibfinWorker { return ws.SharedWorker{} }
+	sharedWorker = func() nibfinWorker { return realWorker{} }
 )
 
 // nibfinProbe is this host's nibfin-host read (op.NibfinHostProbe).
 type nibfinProbe interface {
 	State() (string, *op.Error)
 	Report(ctx context.Context) op.HostReport
-	Key(ctx context.Context) (string, error)
+	Keys(ctx context.Context) ([]op.ConnectionKey, error)
 }
 
 type realProbe struct{ p *op.NibfinHostProbe }
 
 func (r realProbe) State() (string, *op.Error)               { return r.p.State, r.p.Error }
 func (r realProbe) Report(ctx context.Context) op.HostReport { return r.p.Report(ctx) }
-func (r realProbe) Key(ctx context.Context) (string, error)  { return r.p.Key(ctx) }
+func (r realProbe) Keys(ctx context.Context) ([]op.ConnectionKey, error) {
+	return r.p.Keys(ctx)
+}
 
-// nibfinWorker is the Worker (setup.SharedWorker).
+// nibfinWorker is the shared Worker as status reads it.
 type nibfinWorker interface {
 	URL() string
-	OwnerLogin() string
-	OwnerType() string
-	HostStatus(ctx context.Context, key string) (ws.WorkerStatus, error)
-	Live(ctx context.Context) (ws.WorkerLive, error)
-	Registrations(ctx context.Context) ([]ws.Registration, error)
+	HostStatus(ctx context.Context, installation int64, key string) (nibfinapp.WorkerStatus, error)
+	// Installations are the user's, read with the stored App user token;
+	// status asks nobody to authorize.
+	Installations(ctx context.Context) ([]nibfinapp.UserInstallation, error)
+	Build(ctx context.Context) (string, error)
 }
+
+type realWorker struct{}
+
+func (realWorker) URL() string { return nibfinapp.Current().WorkerURL }
+
+func (realWorker) HostStatus(ctx context.Context, installation int64, key string) (nibfinapp.WorkerStatus, error) {
+	return nibfinapp.HostStatus(ctx, installation, key)
+}
+
+func (realWorker) Installations(ctx context.Context) (out []nibfinapp.UserInstallation, err error) {
+	gh, err := ws.GitHub()
+	if err != nil {
+		return nil, err
+	}
+	_, err = appauth.With(ctx, gh, appauth.IO{}, func(token string) (err error) {
+		out, _, err = nibfinapp.Installations(ctx, token)
+		return err
+	})
+	return out, err
+}
+
+func (realWorker) Build(ctx context.Context) (string, error) { return nibfinapp.Build(ctx) }
 
 // routing is the outcome of route: the report, the gh user and what the
 // Workers are read from.
@@ -244,7 +276,7 @@ func route(ctx context.Context) *routing {
 // nibfin-host for the gh user, or it could not be read.
 func gistNote(state string, herr *op.Error) string {
 	if state == op.HostAbsent {
-		return "this machine has no nibfin-host yet; run gh nibfin runner add to see the job records, the queued and running jobs and the Worker's diagnostics"
+		return "this machine has no station yet; run gh nibfin runner add to see the job records, the queued and running jobs and the Worker's diagnostics"
 	}
 	return "this machine's nibfin-host could not be read: " + herr.Error() + "; the Nibfin job records and queue details need it"
 }
@@ -252,7 +284,7 @@ func gistNote(state string, herr *op.Error) string {
 // noRecords is why the gist source has no job records.
 func (rt *routing) noRecords() *op.Error {
 	if rt.report.Host == op.HostAbsent {
-		return op.AsError(op.Errorf(op.CodeHostMissing, "this machine has no nibfin-host yet, and the Nibfin job records need its host key; run gh nibfin runner add"))
+		return op.AsError(op.Errorf(op.CodeHostMissing, "this machine has no station yet; run gh nibfin runner add"))
 	}
 	code := op.CodeHostMissing
 	if rt.report.HostError != nil {
@@ -261,37 +293,70 @@ func (rt *routing) noRecords() *op.Error {
 	return op.AsError(op.Errorf(code, "%s", rt.report.Note))
 }
 
-// readWorkers reads the Worker into the report: on the host source with this
-// host's key, on the gist source without it.
+// readWorkers reads the Worker into the report: on the host source each
+// installation the station serves with its host key, on the gist source the
+// user's installations and registrations without one.
 func (rt *routing) readWorkers(ctx context.Context) {
+	w := sharedWorker()
 	rt.report.Workers = []WorkerReport{}
+	build, err := w.Build(ctx)
+	rt.report.Build, rt.report.BuildError = build, op.AsError(err)
+	var installations []nibfinapp.UserInstallation
+	var listErr error
+	if rt.callerOK {
+		installations, listErr = w.Installations(ctx)
+	} else {
+		listErr = rt.report.HostError
+	}
 	if rt.report.Source == SourceHost {
-		rt.report.Workers = append(rt.report.Workers, rt.hostWorker(ctx))
+		rt.hostWorkers(ctx, w, installations, listErr)
 		return
 	}
-	w := sharedWorker()
-	wr := WorkerReport{URL: w.URL(), Owner: w.OwnerLogin(), OwnerType: w.OwnerType(), StatusError: rt.noRecords()}
-	if l, err := w.Live(ctx); err != nil {
-		wr.QueueError = op.AsError(err)
-	} else {
-		wr.Queue = &WorkerQueue{Queued: l.Queued, Running: l.Running, HostsOnline: l.HostsOnline, HostsTotal: l.HostsTotal, Verification: l.Verification}
+	missing := rt.noRecords()
+	for _, in := range installations {
+		wr := WorkerReport{URL: w.URL(), Installation: in.ID, Owner: in.Login, OwnerType: in.Type, QueueError: missing, StatusError: missing}
+		wr.Repos = rt.registrations(w, in)
+		rt.report.Workers = append(rt.report.Workers, wr)
 	}
-	wr.Repos, wr.ReposError = registrations(ctx, w)
-	rt.report.Workers = append(rt.report.Workers, wr)
+	if len(rt.report.Workers) == 0 {
+		rt.report.Workers = append(rt.report.Workers, WorkerReport{URL: w.URL(), QueueError: missing, StatusError: missing,
+			Repos: []Registration{}, ReposError: op.AsError(listErr)})
+	}
 }
 
-// hostWorker reads the Worker with this host's key.
-func (rt *routing) hostWorker(ctx context.Context) WorkerReport {
-	w := sharedWorker()
-	url := w.URL()
-	wr := WorkerReport{URL: url, Repos: []Registration{}}
-	wr.Owner, wr.OwnerType = w.OwnerLogin(), w.OwnerType()
-	wr.Repos, wr.ReposError = registrations(ctx, w)
-	key, err := rt.probe.Key(ctx)
-	var st ws.WorkerStatus
-	if err == nil {
-		st, err = w.HostStatus(ctx, key)
+// registrations are the user's registrations in the installation.
+func (rt *routing) registrations(w nibfinWorker, in nibfinapp.UserInstallation) []Registration {
+	out := []Registration{}
+	for _, repo := range in.Repos {
+		out = append(out, Registration{Repo: repo, By: rt.caller.Login, Worker: w.URL()})
 	}
+	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Repo) < strings.ToLower(out[j].Repo) })
+	return out
+}
+
+// hostWorkers reads one report per own connection of this host's station,
+// the default one first.
+func (rt *routing) hostWorkers(ctx context.Context, w nibfinWorker, installations []nibfinapp.UserInstallation, listErr error) {
+	keys, err := rt.probe.Keys(ctx)
+	if err != nil {
+		e := op.AsError(err)
+		rt.report.Workers = append(rt.report.Workers, WorkerReport{URL: w.URL(), QueueError: e, StatusError: e, Repos: []Registration{}, ReposError: e})
+		return
+	}
+	for _, k := range keys {
+		wr := WorkerReport{URL: w.URL(), Installation: k.Installation, Repos: []Registration{}, ReposError: op.AsError(listErr)}
+		for _, in := range installations {
+			if in.ID == k.Installation {
+				wr.Owner, wr.OwnerType, wr.Repos = in.Login, in.Type, rt.registrations(w, in)
+			}
+		}
+		rt.report.Workers = append(rt.report.Workers, readStatus(ctx, w, wr, k.Key))
+	}
+}
+
+// readStatus adds what GET /status says with the host key to wr.
+func readStatus(ctx context.Context, w nibfinWorker, wr WorkerReport, key string) WorkerReport {
+	st, err := w.HostStatus(ctx, wr.Installation, key)
 	if err != nil {
 		e := op.AsError(err)
 		wr.QueueError, wr.StatusError = e, e
@@ -309,14 +374,14 @@ func (rt *routing) hostWorker(ctx context.Context) WorkerReport {
 		wr.Records = append(wr.Records, WorkerRecord(r))
 	}
 	sort.SliceStable(wr.Records, func(i, j int) bool { return wr.Records[i].EndedAt > wr.Records[j].EndedAt })
-	wr.Jobs = converted(st.Jobs, func(j ws.WorkerJob) WorkerJob { return WorkerJob(j) })
-	wr.Diagnostics = converted(st.Diagnostics, func(d ws.WorkerDiagnostic) WorkerDiagnostic { return WorkerDiagnostic(d) })
+	wr.Jobs = converted(st.Jobs, func(j nibfinapp.WorkerJob) WorkerJob { return WorkerJob(j) })
+	wr.Diagnostics = converted(st.Diagnostics, func(d nibfinapp.WorkerDiagnostic) WorkerDiagnostic { return WorkerDiagnostic(d) })
 	// Not StatusError, which would also mark the job records as incomplete.
 	if st.InvalidItems > 0 {
-		wr.JobsError = op.AsError(op.Errorf(op.CodeWorkerError, "Nibfin Worker %s/status listed %d job(s) or diagnostic(s) with fields that are not valid; they are left out", url, st.InvalidItems))
+		wr.JobsError = op.AsError(op.Errorf(op.CodeWorkerError, "Nibfin Worker %s of installation %d listed %d job(s) or diagnostic(s) with fields that are not valid; they are left out", wr.URL, wr.Installation, st.InvalidItems))
 	}
 	if st.Invalid > 0 {
-		wr.StatusError = op.AsError(op.Errorf(op.CodeWorkerError, "Nibfin Worker %s/status listed %d host(s) or record(s) with fields that are not valid; they are left out", url, st.Invalid))
+		wr.StatusError = op.AsError(op.Errorf(op.CodeWorkerError, "Nibfin Worker %s of installation %d listed %d host(s) or record(s) with fields that are not valid; they are left out", wr.URL, wr.Installation, st.Invalid))
 	}
 	return wr
 }
@@ -334,19 +399,6 @@ func converted[A, B any](in []A, as func(A) B) []B {
 	return out
 }
 
-func registrations(ctx context.Context, w nibfinWorker) ([]Registration, *op.Error) {
-	regs, err := w.Registrations(ctx)
-	if err != nil {
-		return []Registration{}, op.AsError(err)
-	}
-	out := make([]Registration, 0, len(regs))
-	for _, r := range regs {
-		out = append(out, Registration{Repo: r.Repo, By: r.By, At: r.At, Worker: w.URL()})
-	}
-	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Repo) < strings.ToLower(out[j].Repo) })
-	return out, nil
-}
-
 // ReadNibfin reads the routing and the Workers without the rest of status,
 // for the Dashboard's live updates.
 func ReadNibfin(ctx context.Context) NibfinReport {
@@ -355,8 +407,8 @@ func ReadNibfin(ctx context.Context) NibfinReport {
 	return rt.report
 }
 
-// records are the job records of the host source's Worker, and why they
-// are missing.
+// records are the job records of the host source's installations, newest
+// first, and why some are missing.
 func (n *NibfinReport) records() ([]WorkerRecord, *op.Error) {
 	if len(n.Workers) == 0 {
 		return nil, op.AsError(op.Errorf(op.CodeWorkerMissing, "no Nibfin Worker was read"))
@@ -364,7 +416,16 @@ func (n *NibfinReport) records() ([]WorkerRecord, *op.Error) {
 	if n.Source != SourceHost {
 		return nil, n.Workers[0].StatusError
 	}
-	return n.Workers[0].Records, n.Workers[0].StatusError
+	var out []WorkerRecord
+	var err *op.Error
+	for _, w := range n.Workers {
+		out = append(out, w.Records...)
+		if err == nil {
+			err = w.StatusError
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].EndedAt > out[j].EndedAt })
+	return out, err
 }
 
 // IssueJobs are the Nibfin jobs of repo#number, newest first: the running

@@ -80,26 +80,27 @@ func (s *setup) io() appauth.IO {
 	return appauth.IO{Interact: s.p.Interact}
 }
 
-// withToken calls use with the App user token. When the Worker or GitHub
-// refuses the token, it is discarded and the account authorized once more.
+// withToken calls use with the App user token, authorizing again when it is
+// refused (appauth.With), at most once in a run.
 func (s *setup) withToken(ctx context.Context, o appauth.IO, use func(token string) error) error {
-	session, err := appauth.Token(ctx, s.gh, o)
-	if err != nil {
-		return err
+	if s.reauthorized {
+		session, err := appauth.Token(ctx, s.gh, o)
+		if err != nil {
+			return err
+		}
+		s.login = session.Login
+		return use(session.Token)
 	}
-	s.login = session.Login
-	err = use(session.Token)
-	if s.reauthorized || !nibfinapp.UserTokenRefused(err) && !appauth.Refused(err) {
-		return err
+	calls := 0
+	login, err := appauth.With(ctx, s.gh, o, func(token string) error {
+		calls++
+		return use(token)
+	})
+	if login != "" {
+		s.login = login
 	}
-	s.reauthorized = true
-	if err := appauth.Invalidate(ctx, s.gh); err != nil {
-		return err
-	}
-	if session, err = appauth.Token(ctx, s.gh, o); err != nil {
-		return err
-	}
-	return use(session.Token)
+	s.reauthorized = calls > 1
+	return err
 }
 
 // installation reads the App's installation on the owner through the Worker.

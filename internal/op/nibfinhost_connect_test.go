@@ -10,45 +10,23 @@ import (
 )
 
 const (
-	customerWorker = "https://nibfin-77.acme.workers.dev"
-	otherWorker    = "https://nibfin-88.beta.workers.dev"
-	regCode        = "nibfinreg_SECRETCODE"
-	connID         = "nibfin-77"
-	// hosted is a settings.json that already hosts another customer.
-	hosted = `{"worker":"` + nfWorker + `","user":42,"name":"box","image":"` + nfImage + `","providers":{"claude":{"slots":2,"model":"opus"}},"limits":{"cpus":2},"verificationSlots":3,"connections":[{"id":"beta","worker":"` + otherWorker + `","user":88,"slotLimit":1}]}`
+	hostingInst = int64(77)
+	regCode     = "nibfinreg_SECRETCODE"
+	fullCode    = "77." + regCode
+	connID      = "hosting-77"
+	otherConn   = `{"id":"own-88","kind":"own","worker":"` + nfWorker + `","installation":88,"user":42,"slotLimit":1}`
+	// hosted is a settings.json that serves a second installation already.
+	hosted = `{"worker":"` + nfWorker + `","installation":10,"user":42,"name":"box","image":"` + nfImage + `","providers":{"claude":{"slots":2,"model":"opus"}},"limits":{"cpus":2},"verificationSlots":3,"connections":[` + otherConn + `]}`
 )
-
-// fakeHosting is a customer's Worker that knows one registration code.
-type fakeHosting struct {
-	url      string
-	names    []string
-	codes    []string
-	valid    map[string]bool
-	checkErr error
-}
-
-func (w *fakeHosting) URL() string    { return w.url }
-func (w *fakeHosting) OwnerID() int64 { return 77 }
-func (w *fakeHosting) CheckInWithCode(_ context.Context, name, code string) (string, error) {
-	w.names, w.codes = append(w.names, name), append(w.codes, code)
-	if w.checkErr != nil {
-		return "", w.checkErr
-	}
-	w.valid = map[string]bool{"ck-1": true}
-	return "ck-1", nil
-}
-func (w *fakeHosting) KeyValid(_ context.Context, key string) (bool, error) { return w.valid[key], nil }
 
 func connectFixture(t *testing.T) (*nfFake, *fakeSide) {
 	t.Helper()
 	n := newNFFake(t, &fakeHost{volumes: map[string]bool{}, loggedIn: map[string]bool{}})
-	side := useSide(t)
-	side.hosting = &fakeHosting{valid: map[string]bool{}}
-	return n, side
+	return n, useSide(t)
 }
 
 func connect() Operation {
-	return RunnerAdd(RunnerAddParams{Worker: customerWorker, Code: regCode, Count: DefaultRunnerAddCount})
+	return RunnerAdd(RunnerAddParams{Code: fullCode, Count: DefaultRunnerAddCount})
 }
 
 func connectionKey(n *nfFake) string { return filepath.Join(n.hostDir(), "host-keys", connID) }
@@ -78,23 +56,26 @@ func noSecret(t *testing.T, what string, v any) {
 }
 
 func TestConnectRefusedInputs(t *testing.T) {
+	connectFixture(t)
 	two := 2
 	for name, p := range map[string]RunnerAddParams{
-		"no worker":          {Code: regCode},
-		"a provider":         {Code: regCode, Worker: customerWorker, Provider: "claude"},
-		"--org":              {Code: regCode, Worker: customerWorker, Org: "acme"},
-		"verification slots": {Code: regCode, Worker: customerWorker, VerificationSlots: &two},
-		"another count":      {Code: regCode, Worker: customerWorker, Count: 3},
+		"a provider":         {Code: fullCode, Provider: "claude"},
+		"verification slots": {Code: fullCode, VerificationSlots: &two},
+		"another count":      {Code: fullCode, Count: 3},
 		"no provider":        {Count: 2},
-		"worker alone":       {Provider: "claude", Count: 2, Worker: customerWorker},
+		"no installation":    {Code: regCode},
+		"no code":            {Code: "77."},
+		"installation 0":     {Code: "0." + regCode},
+		"a padded id":        {Code: "077." + regCode},
+		"a bad character":    {Code: fullCode + " x"},
 	} {
 		_, err := RunnerAdd(p).Plan(context.Background())
-		if Code(err) != CodeInvalidArgument || strings.Contains(err.Error(), regCode) {
+		if Code(err) != CodeInvalidArgument && Code(err) != CodeNoRunners || strings.Contains(err.Error(), regCode) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	for _, count := range []int{0, DefaultRunnerAddCount} {
-		if err := validateConnect(RunnerAddParams{Code: regCode, Worker: customerWorker, Count: count}); err != nil {
+		if err := validateConnect(RunnerAddParams{Code: fullCode, Count: count}); err != nil {
 			t.Errorf("count %d: %v", count, err)
 		}
 	}
@@ -112,26 +93,27 @@ func TestConnectNeedsAnInstalledHost(t *testing.T) {
 		t.Errorf("no unit: %v", err)
 	}
 	n.installed(t, hosted, nfImage)
-	side.hostingErr = Errorf(CodeInvalidArgument, "not a Nibfin Worker URL")
-	if _, err := connect().Plan(ctx); Code(err) != CodeInvalidArgument {
-		t.Errorf("bad URL: %v", err)
+	for _, own := range []string{"10.", "88."} {
+		if _, err := RunnerAdd(RunnerAddParams{Code: own + regCode}).Plan(ctx); Code(err) != CodeInvalidArgument || !strings.Contains(err.Error(), "as yours") {
+			t.Errorf("own installation %s %v", own, err)
+		}
 	}
-	side.hostingErr = nil
-	if _, err := RunnerAdd(RunnerAddParams{Worker: nfWorker, Code: regCode}).Plan(ctx); Code(err) != CodeInvalidArgument || !strings.Contains(err.Error(), "own Nibfin Worker") {
-		t.Errorf("default Worker: %v", err)
-	}
-	n.put(filepath.Join(n.hostDir(), "settings.json"), strings.Replace(hosted, `"id":"beta"`, `"id":"NIBFIN-77"`, 1))
+	n.put(filepath.Join(n.hostDir(), "settings.json"), strings.Replace(hosted, `"id":"own-88"`, `"id":"HOSTING-77"`, 1))
 	if _, err := connect().Plan(ctx); Code(err) != CodeInvalidArgument || !strings.Contains(err.Error(), "already has a connection") {
 		t.Errorf("id collision: %v", err)
 	}
-	for _, bad := range []string{`{}`, `[{"id":"../x","worker":"` + otherWorker + `"}]`} {
-		n.put(filepath.Join(n.hostDir(), "settings.json"), `{"worker":"`+nfWorker+`","user":42,"name":"box","connections":`+bad+`}`)
+	n.put(filepath.Join(n.hostDir(), "settings.json"), strings.Replace(hosted, `"installation":10,`, "", 1))
+	if _, err := connect().Plan(ctx); Code(err) != CodeInvalidArgument || !strings.Contains(err.Error(), "no longer uses") {
+		t.Errorf("stale station: %v", err)
+	}
+	for _, bad := range []string{`{}`, `[{"id":"../x","worker":"` + nfWorker + `"}]`} {
+		n.put(filepath.Join(n.hostDir(), "settings.json"), `{"worker":"`+nfWorker+`","installation":10,"user":42,"name":"box","connections":`+bad+`}`)
 		if _, err := connect().Plan(ctx); Code(err) != CodeInvalidArgument || !strings.Contains(err.Error(), "settings.json") {
 			t.Errorf("connections %s: %v", bad, err)
 		}
 	}
-	if len(side.hosting.codes) != 0 || len(writes(n)) != 0 {
-		t.Errorf("a refusal used the code or wrote: %v %v", side.hosting.codes, writes(n))
+	if len(side.codes) != 0 || len(writes(n)) != 0 {
+		t.Errorf("a refusal used the code or wrote: %v %v", side.codes, writes(n))
 	}
 	n.fakeHost.vm, n.fakeHost.stopped = true, true
 	if _, err := connect().Plan(ctx); Code(err) != CodeMachineStopped {
@@ -166,13 +148,13 @@ func TestConnectAddsOneConnectionAndReruns(t *testing.T) {
 	if n.read(t, filepath.Join(n.hostDir(), "host-key")) != "hk-1\n" {
 		t.Error("the default key changed")
 	}
-	if strings.Join(side.hosting.names, ",") != "box" || side.hosting.codes[0] != regCode || len(side.queries) != 0 {
-		t.Errorf("check-in %v, gh Worker queries %v", side.hosting.names, side.queries)
+	if strings.Join(side.names, ",") != "box" || side.codes[0] != regCode || side.registered[0] != hostingInst {
+		t.Errorf("registration %v in %v", side.names, side.registered)
 	}
 	raw := n.read(t, filepath.Join(n.hostDir(), "settings.json"))
 	for _, want := range []string{
-		`"worker": "` + nfWorker + `"`, `"image": "` + nfImage + `"`, `"model":"opus"`, `"limits": {"cpus":2}`, `"verificationSlots": 3`,
-		`"connections": [{"id":"beta","worker":"` + otherWorker + `","user":88,"slotLimit":1},{"id":"` + connID + `","worker":"` + customerWorker + `","user":77}]`,
+		`"worker": "` + nfWorker + `"`, `"installation": 10`, `"image": "` + nfImage + `"`, `"model":"opus"`, `"limits": {"cpus":2}`, `"verificationSlots": 3`,
+		`"connections": [` + otherConn + `,{"id":"` + connID + `","kind":"hosting","worker":"` + nfWorker + `","installation":77,"user":42}]`,
 	} {
 		if !strings.Contains(raw, want) {
 			t.Errorf("settings.json lacks %s:\n%s", want, raw)
@@ -188,7 +170,7 @@ func TestConnectAddsOneConnectionAndReruns(t *testing.T) {
 	// With the running host listing it, a rerun changes nothing.
 	n.put(filepath.Join(n.stub, "status"), listed)
 	p, r, err = Run(ctx, connect(), &yes{})
-	if err != nil || len(p.Changes()) != 0 || len(side.hosting.codes) != 1 || r["link"] != "connected" {
+	if err != nil || len(p.Changes()) != 0 || len(side.codes) != 1 || r["link"] != "connected" {
 		t.Errorf("rerun: %v %+v %v", err, p.Changes(), r)
 	}
 
@@ -204,7 +186,7 @@ func TestConnectAddsOneConnectionAndReruns(t *testing.T) {
 	// the spent code is not used again.
 	n.put(filepath.Join(n.hostDir(), "settings.json"), hosted)
 	p, _, err = Run(ctx, connect(), &yes{})
-	if k, _ := findID(p.Steps, idConnectKey); err != nil || !k.NoChange || len(side.hosting.codes) != 1 || !strings.Contains(n.read(t, filepath.Join(n.hostDir(), "settings.json")), connID) {
+	if k, _ := findID(p.Steps, idConnectKey); err != nil || !k.NoChange || len(side.codes) != 1 || !strings.Contains(n.read(t, filepath.Join(n.hostDir(), "settings.json")), connID) {
 		t.Errorf("after the key: %v %+v", err, p.Steps)
 	}
 
@@ -214,7 +196,7 @@ func TestConnectAddsOneConnectionAndReruns(t *testing.T) {
 	p, _, err = Run(ctx, connect(), &yes{})
 	k, _ := findID(p.Steps, idConnectKey)
 	e, _ := findID(p.Steps, idConnection)
-	if err != nil || k.NoChange || !strings.Contains(k.Current, "refused") || !e.NoChange || len(side.hosting.codes) != 2 || n.read(t, connectionKey(n)) != "ck-1\n" {
+	if err != nil || k.NoChange || !strings.Contains(k.Current, "refused") || !e.NoChange || len(side.codes) != 2 || n.read(t, connectionKey(n)) != "ck-1\n" {
 		t.Errorf("revoked: %v %+v", err, p.Steps)
 	}
 
@@ -230,7 +212,7 @@ func TestConnectFailures(t *testing.T) {
 	ctx := context.Background()
 	n, side := connectFixture(t)
 	n.installed(t, strings.Replace(hosted, `"verificationSlots":3`, `"verificationSlots":0`, 1), nfImage)
-	side.hosting.checkErr = Errorf(CodeWorkerError, "HOST_CODE_INVALID")
+	side.regErr = Errorf(CodeWorkerError, "HOST_CODE_INVALID")
 	p, _, err := Run(ctx, connect(), &yes{})
 	if Code(err) != CodeWorkerError || len(writes(n)) != 0 {
 		t.Errorf("refused code: %v, writes %v", err, writes(n))
@@ -242,7 +224,7 @@ func TestConnectFailures(t *testing.T) {
 		t.Error("a key was written")
 	}
 	// A service that does not start is not read back as done.
-	side.hosting.checkErr = nil
+	side.regErr = nil
 	o := connect()
 	p, err = o.Plan(ctx)
 	if err != nil {

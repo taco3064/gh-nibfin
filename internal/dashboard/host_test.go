@@ -24,8 +24,8 @@ func TestHostRoutes(t *testing.T) {
 		HostRevoke: func(p setup.HostRevokeParams) op.Operation { got = append(got, p); return list },
 	}}}
 	for _, c := range []struct{ command, body string }{
-		{"runner-add", `{"worker":"w","code":"c"}`},
-		{"runner-add", `{"worker":"w","code":"c","count":2}`},
+		{"runner-add", `{"code":"c"}`},
+		{"runner-add", `{"code":"c","count":2}`},
 		{"runner-add", `{"provider":"claude"}`},
 		{"host-code", `{"org":"acme"}`},
 		{"host-list", ``},

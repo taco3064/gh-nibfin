@@ -334,16 +334,20 @@ func (p Provider) Model() string {
 }
 
 // HostSettings is nibfin-host's settings.json. gh nibfin owns worker,
-// user, name, image and each provider's slots; every other field, limits
+// installation, user, name, image and each provider's slots; every other field, limits
 // among them, is kept as it is. The providers keep their order, which is
 // the order nibfin-host offers them to the Worker.
 type HostSettings struct {
-	Worker    string
-	User      int64
-	Name      string
-	Image     string
-	Providers []Provider
-	extra     map[string]json.RawMessage
+	// Worker and Installation are the default connection: the Worker the
+	// host serves and the App installation it is registered in there. Both
+	// are empty while the host has no default connection.
+	Worker       string
+	Installation int64
+	User         int64
+	Name         string
+	Image        string
+	Providers    []Provider
+	extra        map[string]json.RawMessage
 }
 
 // ParseSettings reads settings.json.
@@ -358,6 +362,8 @@ func ParseSettings(raw []byte) (*HostSettings, error) {
 		switch k {
 		case "worker":
 			err = json.Unmarshal(v, &s.Worker)
+		case "installation":
+			err = json.Unmarshal(v, &s.Installation)
 		case "user":
 			err = json.Unmarshal(v, &s.User)
 		case "name":
@@ -495,7 +501,12 @@ func (s *HostSettings) Encode() []byte {
 		raw, _ := json.Marshal(v)
 		fmt.Fprintf(&b, "  %q: %s,\n", k, raw)
 	}
-	field("worker", s.Worker)
+	if s.Worker != "" {
+		field("worker", s.Worker)
+	}
+	if s.Installation != 0 {
+		field("installation", s.Installation)
+	}
 	field("user", s.User)
 	field("name", s.Name)
 	field("image", s.Image)
@@ -549,12 +560,30 @@ const connectionsField = "connections"
 // host-keys/<id>, so nothing else is used in a path.
 var connectionID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
+// The kinds of a named connection: an own one is another installation of the
+// host's user and takes every job; a hosting one, which an absent kind means
+// too, serves another account's admin and takes verification jobs only.
+const (
+	KindOwn     = "own"
+	KindHosting = "hosting"
+)
+
 // Connection is one named connection of settings.json.
 type Connection struct {
-	ID     string `json:"id"`
-	Worker string `json:"worker"`
-	User   int64  `json:"user"`
+	ID           string `json:"id"`
+	Kind         string `json:"kind,omitempty"`
+	Worker       string `json:"worker"`
+	Installation int64  `json:"installation,omitempty"`
+	User         int64  `json:"user"`
 }
+
+// Own reports whether the connection is another installation of the host's
+// own user.
+func (c Connection) Own() bool { return c.Kind == KindOwn }
+
+// Stale reports whether the connection names no installation, as one written
+// before the shared Worker does; nibfin-host refuses it.
+func (c Connection) Stale() bool { return c.Installation <= 0 }
 
 // SameWorker reports whether two Worker URLs name one origin.
 func SameWorker(a, b string) bool {
@@ -590,8 +619,9 @@ func (s *HostSettings) Connections() ([]Connection, error) {
 }
 
 // AddConnection appends c and leaves every other entry as it is. It refuses
-// what would stop nibfin-host: a second connection to one Worker, the
-// default included, or an id already used, without regard to case.
+// what would stop nibfin-host: a second connection to one installation of a
+// Worker, the default included, an id already used, without regard to case,
+// or an own connection of another user than the host's.
 func (s *HostSettings) AddConnection(c Connection) error {
 	entries, have, err := s.connectionEntries()
 	if err != nil {
@@ -600,11 +630,14 @@ func (s *HostSettings) AddConnection(c Connection) error {
 	if !connectionID.MatchString(c.ID) {
 		return fmt.Errorf("connections: %q is not a connection id", c.ID)
 	}
-	if SameWorker(s.Worker, c.Worker) {
-		return fmt.Errorf("connections: %s is the host's default Worker", c.Worker)
+	if c.Own() && c.User != s.User {
+		return fmt.Errorf("connections: %s is an own connection of user %d, not the host's user %d", c.ID, c.User, s.User)
+	}
+	if s.Worker != "" && SameWorker(s.Worker, c.Worker) && s.Installation == c.Installation {
+		return fmt.Errorf("connections: installation %d of %s is the host's default connection", c.Installation, c.Worker)
 	}
 	for _, x := range have {
-		if strings.EqualFold(x.ID, c.ID) || SameWorker(x.Worker, c.Worker) {
+		if strings.EqualFold(x.ID, c.ID) || SameWorker(x.Worker, c.Worker) && x.Installation == c.Installation {
 			return fmt.Errorf("connections: %s already has the id %s", x.Worker, x.ID)
 		}
 	}
@@ -620,12 +653,50 @@ func (s *HostSettings) AddConnection(c Connection) error {
 	return nil
 }
 
+// RemoveConnection removes the entries with the id and leaves every other one
+// as it is.
+func (s *HostSettings) RemoveConnection(id string) error {
+	entries, have, err := s.connectionEntries()
+	if err != nil {
+		return err
+	}
+	var kept []json.RawMessage
+	for i, c := range have {
+		if c.ID != id {
+			kept = append(kept, entries[i])
+		}
+	}
+	if len(kept) == 0 {
+		delete(s.extra, connectionsField)
+		return nil
+	}
+	raw, err := json.Marshal(kept)
+	if err != nil {
+		return err
+	}
+	s.Set(connectionsField, raw)
+	return nil
+}
+
+// Connected reports whether the host has a connection nibfin-host can serve:
+// the default one or a named one. Without one nibfin-host does not start.
+func (s *HostSettings) Connected() bool {
+	if s.Worker != "" {
+		return true
+	}
+	c, err := s.Connections()
+	return err != nil || len(c) > 0
+}
+
 // QuadletSpec is what the quadlet unit of one instance names.
 type QuadletSpec struct {
 	User   int64
 	Image  string
 	Dir    string
 	Socket string
+	// NoBoot leaves the unit out of the boot targets, for a host without any
+	// connection.
+	NoBoot bool
 }
 
 // unitSafe are the paths and references a unit file line can hold as they
@@ -646,6 +717,10 @@ func Quadlet(q QuadletSpec) (string, error) {
 		}
 	}
 	name := HostName(q.User)
+	install := "\n[Install]\nWantedBy=default.target\n"
+	if q.NoBoot {
+		install = ""
+	}
 	return "[Unit]\n" +
 		"Description=Nibfin host for GitHub user " + HostKey(q.User) + "\n" +
 		"After=podman.socket\n" +
@@ -661,9 +736,8 @@ func Quadlet(q QuadletSpec) (string, error) {
 		"Environment=NIBFIN_HOST_DIR=" + q.Dir + "\n" +
 		"Environment=CONTAINER_HOST=unix:///run/podman/podman.sock\n\n" +
 		"[Service]\n" +
-		"TimeoutStartSec=300\n\n" +
-		"[Install]\n" +
-		"WantedBy=default.target\n", nil
+		"TimeoutStartSec=300\n" +
+		install, nil
 }
 
 // HostStatus is nibfin-host's status.json as nibfin host status prints it
