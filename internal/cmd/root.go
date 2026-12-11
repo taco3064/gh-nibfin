@@ -213,6 +213,9 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			"Each GitHub user on the host has their own station; they never replace each other.\n" +
 			"A Podman without Quadlet stops station add before any write: install or upgrade Podman.\n" +
 			"Settings you added, such as a provider's model, are kept.\n" +
+			"On a Linux host it also installs the MCP command relay: a systemd user path unit that watches\n" +
+			"nibfin-host's commands directory and a service that runs the commands MCP starts through gh\n" +
+			"nibfin, as you and without prompting; nibfin-host then starts again to declare it.\n" +
 			"--verification-jobs sets how many verification jobs the station runs at once, apart from\n" +
 			"the concurrent jobs (0 to 64): without it the current count is kept, and a new station\n" +
 			"has 1.\n\n" +
@@ -370,7 +373,8 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			"later station add registers again; hosting connections are removed, as only a new code renews\n" +
 			"them. --delete-login deletes the provider's login (the nibfin-home-<provider> volume) once no\n" +
 			"job of it remains. The resource budget slice nibfin.slice and the autostart entry go when no\n" +
-			"other nibfin-host on this host needs them; .wslconfig is kept.\n\n" +
+			"other nibfin-host on this host needs them; .wslconfig is kept. With the last provider the MCP\n" +
+			"command relay of a Linux host is removed too.\n\n" +
 			"Without a station of yours on this host it stops with no_stations; add one first with\n" +
 			"gh nibfin station add <provider>. On a stopped podman machine it stops with machine_stopped.\n\n" +
 			"--json prints one JSON object on stdout: {plan, result} on success, {code, message, plan} on\n" +
@@ -533,6 +537,9 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 		"  Worker is refused: run gh nibfin station add.\n" +
 		"- No Worker is deployed and no App is changed. For an installation that has yet to accept\n" +
 		"  new permissions of the App it prints the link where its admin accepts them." +
+		"\n\nOn a Linux host it also installs or aligns the MCP command relay (a systemd user path unit that\n" +
+		"watches nibfin-host's commands directory), restarting nibfin-host once no job runs when it\n" +
+		"changed what nibfin-host declares; an aligned relay changes nothing." +
 		"\n\n--json prints one JSON object on stdout: {plan, result} on success, {code, message, plan} on\n" +
 		"failure."
 
@@ -697,7 +704,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	dashboard.Flags().IntVar(&port, "port", 0, "port to listen on (default: any free port)")
 	dashboard.Flags().BoolVar(&noBrowser, "no-browser", false, "do not open a browser")
 
-	root.AddCommand(setupCmd, station, login, initCmd, upgradeCmd, statusCmd, pause, resume, dashboard)
+	root.AddCommand(setupCmd, station, login, initCmd, upgradeCmd, statusCmd, pause, resume, dashboard, newRelayCommand())
 	root.SetContext(context.Background())
 	return root
 }
