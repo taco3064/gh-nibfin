@@ -73,7 +73,7 @@ func TestPlanProgressLogin(t *testing.T) {
 	r.reportsPlan(t, p.Steps)
 }
 
-// planNibfin is a nibfin-host fake for runner add's and runner remove's
+// planNibfin is a nibfin-host fake for station add's and station remove's
 // planning events.
 func planNibfin(t *testing.T, f *fakeHost) *nfFake {
 	t.Helper()
@@ -85,20 +85,20 @@ func planNibfin(t *testing.T, f *fakeHost) *nfFake {
 func TestPlanProgressRunnerAdd(t *testing.T) {
 	planNibfin(t, &fakeHost{loginWorks: true})
 	var r planRecorder
-	p, err := RunnerAdd(RunnerAddParams{Provider: "claude", Count: 2}).Plan(r.ctx())
+	p, err := StationAdd(StationAddParams{Provider: "claude", Jobs: 2}).Plan(r.ctx())
 	if err != nil {
 		t.Fatal(err)
 	}
 	r.reportsPlan(t, p.Steps)
 }
 
-// The nested login plan's machine start is dropped by runner add, so it is
+// The nested login plan's machine start is dropped by station add, so it is
 // never reported.
 func TestPlanProgressRunnerAddStopped(t *testing.T) {
 	planNibfin(t, &fakeHost{stopped: true, vm: true, loginWorks: true,
 		volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true}})
 	var r planRecorder
-	p, err := RunnerAdd(RunnerAddParams{Provider: "claude", Count: 2}).Plan(r.ctx())
+	p, err := StationAdd(StationAddParams{Provider: "claude", Jobs: 2}).Plan(r.ctx())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestPlanProgressRunnerRemove(t *testing.T) {
 	n := planNibfin(t, &fakeHost{})
 	n.installed(t, twoProviders, nfImage)
 	var r planRecorder
-	p, err := RunnerRemove(RunnerRemoveParams{Provider: "claude"}).Plan(r.ctx())
+	p, err := StationRemove(StationRemoveParams{Provider: "claude"}).Plan(r.ctx())
 	if err != nil {
 		t.Fatal(err)
 	}

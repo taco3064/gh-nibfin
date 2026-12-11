@@ -10,13 +10,13 @@ import (
 	"github.com/taco3064/gh-nibfin/internal/runners"
 )
 
-// hostConnect is runner add --code (Proposal R5.97, R5.99, R5.102): a hosting
+// hostConnect is the code part of station add --code (Proposal R5.97, R5.99, R5.102): a hosting
 // operator registers the user's installed nibfin-host in the installation
 // whose admin issued the one-time code and adds it to settings.json as a
 // hosting connection, which takes verification jobs only. The default
 // connection, the other connections and every other setting stay as they are.
 type hostConnect struct {
-	p RunnerAddParams
+	p StationAddParams
 
 	// What Plan read and decided, which Apply and ReadBack use.
 	host   runnerHost
@@ -39,37 +39,19 @@ const (
 	idConnection = "connection"
 )
 
-// parseCode splits <installation id>.<registration code>, as gh nibfin host
+// parseCode splits <installation id>.<registration code>, as gh nibfin station
 // code shows it. The error never repeats the value.
 func parseCode(s string) (int64, string, error) {
 	id, code, ok := strings.Cut(s, ".")
 	n, err := strconv.ParseInt(id, 10, 64)
 	if !ok || err != nil || n <= 0 || strconv.FormatInt(n, 10) != id || !codePattern.MatchString(code) {
-		return 0, "", Errorf(CodeInvalidArgument, "--code is not <installation id>.<code> as gh nibfin host code shows it")
+		return 0, "", Errorf(CodeInvalidArgument, "--code is not <installation id>.<code> as gh nibfin station code shows it")
 	}
 	return n, code, nil
 }
 
 // codePattern is a registration code the Worker may issue.
 var codePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,256}$`)
-
-// validateConnect refuses what the registration code form does not take,
-// before anything is read. The default count is accepted, because the
-// Dashboard's form always sends it.
-func validateConnect(p RunnerAddParams) error {
-	var what string
-	switch {
-	case p.Provider != "":
-		what = "a provider"
-	case p.VerificationSlots != nil:
-		what = "--verification-slots"
-	case p.Count != 0 && p.Count != DefaultRunnerAddCount:
-		what = "--count"
-	default:
-		return nil
-	}
-	return Errorf(CodeInvalidArgument, "--code takes no %s: it only connects this host's nibfin-host to the installation; add Runners with a separate runner add", what)
-}
 
 func (c *hostConnect) keyStep() Step {
 	return Step{ID: idConnectKey, Action: "register host", Target: c.name,
@@ -120,14 +102,15 @@ func connectionTo(conns []runners.Connection, url string, installation int64) (r
 
 // Plan only reads.
 func (c *hostConnect) Plan(ctx context.Context) (Plan, error) {
-	plan := Plan{Operation: "runner add", Steps: []Step{}, Confirm: true}
+	c.unit = ""
+	plan := Plan{Operation: "station add", Steps: []Step{}, Confirm: true}
 	Checking(ctx, "host")
 	h, err := detectHost(ctx)
 	if err != nil {
 		return plan, err
 	}
 	if h.NeedsStart() {
-		return plan, errStopped(h, ", then run gh nibfin runner add again")
+		return plan, errStopped(h, ", then run gh nibfin station add again")
 	}
 	c.host = h
 	if c.installation, c.code, err = parseCode(c.p.Code); err != nil {
@@ -146,14 +129,14 @@ func (c *hostConnect) Plan(ctx context.Context) (Plan, error) {
 	}
 	in, _ := c.n.inst()
 	if !in.HasUnit || set == nil || set.Name == "" {
-		return plan, Errorf(CodeNoRunners, "no nibfin-host%s for %s on %s; add this host first with gh nibfin runner add <claude|codex>", ofProfile(), c.caller.Login, h.Describe())
+		return plan, Errorf(CodeNoStations, "no nibfin-host%s for %s on %s; add a station first: gh nibfin station add <claude|codex>", ofProfile(), c.caller.Login, h.Describe())
 	}
 	stale, err := staleSettings(set)
 	if err != nil {
 		return plan, Errorf(CodeInvalidArgument, "%s/settings.json: %v; fix or delete it, then run the command again", c.n.dir(), err)
 	}
 	if stale {
-		return plan, Errorf(CodeInvalidArgument, "this station is registered with a Worker gh nibfin no longer uses; run gh nibfin runner add <claude|codex> first")
+		return plan, Errorf(CodeInvalidArgument, "this station is registered with a Worker gh nibfin no longer uses; run gh nibfin station add <claude|codex> first")
 	}
 	url := Nibfin.WorkerURL()
 	c.name = set.Name
@@ -218,15 +201,17 @@ func (c *hostConnect) Plan(ctx context.Context) (Plan, error) {
 	}
 	plan.Steps = append(plan.Steps, svc)
 	Checked(ctx, plan.Steps...)
-	plan.Notes = connectNotes(set)
+	if v := c.p.VerificationJobs; v == nil || *v == 0 {
+		plan.Notes = connectNotes(set)
+	}
 	return plan, nil
 }
 
-// connectNotes warn that a host without verification slots gets no work from
+// connectNotes warn that a host without verification jobs gets no work from
 // a hosting connection.
 func connectNotes(set *runners.HostSettings) []string {
 	if n, has, ok := set.VerificationSlots(); has && ok && n == 0 {
-		return []string{"this host has 0 verification slots, so the connection gets no work; set them with gh nibfin runner add <claude|codex> --verification-slots N"}
+		return []string{"this host has 0 verification jobs, so the connection gets no work; set them with gh nibfin station add <claude|codex> --verification-jobs N"}
 	}
 	return nil
 }
@@ -235,7 +220,7 @@ func connectNotes(set *runners.HostSettings) []string {
 // nibfin-host does not start without the key of every connection.
 func (c *hostConnect) Apply(ctx context.Context, plan Plan) error {
 	if c.n == nil || c.conn.ID == "" {
-		return Errorf(CodeInvalidArgument, "runner add applies only a plan it made")
+		return Errorf(CodeInvalidArgument, "station add applies only a plan it made")
 	}
 	for _, s := range plan.Changes() {
 		var fn func() error
@@ -246,17 +231,17 @@ func (c *hostConnect) Apply(ctx context.Context, plan Plan) error {
 				if err != nil {
 					return err
 				}
-				return c.n.write(ctx, CodeRunnerInstallFailed, c.keyFile(), []byte(key+"\n"), key)
+				return c.n.write(ctx, CodeStationInstallFailed, c.keyFile(), []byte(key+"\n"), key)
 			}
 		case idConnection:
 			fn = func() error { return c.addConnection(ctx) }
 		case idUnit:
 			fn = func() error {
-				_, err := c.n.script(ctx, CodeRunnerInstallFailed, "update "+c.n.unitPath(), nfUnitScript, strings.NewReader(c.unit), "")
+				_, err := c.n.script(ctx, CodeStationInstallFailed, "update "+c.n.unitPath(), nfUnitScript, strings.NewReader(c.unit), "")
 				return err
 			}
 		case idService:
-			fn = func() error { return c.n.systemctl(ctx, CodeRunnerInstallFailed, s.Action) }
+			fn = func() error { return c.n.systemctl(ctx, CodeStationInstallFailed, s.Action) }
 		default:
 			continue
 		}
@@ -280,7 +265,7 @@ func (c *hostConnect) addConnection(ctx context.Context) error {
 		return err
 	}
 	if set == nil {
-		return Errorf(CodeNoRunners, "%s/settings.json is gone; add this host first with gh nibfin runner add <claude|codex>", n.dir())
+		return Errorf(CodeNoStations, "%s/settings.json is gone; add a station first: gh nibfin station add <claude|codex>", n.dir())
 	}
 	if x, ok := connectionTo(conns, c.conn.Worker, c.installation); ok && x.ID == c.conn.ID {
 		return nil
@@ -289,14 +274,14 @@ func (c *hostConnect) addConnection(ctx context.Context) error {
 	if err := next.AddConnection(c.conn); err != nil {
 		return Errorf(CodeInvalidArgument, "%s/settings.json: %v", n.dir(), err)
 	}
-	return n.write(ctx, CodeRunnerInstallFailed, "settings.json", next.Encode(), "")
+	return n.write(ctx, CodeStationInstallFailed, "settings.json", next.Encode(), "")
 }
 
 // ReadBack checks the entry, the Worker's answer to the key and the service.
 // The link state is information only: nibfin-host connects on its own.
 func (c *hostConnect) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 	if c.n == nil || c.conn.ID == "" {
-		return nil, Errorf(CodeInvalidArgument, "runner add reads back only a plan it made")
+		return nil, Errorf(CodeInvalidArgument, "station add reads back only a plan it made")
 	}
 	var checks Checks
 	checks.Expect(plan.Steps...)
@@ -345,7 +330,7 @@ func (c *hostConnect) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 	}
 	checks.Fill(r, notes, nil)
 	if !present || !accepted || !in.Running() {
-		return r, Errorf(CodeRunnerMissing, "nibfin-host is not running with the connection %s registered with %s after runner add", c.conn.ID, c.conn.Worker)
+		return r, Errorf(CodeStationMissing, "nibfin-host is not running with the connection %s registered with %s after station add", c.conn.ID, c.conn.Worker)
 	}
 	return r, nil
 }

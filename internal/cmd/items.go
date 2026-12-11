@@ -83,7 +83,7 @@ func writeChecks(w io.Writer, items []op.Check) {
 }
 
 // progressLine is one progress event. A started event with a message is an
-// item that waits, such as a Runner waiting for its Job to end.
+// item that waits, such as a station waiting for a Job to end.
 func progressLine(e op.Event) string {
 	line := e.Phase + ": " + strings.TrimSpace(e.Action+" "+e.Target)
 	switch {

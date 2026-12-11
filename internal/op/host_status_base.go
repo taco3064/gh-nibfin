@@ -39,7 +39,7 @@ func hostBase(ctx context.Context, h runnerHost, detectErr error) (rep HostRepor
 		}
 		return rep, false
 	}
-	if pr, err := probeHost(ctx, h, CodeRunnerInstallFailed); err != nil {
+	if pr, err := probeHost(ctx, h, CodeStationInstallFailed); err != nil {
 		rep.Memory.Error = AsError(err)
 	} else {
 		rep.Memory.TotalKB, rep.Memory.AvailableKB = pr.memKB, pr.memAvailKB

@@ -1,5 +1,5 @@
 // Package runners reads and writes the host-side state of gh nibfin's
-// Runners: the nibfin-host instances on the host where they live, their
+// station: the nibfin-host instances on the host where they live, their
 // settings, their systemd services and their status.
 package runners
 
@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-// Shell runs a fixed script where the Runners live; host.Host satisfies it.
+// Shell runs a fixed script where the station lives; host.Host satisfies it.
 type Shell interface {
 	Shell(ctx context.Context, script string, args ...string) *exec.Cmd
 }
@@ -27,9 +27,9 @@ type Error struct {
 
 func (e *Error) Error() string {
 	if e.Stderr != "" {
-		return "cannot list the runners: " + e.Stderr
+		return "cannot read the station: " + e.Stderr
 	}
-	return "cannot list the runners: " + e.Err.Error()
+	return "cannot read the station: " + e.Err.Error()
 }
 
 func (e *Error) Unwrap() error { return e.Err }

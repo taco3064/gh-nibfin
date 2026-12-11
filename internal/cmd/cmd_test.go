@@ -48,24 +48,24 @@ func TestBadInvocationsFail(t *testing.T) {
 	fakeRepo(t)
 	for _, args := range [][]string{
 		{"nope"},
-		{"runner"},
-		{"runner", "bogus"},
-		{"runner", "bogus", "claude"},
-		{"runner", "add"},
-		{"runner", "add", "gemini"},
-		{"runner", "add", "claude", "codex"},
-		{"runner", "add", "claude", "--count", "0"},
-		{"runner", "add", "claude", "--count", "x"},
-		{"runner", "add", "claude", "--verification-slots", "x"},
-		{"runner", "remove"},
-		{"runner", "remove", "claude", "--count", "0"},
-		{"runner", "remove", "claude", "--count", "-1"},
+		{"station"},
+		{"station", "bogus"},
+		{"station", "bogus", "claude"},
+		{"station", "add"},
+		{"station", "add", "gemini"},
+		{"station", "add", "claude", "codex"},
+		{"station", "add", "claude", "--jobs", "0"},
+		{"station", "add", "claude", "--jobs", "x"},
+		{"station", "add", "claude", "--verification-jobs", "x"},
+		{"station", "remove"},
+		{"station", "remove", "claude", "--jobs", "0"},
+		{"station", "remove", "claude", "--jobs", "-1"},
 		{"login", "gemini"},
 		{"login", "claude", "codex"},
 		// The test-only provider is set only in a Runner's .env, never offered
 		// as an argument (Proposal R8.26).
-		{"runner", "add", "scripted"},
-		{"runner", "remove", "scripted"},
+		{"station", "add", "scripted"},
+		{"station", "remove", "scripted"},
 		{"login", "scripted"},
 		{"init", "extra"},
 		{"pause"},
@@ -77,7 +77,7 @@ func TestBadInvocationsFail(t *testing.T) {
 			t.Errorf("%v: exit %d, stderr %q", args, code, stderr)
 		}
 	}
-	for _, args := range [][]string{{"runner", "add", "scripted"}, {"runner", "remove", "scripted"}, {"login", "scripted"}} {
+	for _, args := range [][]string{{"station", "add", "scripted"}, {"station", "remove", "scripted"}, {"login", "scripted"}} {
 		if _, _, stderr := execute(t, args...); !strings.HasPrefix(stderr, "invalid_argument: ") {
 			t.Errorf("%v: stderr %q", args, stderr)
 		}
@@ -99,7 +99,7 @@ func TestHelp(t *testing.T) {
 	if code != 0 || !strings.Contains(stdout, "gh nibfin") {
 		t.Fatalf("exit %d, help %q", code, stdout)
 	}
-	for _, c := range []string{"runner", "host", "login", "init", "upgrade", "status", "pause", "resume", "dashboard"} {
+	for _, c := range []string{"station", "login", "init", "upgrade", "status", "pause", "resume", "dashboard"} {
 		if !strings.Contains(stdout, c) {
 			t.Errorf("help lists no %s", c)
 		}
@@ -110,18 +110,18 @@ func TestFlagPlacement(t *testing.T) {
 	var j bool
 	root := newRoot(strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{}, &j)
 	want := map[string][]string{
-		"runner add":    {"code", "count", "verification-slots", "yes"},
-		"runner remove": {"count", "delete-login", "yes"},
-		"host code":     {"org", "yes"},
-		"host list":     {"json", "org"},
-		"host revoke":   {"org", "yes"},
-		"login":         {},
-		"init":          {"repo", "yes"},
-		"upgrade":       {"repo", "yes"},
-		"status":        {"json", "repo"},
-		"pause":         {"repo"},
-		"resume":        {"option", "reply", "repo"},
-		"dashboard":     {"no-browser", "port"},
+		"station add":    {"code", "jobs", "verification-jobs", "yes"},
+		"station remove": {"delete-login", "jobs", "yes"},
+		"station code":   {"org", "yes"},
+		"station list":   {"json", "org"},
+		"station revoke": {"org", "yes"},
+		"login":          {},
+		"init":           {"repo", "yes"},
+		"upgrade":        {"repo", "yes"},
+		"status":         {"json", "repo"},
+		"pause":          {"repo"},
+		"resume":         {"option", "reply", "repo"},
+		"dashboard":      {"no-browser", "port"},
 	}
 	for path, flags := range want {
 		c, _, err := root.Find(strings.Fields(path))
@@ -159,14 +159,14 @@ func TestHandlersPassArguments(t *testing.T) {
 	t.Cleanup(func() { ops = old })
 	var got []any
 	rec := func(p any) op.Operation { got = append(got, p); return recordingOp{} }
-	ops.RunnerAdd = func(p op.RunnerAddParams) op.Operation {
+	ops.StationAdd = func(p op.StationAddParams) op.Operation {
 		// Not on a terminal, the handler hands the login an interactor.
 		if p.Terminal != nil || p.Interact == nil {
-			t.Errorf("runner add params = %+v", p)
+			t.Errorf("station add params = %+v", p)
 		}
-		return rec(op.RunnerAddParams{Provider: p.Provider, Count: p.Count, VerificationSlots: p.VerificationSlots})
+		return rec(op.StationAddParams{Provider: p.Provider, Jobs: p.Jobs, VerificationJobs: p.VerificationJobs})
 	}
-	ops.RunnerRemove = func(p op.RunnerRemoveParams) op.Operation { return rec(p) }
+	ops.StationRemove = func(p op.StationRemoveParams) op.Operation { return rec(p) }
 	ops.Login = func(p op.LoginParams) op.Operation {
 		// Not on a terminal, the handler hands the login an interactor.
 		if p.Terminal != nil || p.Interact == nil {
@@ -188,11 +188,11 @@ func TestHandlersPassArguments(t *testing.T) {
 	ops.Resume = func(p op.ResumeParams) op.Operation { return rec(p) }
 
 	for _, args := range [][]string{
-		{"runner", "add", "codex", "--count", "3"},
-		{"runner", "add", "claude", "--yes"},
-		{"runner", "add", "claude", "--verification-slots", "0"},
-		{"runner", "remove", "claude", "--count", "2", "--delete-login"},
-		{"runner", "remove", "codex", "--yes"},
+		{"station", "add", "codex", "--jobs", "3"},
+		{"station", "add", "claude", "--yes"},
+		{"station", "add", "claude", "--verification-jobs", "0"},
+		{"station", "remove", "claude", "--jobs", "2", "--delete-login"},
+		{"station", "remove", "codex", "--yes"},
 		{"login", "claude"},
 		{"login"},
 		{"init", "-R", "o/r"},
@@ -211,11 +211,11 @@ func TestHandlersPassArguments(t *testing.T) {
 		}
 	}
 	want := []any{
-		op.RunnerAddParams{Provider: "codex", Count: 3},
-		op.RunnerAddParams{Provider: "claude", Count: 2},
-		op.RunnerAddParams{Provider: "claude", Count: 2, VerificationSlots: new(int)},
-		op.RunnerRemoveParams{Provider: "claude", Count: 2, DeleteLogin: true},
-		op.RunnerRemoveParams{Provider: "codex"},
+		op.StationAddParams{Provider: "codex", Jobs: 3},
+		op.StationAddParams{Provider: "claude", Jobs: 2},
+		op.StationAddParams{Provider: "claude", Jobs: 2, VerificationJobs: new(int)},
+		op.StationRemoveParams{Provider: "claude", Jobs: 2, DeleteLogin: true},
+		op.StationRemoveParams{Provider: "codex"},
 		op.LoginParams{Provider: "claude"},
 		op.LoginParams{},
 		"init:github.com/o/r",

@@ -85,7 +85,7 @@ func TestProbeNibfinHostAbsent(t *testing.T) {
 	if nh := rep.NibfinHost; nh == nil || nh.Installed == nil || *nh.Installed || nh.Error != nil || len(nh.Slots) != 0 {
 		t.Errorf("nibfinHost = %+v", rep.NibfinHost)
 	}
-	if Code(rep.Providers[0].Error) != CodeImageUnresolved || !strings.Contains(rep.Providers[0].Error.Error(), "runner add") {
+	if Code(rep.Providers[0].Error) != CodeImageUnresolved || !strings.Contains(rep.Providers[0].Error.Error(), "station add") {
 		t.Errorf("providers = %+v", rep.Providers)
 	}
 	if _, err := p.Keys(context.Background()); Code(err) != CodeWorkerMissing {

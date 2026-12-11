@@ -88,12 +88,12 @@ func TestTrackAllAndBatch(t *testing.T) {
 	b := StartAll(ctx, []Step{{ID: "a"}, {ID: "b"}, {ID: "c"}})
 	b.Fail("a", Errorf(CodeNotApplied, "a failed"))
 	b.Fail("a", Errorf(CodeNotApplied, "again")) // already finished
-	b.Close(Errorf(CodeRunnerInstallFailed, "stop"))
+	b.Close(Errorf(CodeStationInstallFailed, "stop"))
 	want := []string{"started a", "started b", "started c", "failed a", "failed b", "failed c"}
 	if !reflect.DeepEqual(rec.lines(), want) {
 		t.Errorf("events = %q", rec.lines())
 	}
-	if e, _ := rec.find(PhaseFailed, "c"); e.Code != CodeRunnerInstallFailed || e.Message != "stop" {
+	if e, _ := rec.find(PhaseFailed, "c"); e.Code != CodeStationInstallFailed || e.Message != "stop" {
 		t.Errorf("closed event = %+v", e)
 	}
 }

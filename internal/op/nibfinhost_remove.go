@@ -11,26 +11,26 @@ import (
 	"github.com/taco3064/gh-nibfin/internal/runners"
 )
 
-// RunnerRemoveParams are the inputs of runner remove. Count 0 removes all of
-// the provider's Runner slots on the host.
-type RunnerRemoveParams struct {
+// StationRemoveParams are the inputs of station remove. Jobs 0 removes all of
+// the provider's jobs on the station.
+type StationRemoveParams struct {
 	Provider    string `json:"provider"`
-	Count       int    `json:"count"`
+	Jobs        int    `json:"jobs"`
 	DeleteLogin bool   `json:"deleteLogin"`
 }
 
 const actDeleteVolume = "delete volume"
 
-// hostRemove is runner remove for nibfin-host (Proposal R5.31, R5.32,
+// hostRemove is station remove for nibfin-host (Proposal R5.31, R5.32,
 // R6.23): it lowers the provider's slots and restarts nibfin-host at once,
 // so the Worker sends no new job beyond the new count while running job
 // containers keep running and are re-attached. At 0 slots in total it waits
 // for the running jobs, stops nibfin-host, removes its unit, revokes the
 // key of every connection and deletes it; settings.json stays with 0 slots
-// and the host user's own connections, which a later runner add registers
+// and the host user's own connections, which a later station add registers
 // again. A hosting connection is removed, since only a new code renews it.
 type hostRemove struct {
-	p      RunnerRemoveParams
+	p      StationRemoveParams
 	prov   provider
 	host   runnerHost
 	caller Caller
@@ -52,7 +52,7 @@ type hostRemove struct {
 	stopped bool
 }
 
-// revocation is one connection whose key runner remove revokes and deletes.
+// revocation is one connection whose key station remove revokes and deletes.
 type revocation struct {
 	placement
 	// stale is a connection of a Worker gh nibfin no longer uses: its key
@@ -85,17 +85,17 @@ func revocations(set *runners.HostSettings) ([]revocation, error) {
 }
 
 func removeSettingsStep(p string) Step {
-	return Step{ID: idSettings, Action: "set slots", Target: p}
+	return Step{ID: idSettings, Action: "set jobs", Target: p}
 }
 
 func (r *hostRemove) Plan(ctx context.Context) (Plan, error) {
-	plan := Plan{Operation: "runner remove", Steps: []Step{}, Confirm: true}
+	plan := Plan{Operation: "station remove", Steps: []Step{}, Confirm: true}
 	p, ok := lookupProvider(r.p.Provider)
 	if !ok {
 		return plan, Errorf(CodeInvalidArgument, "unknown provider %q; use claude or codex", r.p.Provider)
 	}
-	if r.p.Count < 0 {
-		return plan, Errorf(CodeInvalidArgument, "count must not be negative, got %d", r.p.Count)
+	if r.p.Jobs < 0 {
+		return plan, Errorf(CodeInvalidArgument, "jobs must not be negative, got %d", r.p.Jobs)
 	}
 	r.prov = p
 	where := r.host.Describe()
@@ -108,7 +108,7 @@ func (r *hostRemove) Plan(ctx context.Context) (Plan, error) {
 		return plan, err
 	}
 	if r.cur == nil {
-		return plan, Errorf(CodeNoRunners, "no nibfin-host for %s on %s; add Runners first: gh nibfin runner add %s", r.caller.Login, where, p.name)
+		return plan, Errorf(CodeNoStations, "no nibfin-host for %s on %s; add a station first: gh nibfin station add %s", r.caller.Login, where, p.name)
 	}
 	have := r.cur.Slots(p.name)
 	in, _ := n.inst()
@@ -134,11 +134,11 @@ func (r *hostRemove) Plan(ctx context.Context) (Plan, error) {
 		}
 	}
 	if have == 0 && !r.p.DeleteLogin && !unfinished {
-		return plan, Errorf(CodeNoRunners, "no %s Runners on %s; add Runners first: gh nibfin runner add %s", p.name, where, p.name)
+		return plan, Errorf(CodeNoStations, "no %s jobs on %s; add jobs first: gh nibfin station add %s", p.name, where, p.name)
 	}
 	left := 0
-	if r.p.Count > 0 {
-		left = max(0, have-r.p.Count)
+	if r.p.Jobs > 0 {
+		left = max(0, have-r.p.Jobs)
 	}
 	r.revoked = map[string]string{}
 	r.next = r.cur.Clone()
@@ -150,10 +150,10 @@ func (r *hostRemove) Plan(ctx context.Context) (Plan, error) {
 		busy = fmt.Sprintf("%d of them busy; running jobs finish first", st.Busy(p.name))
 	}
 	set := removeSettingsStep(p.name)
-	set.Detail, set.Current, set.Next, set.NoChange = n.dir()+"/settings.json; "+busy+"; verification slots are kept", fmt.Sprint(have), fmt.Sprint(left), have == left
+	set.Detail, set.Current, set.Next, set.NoChange = n.dir()+"/settings.json; "+busy+"; verification jobs are kept", fmt.Sprint(have), fmt.Sprint(left), have == left
 	plan.Steps = append(plan.Steps, set)
 	if in.Running() && (!set.NoChange || live && !st.TotalsMatch(r.cur)) {
-		plan.Steps = append(plan.Steps, Step{ID: idService, Action: "restart", Target: n.service(), Detail: "applies the slots at once; running jobs keep running and finish", Current: "active", Next: "active"})
+		plan.Steps = append(plan.Steps, Step{ID: idService, Action: "restart", Target: n.service(), Detail: "applies the job count at once; running jobs keep running and finish", Current: "active", Next: "active"})
 	}
 	if total == 0 {
 		steps, err := r.zeroSteps(ctx, in)
@@ -246,21 +246,21 @@ func (r *hostRemove) ReadBackAfterApplyError() bool { return r.wrote }
 
 func (r *hostRemove) Apply(ctx context.Context, plan Plan) error {
 	if r.n == nil {
-		return Errorf(CodeInvalidArgument, "runner remove applies only a plan it made")
+		return Errorf(CodeInvalidArgument, "station remove applies only a plan it made")
 	}
 	n := r.n
 	for _, s := range plan.Changes() {
 		var fn func() error
 		switch s.ID {
 		case idSettings:
-			fn = func() error { return n.write(ctx, CodeRunnerRemoveFailed, "settings.json", r.next.Encode(), "") }
+			fn = func() error { return n.write(ctx, CodeStationRemoveFailed, "settings.json", r.next.Encode(), "") }
 		case idService:
-			fn = func() error { return n.systemctl(ctx, CodeRunnerRemoveFailed, "restart") }
+			fn = func() error { return n.systemctl(ctx, CodeStationRemoveFailed, "restart") }
 		case "wait":
 			fn = func() error { return n.waitIdle(ctx, s, "") }
 		case "stop":
 			fn = func() error {
-				if err := n.systemctl(ctx, CodeRunnerRemoveFailed, "stop"); err != nil {
+				if err := n.systemctl(ctx, CodeStationRemoveFailed, "stop"); err != nil {
 					return err
 				}
 				r.stopped = true
@@ -268,7 +268,7 @@ func (r *hostRemove) Apply(ctx context.Context, plan Plan) error {
 			}
 		case idUnit:
 			fn = func() error {
-				_, err := n.script(ctx, CodeRunnerRemoveFailed, "remove "+n.unitPath(), nfUnitRemoveScript, nil, "")
+				_, err := n.script(ctx, CodeStationRemoveFailed, "remove "+n.unitPath(), nfUnitRemoveScript, nil, "")
 				return err
 			}
 
@@ -295,7 +295,7 @@ func (r *hostRemove) Apply(ctx context.Context, plan Plan) error {
 		default:
 			v, ok := r.revocation(s.ID)
 			if !ok {
-				return Errorf(CodeInvalidArgument, "unknown runner remove step %q %q", s.Action, s.Target)
+				return Errorf(CodeInvalidArgument, "unknown station remove step %q %q", s.Action, s.Target)
 			}
 			fn = func() error { return r.revoke(ctx, v) }
 		}
@@ -325,7 +325,7 @@ func (r *hostRemove) revoke(ctx context.Context, v revocation) error {
 	var key string
 	var err error
 	if v.def {
-		key, err = n.readKey(ctx, CodeRunnerRemoveFailed)
+		key, err = n.readKey(ctx, CodeStationRemoveFailed)
 	} else {
 		key, err = n.connectionKey(ctx, v.conn.ID)
 	}
@@ -338,14 +338,14 @@ func (r *hostRemove) revoke(ctx context.Context, v revocation) error {
 		}
 		r.revoked[v.stepID()] = key
 	}
-	if _, err := n.script(ctx, CodeRunnerRemoveFailed, "remove the jobs left by "+runners.HostName(r.caller.ID), nfLeftoverScript, nil, "", runners.JobLabel(r.caller.ID)); err != nil {
+	if _, err := n.script(ctx, CodeStationRemoveFailed, "remove the jobs left by "+runners.HostName(r.caller.ID), nfLeftoverScript, nil, "", runners.JobLabel(r.caller.ID)); err != nil {
 		return err
 	}
 	if v.def {
-		_, err = n.script(ctx, CodeRunnerRemoveFailed, "delete the host key", nfKeyDeleteScript, nil, "")
+		_, err = n.script(ctx, CodeStationRemoveFailed, "delete the host key", nfKeyDeleteScript, nil, "")
 		return err
 	}
-	if _, err = n.script(ctx, CodeRunnerRemoveFailed, "delete the key of the connection "+v.conn.ID, nfConnectionKeyDeleteScript, nil, "", v.conn.ID); err != nil || !v.hosting {
+	if _, err = n.script(ctx, CodeStationRemoveFailed, "delete the key of the connection "+v.conn.ID, nfConnectionKeyDeleteScript, nil, "", v.conn.ID); err != nil || !v.hosting {
 		return err
 	}
 	fresh, err := loadHost(ctx, r.host, r.caller.ID)
@@ -360,7 +360,7 @@ func (r *hostRemove) revoke(ctx context.Context, v revocation) error {
 	if err := next.RemoveConnection(v.conn.ID); err != nil {
 		return err
 	}
-	return n.write(ctx, CodeRunnerRemoveFailed, "settings.json", next.Encode(), "")
+	return n.write(ctx, CodeStationRemoveFailed, "settings.json", next.Encode(), "")
 }
 
 // ReadBack reads the remaining slots per provider (Proposal R5.32) and, at
@@ -370,7 +370,7 @@ func (r *hostRemove) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 	var checks Checks
 	checks.Expect(plan.Steps...)
 	if r.n == nil {
-		return nil, Errorf(CodeInvalidArgument, "runner remove reads back only a plan it made")
+		return nil, Errorf(CodeInvalidArgument, "station remove reads back only a plan it made")
 	}
 	res := Result{"host": r.host.Describe(), "provider": r.prov.name}
 	fail := func(err error) (Result, error) { return checks.Fill(res, nil, err), err }
@@ -399,7 +399,7 @@ func (r *hostRemove) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 	for _, s := range plan.Steps {
 		switch s.ID {
 		case idSettings:
-			set(s, in.Settings != nil && got == want, fmt.Sprint(got), fmt.Sprintf("%d slots in settings.json, not %d", got, want))
+			set(s, in.Settings != nil && got == want, fmt.Sprint(got), fmt.Sprintf("%d jobs in settings.json, not %d", got, want))
 		case idService:
 			if r.next.Total() == 0 {
 				// Restarted with 0 slots, then stopped below.
@@ -458,7 +458,7 @@ func (r *hostRemove) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 	}
 	checks.Fill(res, nil, nil)
 	if len(missing) > 0 {
-		return res, Errorf(CodeNotApplied, "not in place after runner remove: %s", strings.Join(missing, ", "))
+		return res, Errorf(CodeNotApplied, "not in place after station remove: %s", strings.Join(missing, ", "))
 	}
 	return res, nil
 }

@@ -134,23 +134,23 @@ func (w ownerWorker) revokeHost(ctx context.Context, userID int64, name string) 
 	return nil
 }
 
-// HostCodeParams are the inputs of host code.
+// HostCodeParams are the inputs of station code.
 type HostCodeParams struct {
 	// Org is the organization whose installation is meant, which the caller
 	// is an admin of; "" is the caller's own account.
 	Org string `json:"org,omitempty"`
 }
 
-// HostListParams are the inputs of host list.
+// HostListParams are the inputs of station list.
 type HostListParams struct {
 	Org string `json:"org,omitempty"`
 }
 
-// HostRevokeParams are the inputs of host revoke.
+// HostRevokeParams are the inputs of station revoke.
 type HostRevokeParams struct {
 	Org string `json:"org,omitempty"`
-	// Host is <user id>:<name>, as host list shows it.
-	Host string `json:"host"`
+	// Host is <user id>:<name>, as station list shows it.
+	Host string `json:"station"`
 }
 
 // ownerWorker is the installation the admin commands act on: its URL at the
@@ -215,7 +215,7 @@ type hostCode struct {
 	expires string
 }
 
-// HostCode is gh nibfin host code: it creates a one-time registration code
+// HostCode is gh nibfin station code: it creates a one-time registration code
 // on the owner's Worker and shows it in its result, and nowhere else.
 func HostCode(p HostCodeParams) op.Operation { return &hostCode{p: p} }
 
@@ -225,7 +225,7 @@ func (c *hostCode) step() op.Step {
 }
 
 func (c *hostCode) Plan(ctx context.Context) (op.Plan, error) {
-	plan := op.Plan{Operation: "host code", Steps: []op.Step{}, Confirm: true}
+	plan := op.Plan{Operation: "station code", Steps: []op.Step{}, Confirm: true}
 	var err error
 	if c.w, err = ownedInstallation(ctx, c.p.Org); err != nil {
 		return plan, err
@@ -256,7 +256,7 @@ func (c *hostCode) ReadBack(context.Context, op.Plan) (op.Result, error) {
 	r := op.Result{"worker": c.w.base, "code": code, "expiresAt": c.expires}
 	return checks.Fill(r, []string{
 		"Registration code (one-time, expires " + c.expires + "): " + code,
-		"On the hosting operator's host: gh nibfin runner add --code " + code,
+		"On the hosting operator's machine: gh nibfin station add <claude|codex> --code " + code,
 	}, nil), nil
 }
 
@@ -267,21 +267,21 @@ type hostList struct {
 	hosts []RegisteredHost
 }
 
-// HostList is gh nibfin host list: every host registered to the owner's
-// Worker. It only reads.
+// HostList is gh nibfin station list: every station registered to
+// the owner's Worker. It only reads.
 func HostList(p HostListParams) op.Operation { return &hostList{p: p} }
 
 func hostReadStep(h RegisteredHost) op.Step {
-	return op.Step{ID: "host:" + h.ID(), Action: "read host", Target: h.ID()}
+	return op.Step{ID: "host:" + h.ID(), Action: "read station", Target: h.ID()}
 }
 
 func (l *hostList) Plan(ctx context.Context) (op.Plan, error) {
-	plan := op.Plan{Operation: "host list", Steps: []op.Step{}, ReadOnly: true}
+	plan := op.Plan{Operation: "station list", Steps: []op.Step{}, ReadOnly: true}
 	var err error
 	if l.w, err = ownedInstallation(ctx, l.p.Org); err != nil {
 		return plan, err
 	}
-	op.Checking(ctx, "hosts of the Nibfin Worker")
+	op.Checking(ctx, "stations of the Nibfin Worker")
 	if l.hosts, err = l.w.hosts(ctx); err != nil {
 		return plan, err
 	}
@@ -302,7 +302,7 @@ func (l *hostList) ReadBack(context.Context, op.Plan) (op.Result, error) {
 	}
 	notes := []string{}
 	if len(l.hosts) == 0 {
-		notes = append(notes, "No host is registered with "+l.w.base+".")
+		notes = append(notes, "No station is registered with "+l.w.base+".")
 	}
 	return checks.Fill(op.Result{"worker": l.w.base, "hosts": l.hosts}, notes, nil), nil
 }
@@ -316,7 +316,7 @@ type hostRevoke struct {
 	name   string
 }
 
-// HostRevoke is gh nibfin host revoke: the host's key stops working.
+// HostRevoke is gh nibfin station revoke: the station's key stops working.
 func HostRevoke(p HostRevokeParams) op.Operation { return &hostRevoke{p: p} }
 
 // parseHost splits <user id>:<name>.
@@ -324,19 +324,19 @@ func parseHost(s string) (int64, string, error) {
 	id, name, ok := strings.Cut(s, ":")
 	n, err := strconv.ParseInt(id, 10, 64)
 	if !ok || err != nil || n <= 0 || strconv.FormatInt(n, 10) != id || !hostNamePattern.MatchString(name) {
-		return 0, "", op.Errorf(op.CodeInvalidArgument, "the host %q is not <user id>:<name> as gh nibfin host list shows it", s)
+		return 0, "", op.Errorf(op.CodeInvalidArgument, "the station %q is not <user id>:<name> as gh nibfin station list shows it", s)
 	}
 	return n, name, nil
 }
 
 func (x *hostRevoke) step() op.Step {
-	return op.Step{ID: idHostRevoke, Action: "revoke host", Target: x.p.Host, Next: "absent"}
+	return op.Step{ID: idHostRevoke, Action: "revoke station", Target: x.p.Host, Next: "absent"}
 }
 
 // find reads the host list and returns the host to revoke, nil when the
 // Worker has none.
 func (x *hostRevoke) find(ctx context.Context) (*RegisteredHost, error) {
-	op.Checking(ctx, "hosts of the Nibfin Worker")
+	op.Checking(ctx, "stations of the Nibfin Worker")
 	hosts, err := x.w.hosts(ctx)
 	if err != nil {
 		return nil, err
@@ -350,7 +350,7 @@ func (x *hostRevoke) find(ctx context.Context) (*RegisteredHost, error) {
 }
 
 func (x *hostRevoke) Plan(ctx context.Context) (op.Plan, error) {
-	plan := op.Plan{Operation: "host revoke", Steps: []op.Step{}, Confirm: true}
+	plan := op.Plan{Operation: "station revoke", Steps: []op.Step{}, Confirm: true}
 	var err error
 	if x.userID, x.name, err = parseHost(x.p.Host); err != nil {
 		return plan, err
@@ -396,10 +396,10 @@ func (x *hostRevoke) ReadBack(ctx context.Context, plan op.Plan) (op.Result, err
 	if h != nil {
 		state = "registered"
 	}
-	checks.Set(x.step(), h == nil, state, "the Worker still lists the host")
+	checks.Set(x.step(), h == nil, state, "the Worker still lists the station")
 	checks.Fill(r, nil, nil)
 	if h != nil {
-		return r, op.Errorf(op.CodeNotApplied, "the Nibfin Worker %s still lists the host %s", x.w.base, x.p.Host)
+		return r, op.Errorf(op.CodeNotApplied, "the Nibfin Worker %s still lists the station %s", x.w.base, x.p.Host)
 	}
 	return r, nil
 }

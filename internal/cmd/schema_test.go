@@ -179,38 +179,35 @@ func TestCommandSchemaOfTheCLI(t *testing.T) {
 		}
 	}
 	// In the order cobra lists the tree, as --help does.
-	want := []string{"dashboard", "host", "host code", "host list", "host revoke", "init", "login", "pause", "resume", "runner", "runner add", "runner remove", "setup", "status", "upgrade"}
+	want := []string{"dashboard", "init", "login", "pause", "resume", "setup", "station", "station add", "station code", "station list", "station remove", "station revoke", "status", "upgrade"}
 	if !reflect.DeepEqual(paths, want) {
 		t.Errorf("paths = %v, want %v", paths, want)
 	}
 
-	add := byPath["runner add"]
+	add := byPath["station add"]
 	wantFlags := []dashboard.Flag{
-		{Name: "code", Type: "string", Usage: "one-time host registration code of an installation's admin: connect this host's nibfin-host to it for verification jobs, adding no Runners", Param: "code"},
-		{Name: "count", Type: "int", Default: "2", Usage: "number of Runners", Param: "count"},
-		{Name: "verification-slots", Type: "int", Usage: "verification slots of this host's nibfin-host, apart from Runners (default 1 on a new host; without the flag the current count is kept)", Param: "verificationSlots"},
+		{Name: "code", Type: "string", Usage: "one-time registration code of an installation's admin: after making sure the provider is on the station, register the station in that installation for verification jobs; a provider that already has jobs keeps its count", Param: "code"},
+		{Name: "jobs", Type: "int", Default: "2", Usage: "number of the provider's concurrent jobs to add; with --code, the provider's jobs when it has none on the station yet", Param: "jobs"},
+		{Name: "verification-jobs", Type: "int", Usage: "verification jobs the station runs at once, apart from the providers' jobs (default 1 on a new station; without the flag the current count is kept)", Param: "verificationJobs"},
 		{Name: "yes", Type: "bool", Default: "false", Usage: "apply the plan without asking to confirm"},
 	}
-	if add.API != "runner-add" || !reflect.DeepEqual(add.Flags, wantFlags) {
-		t.Errorf("runner add = %+v", add)
+	if add.API != "station-add" || !reflect.DeepEqual(add.Flags, wantFlags) {
+		t.Errorf("station add = %+v", add)
 	}
-	if want := []dashboard.Arg{{Name: "provider", Allowed: []string{"claude", "codex"}, Param: "provider"}}; !reflect.DeepEqual(add.Args, want) {
-		t.Errorf("runner add args = %+v", add.Args)
+	if want := []dashboard.Arg{{Name: "provider", Required: true, Allowed: []string{"claude", "codex"}, Param: "provider"}}; !reflect.DeepEqual(add.Args, want) {
+		t.Errorf("station add args = %+v", add.Args)
 	}
-	if !strings.HasPrefix(add.Long, "Add Runners") || add.Short == "" {
-		t.Errorf("runner add texts = %q, %q", add.Short, add.Long)
+	if !strings.HasPrefix(add.Long, "Add concurrent jobs") || add.Short == "" {
+		t.Errorf("station add texts = %q, %q", add.Short, add.Long)
 	}
 
-	if h := byPath["host"]; h.API != "" || len(h.Args) != 0 {
-		t.Errorf("host = %+v", h)
-	}
-	for path, api := range map[string]string{"host code": "host-code", "host list": "host-list", "host revoke": "host-revoke"} {
+	for path, api := range map[string]string{"station code": "station-code", "station list": "station-list", "station revoke": "station-revoke"} {
 		if c := byPath[path]; c.API != api {
 			t.Errorf("%s api = %q", path, c.API)
 		}
 	}
-	if want := []dashboard.Arg{{Name: "host", Required: true, Param: "host"}}; !reflect.DeepEqual(byPath["host revoke"].Args, want) {
-		t.Errorf("host revoke args = %+v", byPath["host revoke"].Args)
+	if want := []dashboard.Arg{{Name: "station", Required: true, Param: "station"}}; !reflect.DeepEqual(byPath["station revoke"].Args, want) {
+		t.Errorf("host revoke args = %+v", byPath["station revoke"].Args)
 	}
 
 	pause := byPath["pause"]
@@ -223,8 +220,8 @@ func TestCommandSchemaOfTheCLI(t *testing.T) {
 	if d := byPath["dashboard"]; d.API != "" || len(d.Args) != 0 {
 		t.Errorf("dashboard = %+v", d)
 	}
-	if r := byPath["runner"]; r.API != "" || r.Args == nil || len(r.Args) != 0 {
-		t.Errorf("runner = %+v", r)
+	if r := byPath["station"]; r.API != "" || r.Args == nil || len(r.Args) != 0 {
+		t.Errorf("station = %+v", r)
 	}
 }
 
@@ -236,20 +233,20 @@ func TestSchemaNamesMatchThePlanRoute(t *testing.T) {
 	got := map[string]any{}
 	rec := func(name string, p any) op.Operation { got[name] = p; return recordingOp{} }
 	fake := dashboard.Ops{
-		RunnerAdd: func(p op.RunnerAddParams) op.Operation {
-			return rec("RunnerAdd", op.RunnerAddParams{Provider: p.Provider, Count: p.Count, Code: p.Code, VerificationSlots: p.VerificationSlots})
+		StationAdd: func(p op.StationAddParams) op.Operation {
+			return rec("StationAdd", op.StationAddParams{Provider: p.Provider, Jobs: p.Jobs, Code: p.Code, VerificationJobs: p.VerificationJobs})
 		},
-		RunnerRemove: func(p op.RunnerRemoveParams) op.Operation { return rec("RunnerRemove", p) },
-		Login:        func(p op.LoginParams) op.Operation { return rec("Login", op.LoginParams{Provider: p.Provider}) },
-		Init:         func(p initrepo.Params) op.Operation { return rec("Init", p) },
-		Upgrade:      func(p upgrade.Params) op.Operation { return rec("Upgrade", p) },
-		Status:       func(p op.RepoParams) op.Operation { return rec("Status", p) },
-		Pause:        func(p op.IssuesParams) op.Operation { return rec("Pause", p) },
-		Resume:       func(p op.ResumeParams) op.Operation { return rec("Resume", p) },
-		Setup:        func(p setup.Params) op.Operation { return rec("Setup", setup.Params{Org: p.Org}) },
-		HostCode:     func(p setup.HostCodeParams) op.Operation { return rec("HostCode", p) },
-		HostList:     func(p setup.HostListParams) op.Operation { return rec("HostList", p) },
-		HostRevoke:   func(p setup.HostRevokeParams) op.Operation { return rec("HostRevoke", p) },
+		StationRemove: func(p op.StationRemoveParams) op.Operation { return rec("StationRemove", p) },
+		Login:         func(p op.LoginParams) op.Operation { return rec("Login", op.LoginParams{Provider: p.Provider}) },
+		Init:          func(p initrepo.Params) op.Operation { return rec("Init", p) },
+		Upgrade:       func(p upgrade.Params) op.Operation { return rec("Upgrade", p) },
+		Status:        func(p op.RepoParams) op.Operation { return rec("Status", p) },
+		Pause:         func(p op.IssuesParams) op.Operation { return rec("Pause", p) },
+		Resume:        func(p op.ResumeParams) op.Operation { return rec("Resume", p) },
+		Setup:         func(p setup.Params) op.Operation { return rec("Setup", setup.Params{Org: p.Org}) },
+		HostCode:      func(p setup.HostCodeParams) op.Operation { return rec("HostCode", p) },
+		HostList:      func(p setup.HostListParams) op.Operation { return rec("HostList", p) },
+		HostRevoke:    func(p setup.HostRevokeParams) op.Operation { return rec("HostRevoke", p) },
 	}
 	schema := commandSchema(testRoot())
 

@@ -107,7 +107,7 @@ func TestHostCodeOperation(t *testing.T) {
 		t.Errorf("result %v", r)
 	}
 	notes := strings.Join(r[op.ResultNotes].([]string), "\n")
-	for _, want := range []string{code, expires, "gh nibfin runner add --code " + code} {
+	for _, want := range []string{code, expires, "gh nibfin station add <claude|codex> --code " + code} {
 		if !strings.Contains(notes, want) {
 			t.Errorf("notes lack %q: %s", want, notes)
 		}
@@ -150,9 +150,9 @@ func TestHostCommandsInstallation(t *testing.T) {
 	}
 	api.world.installed, api.calls = false, nil
 	for name, o := range map[string]op.Operation{
-		"host code":   HostCode(HostCodeParams{}),
-		"host list":   HostList(HostListParams{Org: "acme"}),
-		"host revoke": HostRevoke(HostRevokeParams{Host: "42:box"}),
+		"station code":   HostCode(HostCodeParams{}),
+		"station list":   HostList(HostListParams{Org: "acme"}),
+		"station revoke": HostRevoke(HostRevokeParams{Host: "42:box"}),
 	} {
 		_, err := o.Plan(ctx)
 		if op.Code(err) != op.CodeAppNotInstalled || !strings.Contains(err.Error(), nibfinapp.InstallURL()) {
@@ -180,7 +180,7 @@ func TestHostList(t *testing.T) {
 	}
 	api.hosts = []map[string]any{}
 	_, r, err = op.ReadBack(ctx, HostList(HostListParams{}))
-	if notes := r[op.ResultNotes].([]string); err != nil || len(notes) != 1 || !strings.Contains(notes[0], "No host") {
+	if notes := r[op.ResultNotes].([]string); err != nil || len(notes) != 1 || !strings.Contains(notes[0], "No station") {
 		t.Errorf("empty: %v %v", err, r)
 	}
 	for _, bad := range []map[string]any{

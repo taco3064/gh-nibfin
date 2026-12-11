@@ -31,7 +31,7 @@ type fakeNibfinHost struct {
 	pulls   int
 	applied []string
 	failRB  error
-	// removed is a nibfin-host runner remove took to 0 slots.
+	// removed is a nibfin-host station remove took to 0 slots.
 	removed bool
 	stale   bool
 	staleE  error
@@ -145,7 +145,7 @@ func TestUpgradeWithoutAHost(t *testing.T) {
 			t.Fatalf("%s: %v %+v", name, err, p)
 		}
 		notes := strings.Join(r[op.ResultNotes].([]string), "\n")
-		for _, want := range []string{"no station", "gh nibfin runner add", "pending note"} {
+		for _, want := range []string{"no station", "gh nibfin station add", "pending note"} {
 			if !strings.Contains(notes, want) {
 				t.Errorf("%s: notes lack %q: %s", name, want, notes)
 			}
@@ -156,11 +156,11 @@ func TestUpgradeWithoutAHost(t *testing.T) {
 	}
 }
 
-// A station from before the shared Worker is not updated: runner add moves it.
+// A station from before the shared Worker is not updated: station add moves it.
 func TestUpgradeRefusesAStaleStation(t *testing.T) {
 	h := &fakeNibfinHost{image: "old", stale: true}
 	useSide(t, &fakeSide{host: h})
-	if _, _, _, err := runHosted(t, Params{}); op.Code(err) != op.CodeInvalidArgument || !strings.Contains(err.Error(), "gh nibfin runner add") || h.pulls != 0 || len(h.applied) != 0 {
+	if _, _, _, err := runHosted(t, Params{}); op.Code(err) != op.CodeInvalidArgument || !strings.Contains(err.Error(), "gh nibfin station add") || h.pulls != 0 || len(h.applied) != 0 {
 		t.Errorf("stale: %v %+v", err, h)
 	}
 	h.stale, h.staleE = false, errors.New("bad settings")

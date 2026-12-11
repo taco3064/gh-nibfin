@@ -4,7 +4,7 @@
 
 <h1 align="center">gh nibfin</h1>
 
-<p align="center">The GitHub CLI extension of Nibfin: install runners, set up repositories and watch delivery.</p>
+<p align="center">The GitHub CLI extension of Nibfin: set up your station, set up repositories and watch delivery.</p>
 
 <p align="center">
   <a href="https://github.com/taco3064/nibfin-core">Core</a> ·
@@ -23,13 +23,13 @@ end to end against the Proposal. All state lives in Git and GitHub.
 | Repository | Role |
 | --- | --- |
 | [nibfin-core](https://github.com/taco3064/nibfin-core) | Delivery engine: the Scope, Shape, Deliver and Accept roles, the stages, the workflows and the Job image |
-| [gh-nibfin](https://github.com/taco3064/gh-nibfin) | `gh nibfin`, the GitHub CLI extension: runners, repository setup, status and the Dashboard |
+| [gh-nibfin](https://github.com/taco3064/gh-nibfin) | `gh nibfin`, the GitHub CLI extension: your station, repository setup, status and the Dashboard |
 | [nibfin-e2e](https://github.com/taco3064/nibfin-e2e) | End-to-end acceptance of Core and gh nibfin against the Proposal |
 
 ## This repository
 
-`gh nibfin` is how people use Nibfin. It is a GitHub CLI extension that adds the
-Runners that run the agents, prepares a repository for Nibfin, pauses and resumes
+`gh nibfin` is how people use Nibfin. It is a GitHub CLI extension that sets up the
+station that runs the agents, prepares a repository for Nibfin, pauses and resumes
 Issues, and opens the Dashboard to watch delivery. It also builds the website and
 its Live page.
 

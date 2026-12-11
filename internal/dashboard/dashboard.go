@@ -24,18 +24,18 @@ import (
 // Ops holds the operation entry points. The CLI and the server share one
 // value, so both reach exactly the same functions.
 type Ops struct {
-	RunnerAdd    func(op.RunnerAddParams) op.Operation
-	RunnerRemove func(op.RunnerRemoveParams) op.Operation
-	Login        func(op.LoginParams) op.Operation
-	Init         func(initrepo.Params) op.Operation
-	Upgrade      func(upgrade.Params) op.Operation
-	Status       func(op.RepoParams) op.Operation
-	Pause        func(op.IssuesParams) op.Operation
-	Resume       func(op.ResumeParams) op.Operation
-	Setup        func(setup.Params) op.Operation
-	HostCode     func(setup.HostCodeParams) op.Operation
-	HostList     func(setup.HostListParams) op.Operation
-	HostRevoke   func(setup.HostRevokeParams) op.Operation
+	StationAdd    func(op.StationAddParams) op.Operation
+	StationRemove func(op.StationRemoveParams) op.Operation
+	Login         func(op.LoginParams) op.Operation
+	Init          func(initrepo.Params) op.Operation
+	Upgrade       func(upgrade.Params) op.Operation
+	Status        func(op.RepoParams) op.Operation
+	Pause         func(op.IssuesParams) op.Operation
+	Resume        func(op.ResumeParams) op.Operation
+	Setup         func(setup.Params) op.Operation
+	HostCode      func(setup.HostCodeParams) op.Operation
+	HostList      func(setup.HostListParams) op.Operation
+	HostRevoke    func(setup.HostRevokeParams) op.Operation
 }
 
 // Options configure Serve.

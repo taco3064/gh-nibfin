@@ -642,7 +642,7 @@ func TestLoginNeedsRunners(t *testing.T) {
 	f := &fakeHost{}
 	useLoginHost(t, f, "claude")
 	_, _, err := Run(context.Background(), Login(LoginParams{Provider: "codex", Interact: &recInteract{}}), nil)
-	if Code(err) != CodeNoRunners || !strings.Contains(err.Error(), "gh nibfin runner add codex") {
+	if Code(err) != CodeNoStations || !strings.Contains(err.Error(), "gh nibfin station add codex") {
 		t.Errorf("provider without slots: %v", err)
 	}
 	podmanWrites(t, f)
@@ -659,12 +659,12 @@ func TestLoginNeedsRunners(t *testing.T) {
 	} {
 		f.hostLines, f.calls = lines, nil
 		_, _, err := Run(context.Background(), Login(LoginParams{}), nil)
-		if Code(err) != CodeNoRunners || !strings.Contains(err.Error(), "gh nibfin runner add <claude|codex>") {
+		if Code(err) != CodeNoStations || !strings.Contains(err.Error(), "gh nibfin station add <claude|codex>") {
 			t.Errorf("%s: %v", name, err)
 		}
 		podmanWrites(t, f)
 	}
-	if _, err := Login(LoginParams{}).ReadBack(context.Background(), Plan{}); Code(err) != CodeNoRunners {
+	if _, err := Login(LoginParams{}).ReadBack(context.Background(), Plan{}); Code(err) != CodeNoStations {
 		t.Errorf("read back: %v", err)
 	}
 	Nibfin = nil
@@ -678,7 +678,7 @@ func TestLoginStoppedMachineNeedsRunners(t *testing.T) {
 	useLoginHost(t, f, "claude")
 	in := &recInteract{}
 	_, _, err := Run(context.Background(), Login(LoginParams{Provider: "codex", Interact: in}), nil)
-	if Code(err) != CodeNoRunners || f.starts != 1 || len(f.events) != 0 {
+	if Code(err) != CodeNoStations || f.starts != 1 || len(f.events) != 0 {
 		t.Errorf("named: %v, starts %d, events %v", err, f.starts, f.events)
 	}
 	// Without a provider the steps of providers without slots are skipped.

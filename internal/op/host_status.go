@@ -20,7 +20,7 @@ type AutostartReport struct {
 	Kind    string `json:"kind"`
 	Name    string `json:"name,omitempty"`
 	Present bool   `json:"present"`
-	// Current is true when the entry is the one runner add registers.
+	// Current is true when the entry is the one station add registers.
 	Current bool   `json:"current"`
 	Error   *Error `json:"error,omitempty"`
 }

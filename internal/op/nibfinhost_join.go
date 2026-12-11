@@ -12,7 +12,7 @@ import (
 // This file is a station serving one more installation of the Nibfin App as
 // its own user's (Proposal R5.29, R5.97): the host registers there, keeps the
 // key and gets a connection in settings.json. init does it for a repository's
-// installation, runner add for each installation after the first.
+// installation, station add for each installation after the first.
 
 // Item ids of a join; each is followed by ":<installation id>".
 const (
@@ -135,7 +135,7 @@ func (p placement) put(set *runners.HostSettings) error {
 
 // connectionKey reads the key of a named connection, "" when there is none.
 func (n *nfHost) connectionKey(ctx context.Context, id string) (string, error) {
-	out, _, err := hostScript(ctx, n.h, CodeRunnerInstallFailed, "read the host key of the connection "+id, nfConnectionKeyScript, nil, "", n.uid(), id)
+	out, _, err := hostScript(ctx, n.h, CodeStationInstallFailed, "read the host key of the connection "+id, nfConnectionKeyScript, nil, "", n.uid(), id)
 	return strings.TrimSpace(out), err
 }
 
@@ -147,7 +147,7 @@ func (n *nfHost) placedKey(ctx context.Context, p placement) (string, error) {
 	if in, _ := n.inst(); !in.Key {
 		return "", nil
 	}
-	return n.readKey(ctx, CodeRunnerInstallFailed)
+	return n.readKey(ctx, CodeStationInstallFailed)
 }
 
 // keyAccepted reports whether the placement has a key and whether the Worker
@@ -196,7 +196,7 @@ func (n *nfHost) register(ctx context.Context, io AuthIO, p placement, name stri
 	if err != nil {
 		return err
 	}
-	return n.write(ctx, CodeRunnerInstallFailed, p.keyFile(), []byte(key+"\n"), key)
+	return n.write(ctx, CodeStationInstallFailed, p.keyFile(), []byte(key+"\n"), key)
 }
 
 // reload reads the host layout again and returns its settings.
@@ -208,7 +208,7 @@ func (n *nfHost) reload(ctx context.Context) (*runners.HostSettings, error) {
 	n.inv = next.inv
 	set, err := n.settings()
 	if err == nil && set == nil {
-		err = Errorf(CodeNoRunners, "%s/settings.json is gone; add this host first with gh nibfin runner add <claude|codex>", n.dir())
+		err = Errorf(CodeNoStations, "%s/settings.json is gone; add a station first: gh nibfin station add <claude|codex>", n.dir())
 	}
 	return set, err
 }
@@ -218,7 +218,7 @@ func (n *nfHost) reload(ctx context.Context) (*runners.HostSettings, error) {
 func (n *nfHost) unitFor(image string, set *runners.HostSettings) (string, error) {
 	unit, err := runners.Quadlet(runners.QuadletSpec{User: n.user, Image: image, Dir: n.dir(), Socket: n.inv.SocketPath(), NoBoot: !set.Connected()})
 	if err != nil {
-		return "", Errorf(CodeRunnerInstallFailed, "%v", err)
+		return "", Errorf(CodeStationInstallFailed, "%v", err)
 	}
 	return unit, nil
 }
@@ -271,7 +271,7 @@ func (j *StationJoin) none(note string) ([]Step, error) {
 // no station of the user.
 func (j *StationJoin) Plan(ctx context.Context) ([]Step, error) {
 	*j = StationJoin{user: j.user, installation: j.installation, io: j.io, state: StationNone}
-	const noStation = "this machine has no station yet; add one with gh nibfin runner add <claude|codex>"
+	const noStation = "this machine has no station yet; add one with gh nibfin station add <claude|codex>"
 	if Nibfin == nil {
 		return nil, errNoLookup()
 	}
@@ -281,7 +281,7 @@ func (j *StationJoin) Plan(ctx context.Context) ([]Step, error) {
 	}
 	if h.NeedsStart() {
 		j.state = StationStopped
-		return j.none(h.Describe() + " is stopped; the next gh nibfin runner add connects its station")
+		return j.none(h.Describe() + " is stopped; the next gh nibfin station add connects its station")
 	}
 	n, err := loadHost(ctx, h, j.user)
 	if err != nil {
@@ -300,7 +300,7 @@ func (j *StationJoin) Plan(ctx context.Context) ([]Step, error) {
 		return nil, Errorf(CodeInvalidArgument, "%s/settings.json: %v; fix or delete it, then run the command again", n.dir(), err)
 	}
 	if stale {
-		return j.none("this machine's station is registered with a Worker gh nibfin no longer uses; run gh nibfin runner add <claude|codex>")
+		return j.none("this machine's station is registered with a Worker gh nibfin no longer uses; run gh nibfin station add <claude|codex>")
 	}
 	j.n, j.name = n, set.Name
 	if j.installation == 0 {
@@ -379,11 +379,11 @@ func (j *StationJoin) Apply(ctx context.Context) error {
 				if err := j.place.put(next); err != nil {
 					return err
 				}
-				return j.n.write(ctx, CodeRunnerInstallFailed, "settings.json", next.Encode(), "")
+				return j.n.write(ctx, CodeStationInstallFailed, "settings.json", next.Encode(), "")
 			}
 		case s.ID == idUnit:
 			fn = func() error {
-				_, err := j.n.script(ctx, CodeRunnerInstallFailed, "update "+j.n.unitPath(), nfUnitScript, strings.NewReader(j.unit), "")
+				_, err := j.n.script(ctx, CodeStationInstallFailed, "update "+j.n.unitPath(), nfUnitScript, strings.NewReader(j.unit), "")
 				return err
 			}
 		case s.ID == idService:
@@ -391,7 +391,7 @@ func (j *StationJoin) Apply(ctx context.Context) error {
 				if err := j.n.waitIdle(ctx, s, ""); err != nil {
 					return err
 				}
-				return j.n.systemctl(ctx, CodeRunnerInstallFailed, s.Action)
+				return j.n.systemctl(ctx, CodeStationInstallFailed, s.Action)
 			}
 		default:
 			continue
@@ -446,7 +446,7 @@ func (j *StationJoin) ReadBack(ctx context.Context, checks *Checks) error {
 		}
 	}
 	if !ok {
-		return Errorf(CodeRunnerMissing, "the station does not serve installation %d", j.installation)
+		return Errorf(CodeStationMissing, "the station does not serve installation %d", j.installation)
 	}
 	return nil
 }

@@ -3,7 +3,7 @@
 // It registers the current gh user in a repository on github.com that the
 // Nibfin App covers, with the shared Nibfin Worker, and applies the repository
 // settings Nibfin relies on when the user is its admin, writing no file,
-// Secret or variable and installing no Runner; a station already on this
+// Secret or variable and installing no station; a station already on this
 // machine starts serving the repository's installation, and old Nibfin
 // workflow files on the default branch get one PR that deletes them (Proposal
 // R5.35–R5.37, R5.87). Where the App does not cover the repository it stops

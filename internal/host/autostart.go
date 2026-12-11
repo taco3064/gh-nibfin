@@ -382,11 +382,11 @@ func (h *Host) taskArguments() string {
 	return "--headless " + EscapeArg(h.podman) + " machine start " + EscapeArg(h.Machine)
 }
 
-// desiredTask is the task runner add registers for the user.
+// desiredTask is the task station add registers for the user.
 func (h *Host) desiredTask(userName string) taskXML {
 	return taskXML{
 		Version:     "1.2",
-		Description: "Starts podman machine " + h.Machine + " at logon and on resume from sleep, so the Nibfin runners in it stay up (gh nibfin runner add).",
+		Description: "Starts podman machine " + h.Machine + " at logon and on resume from sleep, so the Nibfin station in it stays up (gh nibfin station add).",
 		Triggers: taskTriggers{
 			Logon: []logonTrigger{{Enabled: ptr(true), UserID: userName}},
 			Event: []eventTrigger{{Enabled: ptr(true), Subscription: resumeQuery}},

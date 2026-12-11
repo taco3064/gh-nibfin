@@ -23,9 +23,9 @@ func TestHostAddServesEveryInstallation(t *testing.T) {
 	side := useSide(t)
 	side.valid = map[int64]string{}
 	secondInstallation(side)
-	p, r, err := Run(ctx, RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1}), &yes{})
+	p, r, err := Run(ctx, StationAdd(StationAddParams{Provider: "claude", Jobs: 1}), &yes{})
 	if err != nil {
-		t.Fatalf("runner add: %v\n%+v", err, r)
+		t.Fatalf("station add: %v\n%+v", err, r)
 	}
 	confirmedAll(t, r)
 	if got := r["installations"].([]int64); len(got) != 2 || got[0] != nfInst || got[1] != 20 {
@@ -44,7 +44,7 @@ func TestHostAddServesEveryInstallation(t *testing.T) {
 
 	// Removing every Runner revokes the key of every installation.
 	n.put(filepath.Join(n.stub, "feed"), `{"jobs":[]}`)
-	_, r, err = Run(ctx, RunnerRemove(RunnerRemoveParams{Provider: "claude"}), &yes{})
+	_, r, err = Run(ctx, StationRemove(StationRemoveParams{Provider: "claude"}), &yes{})
 	if err != nil {
 		t.Fatalf("remove: %v\n%+v", err, r)
 	}
@@ -68,9 +68,9 @@ func TestHostAddWithoutInstallations(t *testing.T) {
 	n := newNFFake(t, f)
 	side := useSide(t)
 	side.installations = nil
-	_, r, err := Run(ctx, RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1}), &yes{})
+	_, r, err := Run(ctx, StationAdd(StationAddParams{Provider: "claude", Jobs: 1}), &yes{})
 	if err != nil {
-		t.Fatalf("runner add: %v\n%+v", err, r)
+		t.Fatalf("station add: %v\n%+v", err, r)
 	}
 	confirmedAll(t, r)
 	s := n.settings(t)
@@ -169,7 +169,7 @@ func TestJoinStation(t *testing.T) {
 	}
 	// So is a station from before the shared Worker.
 	n.put(filepath.Join(n.hostDir(), "settings.json"), `{"worker":"https://nibfin-42.octo.workers.dev.example","user":42,"name":"box","providers":{}}`)
-	if j, steps := join(20); j.State() != StationNone || len(steps) != 0 || !strings.Contains(strings.Join(j.Notes(), " "), "runner add") {
+	if j, steps := join(20); j.State() != StationNone || len(steps) != 0 || !strings.Contains(strings.Join(j.Notes(), " "), "station add") {
 		t.Errorf("stale: %s %+v", j.State(), steps)
 	}
 	f.vm, f.stopped = true, true
@@ -197,9 +197,9 @@ func TestHostAddMigratesAPreSharedStation(t *testing.T) {
 		t.Errorf("stale %v %v", stale, err)
 	}
 
-	_, r, err := Run(ctx, RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1}), &yes{})
+	_, r, err := Run(ctx, StationAdd(StationAddParams{Provider: "claude", Jobs: 1}), &yes{})
 	if err != nil {
-		t.Fatalf("runner add: %v\n%+v", err, r)
+		t.Fatalf("station add: %v\n%+v", err, r)
 	}
 	confirmedAll(t, r)
 	s := n.settings(t)
@@ -222,7 +222,7 @@ func TestHostAddAuthorizesInApply(t *testing.T) {
 	n := newNFFake(t, f)
 	side := useSide(t)
 	side.valid, side.needAuth = map[int64]string{}, true
-	o := RunnerAdd(RunnerAddParams{Provider: "claude", Count: 1, Interact: &recInteract{}})
+	o := StationAdd(StationAddParams{Provider: "claude", Jobs: 1, Interact: &recInteract{}})
 	p, err := o.Plan(ctx)
 	if err != nil {
 		t.Fatal(err)

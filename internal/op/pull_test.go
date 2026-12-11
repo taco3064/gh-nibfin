@@ -164,7 +164,7 @@ func TestLoginPullFailureEndsTheLogin(t *testing.T) {
 	}
 }
 
-// runner add's login check pulls the image with retries and then runs the
+// station add's login check pulls the image with retries and then runs the
 // check without a pull of its own.
 func TestRunnerAddLoginCheckRetriesThePull(t *testing.T) {
 	log, _ := stubPullRetry(t)

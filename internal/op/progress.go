@@ -53,7 +53,7 @@ func Done(ctx context.Context, s Step)              { emit(ctx, s, PhaseDone, ni
 func Failed(ctx context.Context, s Step, err error) { emit(ctx, s, PhaseFailed, err) }
 
 // Waiting emits another started event for the item s, whose Message says what
-// it waits for, such as the end of a Runner's Job.
+// it waits for, such as the end of a running Job.
 func Waiting(ctx context.Context, s Step, message string) {
 	fn, _ := ctx.Value(progressKey{}).(func(Event))
 	if fn == nil {

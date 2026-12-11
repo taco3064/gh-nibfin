@@ -133,7 +133,7 @@ func TestWriteAutostart(t *testing.T) {
 		want string
 	}{
 		{op.AutostartReport{Kind: "task", Name: "Nibfin podman machine", Present: true, Current: true}, "autostart: task \"Nibfin podman machine\" present\n"},
-		{op.AutostartReport{Kind: "task", Name: "Nibfin podman machine", Present: true}, "autostart: task \"Nibfin podman machine\" present (outdated: run gh nibfin runner add)\n"},
+		{op.AutostartReport{Kind: "task", Name: "Nibfin podman machine", Present: true}, "autostart: task \"Nibfin podman machine\" present (outdated: run gh nibfin station add)\n"},
 		{op.AutostartReport{Kind: "launchagent", Name: "io.github.taco3064.nibfin.podman-machine", Present: true, Current: true}, "autostart: LaunchAgent \"io.github.taco3064.nibfin.podman-machine\" present\n"},
 		{op.AutostartReport{Kind: "task", Name: "Nibfin podman machine"}, "autostart: absent\n"},
 		{op.AutostartReport{}, "autostart: not needed (systemd user services with linger)\n"},

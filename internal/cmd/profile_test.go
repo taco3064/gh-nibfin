@@ -15,7 +15,7 @@ func TestInvalidProfileStopsEveryCommand(t *testing.T) {
 	for _, v := range []string{"E2E", "a-b", "../x", "a b", "abcdefgh"} {
 		t.Setenv(profile.Env, v)
 		for _, args := range [][]string{
-			{"setup"}, {"runner", "add", "claude"}, {"runner", "remove", "claude"}, {"login"}, {"init"},
+			{"setup"}, {"station", "add", "claude"}, {"station", "remove", "claude"}, {"login"}, {"init"},
 			{"upgrade"}, {"status"}, {"pause", "1"}, {"resume", "1"}, {"dashboard"},
 		} {
 			code, stdout, stderr := execute(t, args...)
@@ -43,7 +43,7 @@ func TestProfileIsInNoCommandText(t *testing.T) {
 	if strings.Contains(string(schema), profile.Env) {
 		t.Error("the command schema names it")
 	}
-	for _, args := range [][]string{{"--help"}, {"setup", "--help"}, {"runner", "add", "--help"}, {"runner", "remove", "--help"}, {"login", "--help"}, {"init", "--help"}, {"upgrade", "--help"}, {"status", "--help"}, {"dashboard", "--help"}} {
+	for _, args := range [][]string{{"--help"}, {"setup", "--help"}, {"station", "add", "--help"}, {"station", "remove", "--help"}, {"login", "--help"}, {"init", "--help"}, {"upgrade", "--help"}, {"status", "--help"}, {"dashboard", "--help"}} {
 		code, stdout, stderr := execute(t, args...)
 		if code != 0 || strings.Contains(stdout+stderr, profile.Env) {
 			t.Errorf("%v: exit %d\n%s%s", args, code, stdout, stderr)

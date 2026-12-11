@@ -9,7 +9,7 @@ import (
 	"github.com/taco3064/gh-nibfin/internal/op"
 )
 
-// This file is what runner add, runner remove, login and init need of the
+// This file is what station add, station remove, login and init need of the
 // Worker side (Proposal R5.29, R5.32, R5.104): the current gh user, the shared
 // Worker's host endpoints and the attested image. It implements op.NibfinSide.
 

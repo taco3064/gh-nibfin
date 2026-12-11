@@ -35,24 +35,22 @@ func (s *server) build(command string, r *http.Request, ia *interactor) (op.Oper
 	ops := s.o.Ops
 	resolve := func(repo string) (string, error) { return s.o.ResolveRepo(repo) }
 	switch command {
-	case "runner-add":
-		var p op.RunnerAddParams
+	case "station-add":
+		var p op.StationAddParams
 		if err := decode(r, &p); err != nil {
 			return nil, http.StatusBadRequest, err
 		}
-		// The registration code form adds no Runners, so it has no count to
-		// default.
-		if p.Count == 0 && p.Code == "" {
-			p.Count = op.DefaultRunnerAddCount
+		if p.Jobs == 0 {
+			p.Jobs = op.DefaultRunnerAddCount
 		}
 		p.Interact = ia
-		return ops.RunnerAdd(p), 0, nil
-	case "runner-remove":
-		var p op.RunnerRemoveParams
+		return ops.StationAdd(p), 0, nil
+	case "station-remove":
+		var p op.StationRemoveParams
 		if err := decode(r, &p); err != nil {
 			return nil, http.StatusBadRequest, err
 		}
-		return ops.RunnerRemove(p), 0, nil
+		return ops.StationRemove(p), 0, nil
 	case "login":
 		var p op.LoginParams
 		if err := decode(r, &p); err != nil {
@@ -67,19 +65,19 @@ func (s *server) build(command string, r *http.Request, ia *interactor) (op.Oper
 		}
 		p.Interact = ia
 		return ops.Setup(p), 0, nil
-	case "host-code":
+	case "station-code":
 		var p setup.HostCodeParams
 		if err := decode(r, &p); err != nil {
 			return nil, http.StatusBadRequest, err
 		}
 		return ops.HostCode(p), 0, nil
-	case "host-list":
+	case "station-list":
 		var p setup.HostListParams
 		if err := decode(r, &p); err != nil {
 			return nil, http.StatusBadRequest, err
 		}
 		return ops.HostList(p), 0, nil
-	case "host-revoke":
+	case "station-revoke":
 		var p setup.HostRevokeParams
 		if err := decode(r, &p); err != nil {
 			return nil, http.StatusBadRequest, err

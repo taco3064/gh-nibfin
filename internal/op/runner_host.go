@@ -13,7 +13,7 @@ import (
 	"unicode/utf8"
 )
 
-// probeScript prints what runner add and status need to know about the host.
+// probeScript prints what station add and status need to know about the host.
 const probeScript = `u=$(id -u)
 n=$(id -un)
 printf 'node %s\n' "$(uname -n | tr -cd 'A-Za-z0-9.-')"
@@ -158,7 +158,7 @@ func outputTail(out string) string {
 // probeHost runs probeScript; a failure is code.
 func probeHost(ctx context.Context, h runnerHost, code string) (hostProbe, error) {
 	Checking(ctx, "host settings")
-	out, _, err := hostScript(ctx, h, code, "probe the runner host", probeScript, nil, "")
+	out, _, err := hostScript(ctx, h, code, "probe the station host", probeScript, nil, "")
 	if err != nil {
 		return hostProbe{}, err
 	}
@@ -185,7 +185,7 @@ func probeHost(ctx context.Context, h runnerHost, code string) (hostProbe, error
 		case "memavailkb":
 			pr.memAvailKB, _ = strconv.ParseInt(val, 10, 64)
 		default:
-			return pr, Errorf(code, "probe the runner host: unexpected line %q", sc.Text())
+			return pr, Errorf(code, "probe the station host: unexpected line %q", sc.Text())
 		}
 	}
 	return pr, nil
@@ -206,7 +206,7 @@ func (pr hostProbe) nodePart() string {
 // hostID is the first 8 hex digits of a hash of the host's machine-id.
 func (pr hostProbe) hostID() (string, error) {
 	if pr.machine == "" {
-		return "", Errorf(CodeRunnerInstallFailed, "the runner host has no /etc/machine-id to name its runners by")
+		return "", Errorf(CodeStationInstallFailed, "the station host has no /etc/machine-id to name the station by")
 	}
 	sum := sha256.Sum256([]byte("gh-nibfin runner\n" + pr.machine))
 	return hex.EncodeToString(sum[:])[:8], nil

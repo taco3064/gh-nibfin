@@ -146,7 +146,7 @@ const (
 type login struct {
 	p    LoginParams
 	host runnerHost
-	// ifNeeded is runner add's login: a named provider logs in only when its
+	// ifNeeded is station add's login: a named provider logs in only when its
 	// check says it is not logged in, and it needs no slot yet.
 	ifNeeded bool
 	// ref is the image the login and its checks run, set once per operation
@@ -159,7 +159,7 @@ type login struct {
 
 // allowed returns the providers that have slots in the gh user's
 // nibfin-host on this host, which are the only ones login acts on; nil when
-// the rule does not apply, as in runner add's own login. A named provider
+// the rule does not apply, as in station add's own login. A named provider
 // without slots, or no slots at all, is no_runners.
 func (l *login) allowed(ctx context.Context) (map[string]bool, error) {
 	if l.ifNeeded {
@@ -261,7 +261,7 @@ func (l *login) Plan(ctx context.Context) (Plan, error) {
 		}
 		plan.Steps = append(plan.Steps, vs)
 		// A named provider always logs in: the request may re-login or
-		// switch accounts. Runner add's login is only done when needed.
+		// switch accounts. Station add's login is only done when needed.
 		forced := l.p.Provider != "" && !l.ifNeeded
 		need := forced || !has
 		ls := loginStep(p)
@@ -505,7 +505,7 @@ func checkArgs(p provider, image string) []string {
 }
 
 // statusCheckArgs is status's login check: it never pulls the image and has
-// its own container name, so it never replaces a check login or runner add
+// its own container name, so it never replaces a check login or station add
 // is running.
 func statusCheckArgs(p provider, image string) []string {
 	return runArgs(p, pullNever, "nibfin-status-"+p.name, image, false, false, p.check)
@@ -574,12 +574,12 @@ func createVolume(ctx context.Context, h runnerHost, volume string) error {
 }
 
 // imageRef is the image of the gh user's nibfin-host, which the jobs run;
-// hostLogin or runner add set it before the first check or login, so one
+// hostLogin or station add set it before the first check or login, so one
 // digest serves the whole operation. Settings without an image leave it
 // unknown.
 func (l *login) imageRef(context.Context) (string, error) {
 	if l.ref == "" {
-		return "", Errorf(CodeImageUnresolved, "the nibfin-host settings%s on %s name no image; run gh nibfin runner add", ofProfile(), l.host.Describe())
+		return "", Errorf(CodeImageUnresolved, "the nibfin-host settings%s on %s name no image; run gh nibfin station add", ofProfile(), l.host.Describe())
 	}
 	return l.ref, nil
 }

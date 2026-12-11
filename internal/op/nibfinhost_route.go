@@ -6,7 +6,7 @@ import (
 	"github.com/taco3064/gh-nibfin/internal/profile"
 )
 
-// The checks that decide whether runner add, runner remove and login can act
+// The checks that decide whether station add, station remove and login can act
 // on nibfin-host. Each entry point makes them in Plan and then hands Plan,
 // Apply and ReadBack to the nibfin-host operation. When the Nibfin Worker
 // lookup, setup or the user's nibfin-host that a command needs is missing,
@@ -93,20 +93,12 @@ func errStopped(h runnerHost, then string) error {
 	return Errorf(CodeMachineStopped, "%s is stopped, so nibfin-host%s on it cannot be read; start it (podman machine start)%s", h.Describe(), ofProfile(), then)
 }
 
-// RunnerAdd is the entry point of runner add. It manages the gh user's
-// nibfin-host on this host. With a registration code it connects that
-// nibfin-host to the code's installation instead.
-func RunnerAdd(p RunnerAddParams) Operation {
-	return &router{name: "runner add", choose: func(ctx context.Context) (Operation, error) {
-		if p.Code != "" {
-			if err := validateConnect(p); err != nil {
-				return nil, err
-			}
-			if Nibfin == nil {
-				return nil, errNoLookup()
-			}
-			return &hostConnect{p: p}, nil
-		}
+// StationAdd is the entry point of station add. It manages the gh user's
+// nibfin-host (the station) on this host. With a registration code it makes
+// sure the provider is on the station and then connects the station to the
+// code's installation.
+func StationAdd(p StationAddParams) Operation {
+	return &router{name: "station add", choose: func(ctx context.Context) (Operation, error) {
 		base := &runnerAdd{p: p}
 		if err := base.validate(); err != nil {
 			return nil, err
@@ -120,14 +112,18 @@ func RunnerAdd(p RunnerAddParams) Operation {
 		if err != nil {
 			return nil, err
 		}
-		return &hostAdd{runnerAdd: base, caller: c}, nil
+		add := &hostAdd{runnerAdd: base, caller: c, ensure: p.Code != ""}
+		if p.Code == "" {
+			return add, nil
+		}
+		return &codeAdd{add: add, conn: &hostConnect{p: p}}, nil
 	}}
 }
 
-// RunnerRemove is the entry point of runner remove. It manages the gh user's
-// nibfin-host on this host and stops with no_runners when there is none.
-func RunnerRemove(p RunnerRemoveParams) Operation {
-	return &router{name: "runner remove", choose: func(ctx context.Context) (Operation, error) {
+// StationRemove is the entry point of station remove. It manages the gh user's
+// nibfin-host on this host and stops with no_stations when there is none.
+func StationRemove(p StationRemoveParams) Operation {
+	return &router{name: "station remove", choose: func(ctx context.Context) (Operation, error) {
 		if _, ok := lookupProvider(p.Provider); !ok {
 			return nil, Errorf(CodeInvalidArgument, "unknown provider %q; use claude or codex", p.Provider)
 		}
@@ -144,23 +140,23 @@ func RunnerRemove(p RunnerRemoveParams) Operation {
 			return nil, err
 		}
 		if h.NeedsStart() {
-			return nil, errStopped(h, ", then run gh nibfin runner remove again")
+			return nil, errStopped(h, ", then run gh nibfin station remove again")
 		}
 		own, err := ownHost(ctx, h, c.ID)
 		if err != nil {
 			return nil, err
 		}
 		if !own {
-			return nil, Errorf(CodeNoRunners, "no nibfin-host%s for %s on %s; add Runners first: gh nibfin runner add %s", ofProfile(), c.Login, h.Describe(), p.Provider)
+			return nil, Errorf(CodeNoStations, "no nibfin-host%s for %s on %s; add a station first: gh nibfin station add %s", ofProfile(), c.Login, h.Describe(), p.Provider)
 		}
 		return &hostRemove{p: p, host: h, caller: c}, nil
 	}}
 }
 
-// hostLogin is login's rule: the providers with slots in the gh user's
+// hostLogin is login's rule: the providers with jobs in the gh user's
 // nibfin-host on this host are the ones login acts on (Proposal R5.34), and
 // the login runs that nibfin-host's image. Without a nibfin-host, or without
-// a slot of the named provider (or of any, without one), it is no_runners.
+// a job of the named provider (or of any, without one), it is no_stations.
 func (l *login) hostLogin(ctx context.Context) (map[string]bool, error) {
 	if Nibfin == nil {
 		return nil, errNoLookup()
@@ -189,11 +185,11 @@ func (l *login) hostLogin(ctx context.Context) (map[string]bool, error) {
 		}
 	}
 	if len(have) == 0 || l.p.Provider != "" && !have[l.p.Provider] {
-		what, add := "Runners", "<claude|codex>"
+		what, add := "jobs", "<claude|codex>"
 		if l.p.Provider != "" {
-			what, add = l.p.Provider+" Runners", l.p.Provider
+			what, add = l.p.Provider+" jobs", l.p.Provider
 		}
-		return nil, Errorf(CodeNoRunners, "no %s%s for %s on %s; add Runners first: gh nibfin runner add %s", what, ofProfile(), c.Login, l.host.Describe(), add)
+		return nil, Errorf(CodeNoStations, "no %s%s for %s on %s; add a station first: gh nibfin station add %s", what, ofProfile(), c.Login, l.host.Describe(), add)
 	}
 	if l.ref == "" {
 		l.ref = set.Image

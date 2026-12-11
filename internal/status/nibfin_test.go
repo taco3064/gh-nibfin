@@ -249,8 +249,8 @@ func TestWorkerPathGistSource(t *testing.T) {
 		note  string
 		code  string
 	}{
-		{"absent with setup", &fakeProbe{state: op.HostAbsent}, "run gh nibfin runner add", op.CodeHostMissing},
-		{"absent with a record", &fakeProbe{state: op.HostAbsent}, "run gh nibfin runner add", op.CodeHostMissing},
+		{"absent with setup", &fakeProbe{state: op.HostAbsent}, "run gh nibfin station add", op.CodeHostMissing},
+		{"absent with a record", &fakeProbe{state: op.HostAbsent}, "run gh nibfin station add", op.CodeHostMissing},
 		{"stopped machine", &fakeProbe{state: op.HostUnknown, err: op.AsError(op.Errorf(op.CodeMachineStopped, "fake is stopped; start it (podman machine start)"))}, "could not be read", op.CodeMachineStopped},
 		{"podman missing", &fakeProbe{state: op.HostUnknown, err: op.AsError(op.Errorf(op.CodePodmanMissing, "no podman"))}, "could not be read", op.CodePodmanMissing},
 		{"read failure", &fakeProbe{state: op.HostUnknown, err: op.AsError(op.Errorf(op.CodePodmanFailed, "permission denied"))}, "could not be read", op.CodePodmanFailed},
@@ -268,7 +268,7 @@ func TestWorkerPathGistSource(t *testing.T) {
 				if n["path"] != "worker" || n["source"] != "gist" || n["host"] != tc.probe.state || !strings.Contains(n["note"].(string), tc.note) {
 					t.Errorf("nibfin = %v", n)
 				}
-				if tc.probe.state == op.HostUnknown && (n["hostError"].(map[string]any)["code"] != tc.code || strings.Contains(n["note"].(string), "runner add")) {
+				if tc.probe.state == op.HostUnknown && (n["hostError"].(map[string]any)["code"] != tc.code || strings.Contains(n["note"].(string), "station add")) {
 					t.Errorf("unknown host = %v", n)
 				}
 				wr := n["workers"].([]any)[0].(map[string]any)

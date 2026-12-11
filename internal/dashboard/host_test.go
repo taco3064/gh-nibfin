@@ -16,30 +16,30 @@ import (
 // once.
 func TestHostRoutes(t *testing.T) {
 	var got []any
-	list := &fakeOp{plan: op.Plan{Operation: "host list", ReadOnly: true}}
+	list := &fakeOp{plan: op.Plan{Operation: "station list", ReadOnly: true}}
 	s := &server{o: Options{Ops: Ops{
-		RunnerAdd:  func(p op.RunnerAddParams) op.Operation { got = append(got, p.Code, p.Count); return list },
+		StationAdd: func(p op.StationAddParams) op.Operation { got = append(got, p.Code, p.Jobs); return list },
 		HostCode:   func(p setup.HostCodeParams) op.Operation { got = append(got, p); return list },
 		HostList:   func(p setup.HostListParams) op.Operation { got = append(got, p); return list },
 		HostRevoke: func(p setup.HostRevokeParams) op.Operation { got = append(got, p); return list },
 	}}}
 	for _, c := range []struct{ command, body string }{
-		{"runner-add", `{"code":"c"}`},
-		{"runner-add", `{"code":"c","count":2}`},
-		{"runner-add", `{"provider":"claude"}`},
-		{"host-code", `{"org":"acme"}`},
-		{"host-list", ``},
-		{"host-revoke", `{"host":"42:box"}`},
+		{"station-add", `{"code":"c"}`},
+		{"station-add", `{"code":"c","jobs":2}`},
+		{"station-add", `{"provider":"claude"}`},
+		{"station-code", `{"org":"acme"}`},
+		{"station-list", ``},
+		{"station-revoke", `{"station":"42:box"}`},
 	} {
 		if _, _, err := s.build(c.command, httptest.NewRequest("POST", "/", strings.NewReader(c.body)), newInteractor()); err != nil {
 			t.Errorf("%s %s: %v", c.command, c.body, err)
 		}
 	}
-	want := []any{"c", 0, "c", 2, "", op.DefaultRunnerAddCount, setup.HostCodeParams{Org: "acme"}, setup.HostListParams{}, setup.HostRevokeParams{Host: "42:box"}}
+	want := []any{"c", 2, "c", 2, "", op.DefaultRunnerAddCount, setup.HostCodeParams{Org: "acme"}, setup.HostListParams{}, setup.HostRevokeParams{Host: "42:box"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("entries got %v, want %v", got, want)
 	}
-	body, err := s.planned(context.Background(), "host-list", list, newInteractor())
+	body, err := s.planned(context.Background(), "station-list", list, newInteractor())
 	if err != nil || body["id"] != nil || body["result"] == nil {
 		t.Errorf("read-only plan: %v %v", body, err)
 	}
