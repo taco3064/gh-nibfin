@@ -116,15 +116,30 @@ describe('WorkerSections', () => {
     expect(html).toContain('Something is wrong.')
   })
 
+  it("lists each installation's report under its account, the build and note once", () => {
+    const w = hostWorker.workers![0]
+    const html = render(view({ ...hostWorker, build: 'abcdef0123456789', workers: [{ ...w, installation: 10 }, { ...w, installation: 20, owner: undefined, queue: undefined, queueError: { code: 'worker_quota_exceeded', message: 'it recovers at 00:00 UTC' } }] }, nh))
+    expect(html.match(/data-card="worker"/g)).toHaveLength(2)
+    expect(html).toContain('of octo<')
+    expect(html).toContain('of installation 20<')
+    expect(html.match(/build abcdef012345/g)).toHaveLength(1)
+    expect(html).toContain('worker_quota_exceeded')
+    expect(html).toContain('it recovers at 00:00 UTC')
+    const without = render(view({ path: 'worker', source: 'gist', host: 'absent', note: 'no station', buildError: { code: 'worker_error', message: 'down' }, workers: [{ url: 'u', installation: 10, owner: 'octo', repos: [{ repo: 'acme/web', worker: 'u' }], queueError: { code: 'host_missing', message: 'queue-less' } }, { url: 'u', installation: 20, repos: [] }] }))
+    expect(without.match(/data-note="gist-source"/g)).toHaveLength(1)
+    expect(without.match(/data-slot="registrations"/g)).toHaveLength(2)
+    expect(without.slice(without.indexOf('data-card="worker"'), without.indexOf('data-card="timeline"'))).not.toContain('queue-less')
+  })
+
   it('shows an unreadable host as unknown, with no card', () => {
-    const n: NibfinReport = { path: 'worker', source: 'gist', host: 'unknown', hostError: { code: 'machine_stopped', message: 'm is stopped' }, note: 'could not be read', workers: [{ url: 'u', repos: [], queueError: { code: 'worker_error', message: 'down' } }] }
+    const n: NibfinReport = { path: 'worker', source: 'gist', host: 'unknown', hostError: { code: 'machine_stopped', message: 'm is stopped' }, note: 'could not be read', workers: [{ url: 'u', repos: [], queueError: { code: 'host_missing', message: 'could not be read' } }] }
     const html = render(view(n, { installed: null, slots: [], jobs: [], error: { code: 'machine_stopped', message: 'm is stopped' } }))
     expect(html).toContain('data-note="host-unknown"')
     expect(html).toContain('machine_stopped')
     expect(html).not.toContain('data-slot-card')
     expect(html).not.toContain('data-provider="claude"')
     expect(html).toContain('data-note="records-error"')
-    expect(html).toContain('worker_error')
+    expect(html).toContain('host_missing')
   })
 
   it('shows an absent host without Runners and says why the records are missing', () => {
@@ -252,10 +267,10 @@ describe('WorkerSections host commands', () => {
     expect(press((open) => HostCommands({ worker, open, has: () => true }))).toEqual(apis.map((a) => [a, {}]))
   })
 
-  it('offers to host another Worker, without a provider, only with an installed nibfin-host', () => {
-    expect(html(view(hostWorker, nh), ['runner-add'])).toContain('data-slot="host-another"')
-    expect(html(view(hostWorker), ['runner-add'])).not.toContain('data-slot="host-another"')
-    expect(html(view(hostWorker, nh), apis)).not.toContain('data-slot="host-another"')
+  it('offers to host an installation, without a provider, only with an installed nibfin-host', () => {
+    expect(html(view(hostWorker, nh), ['runner-add'])).toContain('data-slot="host-installation"')
+    expect(html(view(hostWorker), ['runner-add'])).not.toContain('data-slot="host-installation"')
+    expect(html(view(hostWorker, nh), apis)).not.toContain('data-slot="host-installation"')
     expect(press((open) => NibfinHostState({ nh, open }))).toEqual([['runner-add', {}]])
   })
 })

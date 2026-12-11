@@ -352,11 +352,11 @@ for (const width of [...widths, 390]) {
       const { w, api } = await open(page, width, theme)
       const sfx = `${theme}-${width}`
 
-      // Inputs: one field per input with a request field (provider, count,
-      // org, verification slots, worker), defaults set; the verification slots
+      // Inputs: one field per input with a request field (provider, code,
+      // count, verification slots), defaults set; the verification slots
       // have none.
       let dialog = await openDialog(page, 'runner add')
-      await expect(dialog.locator('[data-field]')).toHaveCount(5)
+      await expect(dialog.locator('[data-field]')).toHaveCount(4)
       await expect(dialog.getByLabel(/^verification-slots/)).toHaveValue('')
       await expect(dialog.getByLabel(/^count/)).toHaveValue('2')
       await expect(dialog.getByText('--yes')).toHaveCount(0)

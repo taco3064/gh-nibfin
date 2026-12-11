@@ -3,7 +3,8 @@
 // status reads without one. None of it names a real account, host, Worker or
 // job.
 
-export const workerURL = 'https://nibfin-1001.acme-dev.workers.dev'
+export const workerURL = 'https://nibfin.example.workers.dev'
+export const build = '3b1f9c0e7d1b3a5c6e8f9a0b1c2d3e4f5a6b7c8d'
 export const jobID = '0b8e6c1e-4c1a-4f6e-9a39-2f1b6f0c9d11'
 export const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
 
@@ -33,9 +34,11 @@ export const hostSource = {
   path: 'worker',
   source: 'host',
   host: 'present',
+  build,
   workers: [
     {
       url: workerURL,
+      installation: 1001,
       owner: 'acme',
       ownerType: 'Organization',
       queue: { queued: 3, running: 2, hostsOnline: 2, hostsTotal: 3, verification: { total: 3, busy: 1 } },
@@ -67,7 +70,7 @@ export const hostSource = {
 export const stopped = { code: 'machine_stopped', message: 'podman machine nibfin-dev is stopped; status does not start it; start it (podman machine start) to see nibfin-host' }
 
 // gistSource is what status reads without this host's nibfin-host: the
-// Workers of the record gist.
+// user's installations and registrations.
 export const gistSource = (host: 'absent' | 'unknown') => ({
   path: 'worker',
   source: 'gist',
@@ -75,16 +78,18 @@ export const gistSource = (host: 'absent' | 'unknown') => ({
   ...(host === 'unknown' ? { hostError: stopped } : {}),
   note:
     host === 'absent'
-      ? "this machine has no nibfin-host yet; run gh nibfin runner add to see the job records, the queued and running jobs and the Worker's diagnostics"
+      ? "this machine has no station yet; run gh nibfin runner add to see the job records, the queued and running jobs and the Worker's diagnostics"
       : `this machine's nibfin-host could not be read: ${stopped.message}; the Nibfin job records and queue details need it`,
+  build,
   workers: [
     {
       url: workerURL,
+      installation: 1001,
       owner: 'acme',
       ownerType: 'Organization',
-      queue: { queued: 0, running: 0, hostsOnline: 1, hostsTotal: 1 },
+      queueError: { code: host === 'absent' ? 'host_missing' : 'machine_stopped', message: 'the Nibfin job records need this machine’s nibfin-host' },
       statusError: { code: host === 'absent' ? 'host_missing' : 'machine_stopped', message: 'the Nibfin job records need this machine’s nibfin-host' },
-      repos: [{ repo: 'acme/app', by: 'octo-dev', at: ago(10_000), worker: workerURL }],
+      repos: [{ repo: 'acme/app', by: 'octo-dev', worker: workerURL }],
     },
   ],
 })
