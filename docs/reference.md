@@ -10,8 +10,8 @@ previous implementation remains in the Git history at commit `5aad9ea`.
 
 ```
 gh nibfin setup [--org ORG] [--yes]
-gh nibfin runner add <claude|codex> [--count N] [--verification-slots N] [--org ORG [--worker URL]] [--yes]
-gh nibfin runner add --worker URL --code CODE [--yes]
+gh nibfin runner add <claude|codex> [--count N] [--verification-slots N] [--yes]
+gh nibfin runner add --code CODE [--yes]
 gh nibfin runner remove <claude|codex> [--count N] [--delete-login] [--yes]
 gh nibfin host code [--org ORG] [--yes]
 gh nibfin host list [--org ORG] [--json]
@@ -63,9 +63,8 @@ of each command is tracked as a scope Issue in this repository.
 selects the repository view instead (see [Status](#status)). A changing
 command shows its plan and asks to confirm; `--yes` skips the question.
 The plan lists every item the command considers, marking `[no change]` for
-those already in place and `[after start]` for those only known while it
 applies (after the machine starts, after `setup`'s authorization, or, for
-`init`'s registration, once it applies),
+`runner add` and `init`, after the Nibfin App is authorized),
 then its notes. While it applies, each item prints
 `started:`, then `done:` or `failed:` on stderr. The result then lists each
 item as `[confirmed]` or `[not confirmed]` with the reason, also when the
@@ -98,6 +97,17 @@ Every pull is by digest, so an image already in local storage
 (`podman image exists <image>`) is used without a pull. When all 4 tries
 fail, the command fails with `podman_failed`, naming the image, the number of
 tries and Podman's own error output.
+
+## The shared Nibfin Worker
+
+`init`, `runner add`, `runner remove`, `host`, `status` and `upgrade` use one
+Nibfin Worker, whose URL is built into gh nibfin. User requests carry your
+Nibfin App token and host requests that connection's host key; your gh login
+token is never sent to it. A refused request is `worker_error`. When the
+Worker's Cloudflare daily limit is used up (its quota answer, or Cloudflare's
+error 1027) it is `worker_quota_exceeded`, with the time it recovers. A
+command that needs the App on an account where it is not installed stops with
+`app_not_installed` and the install link.
 
 ## Setup
 
@@ -163,21 +173,36 @@ shown again. A command that cannot ask you stops with `auth_unavailable`,
 ## Init
 
 `gh nibfin init [-R OWNER/REPO] [--yes]` prepares one repository for Nibfin: it
-registers it with the Nibfin Worker and applies the repository settings
-Nibfin relies on (Proposal R5.35–R5.37, R5.87, R5.89). It writes no file,
-Secret or variable and installs no Runner.
+registers with the shared Nibfin Worker that you use Nibfin there, has your
+station on this machine serve the repository's installation, and applies the
+repository settings Nibfin relies on (Proposal R5.35–R5.37, R5.87, R5.97). It
+writes no file, Secret or variable and installs no Runner.
 
 It works only with repositories on github.com, where the Nibfin App and Worker
-exist; on another host it stops with `invalid_argument`. In this build init
-stops while it plans, before any write, with `worker_missing`: "init does not
-work with the shared Nibfin Worker in this build yet; it moves in the next release. gh nibfin setup installs the
-Nibfin App now."
+exist; on another host it stops with `invalid_argument`. The App's
+installation must cover the repository: otherwise init stops while it plans,
+before any write, with `app_not_installed` and the install link
+`https://github.com/apps/nibfin/installations/new`, asking you, when you are
+not an admin of the repository, to have an admin install it. The plan reaches
+nobody: without a usable token it has the item `login:nibfin`, and the items
+that depend on the installation are known only while it applies
+(`[after start]`).
 
-What init does once it can reach the Worker:
+Init then, in this order:
 
-1. Registers the repository with the Nibfin Worker.
-2. As an admin, applies the repository settings below where they differ.
-3. As an admin, when any of the old Nibfin workflow files
+1. [Authorizes](#authorization) the Nibfin App when there is no usable token.
+2. Registers the repository for you in its installation.
+3. Has your station serve that installation. The station registers there and
+   keeps the host key: the first installation of a station is its default
+   connection (`host-key`), a further one a connection of kind `own`
+   (`own-<installation id>`, key in `host-keys/own-<installation id>`). A
+   running station is restarted once it runs no job. A rerun finishes a join
+   that stopped before the restart. Nothing joins, and a note says why, when
+   this machine has no station (add one with `gh nibfin runner add`), its
+   podman machine is stopped, the station is from before the shared Worker, or
+   it already serves that installation for its admin (a hosting connection).
+4. As an admin, applies the repository settings below where they differ.
+5. As an admin, when any of the old Nibfin workflow files
    (`nibfin-issue.yml`, `nibfin-shared-runner.yml`, `nibfin-job.yml`,
    `nibfin-runner-request.yml` under `.github/workflows/`) are on the default
    branch, opens one PR "Remove old Nibfin workflows" from
@@ -187,73 +212,6 @@ What init does once it can reach the Worker:
    rerun keeps that branch and PR. When an open PR from the `nibfin/init`
    branch of older versions exists, a note asks to close it, since it would add
    the workflows again.
-
-The repository settings are:
-
-- the labels `request`, `scope`, `shaped`, `delivered`, `pause` and `pending` (an
-  existing label keeps its colour and description; one that differs only in
-  case is renamed);
-- pull request creation limited to collaborators;
-- "Automatically delete head branches" off;
-- only rebase merge allowed (squash merge and merge commits off);
-- "Require branches to be up to date before merging" off in every repository
-  ruleset and in the branch protection that apply to the default branch, with
-  every other rule, required check, condition and bypass actor kept as it is.
-  When none applies, nothing is written for this item. A ruleset inherited
-  from the organization or enterprise that requires it is not changed: init
-  lists it as a note with its settings link;
-- a repository ruleset that protects the default branch the way Nibfin relies
-  on: a pull request before merging (0 approvals, stale approvals dismissed on
-  push, every conversation resolved), force pushes blocked, deletion
-  restricted and, in traditional delivery mode only, the repository's CI jobs
-  as required status checks (without "up to date"). A rule
-  or setting counts as present when any active rule on the default branch
-  provides it, inherited ones included. When a repository ruleset applies,
-  init adds only what is missing to the one with the lowest id and keeps
-  everything else in it; otherwise it creates the ruleset "Nibfin protected
-  default branch" on `~DEFAULT_BRANCH` with no bypass actors. It never
-  restricts the allowed merge methods: the repository setting above decides
-  them.
-  - Required status checks are added only when `.nibfin.json` on the default
-    branch sets `"waitForCi": true` (traditional delivery mode). In after-merge
-    mode, the default, init adds none and keeps any the repository already
-    requires. A `.nibfin.json` that cannot be parsed, or a `waitForCi` that is
-    not a boolean, counts as after-merge mode and is reported in a note. The
-    next two points apply to traditional mode.
-  - The required checks are the job names, as GitHub reports them (matrix
-    values expanded), of the latest pull request run of each active workflow
-    that runs on every pull request into the default branch. A workflow with
-    a `paths`, `paths-ignore` or `branches-ignore` filter, a `branches` filter
-    without the default branch, or `types` without `synchronize` is not
-    required, since GitHub can skip it and leave its check pending; init names
-    it in a note. A workflow with no pull request run yet is named in a note
-    too.
-  - When no CI job is found, init requires no status checks, creates the other
-    rules and says so in a note; run init again after CI has run on a pull
-    request, or add the checks in the ruleset's settings.
-  - On a private repository whose plan has no rulesets (GitHub answers 403),
-    init creates no ruleset and no branch protection, says so in a note, and
-    completes every other item.
-
-GitHub offers Issues "Creation allowed by: Collaborators only" only in the web
-UI, so init prints the repository's Settings link and asks you to set it there.
-
-A collaborator without admin rights on the repository gets only the
-registration: init reads and changes no repository setting and opens no PR. The
-result carries `install.url`,
-`https://github.com/apps/nibfin/installations/new`, the App's install page,
-with a note asking an admin of the repository to install it there (R5.57). An
-admin of another account's repository gets the same link as a note, since the
-App reaches only repositories where it is installed.
-
-The read-back confirms the Worker with its URL, the registration ("No change
-needed" when it was already listed) and, for an admin, the settings items and
-the cleanup PR or "none on <default branch>". A rerun reads every item as "No
-change needed".
-The result has `repo`, `workerUrl`, `registered`, `admin`, `install` when
-present, `cleanupPr` when the PR is open, the settings keys for an admin,
-`items` and `notes`; never a token.
-
 ## Upgrade
 
 `gh nibfin upgrade [-R OWNER/REPO] [--yes]` takes no version: it moves this
@@ -262,11 +220,12 @@ release build "latest" is the image digest that release pins (R8.7); see
 [Release build](#release-build). It changes no repository and deploys no
 Worker; a given `-R` only gets a plan note.
 
-Without a nibfin-host of the gh user on this host, or with one `runner remove`
-took to 0 slots, it stops before anything is written with
-`worker_missing`: "upgrade without a nibfin-host on this machine does not work with the shared Nibfin Worker
-in this build yet; it moves in the next release. gh nibfin setup installs the
-Nibfin App now."
+Without a station of the gh user on this machine, or with one `runner remove`
+took to 0 slots, it changes nothing: it says that there is nothing to update
+here and shows the permissions below. A station registered with a Worker from
+before the shared one stops it with `invalid_argument`, before any write: run
+`gh nibfin runner add <claude|codex>`, which registers it again with the
+latest image.
 
 The plan reads the latest image and plans nibfin-host: `settings.json` gets the
 new `image`, keeping every provider, slot count, `model`, `scripted` slot,
@@ -275,8 +234,12 @@ is rewritten when it differs; and the service is restarted when its container
 runs another image or anything changed. The restart waits until nibfin-host runs
 no job (it reads `nibfin host status --follow`; no timer), pulls the image
 again if a job's cleanup removed it, then restarts; running jobs keep their
-image. This build does not check the permissions the Nibfin App's installation
-has yet to accept; `gh nibfin setup` shows them.
+image. A station without any connection is updated but not started.
+
+For each of your installations, `upgrade` notes the permissions and events the
+Nibfin App asks for that the installation has not accepted, with the link where
+its admin accepts them. It uses only the stored token and asks for no
+authorization; without one, a note says to run `gh nibfin setup`.
 
 A plan with nothing to apply writes nothing. The read-back checks the image and
 nibfin-host's settings, unit, service and running image.
@@ -303,10 +266,8 @@ the Dashboard the field starts empty, which keeps the current count.
 
 ### nibfin-host
 
-`runner add` manages the gh user's own nibfin-host on this host. In this
-build it cannot register a host with the shared Nibfin Worker, so it stops
-before any write (see below); with a stopped podman machine it does so without
-starting the machine.
+`runner add` manages the gh user's own nibfin-host, their station, on this
+machine. The station belongs to the user, not to a repository.
 
 `runner remove` needs nibfin-host settings for the gh user on this host;
 without them it stops with `no_runners` (add Runners first:
@@ -318,12 +279,14 @@ per provider. Each GitHub user id `U` has their own instance, so the hosts of
 different users never replace each other:
 
 - `~/.local/share/nibfin/host/U` (under `XDG_DATA_HOME` when set) is its
-  `NIBFIN_HOST_DIR`: `settings.json` (`worker`, `user`, `name`, `image` and
-  `providers.<p>.slots`, which gh writes; `verificationSlots`, which gh writes
-  when `--verification-slots` is given and otherwise keeps; every other field,
-  such as a provider's `model`, a `scripted` provider or `limits`, is kept) and
-  `host-key` (mode 0600). A provider's `model` applies to that provider's
-  Runners on this host and goes before the repository's `models` in
+  `NIBFIN_HOST_DIR`: `settings.json` (`worker`, `installation`, `user`,
+  `name`, `image`, `connections` and `providers.<p>.slots`, which gh writes;
+  `verificationSlots`, which gh writes when `--verification-slots` is given and
+  otherwise keeps; every other field, such as a provider's `model`, a
+  `scripted` provider or `limits`, is kept), `host-key` and
+  `host-keys/<connection id>` (mode 0600). A provider's `model` applies to that
+  provider's Runners on this host and goes before the repository's `models` in
+  `.nibfin.json`; restart nibfin-host after changing it.
   `.nibfin.json`; restart nibfin-host after changing it.
 - `~/.config/containers/systemd/nibfin-host-U.container` (under
   `XDG_CONFIG_HOME` when set) is its rootless Podman quadlet: container
@@ -340,21 +303,26 @@ different users never replace each other:
 autostart entry), linger, `podman.socket` (enabled and active), the
 `nibfin-tools` volume, the image (the attested latest digest on a first
 install; an installed nibfin-host keeps its image, which `upgrade` changes),
-the provider login when it is not logged in, in that image, the host key, the
-slots (current → current + N, at most 64), the unit and the service (start, or
-restart to apply the slots; running job containers keep running). A Podman
+the provider login when it is not logged in, in that image, the registrations,
+the slots (current → current + N, at most 64), the unit and the service (start,
+or restart to apply the slots; running job containers keep running). A Podman
 without a Quadlet generator stops it before any write with
 `unsupported_host`: install or upgrade Podman (Quadlet needs cgroup v2).
 
-In this build registering a host does not work with the shared Nibfin Worker
-yet: `runner add`, with or without `--org` and `--worker`, stops while it plans,
-before any write, with
-`worker_missing`: "runner add does not work with the shared Nibfin Worker
-in this build yet; it moves in the next release. gh nibfin setup installs the
-Nibfin App now."
-`--worker` without `--org` or `--code` is `invalid_argument`. `runner remove`
-that leaves at least one slot still works; one that would take the last slots
-stops the same way, since it revokes the host key.
+The station registers, with your Nibfin App token, in every installation where
+you registered a repository with `gh nibfin init`, and in those it already
+serves as yours. The default connection (`worker` and `installation`, key in
+`host-key`, item `host-key`) serves the first; each further one is a
+connection of kind `own` named `own-<installation id>` (items
+`host-key:<id>` and `connection:<id>`). Without a usable token the plan has the
+item `login:nibfin`, and `runner add` authorizes while it applies. With no
+installation yet, nibfin-host is installed but not started, and not started at
+boot; it connects when `gh nibfin init` runs in a repository.
+
+A station registered with a Worker from before the shared one is registered
+again by `runner add`, with the latest image: its old connections leave
+`settings.json`, their keys are deleted, and providers, slots, models, limits
+and the verification slot count are kept.
 
 On a first install
 on a WSL podman machine, which cannot apply per-container limits,
@@ -378,12 +346,14 @@ the provider's slots (without `--count`, to 0) and restarts nibfin-host at
 once: the Worker sends no new job beyond the new count, and running job
 containers keep running and finish. When no slot of any provider (`scripted`
 included) remains, it waits until nibfin-host runs no job (it reads `nibfin
-host status --follow`; no timer), then stops the service, removes the unit, revokes the host key with
-`DELETE /hosts/self` (the Worker requeues the host's unfinished jobs; a key it
-no longer knows counts as revoked), removes the user's job containers that
-are left and deletes `host-key`. `settings.json` stays with 0 slots and keeps
-the verification slot count (as every `runner remove` does), so a later
-`runner add` reuses its Worker. `--delete-login` deletes
+host status --follow`; no timer), then stops the service, removes the unit,
+revokes the key of every connection under its installation
+(`DELETE /installations/<id>/hosts/self`; the Worker requeues the host's
+unfinished jobs, and a key it no longer knows counts as revoked), removes the
+user's job containers that are left and deletes the keys. Hosting connections
+leave `settings.json`. `settings.json` stays with 0 slots, your own
+connections and the verification slot count (as every `runner remove` does), so
+a later `runner add` registers them again. `--delete-login` deletes
 `nibfin-home-<provider>` once no job of that provider runs. The autostart
 entry goes when no other nibfin-host instance (of another user) needs it;
 `.wslconfig` is kept. The read-back reports the remaining slots per provider
@@ -423,66 +393,63 @@ Power and sleep settings are never changed.
 
 ## Hosting
 
-A Worker's owner can let a hosting operator run its verification work on the
-operator's host, without making them a member (Proposal R5.97, R5.99,
-R5.102). Every command here is also in the Dashboard's Runners view and runs
-the same operation.
+An installation's admin can let a hosting operator run its verification work on
+the operator's station (Proposal R5.97, R5.99, R5.102). Every command here is
+also in the Dashboard's Runners view and runs the same operation.
 
-### The owner's commands
+### The admin's commands
 
-In this build they do not work with the shared Nibfin Worker yet: each stops
-while it plans, before any write, with `worker_missing` and "it moves in the
-next release". That includes `--org`: gh nibfin does not check your membership
-of the organization in this build.
+These act on the App's installation on your account, or with `--org` on an
+organization's. They use your stored Nibfin App token (`gh nibfin setup`
+authorizes one), and the Worker accepts them only from the installation's
+admin (`NOT_ADMIN` otherwise). Without the App installed there they stop with
+`app_not_installed` and the install link.
 
-- `host code` creates a registration code and shows it with its expiry and the
-  operator's command line. The code works once, within one hour. It is shown
-  only in that result: gh nibfin stores it nowhere. A lost code expires by
-  itself; create another.
-- `host list` prints every host registered to the Worker, one per line:
+- `host code` creates a registration code and shows it, as
+  `<installation id>.<code>`, with its expiry and the operator's command line.
+  The code works once, within one hour. It is shown only in that result: gh
+  nibfin stores it nowhere. A lost code expires by itself; create another.
+- `host list` prints every host registered in the installation, one per line:
   `<user id>:<name>`, the login that registered it (or created its code),
   `code` or `gh`, `online` or `offline`, and when it was created. `--json`
   prints them as `hosts`. It changes nothing.
 - `host revoke <user id>:<name>` revokes one: its key stops working and its
   unfinished jobs are queued again. A host that is already gone needs no
-  change. Revoking this machine's own host stops its link until `runner add`
-  registers it again.
+  change. Revoking this machine's own station stops that link until
+  `runner add` registers it again.
 
-### Hosting another Worker
+### Hosting an installation
 
-`gh nibfin runner add --worker URL --code CODE` connects your installed
-nibfin-host to the code's Worker. In this build it stops with the same
-`worker_missing` message before any write. Add this host first with
+`gh nibfin runner add --code CODE` connects your installed station to the
+installation that issued the code. Add the station first with
 `gh nibfin runner add <claude|codex>` (`no_runners` otherwise); a stopped
-podman machine stops with `machine_stopped`. It takes no provider, `--org`,
-`--verification-slots` or `--count` other than the default, and refuses a URL
-that is not a Nibfin Worker URL or is the Worker this host is registered
-with. It:
+podman machine stops with `machine_stopped`. It takes no provider,
+`--verification-slots` or `--count` other than the default, and refuses a
+malformed code (without repeating it) and an installation the station already
+serves as yours. It:
 
-1. registers the host under its existing name with the code, without sending
-   your gh token to that Worker;
-2. keeps the key only in `host-keys/<connection id>` (mode 0600) in the
-   nibfin-host directory;
-3. adds `{id, worker, user}` to `connections` in `settings.json`, where the id
-   is `nibfin-<owner id>` (with the profile's suffix) and `user` the owner id
-   in the URL;
+1. registers the station under its existing name with the code, without sending
+   any token;
+2. keeps the key only in `host-keys/hosting-<installation id>` (mode 0600);
+3. adds `{id, kind, worker, installation, user}` to `connections` in
+   `settings.json`, with id `hosting-<installation id>` and kind `hosting`;
 4. restarts nibfin-host; running jobs keep running.
 
-nibfin-host runs only verification jobs for such a connection, in this host's
-verification slots: with 0 slots it gets no work. The host's own
-registration, other connections, providers, limits and image are kept. The read-back also reports
+A connection of kind `own` is another installation of the station's own user
+and takes every job; one of kind `hosting` takes only verification jobs, in
+this station's verification slots: with 0 slots it gets no work. The other
+connections, providers, limits and image are kept. The read-back also reports
 the connection's link, or `not reported` with an image that does not serve
 connections (`gh nibfin upgrade`).
 
 Running it again completes what an interrupted run left; a key the Worker
 accepts is kept and the code is not used. When the key was lost after the
-code registered the host, the code is spent and the name is taken: the owner
+code registered the host, the code is spent and the name is taken: the admin
 revokes that host (`host revoke`) and creates a new code. A revoked host
 registers again with a new code.
 
-`runner remove` that takes the host to 0 Runners stops the whole
-nibfin-host, hosting connections included; their settings and keys stay, and
-a later `runner add` resumes them.
+`runner remove` that takes the station to 0 Runners revokes and removes its
+hosting connections; connecting again takes a new code.
 
 ## Login
 
@@ -568,9 +535,8 @@ comments is not read for it, and a failed read of an Issue without `pending`
 shows nothing.
 
 With `-R` it shows the repository view: all open Issues of that repository,
-whether it is registered with a Worker status read (`registered`, with
-`registration`: by whom and when) and `lastJob`, the newest job record of the
-repository, with its result.
+whether you registered it (`registered`, with `registration`: by whom) and
+`lastJob`, the newest job record of the repository, with its result.
 
 Both views also read, for the Dashboard and `--json`:
 
@@ -617,23 +583,25 @@ one of three states (`nibfin.host`):
   the nibfin-host read failed. `nibfin.hostError` gives the error with its
   code. An unknown host is never reported as one without nibfin-host.
 
-The Worker is the shared one whose URL is built into gh nibfin. The state picks
-the source (`nibfin.source`):
+The Worker is the shared one whose URL is built into gh nibfin; `nibfin.build`
+is the commit it was built from (`GET /live`, without a credential;
+`nibfin.buildError` when that fails). The state picks the source
+(`nibfin.source`):
 
-- **`host`**, for a `present` host. In this build the Worker's hosts, queue,
-  jobs, job records, diagnostics and registered repositories cannot be read:
-  `queueError`, `statusError` and `reposError` say so with `worker_missing`.
-- **`gist`**, otherwise (the value keeps its name for the format). The queue and
-  the hosts online are read with `GET /live`, without a credential.
-  Registrations are not read (`reposError`), nor are job records, the queued
-  and running jobs and the diagnostics; `nibfin.note` says why: "this machine
-  has no nibfin-host yet; run gh nibfin runner add to see the job records, the
-  queued and running jobs and the Worker's diagnostics" for an absent host, or
-  that this machine's nibfin-host could not be read, with the error, for an
+- **`host`**, for a `present` host: one report for each installation the
+  station serves as yours, the default connection first, each read with that
+  connection's host key.
+- **`gist`**, otherwise (the value keeps its name for the format): one report
+  for each of your installations, with your registrations only. Queues, job
+  records, jobs and diagnostics are not read; `nibfin.note` says why: "this
+  machine has no station yet; run gh nibfin runner add to see the job records,
+  the queued and running jobs and the Worker's diagnostics" for an absent host,
+  or that this machine's nibfin-host could not be read, with the error, for an
   unknown one. When the gh user cannot be read, the host is `unknown` and
   `nibfin.error` says why.
 
-status asks for no authorization.
+Your installations and registrations are read with the stored Nibfin App token;
+status asks for no authorization, and without a token `reposError` says so.
 
 The report holds:
 
@@ -646,11 +614,12 @@ The report holds:
   code, start). A job whose fields are not valid is left out and counted in
   `nibfinHost.error`. `host.nibfinHost.verification` is this host's
   verification slots (`{total, busy}`, from nibfin-host's `status.json`);
-- in `nibfin.workers`, each Worker read: URL, owner, `queue` (queued,
-  running, hosts online and in total), on the host source `hosts` and
-  `records` (repository, Issue or commit, stage, host name, start, end,
-  result), and `repos` (each registration with who registered it and when),
-  each with its own error (`queueError`, `statusError`, `reposError`), and on
+- in `nibfin.workers`, each report: the Worker's URL, `installation`, owner,
+  on the host source `queue` (queued, running, hosts online and in total),
+  `hosts` and `records` (repository, Issue or commit, stage, host name, start,
+  end, result), and `repos` (your registrations in the installation), each with
+  its own error (`queueError`, `statusError`, `reposError`), and on
+  the host source `jobs`, `diagnostics` and `jobsError` (see
   the host source `jobs`, `diagnostics` and `jobsError` (see
   [Queued and running jobs](#queued-and-running-jobs) and
   [The offline limit](#the-offline-limit)). `queue.verification` is the
@@ -700,7 +669,8 @@ A later Worker may add codes; an unknown one is shown as the code. `--json`
 holds only the code. The text lists the jobs below the Worker's `queue:` line:
 
 ```text
-Worker https://nibfin-42.octo.workers.dev (octo)
+Nibfin Worker https://nibfin.example.workers.dev (build 1111111111111111111111111111111111111111)
+installation 1234567 (octo)
   queue: 2 queued, 2 running; hosts: 1 of 2 online
   job acme/app#5  deliver  running on laptop (offline): waits for this host to come back, or to be taken back after the offline limit
   job acme/app#5  route  queued: waits for an earlier job of the same Issue or commit
@@ -822,9 +792,9 @@ What the views show comes from `status` (see
   gist source, or a failed `GET /status`) it says why and shows the local
   state only. A host that could not be read shows its error instead of cards.
   It offers `setup`, `runner add`, `runner remove`, `login` and `upgrade`; each
-  Worker offers `host code`, `host list` and `host revoke` (an organization's
-  with `org` filled in), and an installed nibfin-host offers to host another
-  Worker (see [Hosting](#hosting));
+  installation's report, under its account, offers `host code`, `host list` and
+  `host revoke` (an organization's with `org` filled in), and an installed
+  station offers to host an installation (see [Hosting](#hosting));
 - the page opens on the Runners view, with a guide to `setup`, `runner add`
   and `init`, when this host has no nibfin-host or one without slots (never
   for a host that could not be read), and on the Person view otherwise.
@@ -863,7 +833,7 @@ also for `localhost`), and an `Origin` header, when present, must be exactly
 - `POST /api/commands/<command>/plan` with the command's parameters as JSON:
   - `runner-add` `{"provider", "count", "verificationSlots"}` (count defaults
     to 2; `verificationSlots` is optional, and absent keeps the current count),
-    or `{"worker", "code"}` to host another Worker;
+    or `{"code"}` to host an installation;
   - `host-code`, `host-list` `{"org"}`, `host-revoke` `{"org", "host"}`;
   - `runner-remove` `{"provider", "count", "deleteLogin"}` (count 0 removes
     all);
