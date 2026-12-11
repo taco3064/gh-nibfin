@@ -753,7 +753,7 @@ holds only the code. The text lists the jobs below the Worker's `queue:` line:
 ```text
 Nibfin Worker https://nibfin.example.workers.dev (build 1111111111111111111111111111111111111111)
 installation 1234567 (octo)
-  queue: 2 queued, 2 running; hosts: 1 of 2 online
+  queue: 2 queued, 2 running; stations: 1 of 2 online
   job acme/app#5  deliver  running on laptop (offline): waits for this station to come back, or to be taken back after the offline limit
   job acme/app#5  route  queued: waits for an earlier job of the same Issue or commit
   job acme/app#6  shape  running on desktop (online)
