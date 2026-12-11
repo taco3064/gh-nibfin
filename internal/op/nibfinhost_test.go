@@ -32,14 +32,20 @@ const (
 echo "$*" >> "$STUB/systemctl.log"
 [ "$1" = --user ] && shift
 case $1 in
-is-active) if [ -f "$STUB/active/$2" ]; then echo active; else echo inactive; fi ;;
+is-active) q=; [ "$2" = --quiet ] && { q=1; shift; }
+  if [ -f "$STUB/active/$2" ]; then s=active; else s=inactive; fi
+  [ -n "$q" ] || echo $s
+  [ -z "$q" ] || [ $s = active ] || exit 3 ;;
 start|restart)
   [ -n "$STUB_FAIL" ] && { echo "$STUB_FAIL" >&2; exit 1; }
   mkdir -p "$STUB/active"; : > "$STUB/active/$2"
   case $2 in *.slice) mkdir -p "$STUB/cgroup/user.slice/user-1000.slice/user@1000.service/$2"; exit 0 ;; esac
   n=${2%.service}
   sed -n 's/^Image=//p' "$XDG_CONFIG_HOME/containers/systemd/$n.container" > "$STUB/image-${n#nibfin-host-}" ;;
-stop) rm -f "$STUB/active/$2"
+stop)
+  # A slice that is neither active nor on disk is not loaded.
+  case $2 in *.slice) [ -f "$STUB/active/$2" ] || [ -f "$XDG_CONFIG_HOME/systemd/user/$2" ] || { echo "Unit $2 not loaded." >&2; exit 5; } ;; esac
+  rm -f "$STUB/active/$2"
   case $2 in *.slice) rm -rf "$STUB/cgroup/user.slice/user-1000.slice/user@1000.service/$2" ;; esac ;;
 enable) mkdir -p "$STUB/active"; : > "$STUB/active/$3" ;;
 esac
