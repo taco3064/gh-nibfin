@@ -93,6 +93,9 @@ export interface Repair {
   record?: string
   // The job id of the run record the pending comment names (Proposal R4.59).
   job?: string
+  // canAnswer is whether the viewer has the write permission answering a
+  // choose record needs; absent when it was not read.
+  canAnswer?: boolean
 }
 
 // NeedsPerson is what Core's choice comment lists as not applied after a

@@ -299,6 +299,24 @@ describe('RepairAction for a choose record', () => {
   })
 })
 
+describe('RepairAction for a viewer without write permission', () => {
+  it('enables Repair for a read-only dialog with the options and the reason, and no command', () => {
+    const reason = 'Answering needs write permission on the repository.'
+    const html = render(
+      <RepairAction issue={issue()} repair={repair({ canAnswer: false })} gate={enabled} target={{ ready: false, reason, readOnly: true }} describedBy="why" onChanged={() => {}} />,
+    )
+    expect(html).not.toMatch(/data-action="repair"[^>]* disabled=""/)
+    expect(html).toContain('aria-describedby="why"')
+    expect(dialogs).toHaveLength(0)
+    expect(html).toContain('data-slot="repair-summary"')
+    expect(text(html)).toContain('Title 1')
+    expect(text(html)).toContain('Title 2')
+    expect(text(html)).toContain(reason)
+    expect(html).not.toContain('type="radio"')
+    expect(html).not.toContain('<textarea')
+  })
+})
+
 describe('RepairAction for an act record', () => {
   const act = repair({
     state: 'act',
