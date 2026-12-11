@@ -228,13 +228,14 @@ func (a *hostAdd) planRunning(ctx context.Context) ([]Step, []string, error) {
 	if a.cur != nil {
 		cur = a.cur.Slots(a.prov.name)
 	}
-	if cur+a.p.Jobs > runners.MaxSlots {
+	// The registration code form only makes sure the provider is on the
+	// station; the default job count cannot be told from a chosen one. A
+	// provider that keeps its count adds nothing, so the limit does not apply.
+	keep := a.ensure && cur > 0
+	if !keep && cur+a.p.Jobs > runners.MaxSlots {
 		return nil, nil, Errorf(CodeInvalidArgument, "%s has %d jobs on this host; nibfin-host runs at most %d per provider", a.prov.name, cur, runners.MaxSlots)
 	}
 	a.count = cur + a.p.Jobs
-	// The registration code form only makes sure the provider is on the
-	// station; the default job count cannot be told from a chosen one.
-	keep := a.ensure && cur > 0
 	if keep {
 		a.count = cur
 	}

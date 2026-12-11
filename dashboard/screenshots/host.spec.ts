@@ -56,7 +56,7 @@ async function open(page: Page, width: number, theme: (typeof themes)[number]) {
           event: 'result',
           result: {
             items: [check('host-code', step.action, workerURL, `created, expires ${expires}`)],
-            notes: [`Registration code (one-time, expires ${expires}): ${code}`, `On the hosting operator's host: gh nibfin station add --code ${code}`],
+            notes: [`Registration code (one-time, expires ${expires}): ${code}`, `On the hosting operator's machine: gh nibfin station add <claude|codex> --code ${code}`],
           },
         }) + '\n',
     }),
