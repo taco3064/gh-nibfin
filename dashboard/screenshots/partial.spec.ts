@@ -169,7 +169,7 @@ for (const theme of themes) {
 
       await push(page, { event: 'snapshot', at: new Date().toISOString(), result: person })
       await expect(view.locator('[data-slot=section-loading]')).toHaveCount(0)
-      await expect(view.locator('[data-tile=station] [data-slot=station-counts]')).toHaveText('2 jobs online · 0 busy')
+      await expect(view.locator('[data-tile=station] [data-slot=station-counts]')).toHaveText('2 concurrent jobs · 0 busy')
       await expect(page.locator('[data-slot=live]')).toHaveAttribute('data-state', 'on')
       await expectClean(w)
     })

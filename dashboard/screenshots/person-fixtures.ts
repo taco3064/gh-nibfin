@@ -25,7 +25,12 @@ function issue(repo: string, number: number, title: string, labels: string[], ov
 }
 
 const machine = { describe: 'podman machine nibfin-dev', machine: 'nibfin-dev', vmType: 'applehv', running: true }
-const memory = { totalKB: 16_303_136, availableKB: 5_452_596 }
+const hostMemory = { totalKB: 16_303_136, availableKB: 5_452_596 }
+const used = { limitKB: hostMemory.totalKB, usedKB: hostMemory.totalKB - hostMemory.availableKB }
+// memory is a podman machine's, which is its budget; localMemory the local
+// Linux host's with the slice that limits its stations.
+const memory = { ...hostMemory, budget: { kind: 'machine', ...used } }
+const localMemory = { ...hostMemory, budget: { kind: 'slice', slice: 'nibfin.slice', limitKB: 12_227_352, usedKB: 3_145_728 } }
 const loggedIn = [
   { provider: 'claude', loggedIn: true },
   { provider: 'codex', loggedIn: false },
@@ -33,8 +38,8 @@ const loggedIn = [
 const hostOK = { describe: 'local podman', running: true }
 const stoppedErr = error('machine_stopped', 'podman machine nibfin-dev is stopped; status does not start it')
 
-// idle is a connected nibfin-host with two free claude slots.
-const idle = { ...nibfinHost, slots: [{ provider: 'claude', total: 2, busy: 0 }], jobs: [] }
+// idle is a connected nibfin-host with two free concurrent jobs of claude.
+const idle = { ...nibfinHost, shared: { total: 2, busy: 0 }, jobsAuto: false, slots: [{ provider: 'claude', total: 2, busy: 0 }], jobs: [] }
 
 // longMachine and longHost are names without a break opportunity on a phone.
 export const longMachine = 'nibfin_machine_for_the_platform_infrastructure_team'
@@ -43,7 +48,7 @@ export const longHost = 'github.platforminfrastructureengineering.example.test'
 export const longRepo = 'acme-developer-tooling/repository-maintenance-scripts'
 
 export const hosts = {
-  complete: { host: hostOK, memory, providers: loggedIn, nibfinHost: idle },
+  complete: { host: hostOK, memory: localMemory, providers: loggedIn, nibfinHost: idle },
   // busy runs a deliver job on acme/app#101, which the person view lists.
   busy: { host: machine, memory, providers: loggedIn, nibfinHost },
   // longNames is a host whose machine name is long.
@@ -53,8 +58,8 @@ export const hosts = {
     providers: loggedIn,
     nibfinHost: idle,
   },
-  // noSlots has a nibfin-host without a Runner.
-  noSlots: { host: hostOK, memory, providers: loggedIn, nibfinHost: { ...idle, slots: [] } },
+  // noSlots has a nibfin-host without a provider.
+  noSlots: { host: hostOK, memory: localMemory, providers: loggedIn, nibfinHost: { ...idle, shared: undefined, slots: [] } },
   // absent has no nibfin-host.
   absent: { host: hostOK, memory, providers: loggedIn, nibfinHost: { installed: false, slots: [], jobs: [] } },
   machineStopped: {

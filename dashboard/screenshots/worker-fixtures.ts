@@ -1,5 +1,5 @@
 // Fictional nibfin-host and Nibfin Worker data of the status bodies: a
-// connected nibfin-host with three slots and the Worker it serves, and what
+// connected nibfin-host with three concurrent jobs and the Worker it serves, and what
 // status reads without one. None of it names a real account, host, Worker or
 // job.
 
@@ -15,9 +15,11 @@ export const nibfinHost = {
   worker: workerURL,
   name: 'octo-laptop',
   link: { state: 'connected', since: ago(300) },
+  shared: { total: 3, busy: 1 },
+  jobsAuto: true,
   slots: [
-    { provider: 'claude', total: 2, busy: 1 },
-    { provider: 'codex', total: 1, busy: 0 },
+    { provider: 'claude', total: 3, busy: 1 },
+    { provider: 'codex', total: 3, busy: 0 },
   ],
   verification: { total: 2, busy: 1 },
   jobs: [{ id: jobID, repo: 'acme/app', issue: 101, stage: 'deliver', provider: 'claude', state: 'running', startedAt: ago(42) }],

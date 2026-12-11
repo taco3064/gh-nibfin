@@ -5,9 +5,9 @@ import { workerRepoView } from './repo-fixtures'
 import { expectClean, expectGutter, expectNonce, prepare, shot, storageKey, widths, type Watch } from './support'
 
 // Screenshots and checks of what status reads from nibfin-host and the
-// Nibfin Worker: the Runner view, a host that could not be read, a
+// Nibfin Worker: the Station view, a host that could not be read, a
 // host without nibfin-host (onboarding), the job log dialog, the person
-// view's Runners tile and the repository view's three lights. Every API
+// view's Station tile and the repository view's three lights. Every API
 // answer is a fictional mock.
 
 const themes = ['dark', 'light'] as const
@@ -42,17 +42,19 @@ for (const theme of themes) {
   for (const width of [...widths, 390]) {
     test(`nibfin-host, host source, ${width}px ${theme}`, async ({ page }) => {
       const w = await open(page, width, theme, present())
-      // The person view opens: this host has Runners.
+      // The person view opens: this host has a station.
       await expect(page.locator('[data-view=person]')).toBeVisible()
-      await expect(page.locator('[data-tile=station] [data-slot=station-counts]')).toContainText('3 jobs online')
+      await expect(page.locator('[data-tile=station] [data-slot=station-counts]')).toContainText('3 concurrent jobs · 1 busy')
       await expectGutter(page)
       await shot(page, `worker-person-${width}-${theme}`)
 
-      // The busy slot reads its Issue from the repository.
+      // The running job reads its Issue from the repository.
       w.repoStatus = { 'github.com/acme/app': { result: workerRepoView() } }
       await tab(page, 'Station').click()
-      await expect(page.locator('[data-slot-card="claude-1"]')).toHaveAttribute('data-state', 'busy')
-      await expect(page.locator('[data-card=timeline] [data-lane]')).toHaveCount(2)
+      await expect(page.locator('[data-card=station] [data-slot=station-count]')).toHaveText('1 busy of 3')
+      await expect(page.locator('[data-card=station] [data-ring]')).toHaveCount(3)
+      await expect(page.locator('[data-running-job]')).toHaveCount(1)
+      await expect(page.locator('[data-card=timeline] [data-slot=peak]')).toContainText('Peak 2 jobs at once')
       await expect(page.locator('[data-card=verification]')).toContainText('1 busy of 2')
       await expect(page.locator('[data-card=worker] [data-slot=queue]')).toContainText('1 of 3')
       const jobs = page.locator('[data-card=worker] [data-queue-job]')
@@ -65,7 +67,7 @@ for (const theme of themes) {
       await expectGutter(page)
       await shot(page, `worker-runner-${width}-${theme}`)
 
-      await page.locator('[data-slot-card="claude-1"] [data-action=open-log]').click()
+      await page.locator('[data-running-job] [data-action=open-log]').click()
       await expect(page.locator('[data-slot=job-log]')).toContainText('step 40')
       await expect(page.locator('[data-slot=job-log]')).not.toContainText('<b>')
       await shot(page, `worker-log-${width}-${theme}`, false)
@@ -77,13 +79,13 @@ for (const theme of themes) {
   for (const width of widths) {
     test(`nibfin-host, unreadable host, ${width}px ${theme}`, async ({ page }) => {
       const w = await open(page, width, theme, unknown())
-      // An unknown host is not "no Runner": the person view opens.
+      // An unknown host is not "no station": the person view opens.
       await expect(page.locator('[data-view=person]')).toBeVisible()
       await expect(page.locator('[data-tile=station] [data-state=unknown]')).toContainText('machine_stopped')
       await tab(page, 'Station').click()
       await expect(page.locator('[data-note=host-unknown]')).toBeVisible()
       await expect(page.locator('[data-guide=no-station]')).toHaveCount(0)
-      await expect(page.locator('[data-slot-card]')).toHaveCount(0)
+      await expect(page.locator('[data-card=station]')).toHaveCount(0)
       await expectGutter(page)
       await shot(page, `worker-runner-unknown-${width}-${theme}`)
       await expectClean(w)
@@ -91,7 +93,7 @@ for (const theme of themes) {
 
     test(`nibfin-host, no nibfin-host here, ${width}px ${theme}`, async ({ page }) => {
       const w = await open(page, width, theme, absent())
-      // No Runner here: the Runner view opens with setup, station add, init.
+      // No station here: the Station view opens with setup, station add, init.
       await expect(page.locator('[data-guide=no-station]')).toBeVisible()
       await expect(page.locator('[data-guide=no-station] li')).toHaveCount(3)
       await expect(page.locator('[data-note=records-error]')).toBeVisible()

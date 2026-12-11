@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { unevenRoundedBorders } from './border-scan'
 import { commands } from './command-fixtures'
 import { hosts, issueURL, longHost, longMachine, longRepo, personView, runRepos } from './person-fixtures'
+import { workerRepoView } from './repo-fixtures'
 import { expectClean, expectGutter, expectNonce, fulfillPlanStream, prepare, shot, storageKey, widths, type StatusAnswer, type Watch } from './support'
 
 // Screenshots and checks of the Dashboard shell (#352): the three views, the
@@ -95,8 +96,8 @@ for (const theme of themes) {
       // A pending Issue Nibfin repairs itself is left out, and said so.
       await expect(tile(page, 'needs-you').locator('[data-note=repairing]')).toHaveText('1 repairing not counted: Nibfin is repairing it itself.')
       await expect(tile(page, 'runs').getByRole('img')).toHaveAttribute('aria-label', 'Runs by conclusion: Succeeded 0, Failed 0, Running 1')
-      await expect(tile(page, 'station').locator('[data-slot=station-counts]')).toHaveText('2 jobs online · 0 busy')
-      await expect(tile(page, 'station').locator('[data-slot=memory-used]')).toContainText('Memory 10.3 GiB of 15.5 GiB in use')
+      await expect(tile(page, 'station').locator('[data-slot=station-counts]')).toHaveText('2 concurrent jobs · 0 busy')
+      await expect(tile(page, 'station').locator('[data-slot=memory-used]')).toContainText('Memory budget 3.0 GiB of 11.7 GiB in use')
       const top = async (l: Locator) => (await l.boundingBox())!.y
       expect(await top(page.locator('[data-slot=summary]'))).toBeLessThan(await top(page.locator('[data-repo]').first()))
       // The run legend shows once, in the first group that lists Issues,
@@ -143,7 +144,7 @@ for (const theme of themes) {
       await expect(guide.locator('[data-slot=note]')).toHaveCount(0)
       // The host and the providers still show below the guide.
       await expect(page.locator('[data-card=host] [data-badge=machine]')).toHaveText('Running')
-      await expect(page.locator('[data-provider=claude]')).toContainText('No claude jobs on this station.')
+      await expect(page.locator('[data-provider=claude]')).toContainText('Not on this station.')
       await expect(page.locator('[data-provider=codex] [data-badge=login]')).toHaveText('Not logged in')
       await expect(page.locator('[data-provider=codex]').getByRole('button', { name: 'Log in…' })).toBeEnabled()
       await expectNoPageScroll(page)
@@ -385,7 +386,13 @@ test('a bulk resume across two repositories is one operation', async ({ page }) 
   await expectClean(w)
 })
 
-// The runner view's operations: each provider's buttons open the operation
+// mockJobRepo answers the read of the repository of hosts.busy's running
+// job, which the Station view makes for the job's Issue.
+const mockJobRepo = (w: Watch) => {
+  w.repoStatus = { 'github.com/acme/app': { result: workerRepoView() } }
+}
+
+// The Station view's operations: each provider's buttons open the operation
 // dialog (worker-path.spec.ts checks what the view shows).
 
 const provider = (page: Page, p: string) => page.locator(`[data-provider="${p}"]`)
@@ -394,15 +401,16 @@ for (const theme of themes) {
   for (const width of [...widths, 390]) {
     test(`station view operations at ${width}px, ${theme}`, async ({ page }) => {
       const { w, ops } = await open(page, width, theme, { result: personView({ host: hosts.busy }) })
+      mockJobRepo(w)
       await tab(page, 'Station').click()
       const host = page.locator('[data-card=host]')
       await expect(host.getByRole('heading', { level: 2 })).toHaveText('podman machine nibfin-dev')
       await expect(host).toContainText('Machine nibfin-dev · VM type applehv')
-      await expect(host.locator('[data-slot=memory]')).toHaveText('5.2 GiB free of 15.5 GiB')
-      await expect(host.getByRole('meter', { name: 'Free memory' })).toHaveAttribute('aria-valuenow', '33')
-      await expect(host.getByRole('meter', { name: 'Free memory' })).toHaveAttribute('aria-valuetext', '33% free, 5.2 GiB free of 15.5 GiB')
+      await expect(host.locator('[data-slot=memory]')).toHaveText('10.3 GiB used of 15.5 GiB · Podman machine')
+      await expect(host.getByRole('meter', { name: 'Memory budget' })).toHaveAttribute('aria-valuenow', '67')
+      await expect(host.getByRole('meter', { name: 'Memory budget' })).toHaveAttribute('aria-valuetext', '67% used, 10.3 GiB used of 15.5 GiB · Podman machine')
       for (const p of ['claude', 'codex']) {
-        for (const name of ['Log in…', 'Add jobs…', 'Remove jobs…']) {
+        for (const name of ['Log in…', 'Station options…', 'Remove from station…']) {
           await expect(provider(page, p).getByRole('button', { name })).toBeEnabled()
         }
       }
@@ -412,8 +420,8 @@ for (const theme of themes) {
       // Each button opens its dialog with the provider chosen.
       for (const [name, path] of [
         ['Log in…', 'login'],
-        ['Add jobs…', 'station add'],
-        ['Remove jobs…', 'station remove'],
+        ['Station options…', 'station add'],
+        ['Remove from station…', 'station remove'],
       ] as const) {
         await provider(page, 'codex').getByRole('button', { name }).click()
         const dialog = page.getByRole('dialog')
@@ -426,8 +434,9 @@ for (const theme of themes) {
         await expect(dialog).toBeHidden()
       }
       expect(ops.commandReads).toBe(1)
-      // Nothing was applied, so the status is not read again.
-      expect(w.statusReads).toBe(1)
+      // Nothing was applied, so the status is not read again: the two reads
+      // are the person view's and the running job's repository.
+      expect(w.statusReads).toBe(2)
       await expectClean(w)
     })
   }
@@ -436,7 +445,7 @@ for (const theme of themes) {
 test('the no-station guide opens station add per provider', async ({ page }) => {
   const { w } = await open(page, 375, 'dark', { result: personView({ host: hosts.noSlots }) })
   const guide = page.locator('[data-guide=no-station]')
-  await guide.getByRole('button', { name: 'Add Codex jobs…' }).click()
+  await guide.getByRole('button', { name: 'Add Codex…' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('heading', { level: 2 })).toHaveText('station add')
   await expect(dialog.getByRole('radio', { name: 'codex' })).toBeChecked()
@@ -450,6 +459,7 @@ test('a failed schema read disables the operations', async ({ page }) => {
   await page.route('**/api/commands', (route) =>
     route.fulfill({ status: 500, json: { error: { code: 'internal_error', message: 'the schema could not be built' } } }),
   )
+  mockJobRepo(w)
   await tab(page, 'Station').click()
   await expect(page.locator('[data-note=commands-error]')).toHaveText('Commands could not be read: internal_error: the schema could not be built')
   await expect(provider(page, 'claude').getByRole('button', { name: 'Log in…' })).toBeDisabled()
@@ -478,16 +488,17 @@ test('closing a dialog after an apply reads the status again', async ({ page }) 
         JSON.stringify({ event: 'result', result: { removed: 1, items: [{ id: 'slot:claude-3', action: 'remove job', target: 'claude-3', confirmed: true, state: 'absent' }] } }) + '\n',
     }),
   )
+  mockJobRepo(w)
   await tab(page, 'Station').click()
-  await provider(page, 'claude').getByRole('button', { name: 'Remove jobs…' }).click()
+  await provider(page, 'claude').getByRole('button', { name: 'Remove from station…' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('radio', { name: 'claude' })).toBeChecked()
   await dialog.getByRole('button', { name: 'Preview' }).click()
   await dialog.getByRole('button', { name: 'Apply' }).click()
   await expect(dialog.locator('[data-summary]')).toHaveText('Confirmed: the item was read back.')
-  expect(w.statusReads).toBe(1)
+  expect(w.statusReads).toBe(2)
   await dialog.locator('[data-slot=dialog-footer]').getByRole('button', { name: 'Close' }).click()
-  await expect.poll(() => w.statusReads).toBe(2)
+  await expect.poll(() => w.statusReads).toBe(3)
   await expectClean(w)
 })
 
@@ -501,8 +512,8 @@ for (const theme of themes) {
         'Runs by conclusion: Succeeded 3, Failed 2, Running 2',
       )
       await expect(tile(page, 'runs').locator('[data-note=runs-incomplete]')).toHaveCount(0)
-      await expect(tile(page, 'station').locator('[data-slot=station-counts]')).toHaveText('3 jobs online · 1 busy')
-      await expect(tile(page, 'station').getByRole('meter', { name: 'Memory in use' })).toHaveAttribute('aria-valuenow', '67')
+      await expect(tile(page, 'station').locator('[data-slot=station-counts]')).toHaveText('3 concurrent jobs · 1 busy')
+      await expect(tile(page, 'station').getByRole('meter', { name: 'Memory budget in use' })).toHaveAttribute('aria-valuenow', '67')
       await shot(page, `summary-tiles-${theme}-${width}`, false)
 
       // A selection of an Issue that does not need you goes when the

@@ -120,15 +120,17 @@ export function liveData(created = 128, delivered = 57, second = false): LiveDat
       { repo: `github.com/${full('nibfin-e2e')}`, issues: [] },
     ],
     summary: { since: '2026-11-21T00:00:00+08:00', created, delivered, days: trendDays },
-    // The Owner's Worker state: two of three hosts online, four slots, and
-    // the details of the busy ones.
+    // The Owner's Worker state: two of three hosts online, four concurrent jobs, and
+    // the details of the busy ones. The per-provider form repeats the shared
+    // total under each provider.
     runners: {
       online: 2,
       total: 3,
       slots: [
-        { provider: 'claude', total: 3, busy: second ? 3 : 2 },
-        { provider: 'codex', total: 1, busy: 1 },
+        { provider: 'claude', total: 4, busy: second ? 3 : 2 },
+        { provider: 'codex', total: 4, busy: 1 },
       ],
+      shared: { total: 4, busy: second ? 4 : 3 },
       queued: 5,
       running: second ? 4 : 3,
       jobs: second ? [...jobs, { provider: 'claude', repo: core, issue: 41, title: 'Retry a failed read', stage: 'review' }] : jobs,
