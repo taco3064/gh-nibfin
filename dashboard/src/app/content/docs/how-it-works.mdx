@@ -246,7 +246,9 @@ Security section describe the same.
   on Windows and macOS. It keeps an outbound connection to the Worker and receives
   Jobs over it. Work runs only there.
 - **Job containers.** nibfin-host runs each Job in its own rootless Podman container
-  from the attested Nibfin image `ghcr.io/taco3064/nibfin`, pulled by digest. Two
+  from the attested Nibfin image `ghcr.io/taco3064/nibfin`, pulled by digest. A
+  repository's Scope, Shape, Deliver, Review and `run` stages may use its
+  [Job environment](../setup/#job-environment), which is built on that image. Two
   short kinds of Job start no agent and count toward no concurrent jobs: `route`,
   which works out the next stage, and `finish`, which merges a reviewed pull request
   or closes a delivered Issue.
@@ -254,7 +256,8 @@ Security section describe the same.
   run the Issue. While all their stations are offline the work waits in the Worker's
   queue, without `pending`, and runs when a station connects.
 - **Your repository.** Nibfin puts no files, Secrets or variables into it. Your own
-  optional settings are [`.nibfin.json`](../setup/#nibfinjson) and `.rulesync/`.
+  optional settings are [`.nibfin/settings.json`](../setup/#nibfinsettingsjson),
+  [`.nibfin/Containerfile`](../setup/#job-environment) and `.rulesync/`.
 
 </details>
 

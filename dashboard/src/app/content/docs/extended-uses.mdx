@@ -50,13 +50,13 @@ delivered a change.
 
 </Steps>
 
-What triggers the notice depends on the `.nibfin.json` on the source's default branch:
+What triggers the notice depends on the `.nibfin/settings.json` on the source's default branch:
 
 - **The source has a [verification line](../setup/#verify)** (`verify` is present and
   `waitForCi` is not `true`). The notice is sent when `Nibfin · verify` succeeds on a
   commit of the default branch, with this `client_payload`:
   `{"repository": "<owner/repo>", "sha": "<commit>"}`
-- **The source has none** (`waitForCi: true`, no `verify`, no `.nibfin.json`, or a file
+- **The source has none** (`waitForCi: true`, no `verify`, no `.nibfin/settings.json`, or a file
   that does not parse). The notice is sent when an Issue labelled `delivered` is closed,
   with this `client_payload`:
   `{"repository": "<owner/repo>", "issue": <number>}`
