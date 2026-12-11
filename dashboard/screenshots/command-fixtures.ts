@@ -22,8 +22,8 @@ export const commands = [
     short: 'Add Runners for a provider on this host',
     long: 'Add Runners for a provider on this host.\n\nThe machine starts when it is stopped, and the provider login is created when it is missing.',
     flags: [
+      { name: 'code', shorthand: '', type: 'string', default: '', usage: "one-time host registration code of an installation's admin: connect this host's nibfin-host to it for verification jobs, adding no Runners", required: false, param: 'code' },
       { name: 'count', shorthand: '', type: 'int', default: '2', usage: 'number of Runners', required: false, param: 'count' },
-      { name: 'org', shorthand: '', type: 'string', default: '', usage: "register with this organization's Nibfin Worker (you are an active member)", required: false, param: 'org' },
       {
         name: 'verification-slots',
         shorthand: '',
@@ -32,15 +32,6 @@ export const commands = [
         usage: "verification slots of this host's nibfin-host, apart from Runners (default 1 on a new host; without the flag the current count is kept)",
         required: false,
         param: 'verificationSlots',
-      },
-      {
-        name: 'worker',
-        shorthand: '',
-        type: 'string',
-        default: '',
-        usage: "the organization's Nibfin Worker URL, given once with --org when your gists have no record of it",
-        required: false,
-        param: 'worker',
       },
       yes,
       json,

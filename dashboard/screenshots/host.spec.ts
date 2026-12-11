@@ -8,15 +8,15 @@ import { expectClean, expectGutter, expectNonce, fulfillPlanStream, prepare, sho
 
 // Screenshots and checks of hosting in the Runner view: the Worker card's
 // registration code, host list and revoke commands, and connecting this
-// host to another Worker. The command schema is the CLI's own reference;
+// host to another installation. The command schema is the CLI's own reference;
 // every other API answer is a fictional mock.
 
 const themes = ['dark', 'light'] as const
 
 const commands = JSON.parse(readFileSync(new URL('../src/app/data/commands.json', import.meta.url), 'utf8')) as unknown[]
 
-const workerURL = 'https://nibfin-1001.acme-dev.workers.dev'
-const code = 'nibfinreg_FICTIONAL0000000000000000000000000000000000'
+const workerURL = 'https://nibfin.example.workers.dev/installations/1001'
+const code = '1001.nibfinreg_FICTIONAL0000000000000000000000000000000000'
 const expires = '2026-12-08T12:00:00.000Z'
 
 const step = { id: 'host-code', action: 'create registration code', target: workerURL, detail: 'one-time, valid for one hour; it is shown once and gh nibfin stores it nowhere', current: 'none', next: 'created', noChange: false, afterStart: false }
@@ -56,7 +56,7 @@ async function open(page: Page, width: number, theme: (typeof themes)[number]) {
           event: 'result',
           result: {
             items: [check('host-code', step.action, workerURL, `created, expires ${expires}`)],
-            notes: [`Registration code (one-time, expires ${expires}): ${code}`, `On the hosting operator's host: gh nibfin runner add --worker ${workerURL} --code ${code}`],
+            notes: [`Registration code (one-time, expires ${expires}): ${code}`, `On the hosting operator's host: gh nibfin runner add --code ${code}`],
           },
         }) + '\n',
     }),
@@ -76,7 +76,7 @@ for (const width of widths) {
       const sfx = `${theme}-${width}`
       const card = page.locator('[data-card=worker]')
       await expect(card.locator('[data-slot=host-commands] button')).toHaveCount(3)
-      await expect(page.locator('[data-card=host] [data-slot=host-another]')).toBeVisible()
+      await expect(page.locator('[data-card=host] [data-slot=host-installation]')).toBeVisible()
       await expectGutter(page)
       await shot(page, `host-view-${sfx}`)
 
@@ -105,10 +105,10 @@ for (const width of widths) {
       await shot(page, `host-revoke-form-${sfx}`, false)
       await page.keyboard.press('Escape')
 
-      await page.locator('[data-slot=host-another]').click()
+      await page.locator('[data-slot=host-installation]').click()
       await expect(dialog.getByLabel(/code/).first()).toBeEditable()
       await expectGutter(page)
-      await shot(page, `host-another-form-${sfx}`, false)
+      await shot(page, `host-installation-form-${sfx}`, false)
       expect(plans).toEqual([
         ['host-code', { org: 'acme' }],
         ['host-list', { org: 'acme' }],

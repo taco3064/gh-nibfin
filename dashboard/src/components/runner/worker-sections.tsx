@@ -72,8 +72,8 @@ export function WorkerSections({ data, open, has }: { data: PersonView; open?: O
           />
         ))}
       {verification && <VerificationCard slots={verification} />}
-      {(n?.workers ?? []).map((w) => (
-        <WorkerCard key={w.url} worker={w} n={n} open={open} has={has} />
+      {(n?.workers ?? []).map((w, i) => (
+        <WorkerCard key={w.installation ?? w.url} worker={w} n={n} first={i === 0} open={open} has={has} />
       ))}
       {n?.error && (
         <Note tone="warning" data-note="nibfin-error">
@@ -88,8 +88,8 @@ export function WorkerSections({ data, open, has }: { data: PersonView; open?: O
 
 // NibfinHostState is the nibfin-host part of the host card: its service,
 // link to the Worker and image, or why it is unknown or absent. An installed
-// nibfin-host can also be connected to another Worker with its registration
-// code, through runner add.
+// station can also be connected to an installation it hosts, with that
+// installation's registration code, through runner add.
 export function NibfinHostState({ n, nh, open }: { n?: NibfinReport; nh?: NibfinHostReport; open?: Opener }) {
   if (n?.host === 'unknown') {
     return (
@@ -132,9 +132,9 @@ export function NibfinHostState({ n, nh, open }: { n?: NibfinReport; nh?: Nibfin
       {nh.error && <ErrorText error={nh.error} />}
       {open && (
         <div className="flex flex-wrap gap-2 pt-1">
-          <Button variant="outline" size="sm" onClick={() => open('runner-add', {})} data-open="runner-add" data-slot="host-another" className="flex-1 sm:flex-none">
+          <Button variant="outline" size="sm" onClick={() => open('runner-add', {})} data-open="runner-add" data-slot="host-installation" className="flex-1 sm:flex-none">
             <Network aria-hidden="true" />
-            Host another Worker…
+            Host an installation…
           </Button>
         </div>
       )}
@@ -142,15 +142,15 @@ export function NibfinHostState({ n, nh, open }: { n?: NibfinReport; nh?: Nibfin
   )
 }
 
-// The host commands of a Worker's owner, as its card offers them.
+// The host commands of an installation's admin, as its card offers them.
 const hostCommands: { api: string; label: string; icon: LucideIcon }[] = [
   { api: 'host-code', label: 'Registration code…', icon: Ticket },
   { api: 'host-list', label: 'Hosts…', icon: Server },
   { api: 'host-revoke', label: 'Revoke host…', icon: ShieldOff },
 ]
 
-// HostCommands are the buttons of the Worker's host commands the command
-// schema lists. An organization's Worker is picked by its login.
+// HostCommands are the buttons of the installation's host commands the command
+// schema lists. An organization's installation is picked by its login.
 export function HostCommands({ worker: w, open, has }: { worker: WorkerReport; open?: Opener; has: (api: string) => boolean }) {
   const listed = hostCommands.filter((c) => has(c.api))
   if (!open || listed.length === 0) return null
@@ -365,22 +365,30 @@ export function SlotJob({
   )
 }
 
-// WorkerCard is one Worker status read: its connection, queue with the jobs
-// in it, diagnostics and registered repositories, each with its own error.
-function WorkerCard({ worker: w, n, open, has }: { worker: WorkerReport; n?: NibfinReport; open?: Opener; has: (api: string) => boolean }) {
+// WorkerCard is what status read of one installation at the Worker, under its
+// account: the queue with the jobs in it, diagnostics and registered
+// repositories, each with its own error. What is about the whole read, the
+// build and the note of a read without a station, is on the first card.
+function WorkerCard({ worker: w, n, first, open, has }: { worker: WorkerReport; n?: NibfinReport; first: boolean; open?: Opener; has: (api: string) => boolean }) {
   const q = w.queue
   const regs = w.repos ?? []
+  const account = w.owner ?? (w.installation ? `installation ${w.installation}` : '')
+  // Without a station here no queue is read, and the note says why.
+  const stationless = n !== undefined && n.source !== 'host'
   return (
     <Card className="gap-4 border-border-subtle py-4" data-card="worker">
       <CardHeader className="flex flex-col gap-3 px-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-6">
         <div className="flex min-w-0 flex-col gap-1.5">
           <CardTitle>
-            <h2 className="flex items-center gap-2 text-base">
+            <h2 className="flex flex-wrap items-center gap-x-2 text-base">
               <CloudCog aria-hidden="true" className="size-5 shrink-0" />
-              Nibfin Worker{w.owner && <span className="font-normal text-muted-foreground">of {w.owner}</span>}
+              Nibfin Worker{account && <span className="font-normal min-w-0 break-all text-muted-foreground">of {account}</span>}
             </h2>
           </CardTitle>
-          <CardDescription className="break-all">{w.url}</CardDescription>
+          <CardDescription className="break-all">
+            {w.url}
+            {first && n?.build && ` · build ${n.build.slice(0, 12)}`}
+          </CardDescription>
         </div>
         <HostCommands worker={w} open={open} has={has} />
       </CardHeader>
@@ -393,10 +401,17 @@ function WorkerCard({ worker: w, n, open, has }: { worker: WorkerReport; n?: Nib
             <Stat label="Registered" value={regs.length} />
             {q.verification && <Stat label="Verification slots busy" value={`${q.verification.busy} of ${q.verification.total}`} />}
           </dl>
+        ) : stationless ? (
+          !w.reposError && (
+            <dl className="text-sm" data-slot="registrations">
+              <Stat label="Registered" value={regs.length} />
+            </dl>
+          )
         ) : (
           w.queueError && <ErrorText error={w.queueError} />
         )}
-        <QueueJobs jobs={w.jobs ?? []} id={`jobs-${w.url}`} />
+        {first && n?.buildError && <ErrorText error={n.buildError} />}
+        <QueueJobs jobs={w.jobs ?? []} id={`jobs-${w.installation ?? w.url}`} />
         {w.jobsError && <ErrorText error={w.jobsError} />}
         {(w.diagnostics ?? []).map((d) => (
           <Note key={`${d.repo} ${d.code}`} tone="warning" data-note="worker-diagnostic">
@@ -404,7 +419,7 @@ function WorkerCard({ worker: w, n, open, has }: { worker: WorkerReport; n?: Nib
           </Note>
         ))}
         {w.reposError && <ErrorText error={w.reposError} />}
-        {n?.note && (
+        {first && n?.note && (
           <Note tone="info" data-note="gist-source">
             {n.note}
           </Note>

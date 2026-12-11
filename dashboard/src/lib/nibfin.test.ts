@@ -219,7 +219,11 @@ describe('the health lights', () => {
     expect(workerLight(v(nibfinHost({ link: { state: 'connected' } }))).detail).toBeUndefined()
     const gist = (workers: NibfinReport['workers'], error?: NibfinReport['error']) => ({ nibfin: worker({ source: 'gist', host: 'absent', workers, error }), host: host() })
     expect(workerLight(gist([{ url: 'u', repos: [], queue: { queued: 0, running: 0, hostsOnline: 0, hostsTotal: 0 } }])).tone).toBe('success')
-    expect(workerLight(gist([{ url: 'u', repos: [], queueError: { code: 'worker_error', message: 'down' } }])).tone).toBe('danger')
+    // No queue is read without a station: the build says whether the Worker answered.
+    const stationless = gist([{ url: 'u', repos: [], queueError: { code: 'host_missing', message: 'no station' } }])
+    expect(workerLight(stationless)).toEqual({ tone: 'success', label: 'The Worker answered' })
+    expect(workerLight({ ...stationless, nibfin: { ...stationless.nibfin, build: 'abcdef0123456789' } }).detail).toBe('build abcdef012345')
+    expect(workerLight({ ...stationless, nibfin: { ...stationless.nibfin, buildError: { code: 'worker_error', message: 'down' } } })).toMatchObject({ tone: 'danger', detail: 'worker_error: down' })
     expect(workerLight(gist([], { code: 'worker_missing', message: 'none' }))).toMatchObject({ label: 'No Worker found', detail: 'worker_missing: none' })
     expect(workerLight(gist(undefined)).detail).toBeUndefined()
   })

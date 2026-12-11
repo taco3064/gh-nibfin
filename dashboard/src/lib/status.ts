@@ -266,7 +266,8 @@ export interface NibfinHostReport {
 export type HostState = 'present' | 'absent' | 'unknown'
 
 // NibfinReport is how status found its data (status.NibfinReport): from
-// this host's nibfin-host (source host) or the record gist (source gist).
+// this host's nibfin-host (source host) or without a station here (source
+// gist, a value that keeps its name for the format).
 export interface NibfinReport {
   path: 'worker'
   source?: 'host' | 'gist'
@@ -275,6 +276,9 @@ export interface NibfinReport {
   // note says, on the gist source, why job records are not read.
   note?: string
   error?: ApiError
+  // build is the commit the Nibfin Worker was built from.
+  build?: string
+  buildError?: ApiError
   workers?: WorkerReport[] | null
 }
 
@@ -343,11 +347,13 @@ export interface Registration {
   worker: string
 }
 
-// WorkerReport is one Worker status read (status.WorkerReport). hosts,
+// WorkerReport is what status read of one installation of the Nibfin App at
+// the Worker (status.WorkerReport). hosts,
 // records, jobs and diagnostics come with the host key, on the host source
 // only; an earlier Worker sends no jobs or diagnostics.
 export interface WorkerReport {
   url: string
+  installation?: number
   owner?: string
   ownerType?: string
   queue?: WorkerQueue

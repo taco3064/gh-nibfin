@@ -134,8 +134,8 @@ export function noLocalRunner(view: { nibfin?: NibfinReport; host: HostReport })
   return l.kind === 'absent' || (l.kind === 'slots' && l.total === 0)
 }
 
-// hostWorker is the Worker this host's nibfin-host uses: the host source's
-// only Worker.
+// hostWorker is the report of this host's default connection: the host
+// source's first.
 export function hostWorker(n: NibfinReport | undefined): WorkerReport | undefined {
   return n?.source === 'host' ? n.workers?.[0] : undefined
 }
@@ -232,7 +232,8 @@ export function imageLight(view: { nibfin?: NibfinReport; host: HostReport }, la
 }
 
 // workerLight is the connection to the Worker: nibfin-host's link on the
-// host source, whether the Worker answered on the gist source.
+// host source, whether the Worker answered on the gist source, where no queue
+// is read and its build tells.
 export function workerLight(view: { nibfin?: NibfinReport; host: HostReport }): Light {
   const n = view.nibfin
   if (n?.source === 'host') {
@@ -242,11 +243,9 @@ export function workerLight(view: { nibfin?: NibfinReport; host: HostReport }): 
     if (link.state === 'key-refused') return { tone: 'danger', label: 'Host key refused', detail: 'gh nibfin runner add checks the host in again' }
     return { tone: 'warning', label: 'Connecting', ...(link.since ? { detail: `since ${formatTime(link.since)}` } : {}) }
   }
-  const w = n?.workers ?? []
-  if (w.length === 0) return { tone: 'danger', label: 'No Worker found', ...(n?.error ? { detail: `${n.error.code}: ${n.error.message}` } : {}) }
-  const failed = w.find((x) => x.queueError)
-  if (failed?.queueError) return { tone: 'danger', label: 'The Worker did not answer', detail: `${failed.queueError.code}: ${failed.queueError.message}` }
-  return { tone: 'success', label: 'The Worker answered', detail: 'from your gist record' }
+  if (!n?.workers?.length) return { tone: 'danger', label: 'No Worker found', ...(n?.error ? { detail: `${n.error.code}: ${n.error.message}` } : {}) }
+  if (n.buildError) return { tone: 'danger', label: 'The Worker did not answer', detail: `${n.buildError.code}: ${n.buildError.message}` }
+  return { tone: 'success', label: 'The Worker answered', ...(n.build ? { detail: `build ${n.build.slice(0, 12)}` } : {}) }
 }
 
 // jobRun is a Nibfin job as a run of the Issue's run strip and history: a
