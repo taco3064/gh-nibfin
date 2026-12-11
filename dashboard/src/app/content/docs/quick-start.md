@@ -12,7 +12,9 @@ own machine.
 - Admin access to the repository you prepare, or an admin who installs the Nibfin
   App on it.
 - [Podman](https://podman.io/docs/installation). On Windows and macOS, also a
-  `podman machine` (`podman machine init`); your station runs in that machine.
+  `podman machine` (`podman machine init`); your station runs in that machine. A
+  station is installed on your own computer or on any machine you manage, and runs
+  the work.
 - A Claude or Codex account for the agents' provider CLI.
 
 ## 1. Install
