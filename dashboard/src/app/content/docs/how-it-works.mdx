@@ -31,16 +31,19 @@ for CI and CD. The swimlane shows who acts at each step.
    publishes the Shape as a marked comment and adds `shaped`.
 3. **Deliver and Accept.** The Writer implements the approved Shape on the branch
    `nibfin/issue-<n>`. A fresh Acceptor, which sees only the Issue, the Shape and the
-   diff, checks the result; defects go back to the Writer. Both run the repository's
-   fast checks, such as lint, type check and the tests related to the change, and a
-   failure stops the pull request. A check that also fails on the base commit does not:
-   both results are listed and the pull request still opens. After a pass Nibfin opens
-   the pull request. If the Writer finds the Shape wrong, the Issue returns to Shape
+   diff, checks the result; defects go back to the Writer. Both run the commands the
+   repository declares in [`checks`](../setup/#checks) and the tests related to the
+   change, and a failure stops the pull request. A check that also fails on the base
+   commit does not: both results are listed and the pull request still opens. After a
+   pass Nibfin opens the pull request. If the Writer finds the Shape wrong, the Issue returns to Shape
    with the reason.
 4. **Review and merge.** As soon as the pull request is open, a reviewer checks it
    against the Issue and the Shape. The review does not rely on pull request CI, and
    unfinished or failed CI does not hold the merge. Problems go back to Deliver; a
-   clean review merges it with a method the repository allows. GitHub still enforces
+   clean review merges it with a method the repository allows. In after-merge mode,
+   Nibfin first rebases the pull request onto the newest default branch and runs the
+   declared [`checks`](../setup/#checks) again; a failure goes back to the Writer
+   instead of merging. GitHub still enforces
    the rules the repository sets itself, such as required checks and approvals.
 5. **Delivered at merge.** The merge completes the delivery. Nibfin writes the marked
    `delivered` comment with each merged pull request's title, merge commit, files
@@ -66,10 +69,15 @@ it.
    pressure at a much larger scale](https://www.anthropic.com/engineering/redesigning-source-control)
    (2026-10-13).
 2. **What Nibfin does instead.** Before a merge, the Writer and Accept run the
-   repository's fast checks on the change (lint, type check and the related unit
-   tests with the repository's coverage threshold), and a separate review checks it
-   against the approved Shape. The full verification runs after the merge on the
-   newest commit, so one round covers every merge since the last verified commit.
+   declared [`checks`](../setup/#checks) and the related unit tests with the
+   repository's coverage threshold, and a separate review checks the change against
+   the approved Shape. Right before merging, only `checks` run again on the rebased
+   pull request, to catch changes that pass alone but break together: a failure goes
+   back to the Writer, unless the newest default branch fails the same way by itself,
+   in which case Nibfin merges and logs both results. Without `checks`, no lint or
+   type check runs before the merge. Unit tests, deploy and e2e run after the merge
+   on the verification line, so one round covers every merge since the last verified
+   commit.
 3. **When verification finds a problem, the same pipeline fixes it.** A failure
    opens a `request` with the stage, the run link and the commit range. Scope finds
    the change that most likely caused it, and the fix goes to that Issue's
