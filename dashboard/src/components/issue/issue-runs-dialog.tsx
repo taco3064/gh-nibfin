@@ -79,7 +79,7 @@ function RunRow({ run }: { run: Run }) {
           <span className="sr-only">Conclusion: </span>
           {run.conclusion === null ? 'running' : words(run.conclusion)}
         </Badge>
-        <time dateTime={run.createdAt}>{formatTime(run.createdAt)}</time>
+        {run.createdAt && <time dateTime={run.createdAt}>{formatTime(run.createdAt)}</time>}
         <span className="break-all">{run.repo}</span>
       </div>
     </li>

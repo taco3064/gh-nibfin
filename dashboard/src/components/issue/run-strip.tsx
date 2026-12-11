@@ -24,7 +24,7 @@ function words(v: string): string {
 // its status while it runs) and when it started.
 function barName(run: Run): string {
   const state = run.conclusion === null ? words(run.status) : words(run.conclusion)
-  return `${run.name}, ${state}, ${formatTime(run.createdAt)}`
+  return [run.name, state, run.createdAt && formatTime(run.createdAt)].filter(Boolean).join(', ')
 }
 
 // RunStrip shows the Issue's newest runs as bars, oldest left, colored by

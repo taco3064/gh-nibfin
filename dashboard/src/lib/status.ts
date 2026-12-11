@@ -147,7 +147,8 @@ export interface IssueJob {
   result?: string
   code?: string
   host?: string
-  startedAt: string
+  // startedAt is absent for a job of the Worker's queue, which gives none.
+  startedAt?: string
   endedAt?: string
   id?: string
 }

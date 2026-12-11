@@ -26,7 +26,6 @@ function fakeApp(handlers: Record<string, Handler | Handler[]>) {
   return { app, calls, names: () => calls.map((c) => c.name) }
 }
 
-const at = () => new Date('2026-01-02T03:04:05Z')
 const noop = () => {}
 const issue = { number: 7, title: 't', url: 'https://github.com/o/r/issues/7', labels: ['scope'], pause: false, pending: false, createdAt: 'x' }
 
@@ -79,7 +78,7 @@ describe('readStatus', () => {
   it('maps the person view, attaches live jobs, and keeps the repository list as not read', async () => {
     const { app } = fakeApp({ view_person: () => person, whoami: () => ok({ login: 'me', installations: [] }) })
     const partials: [unknown, string[]][] = []
-    const r = await mcpSource(app, { now: at }).readStatus<PersonView>('', (p, l) => partials.push([p, l]))
+    const r = await mcpSource(app, {}).readStatus<PersonView>('', (p, l) => partials.push([p, l]))
     if (!r.ok) throw new Error('read failed')
     const v = r.value
     expect(v.user).toBe('me')
@@ -91,6 +90,8 @@ describe('readStatus', () => {
       ['running', 'deliver', undefined],
       ['held', 'shape', 'NO_HOST'],
     ])
+    // A queue job has no start time and no "this host"; its station is kept.
+    expect(jobs.map((j) => [j.startedAt, j.host])).toEqual([[undefined, 'h1'], [undefined, undefined]])
     // The person view shows before the station reads end.
     expect(partials[0][1]).toEqual(['nibfin'])
   })
@@ -103,7 +104,7 @@ describe('readStatus', () => {
       view_hosts: (a) => (a.org === 'org2' ? bad('GITHUB_UNAVAILABLE', 'down') : ok({ url: 'u', installation: 1, owner: a.org, queue: { queued: 0, running: 0, hostsOnline: 1, hostsTotal: 1 }, repos: null })),
     })
     const partials: string[][] = []
-    const r = await mcpSource(app, { now: at }).readStatus<PersonView>('', (_, l) => partials.push(l))
+    const r = await mcpSource(app, {}).readStatus<PersonView>('', (_, l) => partials.push(l))
     if (!r.ok) throw new Error('read failed')
     expect(calls.filter((c) => c.name === 'view_hosts').map((c) => c.args.org)).toEqual(['org1', 'org2', 'org3', 'org4', 'org5'])
     const workers = r.value.nibfin!.workers!
@@ -116,7 +117,7 @@ describe('readStatus', () => {
   it('uses the opening tool result instead of calling the tool again', async () => {
     const { app, names } = fakeApp({ whoami: () => ok({ installations: [] }) })
     const opening = Promise.resolve({ tool: 'view_person', args: {}, result: (person.structuredContent as object) as Record<string, unknown> })
-    const r = await mcpSource(app, { opening, now: at }).readStatus<PersonView>('', noop)
+    const r = await mcpSource(app, { opening }).readStatus<PersonView>('', noop)
     expect(r.ok).toBe(true)
     expect(names()).toEqual(['whoami'])
   })
@@ -133,7 +134,7 @@ describe('readStatus', () => {
           health: { runs: 'success', worker: { answered: false, error: { code: 'E', message: 'm' } } },
         }),
     })
-    const r = await mcpSource(app, { now: at }).readStatus<RepoView>('github.com/o/r', noop)
+    const r = await mcpSource(app, {}).readStatus<RepoView>('github.com/o/r', noop)
     if (!r.ok) throw new Error('read failed')
     expect(calls[0].args).toEqual({ repo: 'o/r' })
     expect(r.value.repo).toBe('github.com/o/r')

@@ -41,7 +41,6 @@ export interface McpSourceOptions {
   // opening resolves once the host has sent the opening tool's result, or
   // with undefined when the view was not opened by a tool.
   opening?: Promise<Opening | undefined>
-  now?: () => Date
 }
 
 // commandTable is the one translation from the CLI's command definition to a
@@ -165,7 +164,6 @@ const noStationNote = 'None of your stations serves this installation. Run gh ni
 export function mcpSource(app: ToolApp, options: McpSourceOptions = {}): DataSource {
   const table = new Map<string, Entry>()
   let counter = 0
-  const now = options.now ?? (() => new Date())
   // The opening result seeds the first read of its view, once.
   let opening = options.opening
   const seeded = async (tool: string, match?: (o: Opening) => boolean): Promise<Rec | undefined> => {
@@ -181,7 +179,6 @@ export function mcpSource(app: ToolApp, options: McpSourceOptions = {}): DataSou
   }
 
   async function readPerson(onPartial: (r: unknown, loading: string[]) => void, signal?: AbortSignal): Promise<StreamOutcome<PersonView>> {
-    const at = now().toISOString()
     let person = await seeded('view_person')
     if (!person) {
       const r = await callTool(app, 'view_person', {}, signal)
@@ -189,7 +186,7 @@ export function mcpSource(app: ToolApp, options: McpSourceOptions = {}): DataSou
       if (!r.ok) return r
       person = r.value
     }
-    const view = personView(person, at)
+    const view = personView(person)
     onPartial({ ...view, nibfin: nibfinOf([]) }, ['nibfin'])
     // The Station view: the installations the user reaches, one view_hosts
     // call each, at most five.
@@ -232,7 +229,7 @@ export function mcpSource(app: ToolApp, options: McpSourceOptions = {}): DataSou
       if (!r.ok) return r
       result = r.value
     }
-    return { ok: true as const, value: repoView(result, now().toISOString()) }
+    return { ok: true as const, value: repoView(result) }
   }
 
   // ---- previews ----

@@ -336,3 +336,11 @@ describe('verification slots are not concurrent jobs', () => {
     expect(noLocalStation(view)).toBe(true)
   })
 })
+
+describe('jobRun of a Worker queue job', () => {
+  it('names its station or no place, and gives no time', () => {
+    expect(jobRun({ stage: 'deliver', state: 'running', host: 'h1' }, 'o/r')).toMatchObject({ name: 'deliver · on h1', createdAt: '' })
+    expect(jobRun({ stage: 'shape', state: 'held', code: 'NO_HOST' }, 'o/r').name).toBe('shape · held NO_HOST')
+    expect(jobRun({ stage: 'shape', state: 'running', startedAt: '2026-01-01T00:00:00Z' }, 'o/r').name).toBe('shape · on this host')
+  })
+})
