@@ -108,6 +108,8 @@ The log is on the station that ran the Job, which keeps it for 7 days.
 - `STAGE_PROTECTED_PATH`: The branch changed a [protected path](../setup/#protected-paths). Change that path through your own maintenance route, then remove `pending`.
 - `STAGE_PUSH_REJECTED`: GitHub rejected the push of the branch. Check the branch's rules and its remote head, then remove `pending`.
 - `JOB_FAILED`: The Job's container ended with an error. Read the [Job's log](#reading-a-jobs-log), fix what it names, then remove `pending`.
+- `CONFIG_INVALID`: The repository's `.nibfin/settings.json` or [`.nibfin/Containerfile`](../setup/#job-environment) is invalid, or only the old root `.nibfin.json` exists. Fix what the comment lists on the default branch, then remove `pending`.
+- `STAGE_IMAGE_BUILD_FAILED`: The repository's [Job environment](../setup/#job-environment) could not be built, or the build changed something it must not. Read the build log in the comment, fix `.nibfin/Containerfile`, then remove `pending`.
 - `STAGE_IMAGE_PULL_FAILED`: nibfin-host could not pull the Nibfin image. Check the station's network and disk space, then remove `pending`.
 - `HOST_CONTAINER_START_FAILED`: Podman could not start the Job's container. Fix what Podman's error in the comment names, then remove `pending`.
 - `STAGE_HOST_MEMORY_LOW`: The station had too little free memory to start an agent. Free memory on the station, or lower its concurrent jobs or raise its memory budget, then remove `pending`.

@@ -736,7 +736,7 @@ test('the Setup and CLI sections open with a summary and fold advanced detail', 
     )
   const errors = await open(page, 'setup/', 'dark', 1280)
   const setup = await sectionsOpenWithSummary()
-  expect(setup.map((s) => s.id)).toEqual(['stations', 'the-claude-login-and-connectors', 'collaborators', 'hosting', 'working-with-several-people', 'default-branch-protection', 'required-reviews', 'dashboard', 'nibfinjson'])
+  expect(setup.map((s) => s.id)).toEqual(['stations', 'the-claude-login-and-connectors', 'collaborators', 'hosting', 'working-with-several-people', 'default-branch-protection', 'required-reviews', 'dashboard', 'nibfinsettingsjson', 'job-environment'])
   for (const s of setup) expect(s, s.id).toEqual({ id: s.id, summary: true })
   const folded = page.locator('.sl-markdown-content details')
   await expect(folded.locator('> summary')).toHaveText(['Example rule in .rulesync/rules/', 'Example settings.json', 'How image updates, upgrade and station remove treat these settings'])
