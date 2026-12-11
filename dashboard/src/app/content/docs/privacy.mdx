@@ -11,6 +11,8 @@ for how long, and how to delete it.
 - The Nibfin owner runs the **Nibfin App**, a GitHub App, and the **Nibfin
   Worker**, a Cloudflare Worker with Durable Objects in the Owner's Cloudflare
   account.
+- The Worker also serves [Nibfin MCP](../mcp/), the connector that lets Claude work
+  with your Nibfin projects and Proposals.
 - GitHub sends the App's webhook events for the repositories where the App is
   installed to that Worker.
 - Jobs run only on the users' own [stations](../setup/#stations). A station is
@@ -29,9 +31,42 @@ For each installation of the Nibfin App:
 | Job records: repository, Issue or commit, stage, station, start, end and result | Shown for 24 hours and never after. Kept until their day is counted, normally at the installation's first request after the day ends, then deleted a few at a time as later Jobs end and the status is read |
 | What was read of each repository's offline limit | Until the repository leaves the installation or the App is removed |
 | The App's bot account and whether the installation is suspended | Until the App is removed |
+| Projects and their Proposals: the project's name and repositories, every version of its Proposal with each version's editor (GitHub id and login), the time and the changed ids | Until the App is removed. A project that loses its last repository is kept, but nobody can read it any more; it is deleted with the App |
+| Station command records from Nibfin MCP: the command, its value, the station, the user who issued it, the times and the result | 24 hours. Only the person who issued the command reads it. Removed with the App at the latest |
 | Daily counts (below) | 400 days, also after the App is removed |
 
 The Worker also keeps the bookkeeping of its queue.
+
+### Proposals
+
+A Proposal stored in the Worker is the text of a project's rules, kept as versions.
+
+- Only users whose GitHub account has explicit access to one of the project's
+  repositories can read it. Public access to a repository does not count.
+- The Nibfin owner does not read it, does not share it and does not use it to train
+  any model.
+- It is deleted with the App's installation, and no tool deletes a project sooner.
+  **Export it first**, with the `proposal_export` tool or the `/nibfin:edit-proposal`
+  skill of [Nibfin MCP](../mcp/#privacy-of-a-proposal-in-the-worker).
+
+### Nibfin MCP sign-ins
+
+These are per person, not per installation. Each sign-in keeps:
+
+- the client and its redirect address;
+- the SHA-256 of its codes and tokens, never the codes or tokens themselves;
+- your GitHub user token and refresh token, encrypted so that only a request that
+  carries that sign-in's MCP token can read them.
+
+A sign-in is deleted:
+
+- when you sign out (disconnect) of the connector;
+- when your GitHub token can no longer be refreshed;
+- when you revoke the Nibfin App's authorization on GitHub, which deletes all of your
+  sign-ins.
+
+Expired sign-ins are removed at your next sign-in or token change. A client that
+registers itself has nothing stored for the registration.
 
 ### Daily counts
 
@@ -50,7 +85,8 @@ repositories and active stations. No repository, station, user or Issue is named
 
 - Issue bodies or comments. Of an Issue's text it keeps only the title, and only
   while a Job of that Issue is queued or running.
-- Your code.
+- Your code. Code, Issues and search queries that the Nibfin MCP planning tools read
+  pass through to your chat and are neither stored nor logged.
 - Your Claude or Codex login. The provider CLI keeps its own login on your
   station.
 
@@ -61,14 +97,21 @@ repositories and active stations. No repository, station, user or Issue is named
 - The token is stored on your machine in a file with mode 0600.
 - The Worker uses it for the request that carries it and does not store it.
 - Your `gh` login token is never sent to the Worker.
+- Nibfin MCP tools act with the GitHub user token of your sign-in (see
+  [Nibfin MCP sign-ins](#nibfin-mcp-sign-ins)), so they can do no more than you may do
+  on GitHub.
 
 ## Deleting your data
 
 - **Remove the Nibfin App's installation** from your account or organization, in
   GitHub's [installed GitHub Apps](https://github.com/settings/installations)
   settings (an organization has the same page in its own settings). The Worker
-  deletes all of that installation's data at once, **except its daily counts**,
+  deletes all of that installation's data at once, including its projects and Proposals with
+  their versions (**export them first**), **except its daily counts**,
   which stop on the removal day and stay until their 400 days end.
+- **Revoke the Nibfin App's authorization** in GitHub's Settings > Applications >
+  Authorized GitHub Apps. It deletes all of your Nibfin MCP sign-ins. `gh nibfin`
+  then asks you to authorize again.
 - **Remove a repository from the installation**, in the same settings. Every
   user's registration of it and its queued Jobs are removed.
 - **Remove your station's last provider** with

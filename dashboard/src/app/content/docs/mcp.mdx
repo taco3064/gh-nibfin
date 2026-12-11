@@ -1,0 +1,149 @@
+---
+title: Nibfin MCP
+description: Connect Claude to Nibfin to run commands, plan work and edit a Proposal stored in the Nibfin Worker, and see where a Proposal can live and how it is kept private.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components'
+
+Nibfin MCP is a remote [MCP](https://modelcontextprotocol.io/) server on the Nibfin
+Worker, run by the Nibfin owner. From Claude you can do what `gh nibfin` and the
+Dashboard do, and draft, edit and import a **Proposal**: the text of your product's
+rules. It is first offered to engineers with a GitHub account.
+
+## Sign in
+
+The first use opens Nibfin's consent page and then GitHub's authorization of the Nibfin
+App. After that, each tool acts as you, with your GitHub permissions, within the
+installations of the Nibfin App.
+
+- There is no API key, and your Claude or Codex login is never involved.
+- The Nibfin App must be installed first: see [Quick start](../quick-start/).
+- Never paste a token into a chat.
+
+## Add the connector in Claude
+
+The connector URL is:
+
+```text
+https://nibfin-worker.tabacotaco.workers.dev/mcp
+```
+
+The sign-in method is OAuth. Claude connects from Anthropic's cloud, so the URL must be
+exactly as above, with `/mcp`. These steps follow Claude's
+[custom connector guide](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
+
+- **Pro and Max.** In Claude or Claude Desktop, open **Customize > Connectors**, choose
+  **+ Add**, then **Add custom connector**, and enter the URL.
+- **Team and Enterprise.** An Owner of the organization adds the connector under
+  **Organization settings > Connectors**. Each member then chooses **Connect** under
+  **Customize > Connectors**.
+- A Free plan can have one custom connector.
+
+## Install the Claude Code plugin
+
+<Steps>
+
+1. In Claude Code, add the marketplace and install the plugin:
+
+   ```text
+   /plugin marketplace add taco3064/nibfin-core
+   /plugin install nibfin@nibfin
+   ```
+
+   Or in one line: `claude plugin install nibfin --marketplace taco3064/nibfin-core`.
+
+2. Run `/mcp`, choose `nibfin` and sign in.
+
+</Steps>
+
+The plugin adds four skills. Each shows its draft or change first and writes only after
+you confirm:
+
+- `/nibfin:draft-from-code` drafts a Proposal from your code.
+- `/nibfin:draft-new-project` drafts one for a new project.
+- `/nibfin:import-proposal` imports an existing Proposal.
+- `/nibfin:edit-proposal` edits a Proposal, and exports it.
+
+## Tools
+
+| Group | Tools |
+| --- | --- |
+| Account and stations | `whoami`, `setup`, `stations`, `station_code`, `station_revoke`, `init` |
+| Issues | `request`, `answer`, `exclusion`, `pause`, `resume` |
+| Views | `view_person`, `view_repo`, `view_hosts`: the Dashboard's three views |
+| Projects and Proposals | `projects`, `project_create`, `project_rename`, `project_attach`, `project_detach`, `proposal_read`, `proposal_search`, `proposal_edit`, `proposal_versions`, `proposal_diff`, `proposal_export`, `import_proposal` |
+| Planning in a chat | `scope_guide`, `repo_tree`, `repo_read`, `code_search`, `issue_search`, `publish_plan`, `publish_apply` |
+| Station commands | `host_upgrade`, `host_jobs`, `host_remove_provider`, `host_serve_installation`, `host_command` |
+
+- A tool that changes something shows a preview first and acts only after you confirm.
+  `pause` and `resume` act at once.
+- Some steps can only happen on your own machine: the first `gh nibfin station add`, the
+  `gh nibfin` authorization and provider logins. The tools answer with the `gh nibfin`
+  command to run in your terminal.
+- For now, a station command tool also answers with the `gh nibfin` command to run on
+  that station's machine.
+- Code, Issues and queries read by the planning tools are neither stored nor logged.
+
+## Where a Proposal can live
+
+- **In the Worker (recommended).** A project holds 1 to 20 repositories of one
+  installation. Every agent Job of those repositories gets the project's current
+  Proposal as a read-only file, and it overrides any specification the repository names.
+  Claude and Codex read it alike. Nibfin gives its rules their ids.
+- **A file in the repository.** Point the agent at it as in
+  [Pointing the agent at your specification](../setup/#pointing-the-agent-at-your-specification).
+- **A Notion page the repository designates.** In a Job only Claude can read it, and
+  only when its login loads your claude.ai connectors (see
+  [What a Job loads](../setup/#what-a-job-loads)). Codex cannot.
+
+## Edit the Proposal only through MCP
+
+Edit a Proposal stored in the Worker only through Nibfin MCP. An edit made anywhere else
+gets no ids from the Worker, no version and no notification, and may give unexpected
+results. A Proposal in a repository file or in Notion gets none of these from the
+Worker either: you keep its ids yourself.
+
+## Privacy of a Proposal in the Worker
+
+- Only users whose GitHub account has explicit access to a project's repository can read
+  its Proposal. Public access does not count. Editing needs write permission;
+  creating a project and attaching or detaching repositories need admin permission.
+- Each version records its editor's GitHub login, the time and the changed ids.
+- The Nibfin owner does not read, share or train any model on a Proposal.
+- It is deleted with the Nibfin App's installation, and no tool deletes a project
+  sooner. **Export it first**, with `proposal_export` or `/nibfin:edit-proposal`.
+
+The [Privacy policy](../privacy/) lists what is kept about projects, Proposals, sign-ins
+and station commands, and when each is deleted.
+
+## Notifications to your repositories
+
+When a Proposal changes, every repository of the project receives a
+`repository_dispatch` event of type `nibfin-proposal-updated`. Its `client_payload`
+has these keys:
+
+| Key | Content |
+| --- | --- |
+| `project` | The project's name |
+| `version` | The new version |
+| `previous` | The version before it |
+| `added`, `changed`, `deleted` | The rule ids that changed |
+| `text` | The changed text |
+| `truncated` | Whether `text` was cut short |
+
+- Delivery happens at least once and may arrive out of order. Nothing resends a lost
+  event, so go by `version`.
+- A workflow that listens to `repository_dispatch` runs for every type unless it
+  filters. Give the types it really wants:
+
+  ```yaml
+  on:
+    repository_dispatch:
+      types: [nibfin-proposal-updated]
+  ```
+
+  The workflow file must be on the default branch to run.
+- A workflow that prints the payload shows the project's name and ids to whoever reads
+  its run log, which in a public repository is anyone.
+- Nibfin itself files nothing for these events. Nibfin Plus can ask for a repository to
+  follow a new version: see [Specification sync](../extended-uses/#specification-sync).

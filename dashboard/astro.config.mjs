@@ -69,6 +69,7 @@ export default defineConfig({
         { label: 'Setup and management', slug: 'setup' },
         { label: 'Organization', slug: 'organization' },
         { label: 'CLI commands', slug: 'cli' },
+        { label: 'Nibfin MCP', slug: 'mcp' },
         { label: 'Live', slug: 'live' },
         { label: 'Extended uses', slug: 'extended-uses' },
         { label: 'Measured results', slug: 'measured-results' },

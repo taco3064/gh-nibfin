@@ -244,7 +244,7 @@ Security section describe the same.
 - **The Worker.** One Nibfin Worker, run by the Owner in the Owner's Cloudflare
   account, serves every installation. It checks each webhook's signature and works
   out which Issue an event wakes. One Issue has one Job at a time, and repeated wakes
-  merge into one. You need no Cloudflare account.
+  merge into one. It also serves [Nibfin MCP](../mcp/). You need no Cloudflare account.
 - **What the Worker keeps.** Only what the [Privacy policy](../privacy/) lists, such
   as the registered repositories, the stations, the queue and the Job records of the
   last 24 hours. It keeps no delivery state: events only wake an Issue, and Nibfin
