@@ -63,6 +63,7 @@ of each command is tracked as a scope Issue in this repository.
 selects the repository view instead (see [Status](#status)). A changing
 command shows its plan and asks to confirm; `--yes` skips the question.
 The plan lists every item the command considers, marking `[no change]` for
+those already in place and `[after start]` for those only known while it
 applies (after the machine starts, after `setup`'s authorization, or, for
 `runner add` and `init`, after the Nibfin App is authorized),
 then its notes. While it applies, each item prints
@@ -212,6 +213,75 @@ Init then, in this order:
    rerun keeps that branch and PR. When an open PR from the `nibfin/init`
    branch of older versions exists, a note asks to close it, since it would add
    the workflows again.
+
+The repository settings are:
+
+- the labels `request`, `scope`, `shaped`, `delivered`, `pause` and `pending` (an
+  existing label keeps its colour and description; one that differs only in
+  case is renamed);
+- pull request creation limited to collaborators;
+- "Automatically delete head branches" off;
+- only rebase merge allowed (squash merge and merge commits off);
+- "Require branches to be up to date before merging" off in every repository
+  ruleset and in the branch protection that apply to the default branch, with
+  every other rule, required check, condition and bypass actor kept as it is.
+  When none applies, nothing is written for this item. A ruleset inherited
+  from the organization or enterprise that requires it is not changed: init
+  lists it as a note with its settings link;
+- a repository ruleset that protects the default branch the way Nibfin relies
+  on: a pull request before merging (0 approvals, stale approvals dismissed on
+  push, every conversation resolved), force pushes blocked, deletion
+  restricted and, in traditional delivery mode only, the repository's CI jobs
+  as required status checks (without "up to date"). A rule
+  or setting counts as present when any active rule on the default branch
+  provides it, inherited ones included. When a repository ruleset applies,
+  init adds only what is missing to the one with the lowest id and keeps
+  everything else in it; otherwise it creates the ruleset "Nibfin protected
+  default branch" on `~DEFAULT_BRANCH` with no bypass actors. It never
+  restricts the allowed merge methods: the repository setting above decides
+  them.
+  - Required status checks are added only when `.nibfin.json` on the default
+    branch sets `"waitForCi": true` (traditional delivery mode). In after-merge
+    mode, the default, init adds none and keeps any the repository already
+    requires. A `.nibfin.json` that cannot be parsed, or a `waitForCi` that is
+    not a boolean, counts as after-merge mode and is reported in a note. The
+    next two points apply to traditional mode.
+  - The required checks are the job names, as GitHub reports them (matrix
+    values expanded), of the latest pull request run of each active workflow
+    that runs on every pull request into the default branch. A workflow with
+    a `paths`, `paths-ignore` or `branches-ignore` filter, a `branches` filter
+    without the default branch, or `types` without `synchronize` is not
+    required, since GitHub can skip it and leave its check pending; init names
+    it in a note. A workflow with no pull request run yet is named in a note
+    too.
+  - When no CI job is found, init requires no status checks, creates the other
+    rules and says so in a note; run init again after CI has run on a pull
+    request, or add the checks in the ruleset's settings.
+  - On a private repository whose plan has no rulesets (GitHub answers 403),
+    init creates no ruleset and no branch protection, says so in a note, and
+    completes every other item.
+
+GitHub offers Issues "Creation allowed by: Collaborators only" only in the web
+UI, so init prints the repository's Settings link and asks you to set it there.
+
+A collaborator without admin rights on the repository is only registered, and
+their station serves the installation as above: init reads and changes no
+repository setting and opens no PR, and a note says so. An admin of another
+account's repository gets `install.url`,
+`https://github.com/apps/nibfin/installations/new`, with a note to choose the
+repository there, since the App reaches only the repositories its installation
+covers (R5.57).
+
+The read-back confirms the authorization when one was needed, the registration
+("No change needed" when it was already listed), the station's items (the
+Worker accepts the key, and the connection, unit and service are in place) and,
+for an admin, the settings items and the cleanup PR or "none on <default
+branch>". A rerun reads every item as "No change needed".
+The result has `repo`, `workerUrl`, `installation`, `registered`, `station`
+(`joined`, `already served`, `none on this machine` or `machine stopped`),
+`admin`, `install` when present, `cleanupPr` when the PR is open, the settings
+keys for an admin, `items` and `notes`; never a token or a host key.
+
 ## Upgrade
 
 `gh nibfin upgrade [-R OWNER/REPO] [--yes]` takes no version: it moves this
@@ -286,7 +356,6 @@ different users never replace each other:
   `scripted` provider or `limits`, is kept), `host-key` and
   `host-keys/<connection id>` (mode 0600). A provider's `model` applies to that
   provider's Runners on this host and goes before the repository's `models` in
-  `.nibfin.json`; restart nibfin-host after changing it.
   `.nibfin.json`; restart nibfin-host after changing it.
 - `~/.config/containers/systemd/nibfin-host-U.container` (under
   `XDG_CONFIG_HOME` when set) is its rootless Podman quadlet: container
@@ -619,7 +688,6 @@ The report holds:
   `hosts` and `records` (repository, Issue or commit, stage, host name, start,
   end, result), and `repos` (your registrations in the installation), each with
   its own error (`queueError`, `statusError`, `reposError`), and on
-  the host source `jobs`, `diagnostics` and `jobsError` (see
   the host source `jobs`, `diagnostics` and `jobsError` (see
   [Queued and running jobs](#queued-and-running-jobs) and
   [The offline limit](#the-offline-limit)). `queue.verification` is the
