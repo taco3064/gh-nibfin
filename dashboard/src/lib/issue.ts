@@ -90,13 +90,16 @@ export interface RunsView {
   empty: boolean
 }
 
+// runTime is a run's time for ordering; a run without one is the newest.
+const runTime = (r: Run) => (r.createdAt ? Date.parse(r.createdAt) : Infinity)
+
 // runsView is the Issue's Nibfin runs, newest first, and why some may be
 // missing. An Issue with jobs, as status reads it, has them as its runs
 // (jobRun): the local jobs and the Worker's records. Without jobs, as in the
 // public live data, they are its runs.
 export function runsView(issue: StatusIssue, repo = ''): RunsView {
   if (issue.jobs !== undefined || issue.jobsError) {
-    const runs = (issue.jobs ?? []).map((j) => jobRun(j, repo)).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+    const runs = (issue.jobs ?? []).map((j) => jobRun(j, repo)).sort((a, b) => runTime(b) - runTime(a))
     const notes: RunsNote[] = []
     if (issue.jobsError) notes.push({ kind: 'failed', error: issue.jobsError })
     else if (issue.jobs === null) notes.push({ kind: 'notRead' })

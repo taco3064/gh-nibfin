@@ -264,7 +264,10 @@ export function workerLight(view: { nibfin?: NibfinReport; host: HostReport }): 
 // done record concludes success or failure, a held job fails with its
 // code, a running job runs. jobId opens the local log of this host's jobs.
 export function jobRun(job: IssueJob, repo: string): Run {
-  const where = job.state === 'done' ? (job.host ? `on ${job.host}` : '') : 'on this host'
+  // A job without a start time comes from the Worker's queue, not from this
+  // host: it has only its station, if the Worker named one.
+  const here = job.state !== 'done' && job.startedAt !== undefined
+  const where = here ? 'on this host' : job.host ? `on ${job.host}` : ''
   const outcome = job.state === 'done' ? job.result : job.state === 'held' ? `held${job.code ? ` ${job.code}` : ''}` : undefined
   const name = [job.stage, outcome, where].filter(Boolean).join(' · ')
   return {
@@ -273,7 +276,7 @@ export function jobRun(job: IssueJob, repo: string): Run {
     workflow: 'Nibfin',
     status: job.state === 'done' ? 'completed' : job.state,
     conclusion: job.state === 'running' ? null : job.state === 'done' && job.result === 'success' ? 'success' : 'failure',
-    createdAt: job.startedAt,
+    createdAt: job.startedAt ?? '',
     url: '',
     ...(job.id ? { jobId: job.id } : {}),
   }
