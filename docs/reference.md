@@ -742,9 +742,9 @@ queued job has one, and so does a running job whose host is offline.
 | `waiting` | In the text and the Dashboard |
 | --- | --- |
 | `EARLIER_JOB` | waits for an earlier job of the same Issue or commit |
-| `NO_HOST` | waits for a host that may run it to connect |
+| `NO_HOST` | waits for a station that may run it to connect |
 | `NO_FREE_SLOT` | waits for a free job on a connected station |
-| `HOST_OFFLINE` | waits for this host to come back, or to be taken back after the offline limit |
+| `HOST_OFFLINE` | waits for this station to come back, or to be taken back after the offline limit |
 | `NEXT_EVENT` | starts with the next event the Worker handles |
 
 A later Worker may add codes; an unknown one is shown as the code. `--json`
@@ -754,10 +754,10 @@ holds only the code. The text lists the jobs below the Worker's `queue:` line:
 Nibfin Worker https://nibfin.example.workers.dev (build 1111111111111111111111111111111111111111)
 installation 1234567 (octo)
   queue: 2 queued, 2 running; hosts: 1 of 2 online
-  job acme/app#5  deliver  running on laptop (offline): waits for this host to come back, or to be taken back after the offline limit
+  job acme/app#5  deliver  running on laptop (offline): waits for this station to come back, or to be taken back after the offline limit
   job acme/app#5  route  queued: waits for an earlier job of the same Issue or commit
   job acme/app#6  shape  running on desktop (online)
-  job acme/app@0123456789ab  route  queued: waits for a host that may run it to connect
+  job acme/app@0123456789ab  route  queued: waits for a station that may run it to connect
   diagnostic acme/app: offlineRequeueMinutes in .nibfin.json must be a whole number of minutes, 1 or more. The default of 60 minutes applies. (OFFLINE_REQUEUE_INVALID)
 ```
 
