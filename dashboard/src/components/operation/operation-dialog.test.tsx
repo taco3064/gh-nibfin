@@ -58,7 +58,7 @@ describe('OperationDialog', () => {
   })
 
   it('starts the preview when Enter is pressed in a field', async () => {
-    const { m, source } = await open({})
+    const { m, source } = await open({ dropPlan: vi.fn(async () => {}) })
     const form = m.all((tag) => tag === 'form')[0]
     const preventDefault = vi.fn()
     await act(async () => {
