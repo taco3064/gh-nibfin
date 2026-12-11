@@ -31,7 +31,9 @@ const (
 	stubSystemctl = `#!/bin/sh
 echo "$*" >> "$STUB/systemctl.log"
 [ "$1" = --user ] && shift
+[ "$2" = --no-block ] && set -- "$1" "$3"
 case $1 in
+is-enabled) if [ -f "$STUB/enabled/$2" ]; then echo enabled; else echo disabled; exit 1; fi ;;
 is-active) q=; [ "$2" = --quiet ] && { q=1; shift; }
   if [ -f "$STUB/active/$2" ]; then s=active; else s=inactive; fi
   [ -n "$q" ] || echo $s
@@ -47,7 +49,10 @@ stop)
   case $2 in *.slice) [ -f "$STUB/active/$2" ] || [ -f "$XDG_CONFIG_HOME/systemd/user/$2" ] || { echo "Unit $2 not loaded." >&2; exit 5; } ;; esac
   rm -f "$STUB/active/$2"
   case $2 in *.slice) rm -rf "$STUB/cgroup/user.slice/user-1000.slice/user@1000.service/$2" ;; esac ;;
-enable) mkdir -p "$STUB/active"; : > "$STUB/active/$3" ;;
+enable) mkdir -p "$STUB/active" "$STUB/enabled"
+  if [ "$2" = --now ]; then : > "$STUB/active/$3"; else shift; for u; do : > "$STUB/enabled/$u"; done; fi ;;
+disable) shift; now=; [ "$1" = --now ] && { now=1; shift; }
+  for u; do rm -f "$STUB/enabled/$u"; [ -z "$now" ] || rm -f "$STUB/active/$u"; done ;;
 esac
 exit 0
 `
@@ -97,6 +102,13 @@ func newNFFake(t *testing.T, f *fakeHost) *nfFake {
 	cgroupRoot = filepath.Join(n.stub, "cgroup")
 	t.Cleanup(func() { cgroupRoot = oldRoot })
 	n.env = []string{"PATH=" + bin + ":" + os.Getenv("PATH"), "STUB=" + n.stub, "XDG_DATA_HOME=" + n.data, "XDG_CONFIG_HOME=" + n.conf, "XDG_RUNTIME_DIR=/run/user/1000"}
+	// A small file stands in for the running gh-nibfin, and gh has a path.
+	exe := filepath.Join(root, "gh-nibfin")
+	os.WriteFile(exe, []byte("gh-nibfin test binary"), 0o755)
+	oldExe := relayExecutable
+	relayExecutable = func() (string, error) { return exe, nil }
+	t.Cleanup(func() { relayExecutable = oldExe })
+	t.Setenv("GH_PATH", filepath.Join(bin, "gh"))
 	useHost(t, f)
 	old2 := detectHost
 	detectHost = func(context.Context) (runnerHost, error) { return n, nil }
@@ -107,7 +119,8 @@ func newNFFake(t *testing.T, f *fakeHost) *nfFake {
 var nfScripts = map[string]bool{runners.HostReadScript: true, nfWriteScript: true, nfKeyReadScript: true, nfKeyDeleteScript: true, nfUnitScript: true,
 	nfUnitRemoveScript: true, nfSocketScript: true, nfServiceScript: true, nfStatusScript: true, nfLeftoverScript: true, nfLogScript: true, nfConnectionKeyScript: true,
 	nfConnectionKeyDeleteScript: true,
-	nfSliceScript:               true, nfSliceRemoveScript: true, nfCgroupScript: true, nfSliceMemoryScript: true}
+	nfSliceScript:               true, nfSliceRemoveScript: true, nfCgroupScript: true, nfSliceMemoryScript: true,
+	nfRelayReadScript: true, nfRelayInstallScript: true, nfRelayRemoveScript: true}
 
 func (n *nfFake) Shell(ctx context.Context, script string, args ...string) *exec.Cmd {
 	if script == probeScript && n.linger {
@@ -688,7 +701,7 @@ func TestHostUpgrade(t *testing.T) {
 	}
 	// The older form is converted and gets the budget; then nothing changes.
 	steps, err := u.Plan(ctx, nfImage)
-	if err != nil || len(Changes(steps)) != 3 {
+	if err != nil || len(Changes(steps)) != 4 {
 		t.Fatalf("older form: %+v %v", steps, err)
 	}
 	n.put(filepath.Join(n.stub, "feed"), `{"jobs":[]}`)

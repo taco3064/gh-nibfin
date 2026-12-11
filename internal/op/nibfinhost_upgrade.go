@@ -26,6 +26,7 @@ type HostUpgradeNibfin struct {
 	next    *runners.HostSettings
 	unit    string
 	restart bool
+	relay   relayPlan
 	steps   []Step
 }
 
@@ -104,8 +105,16 @@ func (u *HostUpgradeNibfin) Plan(ctx context.Context, ref string) ([]Step, error
 	u.unit = unit
 	setOK := u.next.Equal(u.cur)
 	unitOK := in.HasUnit && in.Unit == unit
+	// The relay is aligned with the station that has providers; a station
+	// restarts to declare a changed one.
+	u.relay = relayPlan{}
+	if u.cur.Count() > 0 {
+		if u.relay, err = n.planRelay(ctx); err != nil {
+			return nil, err
+		}
+	}
 	// A station without any connection is not started.
-	u.restart = u.cur.Connected() && (!setOK || !unitOK || !in.Running() || in.Image != ref || u.behind(ctx))
+	u.restart = u.cur.Connected() && (!setOK || !unitOK || !in.Running() || in.Image != ref || u.relay.runnerChanged || u.behind(ctx))
 	current := u.cur.Image
 	if current == "" {
 		current = "unset"
@@ -114,6 +123,9 @@ func (u *HostUpgradeNibfin) Plan(ctx context.Context, ref string) ([]Step, error
 		{ID: idSettings, Action: "align settings", Target: n.dir() + "/settings.json", Detail: "providers, models, verification jobs and your choices are kept", Current: current, Next: ref, NoChange: setOK},
 		{ID: idUnit, Action: "update unit", Target: n.unitPath(), Current: map[bool]string{true: "current", false: "outdated"}[unitOK], Next: "current", NoChange: unitOK},
 		{ID: idService, Action: "restart", Target: n.service(), Detail: "waits until no job is running; running jobs keep their image", Current: orUnknown(in.Active) + ", image " + orUnknown(in.Image), Next: "active, image " + ref, NoChange: !u.restart},
+	}
+	if rs := u.relay.steps(); len(rs) > 0 {
+		u.steps = append(u.steps[:2], append(rs, u.steps[2:]...)...)
 	}
 	if u.next.Count() > 0 {
 		u.steps[0].Detail += fmt.Sprintf("; %s concurrent jobs", countState(u.next.Count(), u.next.JobsAuto))
@@ -170,6 +182,8 @@ func (u *HostUpgradeNibfin) Apply(ctx context.Context, steps []Step) error {
 				_, err := n.script(ctx, CodeStationInstallFailed, "update "+n.unitPath(), nfUnitScript, strings.NewReader(u.unit), "")
 				return err
 			}
+		case idRelay:
+			fn = func() error { return u.relay.apply(ctx, n) }
 		case idService:
 			fn = func() error {
 				if err := n.waitIdle(ctx, s, ""); err != nil {
@@ -225,6 +239,12 @@ func (u *HostUpgradeNibfin) ReadBack(ctx context.Context, checks *Checks, r Resu
 		countOK, why = false, "settings.json does not have "+countState(u.next.Count(), u.next.JobsAuto)+" concurrent jobs"
 	}
 	checks.Set(step(idSettings), img == u.ref && instanceOK && countOK, orUnknown(img), why)
+	relayOK := true
+	if _, planned := findID(u.steps, idRelay); planned {
+		if relayOK, err = u.relay.readBack(ctx, n, checks); err != nil {
+			return err
+		}
+	}
 	unitOK := in.HasUnit && in.Unit == u.unit
 	checks.Set(step(idUnit), unitOK, map[bool]string{true: "current", false: "absent or different"}[unitOK], "the quadlet unit is absent or different")
 	ok := in.Running() && in.Image == u.ref || !u.cur.Connected()
@@ -236,7 +256,7 @@ func (u *HostUpgradeNibfin) ReadBack(ctx context.Context, checks *Checks, r Resu
 	if !sliceOK || !countOK {
 		return Errorf(CodeNotApplied, "the settings or %s are not in place after upgrade", sliceName)
 	}
-	if img != u.ref || !instanceOK || !unitOK || !ok {
+	if img != u.ref || !instanceOK || !unitOK || !relayOK || !ok {
 		return Errorf(CodeNotApplied, "nibfin-host does not run %s after upgrade", u.ref)
 	}
 	return nil

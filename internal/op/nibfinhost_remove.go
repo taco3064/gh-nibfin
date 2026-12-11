@@ -50,6 +50,8 @@ type hostRemove struct {
 	// before the stop, so no job runs any more, and the container is gone:
 	// a later wait would only find no status feed to read.
 	stopped bool
+	// relay is the MCP command relay as Plan read it.
+	relay *relayState
 }
 
 // revocation is one connection whose key station remove revokes and deletes.
@@ -100,7 +102,7 @@ func (r *hostRemove) Plan(ctx context.Context) (Plan, error) {
 	if err != nil {
 		return plan, err
 	}
-	r.n = n
+	r.n, r.relay = n, nil
 	if r.cur, err = n.settings(); err != nil {
 		return plan, err
 	}
@@ -119,6 +121,14 @@ func (r *hostRemove) Plan(ctx context.Context) (Plan, error) {
 	// So did one that stopped before it removed the slice.
 	if count == 0 && r.lastStation() && r.sliceLeft() {
 		unfinished = true
+	}
+	// So did one that stopped before it removed the MCP command relay.
+	if count == 0 && !unfinished {
+		left, err := r.relayLeft(ctx)
+		if err != nil {
+			return plan, err
+		}
+		unfinished = left
 	}
 	if count == 0 && !unfinished {
 		// A named connection's key left by a cancelled removal.
@@ -229,6 +239,13 @@ func (r *hostRemove) zeroSteps(ctx context.Context, in runners.HostInstance) ([]
 		}
 		steps = append(steps, s)
 	}
+	left, err := r.relayLeft(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if left {
+		steps = append(steps, n.relayRemoveStep(*r.relay))
+	}
 	return steps, nil
 }
 
@@ -284,6 +301,8 @@ func (r *hostRemove) Apply(ctx context.Context, plan Plan) error {
 				_, err := n.script(ctx, CodeStationRemoveFailed, "remove "+sliceName, nfSliceRemoveScript, nil, "")
 				return err
 			}
+		case idRelay:
+			fn = func() error { return n.removeRelay(ctx) }
 		case "wait":
 			fn = func() error { return n.waitIdle(ctx, s, "") }
 		case "stop":
@@ -437,6 +456,12 @@ func (r *hostRemove) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 				continue
 			}
 			set(s, in.Running(), orUnknown(in.Active), n.service()+" is "+orUnknown(in.Active))
+		case idRelay:
+			st, err := n.readRelay(ctx)
+			if err != nil {
+				return fail(err)
+			}
+			set(s, !st.left(), presence(st.left()), "the MCP command relay is still there")
 		case "wait":
 			checks.Set(s, true, "done", "")
 		case "stop":
@@ -494,4 +519,20 @@ func (r *hostRemove) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 		return res, Errorf(CodeNotApplied, "not in place after station remove: %s", strings.Join(missing, ", "))
 	}
 	return res, nil
+}
+
+// relayLeft reports whether anything of the MCP command relay is on the host;
+// only a Linux host has one.
+func (r *hostRemove) relayLeft(ctx context.Context) (bool, error) {
+	if !r.host.Local() {
+		return false, nil
+	}
+	if r.relay == nil {
+		st, err := r.n.readRelay(ctx)
+		if err != nil {
+			return false, err
+		}
+		r.relay = &st
+	}
+	return r.relay.left(), nil
 }

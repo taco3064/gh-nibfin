@@ -164,7 +164,7 @@ func (n *nfHost) keyAccepted(ctx context.Context, p placement) (has, ok bool, er
 
 // keyStep is the item that registers the host in the placement's installation.
 func (n *nfHost) keyStep(ctx context.Context, id string, p placement, name string) (Step, error) {
-	s := Step{ID: id, Action: "register host", Target: name, Detail: fmt.Sprintf("in installation %d with the Nibfin Worker %s; the key is kept in %s/%s (mode 0600) only", p.installation, Nibfin.WorkerURL(), n.dir(), p.keyFile()), Current: "absent", Next: "registered"}
+	s := Step{ID: id, Action: "register host", Target: name, Detail: keyDetail(p.installation, n.dir(), p.keyFile()), Current: "absent", Next: "registered"}
 	has, ok, err := n.keyAccepted(ctx, p)
 	if err != nil {
 		return s, err
@@ -449,4 +449,29 @@ func (j *StationJoin) ReadBack(ctx context.Context, checks *Checks) error {
 		return Errorf(CodeStationMissing, "the station does not serve installation %d", j.installation)
 	}
 	return nil
+}
+
+// keyDetailPrefix starts the detail of the item that registers the host in
+// the installation.
+func keyDetailPrefix(installation int64) string {
+	return fmt.Sprintf("in installation %d with the Nibfin Worker %s", installation, Nibfin.WorkerURL())
+}
+
+// keyDetail is the detail of the item that registers the host in the
+// installation; the one formatter keeps PlanServes in step with the items.
+func keyDetail(installation int64, dir, keyFile string) string {
+	return fmt.Sprintf("%s; the key is kept in %s/%s (mode 0600) only", keyDetailPrefix(installation), dir, keyFile)
+}
+
+// PlanServes reports whether station add's plan has the station serve the
+// installation as its user's own: it has the item that registers the host
+// there, new or already in place. A hosting connection has no such item.
+func PlanServes(p Plan, installation int64) bool {
+	prefix := keyDetailPrefix(installation) + ";"
+	for _, s := range p.Steps {
+		if (s.ID == idHostKey || strings.HasPrefix(s.ID, idHostKey+":")) && s.Action == "register host" && strings.HasPrefix(s.Detail, prefix) {
+			return true
+		}
+	}
+	return false
 }

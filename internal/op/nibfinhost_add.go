@@ -54,6 +54,8 @@ type hostAdd struct {
 	// needAuth is true while the installations are unknown for want of an
 	// authorization, which Apply asks for.
 	needAuth bool
+	// relay is the MCP command relay Plan decided on (Linux hosts only).
+	relay relayPlan
 }
 
 // Item ids of station add, station remove and upgrade on nibfin-host.
@@ -281,6 +283,12 @@ func (a *hostAdd) planRunning(ctx context.Context) ([]Step, []string, error) {
 		// installations.
 		unit.NoChange = false
 	}
+	relay, err := n.planRelay(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	a.relay = relay
+	notes = append(notes, relay.notes...)
 	svc := a.serviceStep(in)
 	if !a.needAuth && !next.Connected() {
 		unit.Detail = "rootless Podman quadlet; not started at boot until the station has a connection"
@@ -288,7 +296,7 @@ func (a *hostAdd) planRunning(ctx context.Context) ([]Step, []string, error) {
 	// Nothing to apply: an aligned station that already has the provider is
 	// not restarted, unless its running nibfin-host does not run what the
 	// settings say, as after a run that stopped before its restart.
-	if same && in.Running() && unit.NoChange && len(Changes(regs)) == 0 && (verify == nil || verify[0].NoChange) {
+	if same && in.Running() && unit.NoChange && !relay.runnerChanged && len(Changes(regs)) == 0 && (verify == nil || verify[0].NoChange) {
 		st, live := n.status(ctx)
 		svc.NoChange = !live || runsSettings(st, next)
 	}
@@ -296,6 +304,7 @@ func (a *hostAdd) planRunning(ctx context.Context) ([]Step, []string, error) {
 		steps = append(steps, item)
 	}
 	steps = append(append(append(steps, set), verify...), unit)
+	steps = append(steps, relay.steps()...)
 	// Without a connection of its own the station is started by the code's
 	// connection, which follows.
 	if !a.ensure || a.needAuth || next.Connected() {
@@ -616,7 +625,7 @@ func (a *hostAdd) planRegistrations(ctx context.Context) ([]Step, []string, erro
 		// A replaced connection's key was for another Worker.
 		var key Step
 		if a.migrate {
-			key = Step{ID: stepID, Action: "register host", Target: a.name, Detail: fmt.Sprintf("in installation %d with the Nibfin Worker %s; the key is kept in %s/%s (mode 0600) only", id, Nibfin.WorkerURL(), n.dir(), p.keyFile()), Current: "absent", Next: "registered"}
+			key = Step{ID: stepID, Action: "register host", Target: a.name, Detail: keyDetail(id, n.dir(), p.keyFile()), Current: "absent", Next: "registered"}
 		} else if key, err = n.keyStep(ctx, stepID, p, a.name); err != nil {
 			return nil, nil, err
 		}
@@ -822,6 +831,7 @@ func (a *hostAdd) Apply(ctx context.Context, plan Plan) error {
 			_, err := n.script(ctx, CodeStationInstallFailed, "install "+n.unitPath(), nfUnitScript, strings.NewReader(a.unit), "")
 			return err
 		}},
+		{idRelay, func() error { return a.relay.apply(ctx, n) }},
 		{idService, func() error { return n.systemctl(ctx, CodeStationInstallFailed, byID[idService].Action) }},
 	} {
 		if err := do(x.id, x.fn); err != nil {
@@ -954,6 +964,12 @@ func (a *hostAdd) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 	}
 	unitOK := in.HasUnit && in.Unit == a.unit
 	checks.Set(Step{ID: idUnit, Action: "install unit", Target: n.unitPath()}, unitOK, map[bool]string{true: "current", false: "absent or different"}[unitOK], "the quadlet unit is absent or different")
+	relayOK := true
+	if _, planned := findID(plan.Steps, idRelay); planned {
+		if relayOK, err = a.relay.readBack(ctx, n, &checks); err != nil {
+			return fail(err)
+		}
+	}
 	connected := a.next.Connected()
 	svcStep := Step{ID: idService, Action: "restart", Target: n.service()}
 	if s, ok := findID(plan.Steps, idService); ok {
@@ -1011,7 +1027,7 @@ func (a *hostAdd) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 	switch {
 	case !in2:
 		return r, Errorf(CodeNotLoggedIn, "%s is not logged in after station add", a.prov.name)
-	case !svcOK || !unitOK || !keyOK || !jobsOK || !instanceOK:
+	case !svcOK || !unitOK || !relayOK || !keyOK || !jobsOK || !instanceOK:
 		return r, Errorf(CodeStationMissing, "nibfin-host is not running with %s and %d concurrent jobs registered with %s after station add", a.prov.name, a.count, Nibfin.WorkerURL())
 	case !sliceOK:
 		return r, Errorf(CodeStationMissing, "%s is not in place after station add", sliceName)
