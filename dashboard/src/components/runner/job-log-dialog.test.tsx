@@ -1,20 +1,31 @@
+import { act, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
-import { jobLogPath, LogError } from './job-log-dialog'
+import { DataSourceContext } from '@/lib/data-source'
+import { fakeSource, mount } from '@/lib/testing'
+
+import { JobLogDialog, LogError } from './job-log-dialog'
+
+// The dialog parts render inline; the stand-in records how to open it.
+const dialog = vi.hoisted(() => ({ open: (_: boolean) => {} }))
+vi.mock('@/components/ui/dialog', () => {
+  const part = ({ children }: { children?: ReactNode }) => <div>{children}</div>
+  return {
+    Dialog: ({ children, onOpenChange }: { children?: ReactNode; onOpenChange: (open: boolean) => void }) => {
+      dialog.open = onOpenChange
+      return <div>{children}</div>
+    },
+    DialogContent: part,
+    DialogDescription: part,
+    DialogHeader: part,
+    DialogTitle: part,
+    DialogTrigger: part,
+  }
+})
 
 const id = '0b8e6c1e-4c1a-4f6e-9a39-2f1b6f0c9d11'
 const text = (html: string) => html.replaceAll('<!-- -->', '').replace(/<[^>]+>/g, '')
-
-describe('jobLogPath', () => {
-  it('reads the Runner view job through the job route', () => {
-    expect(jobLogPath(id)).toBe(`/api/job-log?id=${id}`)
-  })
-
-  it('reads an Issue run record through the Issue route with the repo, number and id encoded', () => {
-    expect(jobLogPath(id, { repo: 'github.com/o/r', number: 7 })).toBe(`/api/issue-run-log?repo=github.com%2Fo%2Fr&number=7&id=${id}`)
-  })
-})
 
 describe('LogError', () => {
   const error = { code: 'podman_failed', message: 'no container' }
@@ -32,5 +43,23 @@ describe('LogError', () => {
       expect(text(html)).toContain('The log stays on the host that ran the job')
       expect(text(html)).toContain(`nibfin host log ${id}`)
     }
+  })
+})
+
+describe('JobLogDialog', () => {
+  it('reads the log from the data source once it opens, not again on a re-render', async () => {
+    const jobLog = vi.fn(async () => ({ ok: true as const, value: 'the log text' }))
+    const source = fakeSource({ jobLog })
+    const m = await mount(
+      <DataSourceContext value={source}>
+        <JobLogDialog id={id} title="t" issue={{ repo: 'github.com/o/r', number: 7 }} />
+      </DataSourceContext>,
+    )
+    expect(jobLog).not.toHaveBeenCalled()
+    await act(async () => dialog.open(true))
+    await act(async () => dialog.open(true))
+    expect(jobLog).toHaveBeenCalledExactlyOnceWith(id, { repo: 'github.com/o/r', number: 7 })
+    expect(m.text()).toContain('the log text')
+    await m.unmount()
   })
 })

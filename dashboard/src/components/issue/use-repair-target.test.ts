@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 
 import type { Arg, Command, Flag } from '@/lib/operation'
 import type { Repair, RepairOption } from '@/lib/status'
+import type { CommandsState } from '@/lib/use-commands'
 
-import { resolveRepairTarget, type Load } from './use-repair-target'
+import { resolveRepairTarget } from './use-repair-target'
 
 function option(number: number, recommended = false): RepairOption {
   return { number, title: `Option ${number}`, consequence: 'c', issueChange: '', recommended }
@@ -25,7 +26,7 @@ function command(over: Partial<Command> = {}): Command {
   return { path: 'nibfin resume', api: 'resume', short: '', long: '', args: [arg('issues')], flags: [flag('option'), flag('reply', 'string')], ...over }
 }
 
-const loaded = (...commands: Command[]): Load => ({ state: 'loaded', commands })
+const loaded = (...commands: Command[]): CommandsState => ({ state: 'loaded', commands })
 
 describe('resolveRepairTarget', () => {
   it.each([

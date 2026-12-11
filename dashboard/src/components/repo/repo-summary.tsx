@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { CircleAlert, CircleCheck, CircleHelp, CircleMinus, ExternalLink, Rocket, TriangleAlert, type LucideIcon } from 'lucide-react'
 
 import { tones, type Tone } from '@/components/issue/tones'
@@ -8,36 +8,14 @@ import { SectionLoading } from '@/components/shell/section-loading'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
-import { commandByApi, loadCommands } from '@/lib/commands'
+import { commandByApi } from '@/lib/commands'
 import { useLoading } from '@/lib/loading-context'
-import type { Command } from '@/lib/operation'
 import { loadingLabels, type Loading } from '@/lib/partial'
 import { imageLight, runsLight, workerLight, type Light } from '@/lib/nibfin'
 import { useReadOnly, type RepoViewData } from '@/lib/repo-source'
-import type { Outcome } from '@/lib/session'
 import { ownerRepo, repoHost } from '@/lib/status'
+import { useCommands } from '@/lib/use-commands'
 import { cn, formatTime } from '@/lib/utils'
-
-// The command schema is loaded once per page; a failed load is tried again
-// the next time a repository opens.
-let commandsLoad: Promise<Outcome<Command[]>> | null = null
-
-function useCommands(): Outcome<Command[]> | undefined {
-  const [loaded, setLoaded] = useState<Outcome<Command[]>>()
-  useEffect(() => {
-    let live = true
-    commandsLoad ??= loadCommands()
-    const p = commandsLoad
-    void p.then((r) => {
-      if (!r.ok && commandsLoad === p) commandsLoad = null
-      if (live) setLoaded(r)
-    })
-    return () => {
-      live = false
-    }
-  }, [])
-  return loaded
-}
 
 const linkClass = 'rounded-sm text-link underline-offset-4 hover:underline'
 
@@ -216,14 +194,14 @@ function RegistrationLine({ data, loading }: { data: RepoViewData; loading: Load
 function InitAction({ repo, onFinished }: { repo: string; onFinished: () => void }) {
   const commands = useCommands()
   const [open, setOpen] = useState(false)
-  const init = commands?.ok ? commandByApi(commands.value, 'init') : undefined
-  const reason = !commands
+  const init = commands.state === 'loaded' ? commandByApi(commands.commands, 'init') : undefined
+  const reason = commands.state === 'loading'
     ? undefined
-    : !commands.ok
-        ? `Commands could not be loaded: ${commands.error.code}: ${commands.error.message}`
-        : !init
-            ? 'The server offers no init command.'
-            : undefined
+    : commands.state === 'failed'
+      ? `Commands could not be loaded: ${commands.error.code}: ${commands.error.message}`
+      : !init
+          ? 'The server offers no init command.'
+          : undefined
   return (
     <div className="flex min-w-0 flex-col gap-2 sm:items-end" data-slot="repo-actions">
       <Button size="sm" disabled={!init} data-action="init" onClick={() => setOpen(true)}>

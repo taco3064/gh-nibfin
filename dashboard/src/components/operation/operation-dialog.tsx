@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { useDataSource } from '@/lib/data-source'
 import {
   afterPlan,
   applyAtOnce,
@@ -36,14 +37,12 @@ import {
   type Values,
 } from '@/lib/operation'
 import { endsAt, loginReducer, running, timeoutReason, waiting, type LoginStep } from '@/lib/login'
-import { applyStream, deletePlan, planStream, type ApiError } from '@/lib/session'
+import type { ApiError } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
 import { LoginPanel } from './login-panel'
 import { OperationFields, type FieldInputs } from './operation-fields'
 import { BlockedMessage, Notes, OperationItems } from './operation-items'
-
-type Fetch = typeof fetch
 
 export interface OperationDialogProps {
   command: Command
@@ -71,7 +70,6 @@ export interface OperationDialogProps {
   // labels names the inputs' send button and the preview's apply button
   // for the input values; a label left out keeps its default.
   labels?: (values: Values) => ActionLabels
-  fetcher?: Fetch
 }
 
 export interface ActionLabels {
@@ -82,7 +80,7 @@ export interface ActionLabels {
 // OperationDialog runs one changing command: inputs from its schema, the
 // plan's preview, confirm or cancel, the apply's progress and the read-back.
 // While a login waits for the person, closing it ends the login.
-export function OperationDialog({ command, open, onOpenChange, onFinished, initial, fetcher, ...look }: OperationDialogProps) {
+export function OperationDialog({ command, open, onOpenChange, onFinished, initial, ...look }: OperationDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {open && (
@@ -91,7 +89,6 @@ export function OperationDialog({ command, open, onOpenChange, onFinished, initi
           initial={initial}
           onClose={() => onOpenChange(false)}
           onFinished={onFinished}
-          fetcher={fetcher}
           {...look}
         />
       )}
@@ -167,7 +164,6 @@ function OperationContent({
   initial,
   onClose,
   onFinished,
-  fetcher,
   title,
   intro,
   inputs,
@@ -178,13 +174,13 @@ function OperationContent({
   initial?: Values
   onClose: () => void
   onFinished?: () => void
-  fetcher?: Fetch
   title?: string
   intro?: ReactNode
   inputs?: FieldInputs
   confirm?: boolean | ((values: Values) => boolean)
   labels?: (values: Values) => ActionLabels
 }) {
+  const source = useDataSource()
   const fields = useMemo(() => fieldsOf(command), [command])
   const [values, setValues] = useState(() => initialValues(fields, initial))
   const confirm = typeof confirmOf === 'function' ? confirmOf(values) : confirmOf
@@ -202,10 +198,10 @@ function OperationContent({
   const finished = useRef(onFinished)
   const body = useRef<HTMLDivElement>(null)
 
-  const fetchRef = useRef(fetcher)
+  const sourceRef = useRef(source)
   useEffect(() => {
     finished.current = onFinished
-    fetchRef.current = fetcher
+    sourceRef.current = source
   })
 
   useEffect(() => {
@@ -214,7 +210,7 @@ function OperationContent({
       // login wait, ends the request.
       controller.current?.abort()
       controller.current = null
-      if (stored.current) void deletePlan(stored.current, fetchRef.current)
+      if (stored.current) void sourceRef.current.dropPlan(stored.current)
       stored.current = null
       if (applied.current) finished.current?.()
       applied.current = false
@@ -250,7 +246,7 @@ function OperationContent({
     dispatch({ type: 'plan', at })
     const ac = new AbortController()
     controller.current = ac
-    const p = await planStream<PlanBody>(
+    const p = await source.plan<PlanBody>(
       command.api ?? '',
       r.body,
       (line) => {
@@ -258,13 +254,12 @@ function OperationContent({
         if (line.event === 'checking' && typeof line.check === 'string') dispatch({ type: 'checking', check: line.check })
         else if (line.event === 'checked' && Array.isArray(line.steps)) dispatch({ type: 'checked', steps: line.steps as Step[] })
       },
-      fetcher,
       ac.signal,
     )
     if (controller.current === ac) controller.current = null
     // Cancel, Escape, close and unmount abort the plan: nothing is stored.
     const next = afterPlan(p, ac.signal.aborted)
-    if (next.drop) void deletePlan(next.drop, fetchRef.current)
+    if (next.drop) void sourceRef.current.dropPlan(next.drop)
     if (next.store) stored.current = next.store
     if (next.action) dispatch(next.action)
     // Without the preview stop, a stored plan that asks no confirmation is
@@ -281,14 +276,13 @@ function OperationContent({
     dispatch({ type: 'apply' })
     const ac = new AbortController()
     controller.current = ac
-    const o = await applyStream<OpResult>(
+    const o = await source.apply<OpResult>(
       id,
       true,
       (line) => {
         if (line.event === 'progress' && line.progress) dispatch({ type: 'progress', event: line.progress as ProgressEvent })
         else if (line.event === 'login_step' && line.step) loginDispatch({ type: 'step', step: line.step as LoginStep, at: Date.now() })
       },
-      fetcher,
       ac.signal,
     )
     if (controller.current === ac) controller.current = null
@@ -332,7 +326,7 @@ function OperationContent({
     // Cancel while planning stops the planning on the server.
     controller.current?.abort()
     controller.current = null
-    if (stored.current) void deletePlan(stored.current, fetcher)
+    if (stored.current) void source.dropPlan(stored.current)
     stored.current = null
     onClose()
   }
@@ -363,7 +357,6 @@ function OperationContent({
             key={s.provider}
             state={s}
             planId={state.planId}
-            fetcher={fetcher}
             onCodeSent={(p) => loginDispatch({ type: 'codeSent', provider: p })}
           />
         ))}

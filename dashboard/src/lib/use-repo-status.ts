@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { useDataSource } from '@/lib/data-source'
 import { applyChanges, type Change } from '@/lib/issue'
 import { complete, dropPartial, fillRepoView, takePartial, type Shown } from '@/lib/partial'
 import { Sequence } from '@/lib/repo'
 import type { RepoSource } from '@/lib/repo-source'
-import { readStatus, type ApiError } from '@/lib/session'
+import type { ApiError } from '@/lib/session'
 import type { RepoView } from '@/lib/status'
 
 // RepoStatus is the Dashboard's source of the repository view. data is the
@@ -16,11 +17,12 @@ export interface RepoStatus extends RepoSource {
 }
 
 // useRepoStatus reads the repository view of status for the chosen
-// repository through the status read route, once on open() and again on
+// repository through the data source, once on open() and again on
 // refresh(), showing each section as it arrives until the first read is
 // complete. An answer for a repository that is no longer the chosen one is
 // dropped and its request cancelled. Nothing is stored.
 export function useRepoStatus(): RepoStatus {
+  const source = useDataSource()
   const [repo, setRepo] = useState<string>()
   const [shown, setShown] = useState<Shown<RepoView>>({ loading: complete })
   const [readAt, setReadAt] = useState<number>()
@@ -41,7 +43,7 @@ export function useRepoStatus(): RepoStatus {
       if (!seq.current.current(n)) return
       setShown((s) => takePartial(s, fillRepoView(result, target), loading))
     }
-    void readStatus<RepoView>(target, onPartial, fetch, ctl.signal).then((r) => {
+    void source.readStatus<RepoView>(target, onPartial, ctl.signal).then((r) => {
       if (!seq.current.current(n)) return
       request.current = null
       setReading(false)
@@ -57,7 +59,7 @@ export function useRepoStatus(): RepoStatus {
         setReadError(undefined)
       }
     })
-  }, [])
+  }, [source])
 
   const open = useCallback(
     (target: string) => {
