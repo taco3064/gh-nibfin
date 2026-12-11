@@ -2,8 +2,10 @@ package op
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"strconv"
+	"strings"
 
 	"github.com/taco3064/gh-nibfin/internal/host"
 	"github.com/taco3064/gh-nibfin/internal/runners"
@@ -28,9 +30,13 @@ type StationAddParams struct {
 	// VerificationJobs sets how many verification jobs the host's
 	// nibfin-host runs at once, apart from the providers' jobs; nil keeps the
 	// current count.
-	VerificationJobs *int       `json:"verificationJobs,omitempty"`
-	Terminal         *Terminal  `json:"-"`
-	Interact         Interactor `json:"-"`
+	VerificationJobs *int `json:"verificationJobs,omitempty"`
+	// NoPrompt makes station add never start the Nibfin App authorization or a
+	// provider login: when either is needed it stops before any write with
+	// auth_unavailable or login_needed and the command to run in a terminal.
+	NoPrompt bool       `json:"-"`
+	Terminal *Terminal  `json:"-"`
+	Interact Interactor `json:"-"`
 }
 
 const (
@@ -262,4 +268,80 @@ func findStep(steps []Step, action string) (Step, bool) {
 		}
 	}
 	return Step{}, false
+}
+
+// promptStop returns the error that ends a station add run with --no-prompt
+// when the plan needs the Nibfin App authorization or a provider login, which
+// only a person can complete in their own terminal; it returns nil otherwise.
+// The authorization is reported first, as the one command guides both. The
+// error carries the command and the plan; nothing has been written for it.
+func (a *runnerAdd) promptStop(plan Plan) error {
+	if !a.p.NoPrompt {
+		return nil
+	}
+	var auth bool
+	var logins []string
+	for _, s := range plan.Changes() {
+		switch {
+		case s.ID == idAuth:
+			auth = true
+		case strings.HasPrefix(s.ID, "login:"):
+			logins = append(logins, strings.TrimPrefix(s.ID, "login:"))
+		}
+	}
+	if !auth && len(logins) == 0 {
+		return nil
+	}
+	command := StationAddCommand(a.p)
+	var err *Error
+	switch {
+	case auth && len(logins) > 0:
+		err = &Error{Code: CodeAuthUnavailable, Err: fmt.Errorf("authorization needed: authorize the Nibfin App and log in to %s in your own terminal: run %s", strings.Join(logins, ", "), command)}
+	case auth:
+		err = &Error{Code: CodeAuthUnavailable, Err: fmt.Errorf("authorization needed: authorize the Nibfin App in your own terminal: run %s", command)}
+	default:
+		err = &Error{Code: CodeLoginNeeded, Err: fmt.Errorf("%s is not logged in: log in in your own terminal: run %s", strings.Join(logins, ", "), command)}
+	}
+	err.Command, err.Plan = command, &plan
+	return err
+}
+
+// StationAddCommand is the station add command line that reproduces p in a
+// person's own terminal: the provider and the options given, without --yes,
+// --json or --no-prompt, so it previews, asks and guides the authorization
+// and the login.
+func StationAddCommand(p StationAddParams) string {
+	parts := []string{"gh", "nibfin", "station", "add", shellWord(p.Provider)}
+	if p.Jobs != "" {
+		parts = append(parts, "--jobs", shellWord(p.Jobs))
+	}
+	if p.Memory != "" {
+		parts = append(parts, "--memory", shellWord(p.Memory))
+	}
+	if p.Dedicated {
+		parts = append(parts, "--dedicated")
+	}
+	if p.VerificationJobs != nil {
+		parts = append(parts, "--verification-jobs", strconv.Itoa(*p.VerificationJobs))
+	}
+	if p.Code != "" {
+		parts = append(parts, "--code", shellWord(p.Code))
+	}
+	return strings.Join(parts, " ")
+}
+
+// shellWord single-quotes s unless it only has characters a shell leaves
+// alone.
+func shellWord(s string) string {
+	safe := s != ""
+	for _, r := range s {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("-_.,:/=@%+", r)) {
+			safe = false
+			break
+		}
+	}
+	if safe {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

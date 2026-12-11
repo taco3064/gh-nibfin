@@ -173,7 +173,7 @@
     "path": "station add",
     "api": "station-add",
     "short": "Add a provider to your station and set its concurrent jobs and resource budget",
-    "long": "Add a provider to your station on this host (the Linux host, or the podman machine VM) and\nset the station's concurrent jobs and the machine's resource budget:\n\n  station add <claude|codex> [--jobs N|auto] [--memory SIZE|auto | --dedicated]\n                             [--verification-jobs N] [--code CODE]\n\nThe station is the nibfin-host of your gh user, which belongs to you and not to a\nrepository. A provider is added after the ones the station already has. station add\nregisters the station with the shared Nibfin Worker, with the Nibfin App's authorization (it\nshows a device code when it has no usable token), in every installation where you have\nregistered a repository with gh nibfin init. With none yet, nibfin-host is installed but not\nstarted; it connects when gh nibfin init runs in a repository.\n\nA station has one number of concurrent jobs that its providers share. By default it is\nautomatic: the budget's memory divided by 2 GiB, less the verification jobs, from 1 to 64.\n--jobs N (1 to 64) fixes it and --jobs auto makes it automatic again.\n\nOn Linux the budget is the systemd user slice nibfin.slice\n(~/.config/systemd/user/nibfin.slice): a memory limit of the total memory less 4 GiB or 25%\nof it, whichever is larger, no swap, and a CPU weight below your programs. --memory SIZE (at\nleast 2G, such as 12G) sets the limit, --memory auto returns to the default, and\n--dedicated, for a host that only runs Nibfin, sets no memory limit. Every station of your\nsystem user (other GitHub accounts and test profiles) shares the slice. Each computes its\nautomatic number from the whole budget, so split the budget with --jobs. When a run changes\nthe budget, the other stations' automatic numbers change too and their nibfin-host restarts.\nWhen the memory and cpu cgroup controllers are not delegated to your user, no slice is\nwritten, only the memory check before each agent run protects the host, and --memory and\n--dedicated have no effect until the controllers are delegated. On Windows and macOS the\nbudget is the podman machine's memory: station add only prints the recommended size when it\ndoes not fit, which --memory and --dedicated change.\n\nOptions you do not give keep their last value; the first run uses the defaults.\n\nThe first run installs nibfin-host from the latest attested image as a rootless Podman\nquadlet, the systemd user service nibfin-host-<user id>.service (unit\n~/.config/containers/systemd/nibfin-host-<user id>.container; settings and host key in\n~/.local/share/nibfin/host/<user id>, under XDG_CONFIG_HOME and XDG_DATA_HOME when set),\nenables podman.socket and linger so it runs after logout and reboot, and registers the\nstation with the Nibfin Worker. A host key goes only into host-key, or into\nhost-keys/<connection id> for a further installation (mode 0600). A station registered with\na Worker from before the shared one is registered again, with the latest image.\nEach GitHub user on the host has their own station; they never replace each other.\nA Podman without Quadlet stops station add before any write: install or upgrade Podman.\nSettings you added, such as a provider's model, are kept.\n--verification-jobs sets how many verification jobs the station runs at once, apart from\nthe concurrent jobs (0 to 64): without it the current count is kept, and a new station\nhas 1.\n\nA provider's model in nibfin-host's settings.json applies to every kind of work of that\nprovider's jobs on this host, ahead of the repository's models entry in .nibfin/settings.json;\nrestart nibfin-host after changing it.\n\nWith --code the station also serves an installation as a hosting operator: the code, shown\nas <installation id>.<code> by gh nibfin station code, comes from that installation's admin\nand works once, within one hour. station add first makes sure the provider is on the\nstation, installing the station when there is none, with the same options as without\n--code. Then it registers the station under its name with the code, keeps the key only in\nhost-keys/hosting-<installation id> (mode 0600), adds one hosting connection to\nsettings.json and restarts nibfin-host. That connection runs verification jobs only; your\nown connections and settings are kept. It refuses an installation the station already serves\nas yours. When a run lost the key (the code is then spent), the admin revokes the station\n(gh nibfin station revoke) and gives a new code.",
+    "long": "Add a provider to your station on this host (the Linux host, or the podman machine VM) and\nset the station's concurrent jobs and the machine's resource budget:\n\n  station add <claude|codex> [--jobs N|auto] [--memory SIZE|auto | --dedicated]\n                             [--verification-jobs N] [--code CODE] [--no-prompt] [--json]\n\nThe station is the nibfin-host of your gh user, which belongs to you and not to a\nrepository. A provider is added after the ones the station already has. station add\nregisters the station with the shared Nibfin Worker, with the Nibfin App's authorization (it\nshows a device code when it has no usable token), in every installation where you have\nregistered a repository with gh nibfin init. With none yet, nibfin-host is installed but not\nstarted; it connects when gh nibfin init runs in a repository.\n\nA station has one number of concurrent jobs that its providers share. By default it is\nautomatic: the budget's memory divided by 2 GiB, less the verification jobs, from 1 to 64.\n--jobs N (1 to 64) fixes it and --jobs auto makes it automatic again.\n\nOn Linux the budget is the systemd user slice nibfin.slice\n(~/.config/systemd/user/nibfin.slice): a memory limit of the total memory less 4 GiB or 25%\nof it, whichever is larger, no swap, and a CPU weight below your programs. --memory SIZE (at\nleast 2G, such as 12G) sets the limit, --memory auto returns to the default, and\n--dedicated, for a host that only runs Nibfin, sets no memory limit. Every station of your\nsystem user (other GitHub accounts and test profiles) shares the slice. Each computes its\nautomatic number from the whole budget, so split the budget with --jobs. When a run changes\nthe budget, the other stations' automatic numbers change too and their nibfin-host restarts.\nWhen the memory and cpu cgroup controllers are not delegated to your user, no slice is\nwritten, only the memory check before each agent run protects the host, and --memory and\n--dedicated have no effect until the controllers are delegated. On Windows and macOS the\nbudget is the podman machine's memory: station add only prints the recommended size when it\ndoes not fit, which --memory and --dedicated change.\n\nOptions you do not give keep their last value; the first run uses the defaults.\n\nThe first run installs nibfin-host from the latest attested image as a rootless Podman\nquadlet, the systemd user service nibfin-host-<user id>.service (unit\n~/.config/containers/systemd/nibfin-host-<user id>.container; settings and host key in\n~/.local/share/nibfin/host/<user id>, under XDG_CONFIG_HOME and XDG_DATA_HOME when set),\nenables podman.socket and linger so it runs after logout and reboot, and registers the\nstation with the Nibfin Worker. A host key goes only into host-key, or into\nhost-keys/<connection id> for a further installation (mode 0600). A station registered with\na Worker from before the shared one is registered again, with the latest image.\nEach GitHub user on the host has their own station; they never replace each other.\nA Podman without Quadlet stops station add before any write: install or upgrade Podman.\nSettings you added, such as a provider's model, are kept.\n--verification-jobs sets how many verification jobs the station runs at once, apart from\nthe concurrent jobs (0 to 64): without it the current count is kept, and a new station\nhas 1.\n\nA provider's model in nibfin-host's settings.json applies to every kind of work of that\nprovider's jobs on this host, ahead of the repository's models entry in .nibfin/settings.json;\nrestart nibfin-host after changing it.\n\nWithout a terminal station add still reads a pasted code from stdin for an authorization or a\nlogin, and shows what to open and enter on stderr. --no-prompt, for a caller that must not\nprompt, never starts either: when the Nibfin App authorization is needed it stops before any\nwrite with auth_unavailable, and when only a provider login is needed with login_needed,\nnaming in command the station add line to run in your own terminal (on a stopped podman\nmachine it stops after starting it). --json prints one JSON object on stdout: {plan, result}\non success, {code, message, plan, command} on failure (plan once planned, command when you\nhave to run something yourself).\n\nWith --code the station also serves an installation as a hosting operator: the code, shown\nas <installation id>.<code> by gh nibfin station code, comes from that installation's admin\nand works once, within one hour. station add first makes sure the provider is on the\nstation, installing the station when there is none, with the same options as without\n--code. Then it registers the station under its name with the code, keeps the key only in\nhost-keys/hosting-<installation id> (mode 0600), adds one hosting connection to\nsettings.json and restarts nibfin-host. That connection runs verification jobs only; your\nown connections and settings are kept. It refuses an installation the station already serves\nas yours. When a run lost the key (the code is then spent), the admin revokes the station\n(gh nibfin station revoke) and gives a new code.",
     "flags": [
       {
         "name": "code",
@@ -203,6 +203,14 @@
         "param": "jobs"
       },
       {
+        "name": "json",
+        "shorthand": "",
+        "type": "bool",
+        "default": "false",
+        "usage": "print the result as JSON",
+        "required": false
+      },
+      {
         "name": "memory",
         "shorthand": "",
         "type": "string",
@@ -210,6 +218,14 @@
         "usage": "memory budget of this machine, SIZE (such as 12G) or auto; without the flag the current one is kept",
         "required": false,
         "param": "memory"
+      },
+      {
+        "name": "no-prompt",
+        "shorthand": "",
+        "type": "bool",
+        "default": "false",
+        "usage": "never start the Nibfin App authorization or a provider login: stop with auth_unavailable or login_needed and the command to run in your own terminal",
+        "required": false
       },
       {
         "name": "verification-jobs",
@@ -298,7 +314,7 @@
     "path": "station remove",
     "api": "station-remove",
     "short": "Remove a provider from your station",
-    "long": "Remove a provider from your station on this host (the Linux host, or the podman machine\nVM).\n\nstation remove takes the provider off your gh user's station and restarts nibfin-host at\nonce: running jobs keep running and finish, and no new job of the provider starts. The\nstation keeps its concurrent jobs for the other providers. With the last provider it waits\nuntil no job runs (it reads nibfin-host's status feed; no timer), stops nibfin-host, removes\nits unit, revokes the key of every connection with the Worker and deletes them. settings.json\nstays without providers, with its verification job count and your own connections, which a\nlater station add registers again; hosting connections are removed, as only a new code renews\nthem. --delete-login deletes the provider's login (the nibfin-home-<provider> volume) once no\njob of it remains. The resource budget slice nibfin.slice and the autostart entry go when no\nother nibfin-host on this host needs them; .wslconfig is kept.\n\nWithout a station of yours on this host it stops with no_stations; add one first with\ngh nibfin station add <provider>. On a stopped podman machine it stops with machine_stopped.",
+    "long": "Remove a provider from your station on this host (the Linux host, or the podman machine\nVM).\n\nstation remove takes the provider off your gh user's station and restarts nibfin-host at\nonce: running jobs keep running and finish, and no new job of the provider starts. The\nstation keeps its concurrent jobs for the other providers. With the last provider it waits\nuntil no job runs (it reads nibfin-host's status feed; no timer), stops nibfin-host, removes\nits unit, revokes the key of every connection with the Worker and deletes them. settings.json\nstays without providers, with its verification job count and your own connections, which a\nlater station add registers again; hosting connections are removed, as only a new code renews\nthem. --delete-login deletes the provider's login (the nibfin-home-<provider> volume) once no\njob of it remains. The resource budget slice nibfin.slice and the autostart entry go when no\nother nibfin-host on this host needs them; .wslconfig is kept.\n\nWithout a station of yours on this host it stops with no_stations; add one first with\ngh nibfin station add <provider>. On a stopped podman machine it stops with machine_stopped.\n\n--json prints one JSON object on stdout: {plan, result} on success, {code, message, plan} on\nfailure.",
     "flags": [
       {
         "name": "delete-login",
@@ -308,6 +324,14 @@
         "usage": "also delete the provider login once no job of it remains",
         "required": false,
         "param": "deleteLogin"
+      },
+      {
+        "name": "json",
+        "shorthand": "",
+        "type": "bool",
+        "default": "false",
+        "usage": "print the result as JSON",
+        "required": false
       },
       {
         "name": "yes",
@@ -394,8 +418,16 @@
     "path": "upgrade",
     "api": "upgrade",
     "short": "Upgrade Nibfin on this host",
-    "long": "Upgrade Nibfin. It takes no version: it moves to the latest attested image: the one this\nrelease pins, or GHCR's latest attested main image in a build from source.\n\nIt changes no repository; -R is ignored. It updates only this machine:\n\n- nibfin-host on this host gets the latest image and the current quadlet unit; its\n  providers, jobs, models, scripted jobs, verification jobs and limits are kept. It is\n  restarted only\n  once no job runs (upgrade waits on nibfin-host's status feed); running jobs keep their\n  image. A machine without a station has nothing to update. A station from before the shared\n  Worker is refused: run gh nibfin station add.\n- No Worker is deployed and no App is changed. For an installation that has yet to accept\n  new permissions of the App it prints the link where its admin accepts them.",
+    "long": "Upgrade Nibfin. It takes no version: it moves to the latest attested image: the one this\nrelease pins, or GHCR's latest attested main image in a build from source.\n\nIt changes no repository; -R is ignored. It updates only this machine:\n\n- nibfin-host on this host gets the latest image and the current quadlet unit; its\n  providers, jobs, models, scripted jobs, verification jobs and limits are kept. It is\n  restarted only\n  once no job runs (upgrade waits on nibfin-host's status feed); running jobs keep their\n  image. A machine without a station has nothing to update. A station from before the shared\n  Worker is refused: run gh nibfin station add.\n- No Worker is deployed and no App is changed. For an installation that has yet to accept\n  new permissions of the App it prints the link where its admin accepts them.\n\n--json prints one JSON object on stdout: {plan, result} on success, {code, message, plan} on\nfailure.",
     "flags": [
+      {
+        "name": "json",
+        "shorthand": "",
+        "type": "bool",
+        "default": "false",
+        "usage": "print the result as JSON",
+        "required": false
+      },
       {
         "name": "repo",
         "shorthand": "R",

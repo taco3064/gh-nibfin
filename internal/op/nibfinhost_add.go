@@ -140,7 +140,7 @@ func (a *hostAdd) Plan(ctx context.Context) (Plan, error) {
 			jobs = "kept"
 		}
 		later := Step{ID: idNibfin, Action: actAddJobs, Target: fmt.Sprintf("%s, jobs %s", a.prov.name, jobs),
-			Detail: "nibfin-host, its Worker registration, the resource budget and the login are checked after the start", Next: "running", AfterStart: true}
+			Detail: "nibfin-host, its Worker registration, the resource budget and the login are checked after the start; with --no-prompt it stops after the start when a login or the authorization is needed", Next: "running", AfterStart: true}
 		if v := a.p.VerificationJobs; v != nil {
 			later.Target += fmt.Sprintf(", verification jobs %d", *v)
 		}
@@ -153,7 +153,10 @@ func (a *hostAdd) Plan(ctx context.Context) (Plan, error) {
 	steps, notes, err := a.planRunning(ctx)
 	plan.Steps = append(plan.Steps, steps...)
 	plan.Notes = notes
-	return plan, err
+	if err != nil {
+		return plan, err
+	}
+	return plan, a.promptStop(plan)
 }
 
 // planRunning plans the items of a running host; it only reads.
@@ -650,6 +653,10 @@ func orUnknown(s string) string {
 // token asks for.
 const idAuth = "login:nibfin"
 
+// lingerCommand is the privileged command that enables linger when station
+// add cannot.
+const lingerCommand = "sudo loginctl enable-linger $USER"
+
 func (a *hostAdd) Apply(ctx context.Context, plan Plan) error {
 	if a.host == nil || (a.n == nil && !a.stopped) {
 		return Errorf(CodeInvalidArgument, "station add applies only a plan it made")
@@ -670,6 +677,11 @@ func (a *hostAdd) Apply(ctx context.Context, plan Plan) error {
 		}
 		running, _, err := a.planRunning(ctx)
 		if err != nil {
+			return err
+		}
+		full := plan
+		full.Steps = append(append([]Step{}, plan.Steps...), running...)
+		if err := a.promptStop(full); err != nil {
 			return err
 		}
 		steps = Changes(running)
@@ -696,7 +708,7 @@ func (a *hostAdd) Apply(ctx context.Context, plan Plan) error {
 	}{
 		{lingerStep("").ID, func() error {
 			if _, err := a.script(ctx, "enable linger", lingerScript, nil, ""); err != nil {
-				return Errorf(CodeStationInstallFailed, "%v; enable it with: sudo loginctl enable-linger $USER", err)
+				return ErrorWithCommand(CodeStationInstallFailed, lingerCommand, "%v; enable it with: %s", err, lingerCommand)
 			}
 			return nil
 		}},

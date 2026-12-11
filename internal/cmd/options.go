@@ -36,7 +36,7 @@ func addJSONFlag(c *cobra.Command, v *bool) {
 }
 
 // confirmer is the CLI Confirmer: --yes accepts, a terminal stdin is asked,
-// anything else fails without waiting.
+// anything else shows the plan on stderr and fails without waiting.
 type confirmer struct {
 	yes    bool
 	stdin  io.Reader
@@ -50,7 +50,9 @@ func (c confirmer) Confirm(p op.Plan) (bool, error) {
 	in, inOK := c.stdin.(*os.File)
 	errOut, errOK := c.stderr.(*os.File)
 	if !inOK || !errOK || !term.IsTerminal(in) {
-		return false, op.Errorf(op.CodeConfirmationRequired, "%s needs confirmation; rerun with --yes", p.Operation)
+		// A caller without a terminal sees what it is asked to confirm.
+		writePlan(c.stderr, p)
+		return false, op.WithPlan(op.Errorf(op.CodeConfirmationRequired, "%s needs confirmation; rerun with --yes", p.Operation), p)
 	}
 	writePlan(errOut, p)
 	return prompter.New(in, errOut, errOut).Confirm("Apply this plan?", false)
@@ -78,6 +80,34 @@ func loginIO(stdin io.Reader, stdout, stderr io.Writer) (*op.Terminal, op.Intera
 		return t, nil
 	}
 	return nil, &interactor{in: bufio.NewReader(stdin), out: stderr}
+}
+
+// plannedOp remembers whether the operation's plan was computed without an
+// error, so a failure before that carries no plan.
+type plannedOp struct {
+	op.Operation
+	ok bool
+}
+
+func (o *plannedOp) Plan(ctx context.Context) (op.Plan, error) {
+	p, err := o.Operation.Plan(ctx)
+	o.ok = err == nil
+	return p, err
+}
+
+// ReadBackAfterApplyError passes on the wrapped operation's answer, so a read
+// back after a failed apply still happens.
+func (o *plannedOp) ReadBackAfterApplyError() bool {
+	rb, ok := o.Operation.(op.ReadsBackAfterApplyError)
+	return ok && rb.ReadBackAfterApplyError()
+}
+
+// quietTerminal sends a login terminal's output to stderr when the command
+// prints JSON, so stdout holds only the one object.
+func quietTerminal(t *op.Terminal, asJSON bool) {
+	if t != nil && asJSON && t.Err != nil {
+		t.Out = t.Err
+	}
 }
 
 // interactor is the CLI side of a structured login: steps go to stderr and
