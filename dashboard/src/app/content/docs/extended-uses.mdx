@@ -168,8 +168,11 @@ Version 1 is deprecated. It is kept until the next Nibfin release and then remov
 
 ## Specification sync
 
-When a Notion page that specifies your product changes, Plus asks for the repository to
-follow it.
+When the page or the Proposal that specifies your product changes, Plus asks for the
+repository to follow it. The source is a Notion page, or a project's Proposal stored in
+the Worker (see [Nibfin MCP](../mcp/)).
+
+### From Notion
 
 <Steps>
 
@@ -189,6 +192,27 @@ rule ids.
 If you are no longer an admin of the repository, nothing is filed for your mapping. Only
 you can **Revoke** your connection, which also deletes the mappings that use it. Any admin
 of the repository can **Delete page mapping**.
+
+### From a Worker Proposal
+
+Every new version of a project's Proposal can ask the repository to follow it. Only an
+admin of the repository can set this up.
+
+<Steps>
+
+1. Install Nibfin Plus on the repository.
+2. On the settings page, sign in, and in the repository's **Spec sync / Worker
+   Proposal** section choose **Turn on**.
+
+</Steps>
+
+- Each new version opens a `request` titled **Spec updated**, or comments on the open
+  one, so there is only one. It is assigned to the admin who turned this on. It lists the
+  added, changed and deleted rule ids and the project, and points to the version diff of
+  [Nibfin MCP](../mcp/#notifications-to-your-repositories).
+- Turning it on again makes you the assignee.
+- If that admin is no longer an admin of the repository, nothing is filed.
+- **Turn off**, removing the repository or uninstalling Plus deletes the setting.
 
 ## Error self-repair
 

@@ -24,6 +24,7 @@ const pages = [
   { name: 'setup', path: 'setup/' },
   { name: 'organization', path: 'organization/' },
   { name: 'cli', path: 'cli/' },
+  { name: 'mcp', path: 'mcp/' },
   { name: 'live', path: 'live/' },
   { name: 'extended-uses', path: 'extended-uses/' },
   { name: 'measured-results', path: 'measured-results/' },
@@ -248,7 +249,7 @@ test('keyboard reaches the skip link first', async ({ page }) => {
   expect(errors).toEqual([])
 })
 
-const navLabels = ['Home', 'Quick start', 'How it works', 'Setup and management', 'Organization', 'CLI commands', 'Live', 'Extended uses', 'Measured results', 'Privacy policy', 'Support']
+const navLabels = ['Home', 'Quick start', 'How it works', 'Setup and management', 'Organization', 'CLI commands', 'Nibfin MCP', 'Live', 'Extended uses', 'Measured results', 'Privacy policy', 'Support']
 
 test('mobile menu', async ({ page }) => {
   for (const theme of themes) {
