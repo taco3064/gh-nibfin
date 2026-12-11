@@ -421,13 +421,13 @@ function WorkerCard({ worker: w, n, first, open, has }: { worker: WorkerReport; 
             <Stat label="Queued" value={q.queued} />
             <Stat label="Running" value={q.running} />
             <Stat label="Stations online" value={`${q.hostsOnline} of ${q.hostsTotal}`} />
-            <Stat label="Registered" value={regs.length} />
+            <Stat label="Registered" value={w.repos === null ? 'Not read' : regs.length} />
             {q.verification && <Stat label="Verification jobs busy" value={`${q.verification.busy} of ${q.verification.total}`} />}
           </dl>
         ) : stationless ? (
           !w.reposError && (
             <dl className="text-sm" data-slot="registrations">
-              <Stat label="Registered" value={regs.length} />
+              <Stat label="Registered" value={w.repos === null ? 'Not read' : regs.length} />
             </dl>
           )
         ) : (

@@ -11,7 +11,7 @@
     "lint": "eslint . && knip --production",
     "lint:fix": "eslint . --fix",
     "test": "vitest run",
-    "screenshots": "astro sync && tsc -b && vite build --mode screenshots && astro build && playwright test --project chromium --project site",
+    "screenshots": "astro sync && tsc -b && vite build --mode screenshots && vite build --mode mcp-app-screenshots && astro build && playwright test --project chromium --project site --project mcp-app",
     "sentry-sourcemaps": "sentry-cli sourcemaps inject dist-site && sentry-cli sourcemaps upload --release \"$GITHUB_SHA\" dist-site",
     "docs-screenshots": "astro sync && tsc -b && vite build --mode screenshots && astro build && playwright test --project docs"
   },

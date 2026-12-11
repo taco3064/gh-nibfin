@@ -509,7 +509,9 @@ function OperationContent({
             <Button variant="outline" onClick={cancel}>
               Cancel
             </Button>
-            <Button type="submit" form="operation-form" disabled={phase === 'planning'}>
+            {/* A button, not a submit: a sandboxed frame without allow-forms (an
+                MCP App) blocks form submission. Enter in a field still submits. */}
+            <Button type="button" onClick={() => void preview()} disabled={phase === 'planning'}>
               {phase === 'planning' && <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />}
               {phase === 'planning' ? 'Planning…' : (label.submit ?? (confirm ? 'Preview' : 'Submit'))}
             </Button>
