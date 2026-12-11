@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { commandByApi } from '@/lib/commands'
+import { useLocalData } from '@/lib/data-source'
 import { useLoading } from '@/lib/loading-context'
 import { loadingLabels, type Loading } from '@/lib/partial'
 import { imageLight, runsLight, workerLight, type Light } from '@/lib/nibfin'
@@ -121,11 +122,13 @@ function LightCard({ title, light, slot }: { title: string; light: Light; slot: 
 // Nibfin's latest job succeeded, this host's nibfin-host image, and the
 // Worker connection. A light still loading shows its own loading state.
 function Health({ data, loading }: { data: RepoViewData; loading: Loading }) {
+  // The image light is this machine's: a source without local data has none.
+  const local = useLocalData()
   const view = { nibfin: data.nibfin, host: data.host ?? { host: {}, memory: { totalKB: 0, availableKB: 0 }, providers: [] } }
   return (
     <>
       <RegistrationLine data={data} loading={loading} />
-      <div className="grid gap-3 text-sm sm:grid-cols-3" data-slot="health">
+      <div className={`grid gap-3 text-sm ${local ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`} data-slot="health">
         {loading.has('lastJob') ? (
           <HealthCard title="Nibfin runs" data-slot="nibfin-run">
             <SectionLoading label="Reading the last job…" data-loading="lastJob" />
@@ -133,7 +136,7 @@ function Health({ data, loading }: { data: RepoViewData; loading: Loading }) {
         ) : (
           <LightCard title="Nibfin runs" light={runsLight(data)} slot="nibfin-run" />
         )}
-        {loading.has('host') ? (
+        {!local ? null : loading.has('host') ? (
           <HealthCard title="Image" data-slot="image">
             <SectionLoading label="Reading the host…" data-loading="host" />
           </HealthCard>

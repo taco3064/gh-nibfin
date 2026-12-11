@@ -4,7 +4,10 @@ import { fileURLToPath } from 'node:url'
 
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
+import { viteSingleFile } from 'vite-plugin-singlefile'
 import { defineConfig, type Plugin } from 'vite'
+
+import { contractVersion } from './src/mcp-app/contract.ts'
 
 // The Go server embeds this folder. Its committed .gitignore keeps the folder
 // in Git without a build, so it must survive every build.
@@ -13,6 +16,11 @@ const outDir = fileURLToPath(new URL('../internal/dashboard/dist', import.meta.u
 // The screenshot harness builds here, never into outDir, so no product
 // binary embeds it. The Go server reads it only with -tags dashboardscreenshots.
 const screenshotsDir = fileURLToPath(new URL('./.screenshots-dist', import.meta.url))
+
+// The site build (astro build) empties and fills this folder; the MCP App
+// build writes its one file into it afterwards, to be published at
+// <site>/gh-nibfin/mcp-app/dashboard.html.
+const siteDir = fileURLToPath(new URL('./dist-site', import.meta.url))
 
 // The server replaces this placeholder with a fresh nonce per response; see
 // noncePlaceholder in internal/dashboard/assets.go.
@@ -31,7 +39,31 @@ function cleanDist(): Plugin {
   }
 }
 
+// contractTag writes the MCP App's contract version into the file's head, so
+// the Worker can read it without running the file (contract.ts).
+function contractTag(): Plugin {
+  return {
+    name: 'nibfin-mcp-app-contract',
+    transformIndexHtml: () => [
+      { tag: 'meta', attrs: { name: 'nibfin-mcp-app-contract', content: String(contractVersion) }, injectTo: 'head' },
+    ],
+  }
+}
+
 export default defineConfig(({ mode }) => {
+  // The MCP App: one self-contained HTML file for Claude, built apart from the
+  // Dashboard. It is never embedded by the Go binary.
+  if (mode === 'mcp-app') {
+    return {
+      plugins: [react(), tailwindcss(), viteSingleFile(), contractTag()],
+      resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+      build: {
+        outDir: siteDir,
+        emptyOutDir: false,
+        rollupOptions: { input: fileURLToPath(new URL('./mcp-app/dashboard.html', import.meta.url)) },
+      },
+    }
+  }
   const screenshots = mode === 'screenshots'
   return {
     plugins: [react(), tailwindcss(), ...(screenshots ? [] : [cleanDist()])],

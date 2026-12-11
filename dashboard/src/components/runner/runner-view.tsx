@@ -6,6 +6,7 @@ import { Note } from '@/components/shell/note'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { commandByApi } from '@/lib/commands'
+import { useLocalData } from '@/lib/data-source'
 import { providerTitle } from '@/lib/login'
 import type { Command, Values } from '@/lib/operation'
 import { providerPreset } from '@/lib/runner'
@@ -35,7 +36,8 @@ export function StationView({ data, onFinished }: { data: PersonView; onFinished
   const has = (api: string) => commands.state === 'loaded' && commandByApi(commands.commands, api) !== undefined
   // Without a station the guide leads; the host and the providers still
   // show below it. A host that could not be read is not without one.
-  const none = noStation(data)
+  // A source without local data has no machine, so no guide for it.
+  const none = useLocalData() && noStation(data)
 
   return (
     <>

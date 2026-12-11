@@ -1,0 +1,39 @@
+/* Nibfin theme for the MCP App: the Dashboard's tokens and bindings without
+   the fontsource files. An MCP App runs under a Content Security Policy that
+   allows no outside font, so the brand fonts cannot load; the host's font
+   (set by main.tsx from the host's --font-sans) or the system font is used. */
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import './tokens.css';
+@import './bindings.css';
+
+:root {
+  --nf-font-body: system-ui, sans-serif;
+  --nf-font-heading: system-ui, sans-serif;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--nf-font-heading);
+    overflow-wrap: anywhere;
+  }
+  :focus-visible {
+    outline: 3px solid var(--nf-focus);
+    outline-offset: 3px;
+  }
+}
+
+:root[data-theme='light'] .nf-brand-image {
+  filter: invert(1) hue-rotate(180deg);
+}

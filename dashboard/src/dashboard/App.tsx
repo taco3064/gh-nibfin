@@ -1,26 +1,14 @@
 import { useState } from 'react'
-import { FolderGit2, LoaderCircle, RefreshCw, Server, UserRound, type LucideIcon } from 'lucide-react'
-
 import wordmark from '@/assets/nibfin-logo.png?no-inline'
-import { PersonView } from '@/components/person/person-view'
-import { RepoView } from '@/components/repo/repo-view'
 import { ConnectionCard } from '@/components/shell/connection-card'
-import { FreshnessIndicator } from '@/components/shell/freshness-indicator'
-import { LiveBadge, LiveNotes, RefreshOnlyBadge } from '@/components/shell/live-status'
-import { Note } from '@/components/shell/note'
-import { StationView } from '@/components/runner/runner-view'
+import { LiveBadge, RefreshOnlyBadge } from '@/components/shell/live-status'
+import { ViewsBody } from '@/components/shell/views-body'
 import { ThemeControl } from '@/components/theme-control'
-import { Button } from '@/components/ui/button'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { LoadingContext } from '@/lib/loading-context'
-import type { Loading } from '@/lib/partial'
-import { pickerSource } from '@/lib/repo'
-import { landingView, viewLabels, views, type View } from '@/lib/shell'
-import type { PersonView as PersonData } from '@/lib/status'
-import { useRepoStatus, type RepoStatus } from '@/lib/use-repo-status'
-import { useStatus, type Status } from '@/lib/use-status'
-
-const viewIcons: Record<View, LucideIcon> = { person: UserRound, repo: FolderGit2, station: Server }
+import { ViewBar } from '@/components/shell/view-bar'
+import { Tabs } from '@/components/ui/tabs'
+import { landingView, type View } from '@/lib/shell'
+import { useRepoStatus } from '@/lib/use-repo-status'
+import { useStatus } from '@/lib/use-status'
 
 export function App() {
   const status = useStatus()
@@ -61,116 +49,18 @@ export function App() {
           </h1>
           <ThemeControl />
           {connected && (
-            <div className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-3">
-              <TabsList aria-label="Views" className="w-full sm:w-fit">
-                {views.map((v) => {
-                  const Icon = viewIcons[v]
-                  return (
-                    <TabsTrigger key={v} value={v} className="px-3">
-                      <Icon aria-hidden="true" />
-                      {viewLabels[v]}
-                    </TabsTrigger>
-                  )
-                })}
-              </TabsList>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                {active === status ? <LiveBadge live={status.live} /> : <RefreshOnlyBadge />}
-                <FreshnessIndicator readAt={active.readAt} />
-                <Button variant="outline" size="sm" onClick={active.refresh} disabled={active.reading} data-action="refresh">
-                  {active.reading ? (
-                    <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
-                  ) : (
-                    <RefreshCw aria-hidden="true" />
-                  )}
-                  {active.reading ? 'Refreshing…' : 'Refresh'}
-                </Button>
-              </div>
-            </div>
+            <ViewBar
+              badge={active === status ? <LiveBadge live={status.live} /> : <RefreshOnlyBadge />}
+              readAt={active.readAt}
+              reading={active.reading}
+              onRefresh={active.refresh}
+            />
           )}
         </div>
       </header>
       <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4 px-4 py-6 sm:px-6 sm:py-8">
-        {connected ? <Shell status={status} repoStatus={repoStatus} onShowStation={() => setPicked('station')} /> : <ConnectionCard connection={status.connection} />}
+        {connected ? <ViewsBody status={status} repoStatus={repoStatus} onShowStation={() => setPicked('station')} /> : <ConnectionCard connection={status.connection} />}
       </main>
     </Tabs>
-  )
-}
-
-function Shell({ status, repoStatus, onShowStation }: { status: Status; repoStatus: RepoStatus; onShowStation: () => void }) {
-  const { data, readError } = status
-  return (
-    <>
-      <LiveNotes
-        live={status.live}
-        hostFeed={status.hostFeed}
-        checkError={status.checkError}
-        liveReadError={status.liveReadError}
-        data={data}
-      />
-      {readError && (
-        <Note tone="danger" data-note="read-error">
-          {data ? 'Refresh failed' : 'Status could not be read'}: {readError.code}: {readError.message}
-        </Note>
-      )}
-      {views.map((v) => (
-        <TabsContent key={v} value={v} className="flex flex-col gap-4" data-content={v}>
-          {v === 'repo' ? (
-            <RepoView
-              status={repoStatus}
-              source={pickerSource(repoStatus.data, data, repoStatus.loading, status.loading)}
-              listReading={status.reading || repoStatus.reading}
-            />
-          ) : data ? (
-            <LoadingContext value={status.loading}>
-              <ViewContent
-                view={v}
-                data={data}
-                loading={status.loading}
-                onChanged={status.onChanged}
-                refresh={status.refresh}
-                onShowStation={onShowStation}
-              />
-            </LoadingContext>
-          ) : (
-            <NoData reading={status.reading} />
-          )}
-        </TabsContent>
-      ))}
-    </>
-  )
-}
-
-function ViewContent({
-  view,
-  data,
-  loading,
-  onChanged,
-  refresh,
-  onShowStation,
-}: {
-  view: Exclude<View, 'repo'>
-  data: PersonData
-  loading: Loading
-  onChanged: Status['onChanged']
-  refresh: Status['refresh']
-  onShowStation: () => void
-}) {
-  switch (view) {
-    case 'person':
-      return <PersonView data={data} onChanged={onChanged} onShowStation={onShowStation} />
-    case 'station':
-      // The Station view is the host's; it waits for the host read.
-      if (loading.has('host')) return <NoData reading label="Reading the host…" />
-      return <StationView data={data} onFinished={refresh} />
-  }
-}
-
-function NoData({ reading, label = 'Reading status…' }: { reading: boolean; label?: string }) {
-  if (!reading) return <p className="text-sm text-muted-foreground">No status data. Use Refresh to read it again.</p>
-  return (
-    <p role="status" data-state="reading" className="flex items-center gap-2 text-sm text-muted-foreground">
-      <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />
-      {label}
-    </p>
   )
 }
