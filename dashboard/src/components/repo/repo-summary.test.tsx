@@ -70,3 +70,7 @@ describe('RepoPicker', () => {
     expect(html).toContain('data-slot="manual-entry"')
   })
 })
+    // No form: a sandboxed frame without allow-forms blocks submission.
+    const entry = html.slice(html.indexOf('data-slot="manual-entry"'))
+    expect(entry).not.toContain('<form')
+    expect(entry).toMatch(/<button[^>]*type="button"[^>]*data-action="open-repo"/)

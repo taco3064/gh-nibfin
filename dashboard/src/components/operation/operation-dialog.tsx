@@ -510,7 +510,7 @@ function OperationContent({
               Cancel
             </Button>
             {/* A button, not a submit: a sandboxed frame without allow-forms (an
-                MCP App) blocks form submission. Enter in a field still submits. */}
+                MCP App) blocks form submission, so Enter in a field does nothing there. */}
             <Button type="button" onClick={() => void preview()} disabled={phase === 'planning'}>
               {phase === 'planning' && <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />}
               {phase === 'planning' ? 'Planning…' : (label.submit ?? (confirm ? 'Preview' : 'Submit'))}
