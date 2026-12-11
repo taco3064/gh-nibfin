@@ -18,9 +18,9 @@ import (
 //
 //   - a pull request before merging, with stale approvals dismissed on push and
 //     every conversation resolved (any approval count holds, so it adds none);
-//   - in traditional delivery mode only ("waitForCi": true in .nibfin.json on
-//     the default branch), the repository's CI jobs as required status checks,
-//     without up to date;
+//   - in traditional delivery mode only ("waitForCi": true in
+//     .nibfin/settings.json on the default branch), the repository's CI jobs
+//     as required status checks, without up to date;
 //   - no force pushes;
 //   - no deletion.
 //

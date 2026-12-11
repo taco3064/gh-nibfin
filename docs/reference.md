@@ -240,12 +240,14 @@ The repository settings are:
   default branch" on `~DEFAULT_BRANCH` with no bypass actors. It never
   restricts the allowed merge methods: the repository setting above decides
   them.
-  - Required status checks are added only when `.nibfin.json` on the default
-    branch sets `"waitForCi": true` (traditional delivery mode). In after-merge
+  - Required status checks are added only when `.nibfin/settings.json` on the
+    default branch sets `"waitForCi": true` (traditional delivery mode). In after-merge
     mode, the default, init adds none and keeps any the repository already
-    requires. A `.nibfin.json` that cannot be parsed, or a `waitForCi` that is
-    not a boolean, counts as after-merge mode and is reported in a note. The
-    next two points apply to traditional mode.
+    requires. A `.nibfin/settings.json` that cannot be parsed, or a `waitForCi`
+    that is not a boolean, counts as after-merge mode and is reported in a note.
+    The old root `.nibfin.json` is no longer read: a repository with only that
+    file counts as after-merge mode, and init reports it with a note to move it
+    to `.nibfin/settings.json`. The next two points apply to traditional mode.
   - The required checks are the job names, as GitHub reports them (matrix
     values expanded), of the latest pull request run of each active workflow
     that runs on every pull request into the default branch. A workflow with
@@ -360,7 +362,7 @@ other:
   `scripted` provider or `limits`, is kept), `host-key` and
   `host-keys/<connection id>` (mode 0600). A provider's `model` applies to that
   provider's jobs on this host and goes before the repository's `models` in
-  `.nibfin.json`; restart nibfin-host after changing it.
+  `.nibfin/settings.json`; restart nibfin-host after changing it.
 - `~/.config/containers/systemd/nibfin-host-U.container` (under
   `XDG_CONFIG_HOME` when set) is its rootless Podman quadlet: container
   `nibfin-host-U`, the image by digest, `nibfin host run`,
@@ -758,7 +760,7 @@ installation 1234567 (octo)
   job acme/app#5  route  queued: waits for an earlier job of the same Issue or commit
   job acme/app#6  shape  running on desktop (online)
   job acme/app@0123456789ab  route  queued: waits for a station that may run it to connect
-  diagnostic acme/app: offlineRequeueMinutes in .nibfin.json must be a whole number of minutes, 1 or more. The default of 60 minutes applies. (OFFLINE_REQUEUE_INVALID)
+  diagnostic acme/app: offlineRequeueMinutes in .nibfin/settings.json must be a whole number of minutes, 1 or more. The default of 60 minutes applies. (OFFLINE_REQUEUE_INVALID)
 ```
 
 `jobs` is `[]` for an empty queue. It is absent on the gist source, after a
@@ -776,7 +778,7 @@ that stays offline past the limit loses the job: it returns to its place in
 the queue and goes to another connected host of the same member, never to
 someone else, and the old host is told to stop its run when it reconnects
 (Proposal R4.23, R4.62). The limit is `offlineRequeueMinutes` at the top level
-of the repository's `.nibfin.json` (Proposal R7.14):
+of the repository's `.nibfin/settings.json` (Proposal R7.14):
 
 ```json
 { "offlineRequeueMinutes": 90 }

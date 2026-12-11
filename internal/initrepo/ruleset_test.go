@@ -103,8 +103,8 @@ func baseActions(checks string) []string {
 // CI, so init adds the CI jobs as required status checks.
 func traditional() *fakeGitHub { return withConfig(`{"waitForCi": true}`) }
 
-// withConfig is a fake GitHub with content as .nibfin.json on its default
-// branch.
+// withConfig is a fake GitHub with content as .nibfin/settings.json on its
+// default branch.
 func withConfig(content string) *fakeGitHub {
 	f := newFake("app")
 	f.commits["c0"][configFile] = content
@@ -539,7 +539,7 @@ func noChecksSearch(t *testing.T) {
 }
 
 func TestInitRulesetAfterMerge(t *testing.T) {
-	const detail = "the repository uses after-merge delivery (no \"waitForCi\": true in .nibfin.json on main), so init adds no required status check; merges do not wait for PR CI"
+	const detail = "the repository uses after-merge delivery (no \"waitForCi\": true in .nibfin/settings.json on main), so init adds no required status check; merges do not wait for PR CI"
 	for name, tc := range map[string]struct {
 		config string // "" is no file
 		note   string // part of the note about the file, "" for none
@@ -586,7 +586,7 @@ func TestInitRulesetAfterMerge(t *testing.T) {
 				}
 				return
 			}
-			prefix := ".nibfin.json on main of github.com/o/app cannot be parsed ("
+			prefix := ".nibfin/settings.json on main of github.com/o/app cannot be parsed ("
 			if len(p.Notes) != 2 || !slices.ContainsFunc(p.Notes, func(n string) bool {
 				return strings.HasPrefix(n, prefix) && strings.Contains(n, tc.note) && strings.Contains(n, "init adds no required status check")
 			}) {
@@ -594,6 +594,53 @@ func TestInitRulesetAfterMerge(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The old root file is not read for the mode: alone it is reported, beside the
+// new file it is ignored.
+func TestInitRulesetOldConfig(t *testing.T) {
+	oldKey, newKey := "GET repos/o/app/contents/"+oldConfigFile, "GET repos/o/app/contents/"+configFile
+	const note = ".nibfin.json at the root of main of github.com/o/app is no longer read; move it to .nibfin/settings.json."
+	hasNote := func(notes []string) bool {
+		return slices.ContainsFunc(notes, func(n string) bool { return strings.HasPrefix(n, note) })
+	}
+	t.Run("only the old file", func(t *testing.T) {
+		f := newFake("app")
+		f.commits["c0"][oldConfigFile] = `{"waitForCi": true}`
+		stubWorker(t, f)
+		noChecksSearch(t)
+		p, _, err := run(t)
+		if err != nil || rulesetSteps(p)[3].Action != afterMergeAction || len(p.Notes) != 2 || !hasNote(p.Notes) {
+			t.Errorf("%v, %+v, %q", err, rulesetSteps(p)[3], p.Notes)
+		}
+	})
+	t.Run("both files", func(t *testing.T) {
+		f := traditional()
+		f.commits["c0"][oldConfigFile] = `{"waitForCi": false}`
+		stubWorker(t, f)
+		p, _, err := run(t)
+		if err != nil || rulesetSteps(p)[3].Action == afterMergeAction || hasNote(p.Notes) || slices.Contains(f.calls, oldKey) {
+			t.Errorf("%v, %+v, %q", err, rulesetSteps(p)[3], p.Notes)
+		}
+	})
+	t.Run("neither file", func(t *testing.T) {
+		f := newFake("app")
+		stubWorker(t, f)
+		noChecksSearch(t)
+		p, _, err := run(t)
+		if err != nil || hasNote(p.Notes) || !slices.Contains(f.calls, newKey) || !slices.Contains(f.calls, oldKey) {
+			t.Errorf("%v, %q, calls %q", err, p.Notes, f.calls)
+		}
+	})
+	t.Run("old file read fails", func(t *testing.T) {
+		f := newFake("app")
+		f.fail, f.persist = map[string]error{oldKey: httpErr(500, "boom")}, true
+		stubWorker(t, f)
+		_, _, err := run(t)
+		if op.Code(err) != op.CodeRepoUnreadable || !strings.Contains(err.Error(), oldConfigFile) || len(f.writes()) != 0 {
+			t.Errorf("%v, writes %q", err, f.writes())
+		}
+	})
 }
 
 // Checks the repository requires already stay, and none is added to them.
@@ -622,7 +669,7 @@ func TestInitRulesetAfterMergeKeepsChecks(t *testing.T) {
 	}
 }
 
-// A .nibfin.json GitHub answers with no readable content is reported; a
+// A .nibfin/settings.json GitHub answers with no readable content is reported; a
 // failed read stops init before any write.
 func TestInitRulesetConfigRead(t *testing.T) {
 	key := "GET repos/o/app/contents/" + configFile
@@ -651,7 +698,7 @@ func TestInitRulesetConfigRead(t *testing.T) {
 	}
 }
 
-// configAnswer answers the read of .nibfin.json with answer.
+// configAnswer answers the read of .nibfin/settings.json with answer.
 type configAnswer struct {
 	*fakeGitHub
 	answer any
