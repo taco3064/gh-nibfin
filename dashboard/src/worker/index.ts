@@ -1,6 +1,6 @@
 // The public live data Worker: GET /live with a WebSocket upgrade connects
 // to the one Durable Object, which polls GitHub with the read-only token
-// and the Owner's Nibfin Worker (NIBFIN_WORKER_URL, without a credential),
+// and the shared Nibfin Worker (NIBFIN_WORKER_URL, without a credential),
 // and pushes the same data to every page. The token stays in env.
 
 import { DurableObject } from 'cloudflare:workers'
@@ -13,7 +13,7 @@ import type { State } from './state'
 export interface Env {
   LIVE: DurableObjectNamespace<Live>
   GITHUB_TOKEN?: string
-  // NIBFIN_WORKER_URL is the Owner's Nibfin Worker, a Worker secret so it
+  // NIBFIN_WORKER_URL is the shared Nibfin Worker, a Worker secret so it
   // is not kept in the repository and survives deploys.
   NIBFIN_WORKER_URL?: string
 }
@@ -30,7 +30,7 @@ export class Live extends DurableObject<Env> {
     }
     return createHub({
       store,
-      // The Owner's Worker read takes one subrequest of the check's budget.
+      // The shared Worker's read takes one subrequest of the check's budget.
       github: () => createGitHub({ token: this.env.GITHUB_TOKEN, fetch: (input, init) => fetch(input, init), budget: requestBudget - 1 }),
       owner: ownerReader(this.env.NIBFIN_WORKER_URL, (input, init) => fetch(input, init)),
       now: () => Date.now(),
