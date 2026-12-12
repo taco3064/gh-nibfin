@@ -1,6 +1,6 @@
 name: Website
 # Deploys the public website (dashboard/src/app/) to GitHub Pages. Called by deploy.yml,
-# the verification line's deploy stage (.nibfin.json verify.deploy).
+# the verification line's deploy stage (.nibfin/settings.json verify.deploy).
 on:
   workflow_call:
   workflow_dispatch:
