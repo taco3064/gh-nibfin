@@ -512,7 +512,7 @@ test('live page: runs dialog, links and the repository picker', async ({ page })
       }
 
       await view.locator('[data-action=change-repo]').click()
-      await expect(view.locator('[data-repo-entry]')).toHaveCount(3)
+      await expect(view.locator('[data-repo-entry]')).toHaveCount(4)
       await expect(view.locator('[data-slot=picker]')).not.toContainText('no permission reported')
       await page.screenshot({ path: `${outDir}site-live-picker-${theme}-${width}.png` })
       await view.locator('[data-repo-entry="taco3064/gh-nibfin"]').click()

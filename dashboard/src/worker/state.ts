@@ -4,18 +4,19 @@
 
 import type { ApiError, Blocker, LiveData, LiveRunners, Run, TrendDay } from './messages'
 
-export const repos = ['taco3064/nibfin-core', 'taco3064/gh-nibfin', 'taco3064/nibfin-e2e'] as const
+export const repos = ['taco3064/nibfin-core', 'taco3064/gh-nibfin', 'taco3064/nibfin-e2e', 'taco3064/nibfin-plugin'] as const
 
 export const workflows = ['nibfin-issue.yml', 'nibfin-shared-runner.yml'] as const
 export type Workflow = (typeof workflows)[number]
 
 export const since = '2026-11-21T00:00:00+08:00'
 
-// The Summary queries, each over the three repositories. delivered has no
+// The Summary queries, each over every repository of repos. delivered has no
 // created: qualifier: an Issue created before the date and closed with
 // delivered after it counts.
-export const createdQuery = `repo:taco3064/nibfin-core repo:taco3064/gh-nibfin repo:taco3064/nibfin-e2e is:issue created:>=${since}`
-export const deliveredQuery = `repo:taco3064/nibfin-core repo:taco3064/gh-nibfin repo:taco3064/nibfin-e2e is:issue is:closed label:delivered closed:>=${since}`
+const repoQualifiers = repos.map((r) => `repo:${r}`).join(' ')
+export const createdQuery = `${repoQualifiers} is:issue created:>=${since}`
+export const deliveredQuery = `${repoQualifiers} is:issue is:closed label:delivered closed:>=${since}`
 
 // trendDays is the length of the delivered trend, today included.
 export const trendDays = 7
@@ -24,7 +25,7 @@ export const trendDays = 7
 // (YYYY-MM-DD), from its midnight to its last second. Today uses the same
 // whole-day range, so the query for a date never changes as days pass.
 export function trendDayQuery(date: string): string {
-  return `repo:taco3064/nibfin-core repo:taco3064/gh-nibfin repo:taco3064/nibfin-e2e is:issue is:closed label:delivered closed:${date}T00:00:00+08:00..${date}T23:59:59+08:00`
+  return `${repoQualifiers} is:issue is:closed label:delivered closed:${date}T00:00:00+08:00..${date}T23:59:59+08:00`
 }
 
 const taipeiOffset = 8 * 3600_000 // Asia/Taipei is UTC+8, without daylight saving time
@@ -120,14 +121,16 @@ function probe<T>(): Probe<T> {
   return { etags: [], result: null, due: 0, lastError: null, errorAt: null }
 }
 
+function freshRepo(): RepoState {
+  return {
+    issues: probe(),
+    runs: { 'nibfin-issue.yml': probe(), 'nibfin-shared-runner.yml': probe() },
+  }
+}
+
 export function initialState(): State {
   const r: Record<string, RepoState> = {}
-  for (const repo of repos) {
-    r[repo] = {
-      issues: probe(),
-      runs: { 'nibfin-issue.yml': probe(), 'nibfin-shared-runner.yml': probe() },
-    }
-  }
+  for (const repo of repos) r[repo] = freshRepo()
   return {
     version: 1,
     repos: r,
@@ -147,11 +150,13 @@ export function initialState(): State {
 // Worker deployed over old storage reads it: the trend probe, added later,
 // and a trend stored as close times rather than day counts, which is
 // simply read again; the Owner's Worker read, which replaced the GitHub
-// runner and job probes, whose stored answers are dropped.
+// runner and job probes, whose stored answers are dropped; and the entry of
+// a repository added to repos later, which starts empty.
 export function loadedState(state: State): State {
   const trend = state.search.trend as Probe<Partial<TrendResult>> | undefined
   if (!trend || (trend.result !== null && !Array.isArray(trend.result.days))) state.search.trend = probe()
   state.owner ??= { result: null, lastError: null, errorAt: null }
+  for (const repo of repos) state.repos[repo] ??= freshRepo()
   for (const repo of repos) {
     const r = state.repos[repo] as RepoState & Partial<Record<'runners' | 'inProgress' | 'jobs', unknown>>
     delete r.runners

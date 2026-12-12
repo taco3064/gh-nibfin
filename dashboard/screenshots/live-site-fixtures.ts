@@ -1,5 +1,5 @@
 // Fictional live data for the site's Live page and Home summary (#365): the
-// Worker's three repository names with made-up Issues, runs and runners.
+// Worker's four repository names with made-up Issues, runs and runners.
 // Fictional host and Runner names are listed for the checks: the page must
 // never show one.
 
@@ -9,7 +9,7 @@ export const liveUrl = 'wss://nibfin-live.tabacotaco.workers.dev/live'
 
 const owner = 'taco3064'
 const gh = 'https://github.com'
-export const repoNames = ['nibfin-core', 'gh-nibfin', 'nibfin-e2e'] as const
+export const repoNames = ['nibfin-core', 'gh-nibfin', 'nibfin-e2e', 'nibfin-plugin'] as const
 const full = (name: string) => `${owner}/${name}`
 
 type Issue = LiveData['repos'][number]['issues'] extends (infer T)[] | null ? T : never
@@ -118,6 +118,7 @@ export function liveData(created = 128, delivered = 57, second = false): LiveDat
       { repo: `github.com/${core}`, issues: coreIssues() },
       { repo: `github.com/${cli}`, issues: null, issuesError: { code: 'github_api_failed', message: `GET repos/${cli}/issues: HTTP 502` } },
       { repo: `github.com/${full('nibfin-e2e')}`, issues: [] },
+      { repo: `github.com/${full('nibfin-plugin')}`, issues: [] },
     ],
     summary: { since: '2026-11-21T00:00:00+08:00', created, delivered, days: trendDays },
     // The Owner's Worker state: two of three hosts online, four concurrent jobs, and
