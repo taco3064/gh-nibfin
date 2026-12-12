@@ -27,11 +27,11 @@ for (const { name, path } of pages) {
         const errors = await open(page, path, theme, width)
         await expect(page.getByRole('img', { name: 'Nibfin', exact: true }).first()).toBeVisible()
         await expectNoPageScroll(page)
-        // No table cell breaks a word across lines.
-        expect(await brokenTableWords(page), `${name} ${width}px ${theme}: table words broken across lines`).toEqual([])
         await page.screenshot({ path: `${outDir}site-${name}-${theme}-${width}.png`, fullPage: true })
         // No rounded box has a one-sided or differently coloured border.
         expect(await unevenRoundedBorders(page), `${name} ${width}px ${theme}: rounded boxes with uneven borders`).toEqual([])
+        // No table cell breaks a word across lines. Runs after the screenshot because the scan opens every <details>.
+        expect(await brokenTableWords(page), `${name} ${width}px ${theme}: table words broken across lines`).toEqual([])
         const names = await page.locator('main figure[data-slot=diagram]').evaluateAll((figures) => figures.map((f) => f.getAttribute('data-diagram') ?? ''))
         if (names.length > 0 && !slowed) {
           slowed = true
