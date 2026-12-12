@@ -64,10 +64,10 @@ Type a sentence like these to Claude, in any language; Claude picks the tools.
 
 | Group | Say | Tools | Preview first |
 | --- | --- | --- | --- |
-| <span id="say-views">Views</span> | "Show my Nibfin status" (opens the in-chat view on Claude web and desktop; text elsewhere) | `view_person` | no |
+| <span id="say-views">Views</span> | "Show my Nibfin status" (opens the in-chat status card on Claude web, desktop and phone; text elsewhere) | `view_person` | no |
 | Views | "Anything waiting for me?" | `view_person` | no |
-| Views | "What is Nibfin doing in OWNER/REPO?" / "Where is #123 stuck?" | `view_repo` | no |
-| Views | "How busy are my stations? What ran in the last day?" | `view_hosts` | no |
+| Views | "What is Nibfin doing in OWNER/REPO?" (the card of that repository) / "Where is #123 stuck?" | `view_repo` | no |
+| Views | "How busy are my stations? What ran in the last day?" (the card shows running and queued jobs) | `view_hosts` | no |
 | <span id="say-issues">Issues</span> | "Pause #123" / "Resume #123" | `pause`, `resume` | no (acts at once) |
 | Issues | "Answer the pending on #123: rebase and continue" (your own words are posted as the answer) | `answer` | yes |
 | Issues | "Why did #123 stop?" / "Answer it with option 2" (an Issue with an exclusion record) | `exclusion` | reading: no; answering: yes |
@@ -100,7 +100,7 @@ Each group name leads to the sentences for it in [What to say](#what-to-say).
 | --- | --- |
 | [Account](#say-account) | `whoami`, `setup`, `stations`, `station_code`, `station_revoke`, `init`: see [Only on your own machine](../connect/#only-on-your-own-machine) |
 | [Issues](#say-issues) | `request`, `answer`, `exclusion`, `pause`, `resume` |
-| [Views](#say-views) | `view_person`, `view_repo`, `view_hosts`: the Dashboard's three views |
+| [Views](#say-views) | `view_person`, `view_repo`, `view_hosts`: your status, a repository and your stations, with a status card where Claude can show it |
 | [Proposals](#say-proposals) | `projects`, `project_create`, `project_rename`, `project_attach`, `project_detach`, `proposal_read`, `proposal_search`, `proposal_edit`, `proposal_versions`, `proposal_diff`, `proposal_export`, `import_proposal` |
 | [Planning](#say-planning) | `scope_guide`, `repo_tree`, `repo_read`, `code_search`, `issue_search`, `publish_plan`, `publish_apply`: see [how planning runs](#plan-and-publish-work-in-a-chat) and [Code stays in the chat](#code-stays-in-the-chat) |
 | [Stations](#say-stations) | `host_upgrade`, `host_jobs`, `host_remove_provider`, `host_serve_installation`, `host_command`: see [Station commands from MCP](../connect/#station-commands-from-mcp) |
