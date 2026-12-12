@@ -11,6 +11,8 @@ import { diagramTests, expectNoPageScroll, open, outDir, sectionsOpenWithSummary
 // layout at the site's widths; the architecture fits top to bottom where the
 // content column is wide enough and is stacked elsewhere. The label states show
 // their own rows. Each diagram is on the child page of its section.
+diagramTests('how-it-works/', [{ name: 'home-flow', caption: 'Who acts at each step', items: 6, first: 'Issue: scope or request label', shown: ['LR', 'TB', 'stacked'] }])
+diagramTests('how-it-works/verification/', [{ name: 'verification-line', caption: 'The verification line', items: 8, first: 'Merge', shown: ['LR', 'TB', 'stacked'] }])
 diagramTests('how-it-works/stages/', [{ name: 'stages', caption: 'The stages, by role', items: 8, first: 'Split into Issues', shown: ['stacked'] }])
 diagramTests('how-it-works/issues-and-labels/', [
   { name: 'labels', caption: 'Label states, checked in order', items: 32, first: 'The Issue is closed. Lane: Checks, in order. Leads to closed (yes)', shown: ['rows'] },
@@ -58,8 +60,8 @@ test('how-it-works architecture diagram sits under its heading', async ({ page }
 // the headings stay outside them, so every section anchor still exists.
 const textDisclosurePages = [
   { key: 'stages', path: 'how-it-works/stages/', anchors: ['the-stages', 'token-usage', 'traditional-mode'], hidden: 'Approved requirements are split into ordered Issues', list: 'ol > li', items: 5 },
-  { key: 'labels', path: 'how-it-works/issues-and-labels/', anchors: ['labels-and-states', 'pending-and-pause', 'automatic-and-manual-issues'], hidden: undefined, list: 'ul > li', items: undefined },
-  { key: 'architecture', path: 'how-it-works/security/', anchors: ['architecture', 'security', 'the-claude-login-and-connectors'], hidden: undefined, list: 'ul > li', items: 7 },
+  { key: 'labels', path: 'how-it-works/issues-and-labels/', anchors: ['labels-and-states', 'pending-and-pause', 'automatic-and-manual-issues', 'working-with-several-people', 'who-gets-the-job', 'consent-before-work-starts'], hidden: undefined, list: 'ul > li', items: undefined },
+  { key: 'architecture', path: 'how-it-works/security/', anchors: ['architecture', 'security', 'the-claude-login-and-connectors', 'what-a-job-loads', 'pointing-the-agent-at-your-specification', 'limiting-connectors', 'what-keeps-or-removes-these-settings'], hidden: undefined, list: 'ul > li', items: 7 },
 ]
 
 for (const theme of themes) {
@@ -72,7 +74,7 @@ for (const theme of themes) {
         await expect(disclosures.locator('> summary')).toHaveText('Read as text')
         await expect(disclosures).not.toHaveAttribute('open')
         await expect(disclosures.locator('h2, h3')).toHaveCount(0)
-        for (const id of p.anchors) await expect(page.locator(`.sl-markdown-content h2#${id}`)).toHaveCount(1)
+        for (const id of p.anchors) await expect(page.locator(`.sl-markdown-content [id="${id}"]`)).toHaveCount(1)
         if (p.hidden) await expect(page.getByText(p.hidden)).toBeHidden()
         await expectNoPageScroll(page)
         await page.screenshot({ path: `${outDir}site-how-it-works-${p.key}-closed-${theme}-${width}.png`, fullPage: true })
@@ -123,12 +125,29 @@ test('the Issues and labels and Security sections about people and the Claude lo
 test('the Claude login section folds advanced detail', async ({ page }) => {
   const errors = await open(page, 'how-it-works/security/', 'dark', 1280)
   const folded = page.locator('.sl-markdown-content details')
-  await expect(folded.locator('> summary')).toHaveText(['Read as text', 'Example rule in .rulesync/rules/', 'Example settings.json', 'How image updates, upgrade and station remove treat these settings'])
+  await expect(folded.locator('> summary')).toHaveText(['Read as text', 'Outsiders, spam and Discussions', 'Example rule in .rulesync/rules/', 'Example settings.json', 'How image updates, upgrade and station remove treat these settings'])
   for (const d of await folded.all()) await expect(d).not.toHaveAttribute('open')
   await expect(page.getByText('"deniedMcpServers": [')).toBeHidden()
-  await folded.nth(2).locator('> summary').focus()
+  await folded.nth(3).locator('> summary').focus()
   await page.keyboard.press('Enter')
-  await expect(folded.nth(2)).toHaveAttribute('open')
+  await expect(folded.nth(3)).toHaveAttribute('open')
   await expect(page.getByText('"deniedMcpServers": [')).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+// The parent page is led by the Issue flow figure and links to all four children.
+test('the How it works parent page leads with the flow and links to its children', async ({ page }) => {
+  const errors = await open(page, 'how-it-works/', 'dark', 1280)
+  const content = page.locator('.sl-markdown-content')
+  const firstFigure = await content.evaluate((c) => c.querySelector('figure')?.getAttribute('data-diagram'))
+  expect(firstFigure).toBe('home-flow')
+  for (const [title, href] of [
+    ['Issues and labels', 'issues-and-labels/'],
+    ['The stages', 'stages/'],
+    ['Verification', 'verification/'],
+    ['Security', 'security/'],
+  ]) {
+    await expect(content.getByRole('link', { name: title }).first()).toHaveAttribute('href', href)
+  }
   expect(errors).toEqual([])
 })

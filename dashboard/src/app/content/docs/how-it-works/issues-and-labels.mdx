@@ -1,6 +1,6 @@
 ---
 title: Issues and labels
-description: "The labels and states of an Issue, what pending and pause do, automatic and manual Issues, and who gets the Job and when consent is needed."
+description: "Label order, what pending and pause do, automatic and manual Issues, who gets the Job and when consent is needed."
 ---
 
 import { Card } from '@astrojs/starlight/components';
@@ -8,68 +8,63 @@ import { LabelStates } from '@/app/components/LabelStates'
 
 ## Labels and states
 
-Nibfin checks an Issue's state in this order and stops at the first match.
+Labels decide what Nibfin does next: it checks an Issue's state in this order and stops at the first match.
 
 <LabelStates />
 
 <details>
 <summary>Read as text</summary>
 
-The first six states run nothing; the rest are the stages above. Read the chart from
-the top: the first check that answers yes leads to its outcome on the same
-row, marked Nothing runs, A stage runs or Delivered. The CI and CD rows apply only in
+The first six states run nothing; the rest are the stages. Read the chart from the top:
+the first check that answers yes leads to its outcome on the same row, marked Nothing
+runs, A stage runs or Delivered. The CI and CD rows apply only in
 [traditional mode](../stages/#traditional-mode).
 
 </details>
 
 ## Pending and pause
 
-- **`pending`** is Nibfin asking you. When the Proposal does not say enough, a
-  decision is needed, or Nibfin needs something it cannot get itself, it does not
-  guess. It stops on that Issue and leaves a comment with the background and, where a
-  decision is needed, numbered options. This is an expected, normal state: the
-  automation hands a judgment back to a person. Answer, or fill the gap, and remove
-  `pending`, and the work continues from where it stopped: Nibfin reads the Issue's
-  state from GitHub again. While it is set nothing runs for that Issue. See
-  [Answering `pending`](../../cli/#answering-pending).
-- **The other kind of `pending`** comes from the environment: an expired login, a
-  usage limit or a problem on a station, such as a Job that failed to start. The
-  comment names the cause code, the message, the Job id and what to do. The Job's log
-  is on the station that ran it.
-- **`pause`** stops an Issue on purpose. `gh nibfin pause <issue>` adds it;
-  `gh nibfin resume <issue>` removes `pause` and `pending`. Several Issues can be
-  given at once, as numbers or URLs.
-- **Consent.** When the first Assignee does not own the Issue's repository, Nibfin
-  adds `pause` before the first stage and asks them in a comment. Removing `pause` is
-  the go-ahead.
+`pending` is Nibfin asking you, not the line being stuck. When the Proposal does not say enough or a
+decision is needed, Nibfin does not guess: it comments with the background and numbered options.
+Answer, then remove `pending`, and the work continues; see [Answering `pending`](../../cli/#answering-pending).
+
+- **`pause`** stops an Issue on purpose: `gh nibfin pause <issue>`.
+- **`resume`** removes `pause` and `pending`: `gh nibfin resume <issue>`.
+
+Both commands take several Issues, as numbers or URLs.
+
+<details>
+<summary>The other kind of pending</summary>
+
+It comes from the environment: an expired login, a usage limit or a problem on a station,
+such as a Job that failed to start. The comment names the cause code, the message, the Job
+id and what to do. The Job's log is on the station that ran it.
+
+</details>
 
 ## Automatic and manual Issues
 
-An **automatic Issue** is one with the `scope` label and one Assignee. Nibfin only
-takes development work its Writer can do within the agent's permissions: code, tests,
-configuration outside the protected paths, and documentation.
+An Issue with the `scope` label and one Assignee is automatic; work that needs a person goes in a manual Issue.
 
-Some work needs a person, and Nibfin never dispatches it:
+| Nibfin does (automatic) | A person does (manual) |
+| --- | --- |
+| Code, tests, configuration and documentation outside the protected paths | The [protected paths](../../setup/repository-settings/#protected-paths) and Secrets |
+| | Settings that need the repository Owner or an admin account |
+| | Settings and sign-ins on web pages |
+| | Actions in third-party service accounts |
 
-- the [protected paths](../../setup/repository-settings/#protected-paths) and Secrets;
-- settings that need the repository Owner or an admin account;
-- settings and sign-ins on web pages;
-- actions in third-party service accounts.
+To open a manual Issue:
 
-Put that work in a **manual Issue**:
+1. **Leave out `scope`** and assign it to the person who does the work.
+2. **Write three body sections:** `What to do`, `Why a person` and `When done`.
+3. **List it under `Blocked by`** in each automatic Issue that needs its result. Those Issues wait.
+4. **When the work is done,** add `delivered` and close the Issue, in either order. This needs
+   write access to the repository. Nibfin then starts the Issues it blocks.
 
-- Give it no `scope` label, and assign it to the person who does the work.
-- Write three sections in the body: `What to do`, `Why a person` and `When done`.
-- List it under GitHub's native `Blocked by` in each automatic Issue that needs its
-  result. Those Issues wait.
-- A manual Issue can wait too. List an automatic Issue under the manual Issue's
-  `Blocked by` when the person's step needs its result. When that automatic Issue is
-  delivered, Nibfin starts nothing and sends no notice for the manual Issue. The person
-  sees that it is no longer blocked through GitHub's `Blocked by`.
-- When the work is done, add `delivered` and close the Issue, in either order. This
-  needs write access to the repository. Nibfin then treats it as delivered and starts
-  the Issues it blocks.
-- Closing it without `delivered` does not release them. They stay blocked.
+Closing it without `delivered` does not release them; they stay blocked.
+
+<details>
+<summary>Example body and edge cases</summary>
 
 ```md
 ## What to do
@@ -82,16 +77,19 @@ Secrets are a protected path, so Nibfin cannot write it.
 The secret exists. Add `delivered` and close this Issue.
 ```
 
-The Scope skill separates the two for you. When it opens Issues, including when you
-plan in a chat through Nibfin MCP, it sorts each piece of work into automatic or
-manual, publishes the manual Issues without `scope` together with their `Blocked by`
-edges, and adds `scope` only to the automatic ones. It can also make the new Issues
-wait on a manual Issue that already exists, whether it plans in a chat through Nibfin
-MCP or for an unattended `request`. That manual Issue must be open, have an Assignee,
-and have neither [`pending`](#pending-and-pause) nor `pause`. Otherwise, add the
-`Blocked by` edge yourself. An unattended `request` that
-needs a person's step opens no manual Issue: it gets [`pending`](#pending-and-pause)
-and a comment that lists the steps.
+A manual Issue can wait too. List an automatic Issue under the manual Issue's `Blocked by`
+when the person's step needs its result. When that Issue is delivered, Nibfin starts
+nothing and sends no notice; the person sees through GitHub's `Blocked by` that it is no
+longer blocked.
+
+</details>
+
+The Scope skill sorts the work for you, including when you plan in a chat through Nibfin MCP:
+it publishes manual Issues without `scope`, with their `Blocked by` edges, and adds `scope`
+only to automatic ones. It can also make new Issues wait on an existing manual Issue, which
+must be open, have an Assignee, and have neither `pending` nor `pause`; otherwise add the
+edge yourself. An unattended `request` that needs a person's step opens no manual Issue: it
+gets `pending` and a comment that lists the steps.
 
 ## Working with several people
 
@@ -101,24 +99,20 @@ Who runs an Issue, and the consent step before work for someone else starts. For
 
 </Card>
 
-Assign an Issue to one person. Nibfin runs it on that person's stations.
+Assign an Issue to one person; Nibfin runs it on that person's stations.
 
 ### Who gets the Job
 
-- Only the **first Assignee** GitHub returns counts. Other Assignees' stations do
-  nothing.
-- If the first Assignee has not registered the repository, it is an ordinary
-  assignment: Nibfin does nothing and leaves no comment.
-- If all their stations are offline, the work waits in the Nibfin Worker's queue for
-  them. It is never moved to someone else.
-- Changing the Assignee does not stop queued or running work. The next dispatch uses
-  the new first Assignee.
-- An Issue has one Job at a time, so it never has two Writers at once.
+Only the first Assignee GitHub returns gets the Job.
+
+- Other Assignees' stations do nothing.
+- If the first Assignee has not registered the repository, Nibfin does nothing and leaves no comment.
+- If all their stations are offline, the work waits for them; see [offline stations](../../setup/stations/#offline-stations).
+- Changing the Assignee does not stop queued or running work. The next dispatch uses the new first Assignee.
+- An Issue has one Job at a time, so it never has two Writers.
 
 ### Consent before work starts
 
-When the first Assignee does not own the Issue's repository, Nibfin adds `pause` and
-asks them in a comment before any work starts. Each person is asked once per Issue.
-
-Removing `pause` is the go-ahead: read the Issue, then remove the label, or run
-`gh nibfin resume <issue>`. This step is about consent, not security.
+Remove `pause` to go ahead. When the first Assignee does not own the Issue's repository, Nibfin
+adds `pause` before any work and asks them in a comment, once per Issue. Read the Issue, then
+remove the label or run `gh nibfin resume <issue>`. This step is about consent, not security.

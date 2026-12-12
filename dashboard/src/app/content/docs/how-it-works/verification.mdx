@@ -3,92 +3,77 @@ title: Verification
 description: "The verification line: the full tests, deployment and end-to-end tests that run after the merge, why, how the line runs and who gets the fix."
 ---
 
-The full tests, the deployment and the end-to-end tests run after the merge, on a
-verification line. It exists only in after-merge mode, and only when the repository
-declares [`verify`](../../setup/repository-settings/#verify). Each commit to the default branch then starts
-it.
+import { VerificationLine } from '@/app/components/VerificationLine'
+
+The full tests, deployment and end-to-end tests run after the merge on a verification line; a failure becomes a fix Issue for the person whose change likely caused it.
+
+<VerificationLine />
+
+The line exists only in after-merge mode, and only when the repository declares
+[`verify`](../../setup/repository-settings/#verify). Each commit to the default branch starts it.
 
 ## Why verify after the merge
 
-1. **The bottleneck moved.** Agents implement faster than full verification can run.
-   If every pull request waits for the full tests, the deployment and the
-   end-to-end tests before it merges, verification sets the pace of all work, and
-   each waiting change holds up the ones behind it. [Anthropic describes the same
-   pressure at a much larger scale](https://www.anthropic.com/engineering/redesigning-source-control)
+Verification after the merge keeps every pull request from waiting on the slowest checks.
+
+1. **The bottleneck moved.** Agents implement faster than full verification can run, so
+   making every pull request wait for it would set the pace of all work.
+   [Anthropic describes the same pressure at a much larger scale](https://www.anthropic.com/engineering/redesigning-source-control)
    (2026-10-13).
-2. **What Nibfin does instead.** Before a merge, the Writer and Accept run the
-   declared [`checks`](../../setup/repository-settings/#checks) and the related unit tests with the
-   repository's coverage threshold, and a separate review checks the change against
-   the approved Shape. Right before merging, only `checks` run again on the rebased
-   pull request, to catch changes that pass alone but break together: a failure goes
-   back to the Writer, unless the newest default branch fails the same way by itself,
-   in which case Nibfin merges and logs both results. Without `checks`, no lint or
-   type check runs before the merge. Unit tests, deploy and e2e run after the merge
-   on the verification line, so one round covers every merge since the last verified
-   commit.
-3. **When verification finds a problem, the same pipeline fixes it.** A failure
-   opens a `request` with the stage, the run link and the commit range. Scope finds
-   the change that most likely caused it, and the fix goes to that Issue's
-   Assignee. The fix is delivered like any other Issue and the next round verifies
-   it. Nobody has to notice the failure or chase it.
-4. **The trade-off.** The default branch can be broken for a while between a bad
-   merge and its fix. Repositories that cannot accept that use
-   [traditional mode](../stages/#traditional-mode), which waits for CI and CD before an Issue
-   is delivered.
+2. **What runs before the merge.** The Writer and Accept run the declared
+   [`checks`](../../setup/repository-settings/#checks) and the related unit tests with the
+   repository's coverage threshold, and a review checks the change against the Shape. Right
+   before merging, `checks` run again on the rebased pull request: a failure goes back to the
+   Writer, unless the newest default branch fails the same way by itself, in which case Nibfin
+   merges and logs both results. Without `checks`, no lint or type check runs before the merge.
+   Unit tests, deploy and e2e run on the line, so one round covers every merge since the last
+   verified commit.
+3. **The trade-off.** The default branch can be broken for a while between a bad merge and its
+   fix. Repositories that cannot accept that use [traditional mode](../stages/#traditional-mode).
 
 ## How the line runs
 
-- **Order.** `test`, then `deploy`, then `e2e`. Each stage starts only after the one
-  before it passes, and a stage you do not declare is skipped. `deploy` is your
-  production deployment.
-- **Where it runs.** A `workflow` stage runs on GitHub's runners. A `run` stage runs in
-  a [verification job](../../setup/stations/#verification-jobs) of a station. A station is
-  installed on your own computer or any machine you manage, and runs the work. A
-  `run` stage goes only to a station with a free verification job of a user who
-  registered that repository, or a
-  [hosting operator's](../../setup/teams-and-hosting/#hosting) station registered with the installation
-  admin's code. A member who only uses other repositories never receives it.
-  [`gh nibfin status`](../../cli/#status) lists, for an ordinary member, only the Jobs of
-  repositories they registered; an admin of the installation sees all.
-- **What a round covers.** It runs on the newest commit of the default branch when it
-  starts, and so covers every merge since the last verified commit.
-- **A new merge during a round.** `test` or `e2e` is interrupted at once. A running
-  `deploy` finishes first, so a deployment is never cut in half, and `e2e` is then
-  skipped. In both cases a new round starts on the newest commit. An interruption is
-  not a failure.
-- **No merge is left out.** When a round ends and the default branch has a newer
-  commit, another round runs on the newest one.
-- **A failure.** A stage that fails, or cannot start, opens a `request` Issue in the
-  repository for the Scope stage, with the stage, the run link, the commit range and
-  the Issues and pull requests merged in it. While a `request` Issue with the same
-  title is open, Nibfin comments the new result there instead. See
-  [Who gets the fix](#who-gets-the-fix).
-- **Delivered Issues stay delivered.** A failure adds no `pending` to them and does
-  not reopen them.
-- **A pass.** When the whole round passes, Nibfin sets the commit status
-  `Nibfin · verify` to success on that commit.
-- **No agent.** The line runs no agent and uses no provider login.
+1. **Order.** `test`, then `deploy`, then `e2e`. Each starts only after the one before it
+   passes, and a stage you do not declare is skipped.
+2. **Where.** A `workflow` stage runs on GitHub's runners; a `run` stage runs in a
+   [verification job](../../setup/stations/#verification-jobs) of a station.
+3. **A round** runs on the newest default-branch commit when it starts, so it covers every
+   merge since the last verified commit. The line runs no agent and uses no provider login.
+4. **A new merge during a round** interrupts `test` or `e2e` at once. A running `deploy` finishes
+   first, so a deployment is never cut in half, and `e2e` is skipped. A new round then starts on
+   the newest commit; an interruption is not a failure. No merge is left out.
+5. **A failure.** A stage that fails, or cannot start, opens a `request` Issue for Scope with
+   the stage, the run link, the commit range and the Issues and pull requests merged in it.
+   While a `request` with the same title is open, Nibfin comments the new result there. Delivered Issues
+   stay delivered: a failure adds no `pending` to them and does not reopen them.
+6. **A pass.** Nibfin sets the commit status `Nibfin · verify` to success on that commit.
 
 ## Who gets the fix
 
-The fix should reach the person whose change most likely caused the failure.
+The fix reaches the person whose change most likely caused the failure, in three steps.
 
-- **A new `request`** is assigned to the first Assignee of the delivered Issue merged
-  last in the round, by merge time, not Issue number. If that Issue has no Assignee,
-  Nibfin takes the one merged before it, and so on.
-- **No assigned Issue in the round**, for example only hand-merged pull requests: the
-  `request` goes to the repository owner. In an organization's repository it stays
-  unassigned, and its text asks a member to assign it.
-- **An open `request`** that only gets the new result as a comment keeps its Assignee.
-- **Scope corrects it.** When Scope finds the delivered Issue whose change caused the
-  failure, it moves the `request` to that Issue's first Assignee before it publishes the
-  fix Issues, which get the same Assignee. If Scope finds no such Issue, or that Issue
-  has no Assignee who can be assigned, the `request` keeps its Assignee.
-- **Only the first Assignee is dispatched**, so the fix lands in that person's queue.
-  Reassigning does not stop work already queued or running; see
-  [Who gets the Job](../issues-and-labels/#who-gets-the-job).
+1. **The new `request`** goes to the first Assignee of the delivered Issue merged last in the
+   round, by merge time, not Issue number.
+2. **Scope corrects it.** It finds the delivered Issue that most likely caused the failure and
+   moves the `request`, and the fix Issues it publishes, to that Issue's first Assignee.
+3. **Only the first Assignee is dispatched**, so the fix lands in that person's queue; see
+   [Who gets the Job](../issues-and-labels/#who-gets-the-job).
 
-With [the Nibfin Plus add-on](../../extended-uses/), a failure in its end-to-end repository (not your own `e2e`
-stage, which follows the rules above) opens a `request` there for the first Assignee of
-the last-delivered Issue whose rules selected the failing scenario, or for that
-repository's owner when there is none, and Scope corrects it in the same way.
+<details>
+<summary>Fallbacks and the Plus add-on</summary>
+
+- If the last merged Issue has no Assignee, Nibfin takes the one merged before it, and so on.
+- With no assigned Issue in the round, for example only hand-merged pull requests, the `request`
+  goes to the repository owner. In an organization's repository it stays unassigned, and its
+  text asks a member to assign it.
+- An open `request` that only gets the new result as a comment keeps its Assignee. If Scope
+  finds no causing Issue, or that Issue has no Assignee who can be assigned, the `request`
+  keeps its Assignee.
+- With the Nibfin Plus add-on, a failure in its end-to-end repository (not your own `e2e`
+  stage) opens a `request` there for the first Assignee of the last-delivered Issue whose rules
+  selected the failing scenario, or for that repository's owner when there is none. Scope
+  corrects it in the same way.
+
+</details>
+
+The Nibfin Plus add-on has its own end-to-end failures: see [Extended uses](../../extended-uses/).

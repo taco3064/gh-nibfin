@@ -8,9 +8,7 @@ import { ArchitectureDiagram } from '@/app/components/ArchitectureDiagram'
 
 ## Architecture
 
-The figure shows how an event on GitHub reaches a Job container on your station, and
-where the App private key and the webhook secret are. The points below and the
-Security section describe the same.
+Your work runs only on your own station; the Nibfin Worker only wakes it, and the App key never leaves the Worker.
 
 <ArchitectureDiagram />
 
@@ -31,19 +29,18 @@ Security section describe the same.
   last 24 hours. It keeps no delivery state: events only wake an Issue, and Nibfin
   Core derives what runs next from GitHub.
 - **nibfin-host.** This service is your station, installed on your own computer or on
-  any machine you manage. It runs on your Linux host, or inside the `podman machine`
-  on Windows and macOS. It keeps an outbound connection to the Worker and receives
-  Jobs over it. Work runs only there.
+  any machine you manage, on your Linux host or inside the `podman machine` on Windows
+  and macOS. It keeps an outbound connection to the Worker and receives Jobs over it.
+  Work runs only there.
 - **Job containers.** nibfin-host runs each Job in its own rootless Podman container
   from the attested Nibfin image `ghcr.io/taco3064/nibfin`, pulled by digest. A
-  repository's Scope, Shape, Deliver, Review and `run` stages may use its
-  [Job environment](../../setup/repository-settings/#job-environment), which is built on that image. Two
-  short kinds of Job start no agent and count toward no concurrent jobs: `route`,
-  which works out the next stage, and `finish`, which merges a reviewed pull request
-  or closes a delivered Issue.
-- **First Assignee only.** Only the first Assignee GitHub lists counts: their stations
-  run the Issue. While all their stations are offline the work waits in the Worker's
-  queue, without `pending`, and runs when a station connects.
+  repository's stages may use its
+  [Job environment](../../setup/repository-settings/#job-environment), built on that
+  image. Two short kinds of Job start no agent and count toward no concurrent jobs:
+  `route`, which works out the next stage, and `finish`, which merges a reviewed pull
+  request or closes a delivered Issue.
+- **Which station.** Only the first Assignee's stations run an Issue; see
+  [Who gets the Job](../issues-and-labels/#who-gets-the-job).
 - **Your repository.** Nibfin puts no files, Secrets or variables into it. Your own
   optional settings are [`.nibfin/settings.json`](../../setup/repository-settings/#nibfinsettingsjson),
   [`.nibfin/Containerfile`](../../setup/repository-settings/#job-environment) and `.rulesync/`.
@@ -52,46 +49,46 @@ Security section describe the same.
 
 ## Security
 
-- **The App's key and secret.** The App private key and the webhook secret exist only
-  as secrets of the Nibfin Worker, in the Owner's Cloudflare account. They are never
-  on your machine.
-- **Command authorization.** `gh nibfin` identifies you to the Worker with a Nibfin App
-  user authorization, limited to the Nibfin App's permissions. The Worker uses it for
-  that request and does not store it. Your `gh` login token is never sent. See the
-  [Privacy policy](../../privacy/).
-- **Job tokens.** The Worker issues a short-lived GitHub token for a Job a station is
-  running. It covers the Job's repository and the repositories its user registered in
-  the same App installation. Nibfin uses it to push, open pull requests and merge, and
-  does not pass it to the agents. The agent does run in the same container as Nibfin
-  Core, so this is not full isolation.
-- **Your station.** nibfin-host only connects out to the Worker and opens no inbound
-  port. It authenticates with a key stored on the machine, which
-  `gh nibfin station remove` revokes when it removes the last provider. Job containers
-  never get that key, nibfin-host's settings or the Podman socket.
-- **Who can start work.** An Issue's text is the agent's requirement, so Nibfin is only
-  as trustworthy as whoever writes Issues and pull requests. With collaborators only,
-  what drives the agents is as trustworthy as you typing a prompt on your own machine.
-  `init` limits pull request creation to collaborators and prints the link where you
-  set Issue creation to collaborators only, which GitHub offers only in the web UI.
-  Issue events and reviews wake an Issue only when they come from someone with write or
-  admin permission, or from an App installed on the repository; reviews from forks are
-  ignored. An outsider's Issue starts no work by itself, but once a collaborator labels
-  or assigns it, its text, including any instructions aimed at the agent, becomes the
-  requirement. On a public repository open Issue creation also invites spam. If you
-  relax the setting, Nibfin does not check it again, and this promise no longer holds:
-  that is your choice and your responsibility. Projects that still want outside reports
-  can take them in GitHub Discussions or another channel, and have a collaborator write
-  the Issue in their own words, with a link to the report, without copying the
-  outsider's text as instructions. Outside contributions to the code go through a
-  collaborator in the same way.
-- **Protected paths.** Agents cannot change their own execution policy: a branch that
-  changes `.github/workflows/`, `.nibfin.json`, `.nibfin/`, `.rulesync/`, the
-  CODEOWNERS files or the configured role skills is stopped before it is pushed.
-- **The Dashboard.** `gh nibfin dashboard` listens on `127.0.0.1` only. Its URL holds
-  a single-use proof for the one session, and its page allows only same-origin files.
-- **The provider login.** gh nibfin stores no provider token: the provider CLI keeps its
-  own login in the `nibfin-home-<provider>` Podman volume, which is mounted into that
-  provider's Job containers.
+Credentials stay where they are made, and the one Job token is kept from agents, though the container is shared.
+
+| Credential | Lives | Can reach |
+| --- | --- | --- |
+| **App private key and webhook secret** | Only as secrets of the Nibfin Worker, in the Owner's Cloudflare account | Never on your machine |
+| **Command authorization** | Sent by `gh nibfin` as a Nibfin App user authorization; the Worker uses it for that request and does not store it | Only the Nibfin App's permissions. Your `gh` login token is never sent; see the [Privacy policy](../../privacy/) |
+| **Job token** | Issued by the Worker, short-lived, for one running Job | The Job's repository and the repositories its user registered in the same App installation. Nibfin uses it to push, open pull requests and merge, and does not pass it to the agents |
+| **Station key** | Stored on the station; `gh nibfin station remove` revokes it with the last provider | Authenticates nibfin-host to the Worker. Job containers never get it, nibfin-host's settings or the Podman socket |
+| **Provider login** | The provider CLI's own login, in the `nibfin-home-<provider>` Podman volume | That provider's Job containers. gh nibfin stores no provider token |
+
+The agent runs in the same container as Nibfin Core, so this is not full isolation. nibfin-host
+only connects out to the Worker and opens no inbound port.
+
+### Who can start work
+
+Only collaborators should be able to write Issues and pull requests, because an Issue's text is the agent's requirement.
+
+With collaborators only, what drives the agents is as trustworthy as you typing a prompt on your own machine.
+`init` limits pull request creation to collaborators and prints the link where you set Issue
+creation to collaborators only, which GitHub offers only in the web UI. Issue events and reviews
+wake an Issue only when they come from someone with write or admin permission, or from an App
+installed on the repository; reviews from forks are ignored.
+
+<details>
+<summary>Outsiders, spam and Discussions</summary>
+
+An outsider's Issue starts no work by itself, but once a collaborator labels or assigns it, its
+text, including any instructions aimed at the agent, becomes the requirement. On a public
+repository open Issue creation also invites spam. If you relax the setting, Nibfin does not check
+it again, and this promise no longer holds: that is your choice and your responsibility. Projects
+that still want outside reports can take them in GitHub Discussions or another channel, and have a
+collaborator write the Issue in their own words, with a link to the report, without copying the
+outsider's text as instructions. Outside contributions to the code go through a collaborator in
+the same way.
+
+</details>
+
+- **Protected paths.** A branch that changes `.github/workflows/`, `.nibfin.json`, `.nibfin/`,
+  `.rulesync/`, the CODEOWNERS files or the configured role skills is stopped before it is pushed.
+- **The Dashboard.** `gh nibfin dashboard` listens on `127.0.0.1` only, with a single-use proof in its URL.
 
 For the details, see the [gh nibfin reference](https://github.com/taco3064/gh-nibfin/blob/main/docs/reference.md)
 and the [Nibfin Core stages](https://github.com/taco3064/nibfin-core/blob/main/src/stages/README.md).
