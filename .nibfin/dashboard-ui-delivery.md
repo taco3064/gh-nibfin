@@ -123,3 +123,8 @@ rules on the website follow the Proposal; a rewrite changes wording only.
 - Leave out internal mechanism names (stage roles, skill details) unless the
   reader needs them to act.
 - Use bold and callouts only for what is truly critical.
+- Write what Nibfin guarantees, not how it does it. Do not write skill or
+  prompt content, the internal judgement rules of each stage, how failures are
+  classified, or the self-repair strategy. Explain the three safeguards (rules
+  split by role, gates enforced by code and GitHub, the Proposal a person owns)
+  by what each one guarantees.
