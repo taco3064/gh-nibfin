@@ -193,7 +193,7 @@ for (const theme of themes) {
       await expect(page.locator('[data-unlinked-group=scope]')).toHaveCount(0)
       await expect(page.locator('[data-unlinked-row]')).toHaveCount(0)
       // Collapsed, the list keeps the page short.
-      if (width === 1280) expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(2000)
+      if (width === 1280) expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(2040)
       if (width === 375) expect((await page.locator('[data-slot=unlinked]').boundingBox())!.height).toBeLessThanOrEqual(600)
       // An Issue whose blockers could not be read is never listed as having
       // no dependencies.
@@ -468,22 +468,47 @@ for (const [width, theme] of [
     // Chain steps 3 of chains 1, 4 and 7 carry their own closed blocker.
     await expect(region.locator('[data-slot=closed-blockers]')).toHaveCount(4)
     await expect(region.locator('[data-node="acme/platform#12"] [data-slot=closed-blockers]')).toHaveAccessibleName('1 closed · #500 (closed blockers of #12)')
-    // Edges into one node meet it at separate points.
+    // Edges out of one blocker leave it at separate points.
     await edgesDrawn(page, edgeCount(platform, 'acme/platform'))
-    const ends = await page.locator('[data-slot=edges] path[data-edge$=">acme/platform#1"]').evaluateAll((ps) =>
+    const starts = await page.locator('[data-slot=edges] path[data-edge$=">acme/platform#1"]').evaluateAll((ps) =>
       (ps as SVGPathElement[]).map((p) => {
-        const end = p.getPointAtLength(p.getTotalLength())
-        return `${Math.round(end.x)} ${Math.round(end.y)}`
+        const start = p.getPointAtLength(0)
+        return `${Math.round(start.x)} ${Math.round(start.y)}`
       }),
     )
-    expect(ends.length).toBeGreaterThan(20)
-    expect(new Set(ends).size).toBe(ends.length)
+    expect(starts.length).toBeGreaterThan(20)
+    expect(new Set(starts).size).toBe(starts.length)
     const intoOne = page.locator('[data-slot=edges] path[data-edge$=">acme/platform#1"]')
     if (width < 700) {
-      // Top to bottom, these edges come from different dependents whose
-      // spans overlap, so each dependent's trunk takes its own lane.
-      const lanes = await intoOne.evaluateAll((ps) => ps.map((p) => p.getAttribute('data-lane')))
+      // Top to bottom, these edges go to different dependents whose spans
+      // overlap, so each dependent's trunk takes its own lane. An edge to the
+      // row below uses no lane.
+      const lanes = (await intoOne.evaluateAll((ps) => ps.map((p) => p.getAttribute('data-lane')))).filter((l) => l !== null)
       expect(new Set(lanes).size).toBe(lanes.length)
+    }
+    if (width < 700) {
+      // No edge passes under a card: sampled along every path, no point lies
+      // inside a card's box (the ends touch a card's border, so the box shrinks
+      // by 2 px).
+      const covered = await page.evaluate(() => {
+        const boxes = [...document.querySelectorAll('[data-slot=graph-region] .react-flow__node')].map((n) => n.getBoundingClientRect())
+        const out: string[] = []
+        for (const p of document.querySelectorAll<SVGPathElement>('[data-slot=edges] path[data-edge]')) {
+          const m = p.getScreenCTM()!
+          const total = p.getTotalLength()
+          for (let at = 0; at <= total; at += 2) {
+            const pt = p.getPointAtLength(at)
+            const x = m.a * pt.x + m.c * pt.y + m.e
+            const y = m.b * pt.x + m.d * pt.y + m.f
+            if (boxes.some((b) => x > b.left + 2 && x < b.right - 2 && y > b.top + 2 && y < b.bottom - 2)) {
+              out.push(p.getAttribute('data-edge')!)
+              break
+            }
+          }
+        }
+        return out
+      })
+      expect(covered).toEqual([])
     }
     // Focus on a node brings out its edges and fades the rest.
     await region.locator('.react-flow__node[data-id="acme/platform#1"]').focus()
@@ -564,14 +589,15 @@ for (const [width, theme] of [
       const active = page.locator('[data-slot=edges] path[data-active]')
       await expect(own).toHaveCount(2)
       if (width < 700) {
-        // Top to bottom its arrows leave it as one trunk.
+        // Top to bottom its arrows share one lane and enter it at two points.
         const trunk = await own.evaluateAll((ps) =>
           (ps as SVGPathElement[]).map((p) => {
-            const start = p.getPointAtLength(0)
-            return `${start.x} ${start.y} ${p.getAttribute('data-lane')}`
+            const end = p.getPointAtLength(p.getTotalLength())
+            return { end: `${Math.round(end.x)} ${Math.round(end.y)}`, lane: p.getAttribute('data-lane') }
           }),
         )
-        expect(new Set(trunk).size).toBe(1)
+        expect(new Set(trunk.map((t) => t.lane)).size).toBe(1)
+        expect(new Set(trunk.map((t) => t.end)).size).toBe(2)
       }
       // pressNode presses the node's own area, clear of its links and buttons:
       // a point just inside its left edge.

@@ -1,7 +1,8 @@
 // Pure logic of the repository view's dependency graph (#353): the nodes and
 // edges from the status data, the search and filters that keep the blockers
-// of what is shown as context, and a layered layout. Edges point from a
-// dependent Issue to its blocker. Stages come from labels only (stageOf);
+// of what is shown as context, and a layered layout. Edges are stored from a
+// dependent Issue to its blocker and drawn from the blocker to the dependent,
+// in execution order. Stages come from labels only (stageOf);
 // nothing here derives a stage from the graph.
 
 import dagre from '@dagrejs/dagre'
@@ -299,21 +300,34 @@ export interface Port {
   count: number
 }
 
+export interface Point {
+  x: number
+  y: number
+}
+
+// Side is the side of a node where a port sits.
+export type Side = 'left' | 'right' | 'top' | 'bottom'
+
+// PlacedEdge is stored from the dependent (from) to its blocker (to) but
+// drawn from the blocker to the dependent, where the arrow head is.
 export interface PlacedEdge extends LayoutEdge {
   // id is "from>to".
   id: string
-  // fromPort sits on the dependent's left side, toPort on the blocker's
-  // right side in LR and its left side in TB. In TB all of a dependent's
-  // edges that close no cycle share one fromPort, so they leave it as one
-  // trunk.
+  // In LR fromPort sits on the dependent's left side and toPort on the
+  // blocker's right side. In TB fromPort sits on the dependent's top side and
+  // toPort on the blocker's bottom side.
   fromPort: Port
   toPort: Port
   // lane is the edge's vertical lane in the TB gutter, 0 nearest the
-  // nodes, of lanes in all. A trunk has one lane for all its edges and a
-  // cycle edge has its own; those whose spans overlap never share one. LR
-  // edges have lane 0 of 1.
-  lane: number
+  // nodes, of lanes in all. A dependent's edges that skip rows and close no
+  // cycle share one lane (its trunk) and a cycle edge has its own; those
+  // whose spans overlap never share one. An edge between neighbouring rows
+  // uses no lane (null). LR edges have lane 0 of 1.
+  lane: number | null
   lanes: number
+  // route is the TB path as corner points from the blocker's port to the
+  // dependent's port, all runs horizontal or vertical. It is empty in LR.
+  route: Point[]
 }
 
 export interface Placement {
@@ -330,37 +344,33 @@ export interface Placement {
 // in TB the gutter left of the nodes that the edges bow into.
 export const graphSpacing = { rank: 96, node: 24, row: 20, gutter: 56 } as const
 
+// runSpacing is the height a TB gap grows by for each horizontal run in it
+// beyond the first.
+export const runSpacing = 6
+
 // positionGraph places the full nodes of the graph. keys are the nodes to
 // place, edges the edges among them (open edges: closed blockers are drawn
 // as markers instead). LR runs dagre on blocker → dependent so blockers
-// stand left; TB stacks one node per row in layoutGraph's rank and row
-// order, blockers above. Each edge gets its own port on both nodes, ordered
-// by the position of its other end, so edges into one node stay apart. The
-// exception is TB's trunk: a dependent's edges that close no cycle leave it
-// from one port, ordered by the mean position of their blockers, and share
-// one lane, so a narrow gutter holds one line per dependent.
+// stand left, and each edge gets its own port on both nodes, ordered by the
+// position of its other end. TB stacks one node per row in layoutGraph's
+// rank and row order, blockers above, and routes every edge from its
+// blocker's bottom to its dependent's top (see placeTB).
 export function positionGraph(keys: readonly string[], edges: readonly GraphEdge[], sizes: ReadonlyMap<string, Size>, direction: Direction): Placement {
   const layout = layoutGraph(keys, edges)
   const order = [...layout.columns.flat(), ...layout.unlinked]
   const size = (k: string): Size => sizes.get(k) ?? { width: 0, height: 0 }
+  if (direction === 'TB') return { direction, order, ...placeTB(order, layout.edges, size) }
+
   const boxes = new Map<string, Box>()
-  if (direction === 'TB') {
-    let y = 0
-    for (const k of order) {
-      boxes.set(k, { x: graphSpacing.gutter, y, ...size(k) })
-      y += size(k).height + graphSpacing.row
-    }
-  } else {
-    const g = new dagre.graphlib.Graph()
-    g.setGraph({ rankdir: 'LR', ranksep: graphSpacing.rank, nodesep: graphSpacing.node, marginx: 0, marginy: 0 })
-    g.setDefaultEdgeLabel(() => ({}))
-    for (const k of order) g.setNode(k, { ...size(k) })
-    for (const e of layout.edges) if (!e.cycle) g.setEdge(e.to, e.from)
-    dagre.layout(g)
-    for (const k of order) {
-      const n = g.node(k)
-      boxes.set(k, { x: n.x - n.width / 2, y: n.y - n.height / 2, ...size(k) })
-    }
+  const g = new dagre.graphlib.Graph()
+  g.setGraph({ rankdir: 'LR', ranksep: graphSpacing.rank, nodesep: graphSpacing.node, marginx: 0, marginy: 0 })
+  g.setDefaultEdgeLabel(() => ({}))
+  for (const k of order) g.setNode(k, { ...size(k) })
+  for (const e of layout.edges) if (!e.cycle) g.setEdge(e.to, e.from)
+  dagre.layout(g)
+  for (const k of order) {
+    const n = g.node(k)
+    boxes.set(k, { x: n.x - n.width / 2, y: n.y - n.height / 2, ...size(k) })
   }
   let minX = Infinity
   let minY = Infinity
@@ -368,7 +378,6 @@ export function positionGraph(keys: readonly string[], edges: readonly GraphEdge
     minX = Math.min(minX, b.x)
     minY = Math.min(minY, b.y)
   }
-  if (direction === 'TB') minX = 0
   let width = 0
   let height = 0
   for (const b of boxes.values()) {
@@ -378,73 +387,197 @@ export function positionGraph(keys: readonly string[], edges: readonly GraphEdge
     height = Math.max(height, b.y + b.height)
   }
 
-  // leaving groups the edges by the port they leave their dependent from:
-  // each edge alone, except that TB puts a dependent's edges that close no
-  // cycle in one group, its trunk.
-  const leaving = new Map<string, number[]>()
-  layout.edges.forEach((e, i) => {
-    const key = direction === 'TB' && !e.cycle ? e.from : `${i}`
-    leaving.set(key, [...(leaving.get(key) ?? []), i])
-  })
-  const trunks = [...leaving.values()]
-  // Ends on each side of each node, sorted by the mean centre of the nodes
-  // at their other end.
+  // Ends on each side of each node, sorted by the centre of the node at
+  // their other end.
   const centre = (k: string) => {
     const b = boxes.get(k)!
     return { x: b.x + b.width / 2, y: b.y + b.height / 2 }
   }
-  const ends = new Map<string, { edges: number[]; at: 'from' | 'to'; x: number; y: number }[]>()
-  const addEnd = (k: string, at: 'from' | 'to', group: number[], others: string[]) => {
-    const s = direction === 'TB' || at === 'from' ? `${k}|left` : `${k}|right`
-    const mean = (axis: 'x' | 'y') => others.reduce((sum, o) => sum + centre(o)[axis], 0) / others.length
-    ends.set(s, [...(ends.get(s) ?? []), { edges: group, at, x: mean('x'), y: mean('y') }])
-  }
-  for (const group of trunks) addEnd(layout.edges[group[0]].from, 'from', group, group.map((i) => layout.edges[i].to))
-  layout.edges.forEach((e, i) => addEnd(e.to, 'to', [i], [e.from]))
+  const ends = new Map<string, { edge: number; at: 'from' | 'to'; x: number; y: number }[]>()
+  layout.edges.forEach((e, i) => {
+    const add = (k: string, at: 'from' | 'to', other: string) => {
+      const s = `${k}|${at === 'from' ? 'left' : 'right'}`
+      ends.set(s, [...(ends.get(s) ?? []), { edge: i, at, ...centre(other) }])
+    }
+    add(e.from, 'from', e.to)
+    add(e.to, 'to', e.from)
+  })
   const ports = layout.edges.map(() => ({ from: { index: 0, count: 1 }, to: { index: 0, count: 1 } }))
   for (const list of ends.values()) {
-    list.sort((a, b) => a.y - b.y || a.x - b.x || a.edges[0] - b.edges[0])
+    list.sort((a, b) => a.y - b.y || a.x - b.x || a.edge - b.edge)
     list.forEach((end, index) => {
-      for (const i of end.edges) ports[i][end.at] = { index, count: list.length }
+      ports[end.edge][end.at] = { index, count: list.length }
     })
-  }
-  // TB lanes: by span, shortest first, each trunk or cycle edge takes the
-  // lowest lane no overlapping one holds, so shorter ones nest inside longer
-  // ones.
-  const lane = layout.edges.map(() => 0)
-  let lanes = 1
-  if (direction === 'TB') {
-    const span = trunks.map((group) => {
-      const ys = group.flatMap((i) => {
-        const e = layout.edges[i]
-        return [portPoint(boxes.get(e.from)!, ports[i].from, false).y, portPoint(boxes.get(e.to)!, ports[i].to, false).y]
-      })
-      return { group, top: Math.min(...ys), bottom: Math.max(...ys) }
-    })
-    span.sort((x, y) => x.bottom - x.top - (y.bottom - y.top) || x.top - y.top || x.group[0] - y.group[0])
-    const taken: { top: number; bottom: number }[][] = []
-    for (const sp of span) {
-      let l = 0
-      while (taken[l]?.some((t) => t.top <= sp.bottom + 2 && sp.top <= t.bottom + 2)) l++
-      ;(taken[l] ??= []).push(sp)
-      for (const i of sp.group) lane[i] = l
-    }
-    lanes = Math.max(1, taken.length)
   }
   return {
     direction,
     boxes,
     order,
-    edges: layout.edges.map((e, i) => ({ ...e, id: `${e.from}>${e.to}`, fromPort: ports[i].from, toPort: ports[i].to, lane: lane[i], lanes })),
+    edges: layout.edges.map((e, i) => ({ ...e, id: `${e.from}>${e.to}`, fromPort: ports[i].from, toPort: ports[i].to, lane: 0, lanes: 1, route: [] })),
     width: order.length > 0 ? width : 0,
     height: order.length > 0 ? height : 0,
   }
 }
 
+// placeTB stacks the nodes in one column right of the gutter and routes each
+// edge from its blocker's bottom to its dependent's top, so no edge lies
+// under a node. Gap g lies above row g: gap 0 above the first row, gap n
+// below the last. Horizontal runs lie only in gaps; a gap grows by
+// runSpacing for each run beyond the first (and exists above the first row
+// or below the last only when a cycle edge needs a run there).
+//
+// An edge between neighbouring rows runs straight down the gap, with one
+// jog when its two ports differ in x. An edge that skips rows leaves its
+// blocker's bottom, runs in the gap below it to its lane in the gutter,
+// follows the lane to the gap above its dependent, and runs back to the
+// dependent's top port; a dependent's skipping edges share one lane (its
+// trunk). A cycle edge has its own lane and goes up it to the dependent's
+// top. Lanes go by span in gaps, shortest nearest the nodes; spans that
+// share a gap never share a lane.
+//
+// Ports on a bottom or top side go left to right by lane, outermost lane
+// first, and the neighbouring-row edge takes the rightmost. In a gap, from
+// top to bottom: the runs leaving the row above (leftmost port first), the
+// jog, then the runs into the row below (rightmost port first), so runs and
+// the stubs between runs and ports do not cross.
+function placeTB(order: readonly string[], edges: readonly LayoutEdge[], size: (k: string) => Size): Pick<Placement, 'boxes' | 'edges' | 'width' | 'height'> {
+  const n = order.length
+  const boxes = new Map<string, Box>()
+  if (n === 0) return { boxes, edges: [], width: 0, height: 0 }
+  const rowOf = new Map(order.map((k, i) => [k, i]))
+  const info = edges.map((e) => {
+    const rb = rowOf.get(e.to)!
+    const rd = rowOf.get(e.from)!
+    return { rb, rd, kind: e.cycle || rb >= rd ? ('cycle' as const) : rb === rd - 1 ? ('adjacent' as const) : ('skip' as const) }
+  })
+
+  // Lanes: a dependent's skipping edges are one group; a cycle edge is its own.
+  const trunk = new Map<string, number[]>()
+  const groups: { edges: number[]; lo: number; hi: number }[] = []
+  edges.forEach((e, i) => {
+    if (info[i].kind === 'skip') trunk.set(e.from, [...(trunk.get(e.from) ?? []), i])
+    else if (info[i].kind === 'cycle') {
+      const a = info[i].rd
+      const b = info[i].rb + 1
+      groups.push({ edges: [i], lo: Math.min(a, b), hi: Math.max(a, b) })
+    }
+  })
+  for (const list of trunk.values()) groups.push({ edges: list, lo: Math.min(...list.map((i) => info[i].rb)) + 1, hi: info[list[0]].rd })
+  groups.sort((a, b) => a.hi - a.lo - (b.hi - b.lo) || a.lo - b.lo || a.edges[0] - b.edges[0])
+  const lane: (number | null)[] = edges.map(() => null)
+  const taken: { lo: number; hi: number }[][] = []
+  for (const gr of groups) {
+    let l = 0
+    while (taken[l]?.some((t) => t.lo <= gr.hi && gr.lo <= t.hi)) l++
+    ;(taken[l] ??= []).push(gr)
+    for (const i of gr.edges) lane[i] = l
+  }
+  const lanes = Math.max(1, taken.length)
+
+  // Ports: lane edges by lane, outermost first, the neighbouring-row edge last.
+  const ports = edges.map(() => ({ from: { index: 0, count: 1 }, to: { index: 0, count: 1 } }))
+  const bySide = (at: 'from' | 'to') => {
+    const lists = new Map<string, number[]>()
+    edges.forEach((e, i) => lists.set(e[at], [...(lists.get(e[at]) ?? []), i]))
+    for (const list of lists.values()) {
+      list.sort((a, b) => {
+        const adj = Number(info[a].kind === 'adjacent') - Number(info[b].kind === 'adjacent')
+        if (adj !== 0) return adj
+        const other = at === 'from' ? 'rb' : 'rd'
+        return (lane[b] ?? 0) - (lane[a] ?? 0) || info[a][other] - info[b][other] || a - b
+      })
+      list.forEach((i, index) => {
+        ports[i][at] = { index, count: list.length }
+      })
+    }
+  }
+  bySide('from')
+  bySide('to')
+
+  // Runs per gap, top to bottom: leaving, jog, entering.
+  const x = graphSpacing.gutter
+  const widthOf = (k: string) => size(k).width
+  const portX = (k: string, port: Port) => portPoint({ x, y: 0, width: widthOf(k), height: 0 }, port, 'top').x
+  const leaving: number[][] = Array.from({ length: n + 1 }, () => [])
+  const entering: number[][] = Array.from({ length: n + 1 }, () => [])
+  const jogs: number[][] = Array.from({ length: n + 1 }, () => [])
+  edges.forEach((e, i) => {
+    if (info[i].kind === 'adjacent') {
+      if (portX(e.to, ports[i].to) !== portX(e.from, ports[i].from)) jogs[info[i].rd].push(i)
+    } else {
+      leaving[info[i].rb + 1].push(i)
+      entering[info[i].rd].push(i)
+    }
+  })
+  const gapSize = (g: number) => {
+    const runs = leaving[g].length + jogs[g].length + entering[g].length
+    return runs === 0 ? (g === 0 || g === n ? 0 : graphSpacing.row) : graphSpacing.row + runSpacing * (runs - 1)
+  }
+  const gapTop: number[] = []
+  let y = gapSize(0)
+  gapTop[0] = 0
+  order.forEach((k, i) => {
+    const s = size(k)
+    boxes.set(k, { x, y, ...s })
+    y += s.height
+    gapTop[i + 1] = y
+    y += gapSize(i + 1)
+  })
+  const height = y
+  const leaveY = new Map<number, number>()
+  const jogY = new Map<number, number>()
+  const enterY = new Map<number, number>()
+  for (let g = 0; g <= n; g++) {
+    const left = [...leaving[g]].sort((a, b) => ports[a].to.index - ports[b].to.index || a - b)
+    const right = [...entering[g]].sort((a, b) => ports[b].from.index - ports[a].from.index || a - b)
+    const seq = [...left, ...jogs[g], ...right]
+    const mid = gapTop[g] + gapSize(g) / 2
+    seq.forEach((i, j) => {
+      const at = mid + runSpacing * (j - (seq.length - 1) / 2)
+      if (j < left.length) leaveY.set(i, at)
+      else if (j < left.length + jogs[g].length) jogY.set(i, at)
+      else enterY.set(i, at)
+    })
+  }
+
+  const placed = edges.map((e, i): PlacedEdge => {
+    const p = portPoint(boxes.get(e.to)!, ports[i].to, 'bottom')
+    const q = portPoint(boxes.get(e.from)!, ports[i].from, 'top')
+    const pts: Point[] =
+      info[i].kind === 'adjacent'
+        ? jogY.has(i)
+          ? [p, { x: p.x, y: jogY.get(i)! }, { x: q.x, y: jogY.get(i)! }, q]
+          : [p, q]
+        : [p, { x: p.x, y: leaveY.get(i)! }, { x: laneX(lane[i]!, lanes), y: leaveY.get(i)! }, { x: laneX(lane[i]!, lanes), y: enterY.get(i)! }, { x: q.x, y: enterY.get(i)! }, q]
+    return { ...e, id: `${e.from}>${e.to}`, fromPort: ports[i].from, toPort: ports[i].to, lane: lane[i], lanes, route: simplifyRoute(pts) }
+  })
+  let width = 0
+  for (const b of boxes.values()) width = Math.max(width, b.x + b.width)
+  return { boxes, edges: placed, width, height }
+}
+
+// simplifyRoute drops repeated points and points in the middle of a
+// straight run.
+function simplifyRoute(pts: readonly Point[]): Point[] {
+  const out: Point[] = []
+  for (const p of pts) {
+    const last = out[out.length - 1]
+    if (last && last.x === p.x && last.y === p.y) continue
+    const prev = out[out.length - 2]
+    if (prev && last && ((prev.x === last.x && last.x === p.x) || (prev.y === last.y && last.y === p.y))) out.pop()
+    out.push(p)
+  }
+  return out
+}
+
 // portPoint is where a port meets its node: on the left or right side,
-// spread evenly from top to bottom.
-export function portPoint(box: Box, port: Port, onRight: boolean): { x: number; y: number } {
-  return { x: onRight ? box.x + box.width : box.x, y: box.y + (box.height * (port.index + 1)) / (port.count + 1) }
+// spread evenly from top to bottom, or on the top or bottom side, spread
+// evenly from left to right and kept off the rounded corners.
+export function portPoint(box: Box, port: Port, side: Side): Point {
+  const t = (port.index + 1) / (port.count + 1)
+  if (side === 'left' || side === 'right') return { x: side === 'right' ? box.x + box.width : box.x, y: box.y + box.height * t }
+  const inset = Math.min(10, box.width / 4)
+  return { x: box.x + inset + (box.width - 2 * inset) * t, y: side === 'bottom' ? box.y + box.height : box.y }
 }
 
 // laneX is the x of a TB lane: lanes spread across the gutter, lane 0
@@ -454,30 +587,36 @@ export function laneX(lane: number, lanes: number): number {
   return graphSpacing.gutter - 6 - (width * (lane + 0.5)) / lanes
 }
 
-// edgePath is the SVG path of one placed edge, from the dependent to the
-// blocker, where the arrow head goes. In LR it leaves the dependent's left
-// side and reaches the blocker's right side; in TB both ends are on the
-// left side and the edge runs along its lane in the gutter, past the nodes
-// between. Edges of one trunk coincide until each branches to its blocker.
+// edgePath is the SVG path of one placed edge, drawn from the blocker to the
+// dependent, where the arrow head goes. In LR it leaves the blocker's right
+// side and reaches the dependent's left side. In TB it follows the edge's
+// route from the blocker's bottom to the dependent's top, with rounded
+// corners.
 export function edgePath(placement: Pick<Placement, 'direction' | 'boxes'>, edge: PlacedEdge): string {
+  const r = (n: number) => Math.round(n * 10) / 10
+  if (placement.direction === 'TB') {
+    const pts = edge.route
+    if (pts.length < 2) return ''
+    let d = `M ${r(pts[0].x)} ${r(pts[0].y)}`
+    for (let i = 1; i < pts.length - 1; i++) {
+      const a = pts[i - 1]
+      const p = pts[i]
+      const b = pts[i + 1]
+      const c = Math.min(6, (Math.abs(p.x - a.x) + Math.abs(p.y - a.y)) / 2, (Math.abs(b.x - p.x) + Math.abs(b.y - p.y)) / 2)
+      const s = { x: p.x - Math.sign(p.x - a.x) * c, y: p.y - Math.sign(p.y - a.y) * c }
+      const e = { x: p.x + Math.sign(b.x - p.x) * c, y: p.y + Math.sign(b.y - p.y) * c }
+      d += ` L ${r(s.x)} ${r(s.y)} Q ${r(p.x)} ${r(p.y)} ${r(e.x)} ${r(e.y)}`
+    }
+    const end = pts[pts.length - 1]
+    return `${d} L ${r(end.x)} ${r(end.y)}`
+  }
   const a = placement.boxes.get(edge.from)
   const b = placement.boxes.get(edge.to)
   if (!a || !b) return ''
-  const lr = placement.direction === 'LR'
-  const p = portPoint(a, edge.fromPort, false)
-  const q = portPoint(b, edge.toPort, lr)
-  const r = (n: number) => Math.round(n * 10) / 10
-  if (lr) {
-    const dx = Math.max(24, Math.abs(p.x - q.x) / 2)
-    return `M ${r(p.x)} ${r(p.y)} C ${r(p.x - dx)} ${r(p.y)}, ${r(q.x + dx)} ${r(q.y)}, ${r(q.x)} ${r(q.y)}`
-  }
-  const x = laneX(edge.lane, edge.lanes)
-  const s = q.y < p.y ? -1 : 1
-  const c = Math.min(6, Math.abs(q.y - p.y) / 2, p.x - x)
-  return [
-    `M ${r(p.x)} ${r(p.y)} H ${r(x + c)} Q ${r(x)} ${r(p.y)} ${r(x)} ${r(p.y + s * c)}`,
-    `V ${r(q.y - s * c)} Q ${r(x)} ${r(q.y)} ${r(x + c)} ${r(q.y)} H ${r(q.x)}`,
-  ].join(' ')
+  const p = portPoint(a, edge.fromPort, 'left')
+  const q = portPoint(b, edge.toPort, 'right')
+  const dx = Math.max(24, Math.abs(p.x - q.x) / 2)
+  return `M ${r(q.x)} ${r(q.y)} C ${r(q.x + dx)} ${r(q.y)}, ${r(p.x - dx)} ${r(p.y)}, ${r(p.x)} ${r(p.y)}`
 }
 
 // nodeName is the accessible name of a node on the canvas: its label and

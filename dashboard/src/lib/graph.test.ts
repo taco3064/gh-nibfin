@@ -16,6 +16,7 @@ import {
   nodeKey,
   nodeName,
   portPoint,
+  runSpacing,
   positionGraph,
   unlinkedGroups,
   type GraphEdge,
@@ -271,89 +272,149 @@ describe('positionGraph', () => {
 
   it('stacks one node per row in TB, blockers above, right of the gutter', () => {
     const p = positionGraph(keys, edges, sizes(keys), 'TB')
-    let y = 0
-    for (const key of p.order) {
-      const b = p.boxes.get(key)!
-      expect(b.x).toBe(graphSpacing.gutter)
-      expect(b.y).toBe(y)
-      y += 100 + graphSpacing.row
+    for (const key of p.order) expect(p.boxes.get(key)!.x).toBe(graphSpacing.gutter)
+    for (let i = 1; i < p.order.length; i++) {
+      const prev = p.boxes.get(p.order[i - 1])!
+      expect(p.boxes.get(p.order[i])!.y).toBeGreaterThanOrEqual(prev.y + 100 + graphSpacing.row)
     }
     for (const ed of edges) expect(p.boxes.get(ed.to)!.y).toBeLessThan(p.boxes.get(ed.from)!.y)
     expect(p.width).toBe(graphSpacing.gutter + 200)
-    expect(p.height).toBe(5 * 100 + 4 * graphSpacing.row)
+    const last = p.boxes.get(p.order[4])!
+    expect(p.height).toBe(last.y + 100)
   })
 
-  it('gives each edge end its own port, except the one a TB dependent’s trunk leaves from', () => {
+  it('draws every edge from its blocker to its dependent, each end on its own port', () => {
     for (const dir of ['LR', 'TB'] as const) {
       const p = positionGraph(keys, edges, sizes(keys), dir)
       const points = new Map<string, string[]>()
+      const r = (n: number) => Math.round(n * 10) / 10
       for (const ed of p.edges) {
         const lr = dir === 'LR'
-        const a = portPoint(p.boxes.get(ed.from)!, ed.fromPort, false)
-        const b = portPoint(p.boxes.get(ed.to)!, ed.toPort, lr)
+        const dep = portPoint(p.boxes.get(ed.from)!, ed.fromPort, lr ? 'left' : 'top')
+        const blk = portPoint(p.boxes.get(ed.to)!, ed.toPort, lr ? 'right' : 'bottom')
         for (const [key, pt] of [
-          [ed.from, a],
-          [ed.to, b],
+          [ed.from, dep],
+          [ed.to, blk],
         ] as const)
           points.set(key, [...(points.get(key) ?? []), `${pt.x},${pt.y}`])
-        const r = (n: number) => Math.round(n * 10) / 10
-        const end = dir === 'LR' ? `${r(b.x)} ${r(b.y)}` : `${r(b.y)} H ${r(b.x)}`
-        expect(edgePath(p, ed).startsWith(`M ${r(a.x)} ${r(a.y)} `)).toBe(true)
-        expect(edgePath(p, ed).endsWith(` ${end}`)).toBe(true)
+        const d = edgePath(p, ed)
+        expect(d.startsWith(`M ${r(blk.x)} ${r(blk.y)} `), `${dir} ${ed.id} starts at the blocker`).toBe(true)
+        expect(d.endsWith(` ${r(dep.x)} ${r(dep.y)}`), `${dir} ${ed.id} ends at the dependent`).toBe(true)
       }
-      for (const [key, list] of points) {
-        // In LR a node's in- and out-ports sit on opposite sides. In TB the
-        // edges a node leaves by count as one end.
-        const out = p.edges.filter((ed) => ed.from === key).length
-        const shared = dir === 'TB' && out > 1 ? out - 1 : 0
-        expect(new Set(list).size, `${dir} ${key}`).toBe(list.length - shared)
-      }
-      // 3 depends on 1 and 2: from two points in LR, from one in TB.
-      const three = p.edges.filter((ed) => ed.from === k(3)).map((ed) => ed.fromPort.index)
-      expect(new Set(three).size).toBe(dir === 'LR' ? 2 : 1)
+      for (const [key, list] of points) expect(new Set(list).size, `${dir} ${key}`).toBe(list.length)
     }
   })
 
-  it('gives each TB dependent one lane inside the gutter, shorter trunks nearer the nodes', () => {
+  it('gives trunk edges one lane, nests shorter spans nearer the nodes and keeps lanes in the gutter', () => {
     const p = positionGraph(keys, edges, sizes(keys), 'TB')
-    // span is the vertical reach of a dependent's trunk and branches.
-    const span = (from: string) => {
-      const ys = p.edges
-        .filter((x) => x.from === from)
-        .flatMap((x) => [portPoint(p.boxes.get(x.from)!, x.fromPort, false).y, portPoint(p.boxes.get(x.to)!, x.toPort, false).y])
-      return [Math.min(...ys), Math.max(...ys)]
-    }
+    const rows = new Map(p.order.map((key, i) => [key, i]))
+    const lanes = p.edges.filter((x) => x.lane !== null)
+    // Only edges that skip rows have lanes.
     for (const x of p.edges) {
-      expect(x.lanes).toBe(Math.max(...p.edges.map((y) => y.lane)) + 1)
+      expect(x.lane === null).toBe(rows.get(x.to)! === rows.get(x.from)! - 1)
+      if (x.lane === null) continue
       const lx = laneX(x.lane, x.lanes)
       expect(lx).toBeGreaterThan(0)
       expect(lx).toBeLessThan(graphSpacing.gutter)
-      // The edge's vertical run is at its lane.
-      expect(edgePath(p, x)).toContain(` ${Math.round(lx * 10) / 10} `)
-      for (const y of p.edges) {
+      expect(x.route.some((pt) => pt.x === lx)).toBe(true)
+    }
+    const span = (from: string) => {
+      const list = lanes.filter((x) => x.from === from)
+      return [Math.min(...list.map((x) => rows.get(x.to)!)) + 1, rows.get(from)!]
+    }
+    for (const x of lanes)
+      for (const y of lanes) {
         if (x.from === y.from) {
-          expect([x.lane, x.fromPort]).toEqual([y.lane, y.fromPort])
+          expect(x.lane).toBe(y.lane)
           continue
         }
         const [a, b] = span(x.from)
         const [c, d] = span(y.from)
         if (a <= d && c <= b) expect(x.lane, `${x.id} vs ${y.id}`).not.toBe(y.lane)
-        if (c < a && b < d) expect(x.lane).toBeLessThan(y.lane)
+        if (c < a && b < d) expect(x.lane).toBeLessThan(y.lane!)
       }
-    }
     // LR edges have no lanes.
-    for (const x of positionGraph(keys, edges, sizes(keys), 'LR').edges) expect([x.lane, x.lanes]).toEqual([0, 1])
+    for (const x of positionGraph(keys, edges, sizes(keys), 'LR').edges) expect([x.lane, x.lanes, x.route]).toEqual([0, 1, []])
   })
 
-  it('keeps a cycle edge on its own port and lane, apart from the trunk', () => {
+  it('runs a blocker directly above its dependent straight down, with one jog when the ports differ', () => {
+    const ks = [k(1), k(2), k(3)]
+    const one = positionGraph([k(1), k(2)], [e(2, 1)], sizes(ks), 'TB')
+    expect(one.edges[0].lane).toBeNull()
+    expect(one.edges[0].route).toHaveLength(2)
+    expect(one.edges[0].route[0].x).toBe(one.edges[0].route[1].x)
+    expect(edgePath(one, one.edges[0])).toMatch(/^M [\d.]+ [\d.]+ L [\d.]+ [\d.]+$/)
+    // 1 blocks 2 and 3; 2 blocks 3: 1 → 2 is adjacent, 1 → 3 skips.
+    const p = positionGraph(ks, [e(2, 1), e(3, 1), e(3, 2)], sizes(ks), 'TB')
+    for (const ed of p.edges.filter((x) => x.lane === null)) {
+      const xs = new Set(ed.route.map((pt) => pt.x))
+      expect(xs.size).toBeLessThanOrEqual(2)
+      const a = p.boxes.get(ed.to)!
+      const b = p.boxes.get(ed.from)!
+      // Its runs lie in the gap between the two cards.
+      for (const pt of ed.route) {
+        expect(pt.y).toBeGreaterThanOrEqual(a.y + a.height)
+        expect(pt.y).toBeLessThanOrEqual(b.y)
+      }
+    }
+  })
+
+  it('never lays an edge under a card and keeps horizontal runs in the gaps', () => {
+    const ks = [k(1), k(2), k(3), k(4), k(5), k(6)]
+    const es = [e(2, 1), e(3, 1), e(4, 1), e(4, 2), e(5, 2), e(5, 3), e(6, 1), e(6, 5), e(1, 6)]
+    const p = positionGraph(ks, es, sizes(ks), 'TB')
+    expect(p.edges.filter((x) => x.cycle).length).toBeGreaterThan(0)
+    for (const ed of p.edges) {
+      // Lane and gap runs are the only ones, so each segment is straight.
+      ed.route.forEach((pt, i) => {
+        const next = ed.route[i + 1]
+        if (!next) return
+        expect(pt.x === next.x || pt.y === next.y).toBe(true)
+        const [x0, x1] = [Math.min(pt.x, next.x), Math.max(pt.x, next.x)]
+        const [y0, y1] = [Math.min(pt.y, next.y), Math.max(pt.y, next.y)]
+        for (const b of p.boxes.values()) {
+          const inside = x1 > b.x && x0 < b.x + b.width && y1 > b.y && y0 < b.y + b.height
+          expect(inside, `${ed.id} crosses a card`).toBe(false)
+        }
+        if (pt.y === next.y) for (const b of p.boxes.values()) expect(pt.y > b.y && pt.y < b.y + b.height).toBe(false)
+      })
+      expect(ed.route[0].y).toBe(p.boxes.get(ed.to)!.y + p.boxes.get(ed.to)!.height)
+      expect(ed.route[ed.route.length - 1].y).toBe(p.boxes.get(ed.from)!.y)
+    }
+    // No two horizontal runs share a line within overlapping x ranges.
+    const runs = p.edges.flatMap((ed, i) => ed.route.flatMap((pt, j) => (ed.route[j + 1]?.y === pt.y && ed.route[j + 1].x !== pt.x ? [{ i, y: pt.y, x0: Math.min(pt.x, ed.route[j + 1].x), x1: Math.max(pt.x, ed.route[j + 1].x) }] : [])))
+    for (const a of runs) for (const b of runs) if (a !== b && a.y === b.y && a.i !== b.i) expect(a.x1 <= b.x0 || b.x1 <= a.x0).toBe(true)
+  })
+
+  it('grows a gap by one run spacing per run beyond the first and adds margins only for cycles', () => {
+    const ks = [k(1), k(2), k(3), k(4)]
+    // 4 depends on 1, 2 and 3: 1 and 2 skip rows, 3 is adjacent.
+    const p = positionGraph(ks, [e(2, 1), e(3, 2), e(4, 1), e(4, 2), e(4, 3)], sizes(ks), 'TB')
+    expect(p.boxes.get(k(1))!.y).toBe(0)
+    const gap = (a: string, b: string) => p.boxes.get(b)!.y - (p.boxes.get(a)!.y + 100)
+    expect(gap(k(1), k(2))).toBe(graphSpacing.row + runSpacing * (2 - 1))
+    const cyc = positionGraph([k(1), k(2)], [e(2, 1), e(1, 2)], sizes([k(1), k(2)]), 'TB')
+    expect(cyc.boxes.get(cyc.order[0])!.y).toBe(graphSpacing.row)
+    expect(cyc.height).toBe(graphSpacing.row + 100 + graphSpacing.row + 100 + graphSpacing.row)
+  })
+
+  it('sends a cycle edge up its own lane into its dependent’s top, apart from the trunk', () => {
     const ks = [k(1), k(2), k(3)]
     // 2 depends on 1 and 3, and 1 depends back on 2.
     const p = positionGraph(ks, [e(1, 2), e(2, 1), e(2, 3)], sizes(ks), 'TB')
     const cycle = p.edges.find((ed) => ed.cycle)!
-    const others = p.edges.filter((ed) => ed.from === cycle.from && ed !== cycle)
-    expect(others).toHaveLength(1)
-    expect(others[0].fromPort).not.toEqual(cycle.fromPort)
-    expect(others[0].lane).not.toBe(cycle.lane)
+    const blocker = p.boxes.get(cycle.to)!
+    const dependent = p.boxes.get(cycle.from)!
+    expect(blocker.y).toBeGreaterThan(dependent.y)
+    expect(cycle.route[0].y).toBe(blocker.y + blocker.height)
+    expect(cycle.route[cycle.route.length - 1].y).toBe(dependent.y)
+    expect(cycle.route[cycle.route.length - 2].y).toBeLessThan(dependent.y)
+    expect(cycle.lane).not.toBeNull()
+    for (const ed of p.edges.filter((x) => x.from === cycle.from && x !== cycle)) {
+      expect(ed.toPort.index === cycle.toPort.index && ed.to === cycle.to).toBe(false)
+      expect(ed.fromPort).not.toEqual(cycle.fromPort)
+      expect(ed.lane).not.toBe(cycle.lane)
+    }
   })
 
   it('ends on cycles and places every node', () => {
