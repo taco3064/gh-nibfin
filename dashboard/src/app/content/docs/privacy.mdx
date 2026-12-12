@@ -43,11 +43,15 @@ A Proposal stored in the Worker is the text of a project's rules, kept as versio
 
 - Only users whose GitHub account has explicit access to one of the project's
   repositories can read it. Public access to a repository does not count.
+- Editing needs write permission. Creating a project, and attaching or detaching
+  repositories, need admin permission.
+- Each version records its editor's GitHub login, the time and the changed ids.
 - The Nibfin owner does not read it, does not share it and does not use it to train
   any model.
 - It is deleted with the App's installation, and no tool deletes a project sooner.
-  **Export it first**, with the `proposal_export` tool or the `/nibfin:edit-proposal`
-  skill of [Nibfin MCP](../mcp/proposals/#privacy-of-a-proposal-in-the-worker).
+  **Export it first**, with the `proposal_export` tool (see
+  [Tools](../mcp/plan-work/#tools)) or the `/nibfin:edit-proposal` skill (see
+  [the plugin](../mcp/connect/#install-the-claude-code-plugin)) of Nibfin MCP.
 
 ### Nibfin MCP sign-ins
 

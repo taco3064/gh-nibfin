@@ -3,16 +3,28 @@ title: Use with Claude
 description: "Connect Claude to Nibfin to run commands, plan work and edit a Proposal stored in the Nibfin Worker, and see where a Proposal can live and how it is kept private."
 ---
 
-Nibfin MCP is a remote [MCP](https://modelcontextprotocol.io/) server on the Nibfin
-Worker, run by the Nibfin owner. From Claude you can do what `gh nibfin` and the
-Dashboard do, and draft, edit and import a **Proposal**: the text of your product's
-rules. It is first offered to engineers with a GitHub account.
+import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components'
 
-In this group:
+Nibfin MCP lets Claude do what `gh nibfin` and the Dashboard do, and draft, edit and import a **Proposal**, the text of your product's rules. It is a remote [MCP](https://modelcontextprotocol.io/) server on the Nibfin Worker, first offered to engineers with a GitHub account.
 
-- [Connect](connect/): Sign in, add the connector or plugin, and run station commands.
-- [Plan work in a chat](plan-work/): Start work, plan and publish in a chat, the tools and the notifications.
-- [Proposals](proposals/): Where a Proposal can live, how it is edited and how it is kept private.
+## Which client to use
+
+<CardGrid>
+  <Card title="Claude connector" icon="puzzle">
+    Claude on the web, desktop or mobile. Nothing to install. For steps on your machine, it gives you the command to run.
+  </Card>
+  <Card title="Claude Code plugin" icon="terminal">
+    Adds six skills and runs station commands on this machine, each behind a permission prompt.
+  </Card>
+</CardGrid>
+
+Use the connector to plan and edit from any Claude app. Add the plugin when you work in Claude Code and want Nibfin to run commands on your machine.
+
+<CardGrid>
+  <LinkCard title="Connect" description="Sign in, add the connector or plugin, and run station commands." href="connect/" />
+  <LinkCard title="Plan work in a chat" description="Start work, plan and publish, the tools and the notifications." href="plan-work/" />
+  <LinkCard title="Proposals" description="Where a Proposal can live and how to edit it." href="proposals/" />
+</CardGrid>
 
 ## What each client can do
 
@@ -30,8 +42,11 @@ In this group:
 | Station commands on another station | relay | not offered | relay |
 | Job logs and local-only data (memory, image, provider logins) | no | no | `gh nibfin status` locally |
 
-- The view opens after a view tool, when Claude can show it and the view and Nibfin MCP
-  agree on their version. Otherwise, and in clients without views, the same tools answer
-  in text.
+<details>
+<summary>How the in-chat view works</summary>
+
+- The view opens after a view tool, when Claude can show it and the view and Nibfin MCP agree on their version. Otherwise, and in clients without views, the same tools answer in text.
 - The view is refreshed by hand.
 - It shows no data that only your machine has.
+
+</details>
