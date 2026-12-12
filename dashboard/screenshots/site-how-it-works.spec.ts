@@ -1,20 +1,21 @@
 import { expect, test } from '@playwright/test'
 
 import { measureDiagram } from './diagram-fit'
-import { diagramTests, expectNoPageScroll, open, outDir, themes, widths } from './site-support'
+import { diagramTests, expectNoPageScroll, open, outDir, sectionsOpenWithSummary, themes, widths } from './site-support'
 
 // The How it works group of the website: its diagrams, the label rows, the
-// "Read as text" disclosures and their keyboard use.
+// "Read as text" disclosures and their keyboard use, and the sections of its
+// Issues and labels and Security pages that came from the Setup page.
 
 // The stage swimlane is too wide for a drawing at 80% and shows the stacked
 // layout at the site's widths; the architecture fits top to bottom where the
 // content column is wide enough and is stacked elsewhere. The label states show
-// their own rows.
-diagramTests('how-it-works/', [
-  { name: 'stages', caption: 'The stages, by role', items: 8, first: 'Split into Issues', shown: ['stacked'] },
+// their own rows. Each diagram is on the child page of its section.
+diagramTests('how-it-works/stages/', [{ name: 'stages', caption: 'The stages, by role', items: 8, first: 'Split into Issues', shown: ['stacked'] }])
+diagramTests('how-it-works/issues-and-labels/', [
   { name: 'labels', caption: 'Label states, checked in order', items: 32, first: 'The Issue is closed. Lane: Checks, in order. Leads to closed (yes)', shown: ['rows'] },
-  { name: 'architecture', caption: 'Where Nibfin runs', items: 10, first: 'gh nibfin: setup, station add, init', shown: ['TB', 'stacked'] },
 ])
+diagramTests('how-it-works/security/', [{ name: 'architecture', caption: 'Where Nibfin runs', items: 10, first: 'gh nibfin: setup, station add, init', shown: ['TB', 'stacked'] }])
 
 // The label states read one check per row (#476): at 1280 px the rows are at
 // most about half the 2,533 px the top-to-bottom drawing took, and shorter at
@@ -26,7 +27,7 @@ for (const theme of themes) {
       [1280, 1270],
       [1920, 1270],
     ] as const) {
-      const errors = await open(page, 'how-it-works/', theme, width)
+      const errors = await open(page, 'how-it-works/issues-and-labels/', theme, width)
       const figure = page.locator('figure[data-slot=diagram]', { has: page.getByText('Label states, checked in order', { exact: true }) })
       const fit = await measureDiagram(figure)
       expect(fit.shown).toEqual(['rows'])
@@ -40,7 +41,7 @@ for (const theme of themes) {
 
 // The architecture figure sits under its heading.
 test('how-it-works architecture diagram sits under its heading', async ({ page }) => {
-  const errors = await open(page, 'how-it-works/', 'dark', 1280)
+  const errors = await open(page, 'how-it-works/security/', 'dark', 1280)
   await expect(page.getByRole('heading', { name: 'Architecture', exact: true })).toBeVisible()
   const figure = page.locator('main [data-slot=diagram]').filter({ hasText: 'Where Nibfin runs' })
   await expect(figure).toHaveCount(1)
@@ -53,38 +54,43 @@ test('how-it-works architecture diagram sits under its heading', async ({ page }
 })
 
 // How it works folds the prose that repeats its three diagrams into closed
-// "Read as text" disclosures (#477); the headings stay outside them, so every
-// section anchor still exists.
-const howItWorksAnchors = ['the-stages', 'the-verification-line', 'traditional-mode', 'labels-and-states', 'pending-and-pause', 'architecture', 'security']
+// "Read as text" disclosures (#477), one on each child page that has a diagram;
+// the headings stay outside them, so every section anchor still exists.
+const textDisclosurePages = [
+  { key: 'stages', path: 'how-it-works/stages/', anchors: ['the-stages', 'token-usage', 'traditional-mode'], hidden: 'Approved requirements are split into ordered Issues', list: 'ol > li', items: 5 },
+  { key: 'labels', path: 'how-it-works/issues-and-labels/', anchors: ['labels-and-states', 'pending-and-pause', 'automatic-and-manual-issues'], hidden: undefined, list: 'ul > li', items: undefined },
+  { key: 'architecture', path: 'how-it-works/security/', anchors: ['architecture', 'security', 'the-claude-login-and-connectors'], hidden: undefined, list: 'ul > li', items: 7 },
+]
 
 for (const theme of themes) {
-  test(`how-it-works text disclosures ${theme}`, async ({ page }) => {
-    for (const width of widths) {
-      const errors = await open(page, 'how-it-works/', theme, width)
-      const disclosures = page.locator('.sl-markdown-content details')
-      await expect(disclosures).toHaveCount(3)
-      await expect(disclosures.locator('> summary')).toHaveText(['Read as text', 'Read as text', 'Read as text'])
-      for (const d of await disclosures.all()) await expect(d).not.toHaveAttribute('open')
-      await expect(disclosures.locator('h2, h3')).toHaveCount(0)
-      for (const id of howItWorksAnchors) await expect(page.locator(`.sl-markdown-content h2#${id}`)).toHaveCount(1)
-      await expect(page.getByText('Approved requirements are split into ordered Issues')).toBeHidden()
-      await expectNoPageScroll(page)
-      await page.screenshot({ path: `${outDir}site-how-it-works-closed-${theme}-${width}.png`, fullPage: true })
-      for (const summary of await disclosures.locator('> summary').all()) await summary.click()
-      for (const d of await disclosures.all()) await expect(d).toHaveAttribute('open')
-      await expect(disclosures.nth(0).locator('ol > li')).toHaveCount(5)
-      await expect(disclosures.nth(2).locator('ul > li')).toHaveCount(7)
-      await expect(page.getByText('Approved requirements are split into ordered Issues')).toBeVisible()
-      await expectNoPageScroll(page)
-      await page.screenshot({ path: `${outDir}site-how-it-works-open-${theme}-${width}.png`, fullPage: true })
-      expect(errors).toEqual([])
-    }
-  })
+  for (const p of textDisclosurePages) {
+    test(`how-it-works ${p.key} text disclosure ${theme}`, async ({ page }) => {
+      for (const width of widths) {
+        const errors = await open(page, p.path, theme, width)
+        const disclosures = page.locator('.sl-markdown-content details', { has: page.locator('> summary', { hasText: 'Read as text' }) })
+        await expect(disclosures).toHaveCount(1)
+        await expect(disclosures.locator('> summary')).toHaveText('Read as text')
+        await expect(disclosures).not.toHaveAttribute('open')
+        await expect(disclosures.locator('h2, h3')).toHaveCount(0)
+        for (const id of p.anchors) await expect(page.locator(`.sl-markdown-content h2#${id}`)).toHaveCount(1)
+        if (p.hidden) await expect(page.getByText(p.hidden)).toBeHidden()
+        await expectNoPageScroll(page)
+        await page.screenshot({ path: `${outDir}site-how-it-works-${p.key}-closed-${theme}-${width}.png`, fullPage: true })
+        await disclosures.locator('> summary').click()
+        await expect(disclosures).toHaveAttribute('open')
+        if (p.items) await expect(disclosures.locator(p.list)).toHaveCount(p.items)
+        if (p.hidden) await expect(page.getByText(p.hidden)).toBeVisible()
+        await expectNoPageScroll(page)
+        await page.screenshot({ path: `${outDir}site-how-it-works-${p.key}-open-${theme}-${width}.png`, fullPage: true })
+        expect(errors).toEqual([])
+      }
+    })
+  }
 }
 
 test('keyboard opens a How it works text disclosure', async ({ page }) => {
   for (const theme of themes) {
-    const errors = await open(page, 'how-it-works/', theme, 1280)
+    const errors = await open(page, 'how-it-works/stages/', theme, 1280)
     const summary = page.locator('.sl-markdown-content details > summary').first()
     await summary.focus()
     await page.keyboard.press('Enter')
@@ -97,4 +103,32 @@ test('keyboard opens a How it works text disclosure', async ({ page }) => {
     })
     expect(errors).toEqual([])
   }
+})
+
+// The sections that moved here from the Setup page open with a summary card.
+test('the Issues and labels and Security sections about people and the Claude login open with a summary', async ({ page }) => {
+  for (const [path, id] of [
+    ['how-it-works/issues-and-labels/', 'working-with-several-people'],
+    ['how-it-works/security/', 'the-claude-login-and-connectors'],
+  ]) {
+    const errors = await open(page, path, 'dark', 1280)
+    const found = (await sectionsOpenWithSummary(page)).filter((s) => s.id === id)
+    expect(found, id).toEqual([{ id, summary: true }])
+    expect(errors).toEqual([])
+  }
+})
+
+// The Claude login section folds its examples in closed <details> that the
+// keyboard opens.
+test('the Claude login section folds advanced detail', async ({ page }) => {
+  const errors = await open(page, 'how-it-works/security/', 'dark', 1280)
+  const folded = page.locator('.sl-markdown-content details')
+  await expect(folded.locator('> summary')).toHaveText(['Read as text', 'Example rule in .rulesync/rules/', 'Example settings.json', 'How image updates, upgrade and station remove treat these settings'])
+  for (const d of await folded.all()) await expect(d).not.toHaveAttribute('open')
+  await expect(page.getByText('"deniedMcpServers": [')).toBeHidden()
+  await folded.nth(2).locator('> summary').focus()
+  await page.keyboard.press('Enter')
+  await expect(folded.nth(2)).toHaveAttribute('open')
+  await expect(page.getByText('"deniedMcpServers": [')).toBeVisible()
+  expect(errors).toEqual([])
 })

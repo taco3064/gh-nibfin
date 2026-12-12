@@ -1,0 +1,36 @@
+---
+title: Proposals
+description: "Where a Proposal can live, why it is edited only through MCP, and how a Proposal in the Worker is kept private."
+---
+
+## Where a Proposal can live
+
+- **In the Worker (recommended).** A project holds 1 to 20 repositories of one
+  installation. Every agent Job of those repositories gets the project's current
+  Proposal as a read-only file, and it overrides any specification the repository names.
+  Claude and Codex read it alike. Nibfin gives its rules their ids.
+- **A file in the repository.** Point the agent at it as in
+  [Pointing the agent at your specification](../../how-it-works/security/#pointing-the-agent-at-your-specification).
+- **A Notion page the repository designates.** In a Job only Claude can read it, and
+  only when its login loads your claude.ai connectors (see
+  [What a Job loads](../../how-it-works/security/#what-a-job-loads)). Codex cannot.
+
+## Edit the Proposal only through MCP
+
+Edit a Proposal stored in the Worker only through Nibfin MCP. An edit made anywhere else
+gets no ids from the Worker, no version and no notification, and may give unexpected
+results. A Proposal in a repository file or in Notion gets none of these from the
+Worker either: you keep its ids yourself.
+
+## Privacy of a Proposal in the Worker
+
+- Only users whose GitHub account has explicit access to a project's repository can read
+  its Proposal. Public access does not count. Editing needs write permission;
+  creating a project and attaching or detaching repositories need admin permission.
+- Each version records its editor's GitHub login, the time and the changed ids.
+- The Nibfin owner does not read, share or train any model on a Proposal.
+- It is deleted with the Nibfin App's installation, and no tool deletes a project
+  sooner. **Export it first**, with `proposal_export` or `/nibfin:edit-proposal`.
+
+The [Privacy policy](../../privacy/) lists what is kept about projects, Proposals, sign-ins
+and station commands, and when each is deleted.

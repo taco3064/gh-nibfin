@@ -1,0 +1,126 @@
+---
+title: Plan work in a chat
+description: "Start work from a request or a chat plan, plan and publish work in a chat, the tools Claude can call and the notifications to your repositories."
+---
+
+import { Steps } from '@astrojs/starlight/components'
+
+## Start work: a request or a chat plan
+
+There are two ways to open Issues.
+
+- **File a `request`.** The `request` tool shows a preview. After you confirm, it files
+  an Issue labelled `request` and assigned to you. Nibfin's Scope stage then plans it
+  unattended: see [The stages](../../how-it-works/stages/#the-stages). Filing needs triage access
+  or higher.
+- **Plan in the chat.** You discuss the work with Claude, and the plan is made and
+  published in the conversation, as the next section describes.
+
+## Plan and publish work in a chat
+
+Through the Claude connector, Claude follows the guide that `scope_guide` gives. In
+Claude Code, `/nibfin:plan-work` runs the same flow. Both use the Scope skill bundled
+with Nibfin MCP, and read code and Issues with your GitHub permissions.
+
+<Steps>
+
+1. **Discuss** what you want to build.
+2. **Investigate.** Claude goes through the Proposal rule by rule. It checks the code
+   and the existing Issues for duplicates, and finds contradictions and open points.
+   Only what the owning repository's default branch has counts as already built. In
+   Claude Code, your local checkout is read only to find where to look.
+3. **Decide.** Every question you must decide is asked in one go, before any Issue is
+   opened.
+4. **Edit the Proposal.** Needed changes are previewed and written only after you
+   confirm. A Proposal in the Worker is changed through the Proposal tools; for any
+   other Proposal you make or confirm the change in its own source.
+5. **Confirm the manifest.** It appears only when the plan is ready: every requirement
+   has an Issue, each Issue can be developed, ownership and dependencies are sound, and
+   nothing is left to decide. Otherwise you see why, and nothing is published. The
+   conclusion is for you to check; Nibfin neither stores nor verifies it.
+6. **Publish.** After you confirm the manifest, the publish tools show exactly what
+   they will write. After you confirm that preview, they create the Issues. Each Issue
+   carries a `Plan:` line. The Assignees, then the Blocked by edges, then `scope` are
+   written and read back. Work only a person can do becomes a manual Issue without
+   `scope`: see [Automatic and manual Issues](../../how-it-works/issues-and-labels/#automatic-and-manual-issues).
+   A large plan is published in several calls, and a call that stops early continues
+   from what GitHub holds, without duplicates. At the end you get every Issue's link as
+   read back, or what is published and what is left.
+
+</Steps>
+
+### Who can publish
+
+Publishing needs write access or higher on every target repository. Each repository
+must be registered with Nibfin, and the plan must have no open decision. The publish
+tool refuses a missing write access or registration, an Assignee who cannot be
+assigned, a missing section, a cycle, a blocker that is not in delivery, and a
+duplicate title.
+
+### Claude Code's plan file
+
+`/nibfin:plan-work` keeps the plan in a local file you can open. By default it is
+`nibfin-plan-<plan id>.md` in the working directory, and you are told the path. The file
+also lets a later session continue an interrupted publication. Do not commit it.
+
+### Code stays in the chat
+
+Code read during planning goes only to your chat.
+
+- Files Claude Code reads from your checkout stay on your machine.
+- Code and Issues read through the planning tools pass through Nibfin MCP to the chat
+  and are neither stored nor logged: see [Privacy](../../privacy/).
+- Only the Issue text you confirm is sent, to be published on GitHub.
+
+## Tools
+
+| Group | Tools |
+| --- | --- |
+| Account and stations | `whoami`, `setup`, `stations`, `station_code`, `station_revoke`, `init` |
+| Issues | `request`, `answer`, `exclusion`, `pause`, `resume` |
+| Views | `view_person`, `view_repo`, `view_hosts`: the Dashboard's three views |
+| Projects and Proposals | `projects`, `project_create`, `project_rename`, `project_attach`, `project_detach`, `proposal_read`, `proposal_search`, `proposal_edit`, `proposal_versions`, `proposal_diff`, `proposal_export`, `import_proposal` |
+| [Planning in a chat](#plan-and-publish-work-in-a-chat) | `scope_guide`, `repo_tree`, `repo_read`, `code_search`, `issue_search`, `publish_plan`, `publish_apply` |
+| Station commands | `host_upgrade`, `host_jobs`, `host_remove_provider`, `host_serve_installation`, `host_command` |
+
+- A tool that changes something shows a preview first and acts only after you confirm.
+  `pause` and `resume` act at once.
+- Some steps can only happen on your own machine: the first `gh nibfin station add`, the
+  `gh nibfin` authorization and provider logins. The tools answer with the `gh nibfin`
+  command to run in your terminal: see [Only on your own machine](../connect/#only-on-your-own-machine).
+- Station command tools run the command on a Linux station with the relay: see
+  [Station commands from MCP](../connect/#station-commands-from-mcp).
+- Code, Issues and queries read by the planning tools are neither stored nor logged: see
+  [Code stays in the chat](#code-stays-in-the-chat).
+
+## Notifications to your repositories
+
+When a Proposal changes, every repository of the project receives a
+`repository_dispatch` event of type `nibfin-proposal-updated`. Its `client_payload`
+has these keys:
+
+| Key | Content |
+| --- | --- |
+| `project` | The project's name |
+| `version` | The new version |
+| `previous` | The version before it |
+| `added`, `changed`, `deleted` | The rule ids that changed |
+| `text` | The changed text |
+| `truncated` | Whether `text` was cut short |
+
+- Delivery happens at least once and may arrive out of order. Nothing resends a lost
+  event, so go by `version`.
+- A workflow that listens to `repository_dispatch` runs for every type unless it
+  filters. Give the types it really wants:
+
+  ```yaml
+  on:
+    repository_dispatch:
+      types: [nibfin-proposal-updated]
+  ```
+
+  The workflow file must be on the default branch to run.
+- A workflow that prints the payload shows the project's name and ids to whoever reads
+  its run log, which in a public repository is anyone.
+- Nibfin itself files nothing for these events. Nibfin Plus can ask for a repository to
+  follow a new version: see [Specification sync](../../extended-uses/#specification-sync).

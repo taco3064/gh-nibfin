@@ -1,0 +1,129 @@
+---
+title: Connect
+description: "Sign in, add the connector in Claude or install the Claude Code plugin, and run station commands and init from MCP."
+---
+
+import { Steps } from '@astrojs/starlight/components'
+
+## Sign in
+
+The first use opens Nibfin's consent page and then GitHub's authorization of the Nibfin
+App. After that, each tool acts as you, with your GitHub permissions, within the
+installations of the Nibfin App.
+
+- There is no API key, and your Claude or Codex login is never involved.
+- The Nibfin App must be installed first: see [Quick start](../../quick-start/).
+- Never paste a token into a chat.
+
+## Add the connector in Claude
+
+The connector URL is:
+
+```text
+https://nibfin-worker.tabacotaco.workers.dev/mcp
+```
+
+The sign-in method is OAuth. Claude connects from Anthropic's cloud, so the URL must be
+exactly as above, with `/mcp`. These steps follow Claude's
+[custom connector guide](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
+
+- **Pro and Max.** In Claude or Claude Desktop, open **Customize > Connectors**, choose
+  **+ Add**, then **Add custom connector**, and enter the URL.
+- **Team and Enterprise.** An Owner of the organization adds the connector under
+  **Organization settings > Connectors**. Each member then chooses **Connect** under
+  **Customize > Connectors**.
+- A Free plan can have one custom connector.
+
+## Install the Claude Code plugin
+
+<Steps>
+
+1. In Claude Code, add the marketplace and install the plugin:
+
+   ```text
+   /plugin marketplace add taco3064/nibfin-core
+   /plugin install nibfin@nibfin
+   ```
+
+   Or in one line: `claude plugin install nibfin --marketplace taco3064/nibfin-core`.
+
+2. Run `/mcp`, choose `nibfin` and sign in.
+
+</Steps>
+
+The plugin adds six skills. Each shows its draft or change first and writes only after
+you confirm:
+
+- `/nibfin:draft-from-code` drafts a Proposal from your code.
+- `/nibfin:draft-new-project` drafts one for a new project.
+- `/nibfin:import-proposal` imports an existing Proposal.
+- `/nibfin:edit-proposal` edits a Proposal, and exports it.
+- `/nibfin:plan-work` plans work in a chat: see [Plan and publish work in a chat](../plan-work/#plan-and-publish-work-in-a-chat).
+- `/nibfin:station` manages the station on your own machine.
+
+`/nibfin:station` needs `gh` and the `gh nibfin` extension, and gives the install steps
+when they are missing.
+
+- It runs `gh nibfin status`, `station add`, `station remove` and `upgrade` on your
+  machine through Claude Code's Bash tool, each behind Claude Code's permission prompt.
+- Every change is previewed first and runs only after you confirm.
+- Before `upgrade`, it checks for a newer gh extension and asks before updating it.
+- It never runs a login, an authorization or `sudo`. It gives you the command to run in
+  your own terminal.
+- The commands and their output stay in your Claude Code conversation. Nothing from them
+  is sent to Nibfin MCP.
+- For another station of yours, it uses the station command tools (see
+  [Station commands from MCP](#station-commands-from-mcp)).
+
+## Only on your own machine
+
+Three steps can only happen on your own machine:
+
+- the first `gh nibfin station add`;
+- the Nibfin App authorization of `gh nibfin` (the device code);
+- provider logins.
+
+The connector and the view answer the command to run in your terminal. The plugin runs
+the parts that need no input, and asks you to run the rest in your own terminal. Logins
+and authorization codes never pass through Nibfin MCP or the Worker.
+
+## Station commands from MCP
+
+Four tools send a command to one of your own stations:
+
+| Tool | What it does |
+| --- | --- |
+| `host_upgrade` | Updates the gh extension, then runs `gh nibfin upgrade` |
+| `host_jobs` | Sets the concurrent jobs, 1 to 64 or `auto` |
+| `host_remove_provider` | Removes a provider |
+| `host_serve_installation` | Makes the station serve another installation. That works only where you registered a repository with `init`; otherwise the result says so and nothing changes |
+
+- The station must be a Linux station that is online and has the MCP command relay.
+  `gh nibfin station add` and `upgrade` install the relay on Linux.
+- Only the station's owner can send these commands, and only to their own station.
+- Any other case gets the `gh nibfin` command to run on that machine: Windows or macOS,
+  an offline station, a station without the relay, someone else's station, and a station
+  registered with a code.
+
+The relay:
+
+- runs only the fixed `gh nibfin` command for each request;
+- previews first, and applies only after you confirm;
+- checks that gh's current account is the station's owner, and never switches it;
+- never prompts. When an authorization or a login is needed, the result gives the command
+  to run in your terminal;
+- is started by file events, with no polling;
+- is removed with the station's last provider.
+
+A command answers an id. `host_command` reads its result later, for 24 hours; see the
+[station command records](../../privacy/) in the Privacy policy and
+[Stations](../../setup/stations/).
+
+## Permissions for init
+
+`init` through Nibfin MCP or the view writes the repository's settings, ruleset and
+cleanup PR with your own GitHub permissions. For that, the installation must have
+accepted the Nibfin App's Administration and Workflows write permissions. Without them,
+`init` stops before any write and links the installation's settings page. `setup` shows
+whether something is still to accept, with its link. A collaborator who is not an admin
+only registers themself.
