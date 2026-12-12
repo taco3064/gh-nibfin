@@ -820,7 +820,10 @@ shows nothing.
 
 With `-R` it shows the repository view: all open Issues of that repository,
 whether you registered it (`registered`, with `registration`: by whom) and
-`lastJob`, the newest job record of the repository, with its result.
+`lastJob`, the newest job record of the repository, with its result. The text
+of both views shows the result `ISSUE_CLOSED` (the Issue was closed by someone
+else while its Job ran; not a failure) as `stopped: Issue closed`; `--json`
+keeps the code.
 
 Both views also read, for the Dashboard and `--json`:
 
@@ -1064,7 +1067,8 @@ What the views show comes from `status` (see
   (unknown, with why, when the host could not be read), and each Issue's run
   strip and history show its jobs; a local job opens its log;
 - the Repositories view shows whether the repository is registered and three
-  lights: Nibfin runs (the last job's result), Image (nibfin-host's image
+  lights: Nibfin runs (the last job's result; `ISSUE_CLOSED` is a neutral
+  "Stopped: Issue closed", not a failure), Image (nibfin-host's image
   against the latest; a release build's latest is its pinned image) and Worker connection (nibfin-host's link, or whether
   the Nibfin Worker answered). It offers `init` with the repository filled in,
   through the operation dialog, and shows a dependency graph of its open
