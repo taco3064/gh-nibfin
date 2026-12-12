@@ -4,7 +4,7 @@ description: Nibfin takes a GitHub Issue from scope to a merged, delivered chang
 tableOfContents: false
 hero:
   title: Issues in, delivered changes out
-  tagline: Nibfin runs AI agents on your own machines to shape, build, review and merge the GitHub Issues you mark for it. Its delivery state lives in Git and GitHub.
+  tagline: Nibfin runs AI agents on your own machines to plan, build, check and merge the GitHub Issues you mark for it. Everything it does is recorded on GitHub.
   image:
     file: ../../../../public/apple-touch-icon.png
     alt: The Nibfin "b" mark
@@ -17,18 +17,17 @@ hero:
       variant: minimal
 ---
 
-import { Card } from '@astrojs/starlight/components'
+import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components'
 
 import { IssueFlow } from '@/app/components/IssueFlow'
 import { LiveSummary } from '@/app/components/LiveSummary'
 
 ## Why it does not run away
 
-Handing many Issues to agents at once can go wrong in familiar ways. Tejas Kumar
-describes meeting them in
-[AI Software Factories Were a Mistake: We're Not There Yet](https://tej.as/blog/ai-software-factories-were-a-mistake)
-([Internet Archive copy](https://web.archive.org/web/20261208103633/https://tej.as/blog/ai-software-factories-were-a-mistake)).
-Each point below quotes that article, then says what Nibfin does.
+Five problems of running many agents at once, each quoted from Tejas Kumar's
+[AI Software Factories Were a Mistake: We’re Not There Yet](https://tej.as/blog/ai-software-factories-were-a-mistake)
+([Internet Archive copy](https://web.archive.org/web/20261208103633/https://tej.as/blog/ai-software-factories-were-a-mistake)),
+each followed by Nibfin's answer.
 
 <Card title="1. Status is what the agent says">
 
@@ -36,10 +35,7 @@ Each point below quotes that article, then says what Nibfin does.
 >
 > — Tejas Kumar, [the article](https://tej.as/blog/ai-software-factories-were-a-mistake)
 
-**Nibfin:** state is what really happened on GitHub: labels, branches, pull requests
-and the result of each run. An Issue is `delivered` after a lawful merge that meets the
-repository's delivery mode: the merge itself by default, or a passing CD in
-[traditional mode](how-it-works/stages/#traditional-mode). A Job that needs a person adds `pending`.
+**Nibfin:** state is what really happened on GitHub: labels, branches, pull requests and run results. [See labels and states](how-it-works/issues-and-labels/#labels-and-states).
 
 </Card>
 
@@ -49,10 +45,7 @@ repository's delivery mode: the merge itself by default, or a passing CD in
 >
 > — Tejas Kumar, [the article](https://tej.as/blog/ai-software-factories-were-a-mistake)
 
-**Nibfin:** agents work only within the concurrent jobs of the
-[stations](setup/stations/) you add, and an Issue waits while its native `Blocked by`
-Issues are open. A station is installed on your own computer or any machine you
-manage, and runs the work. Both bound how much is in progress at once.
+**Nibfin:** agents work only within the concurrent jobs of your stations, and an Issue waits while its `Blocked by` Issues are open. [See stations](setup/stations/#concurrent-jobs-and-the-resource-budget).
 
 </Card>
 
@@ -62,10 +55,7 @@ manage, and runs the work. Both bound how much is in progress at once.
 >
 > — Tejas Kumar, [the article](https://tej.as/blog/ai-software-factories-were-a-mistake)
 
-**Nibfin:** the question stays on the Issue. [`pending`](how-it-works/issues-and-labels/#pending-and-pause)
-comes with a comment giving the background and, where a decision is needed, numbered
-options to choose from. Many `pending` usually point to parts of the Proposal that
-need more detail, not to an unstable pipeline.
+**Nibfin:** the question stays on the Issue, with the background and numbered options to choose from. [See pending and pause](how-it-works/issues-and-labels/#pending-and-pause).
 
 </Card>
 
@@ -75,12 +65,7 @@ need more detail, not to an unstable pipeline.
 >
 > — Tejas Kumar, [the article](https://tej.as/blog/ai-software-factories-were-a-mistake)
 
-**Nibfin:** verification is [independent](how-it-works/stages/#the-stages) and follows only
-the specification. A separate validator checks each implementation plan, a fresh
-Acceptor checks the change before the pull request opens, and the review judges it
-against the Issue and that plan. Full verification
-[runs after the merge](how-it-works/verification/#why-verify-after-the-merge), because it cannot
-keep up otherwise, and a failure comes back as an Issue that the same pipeline fixes.
+**Nibfin:** verification is independent and follows only the specification, and full verification runs after the merge. [See why verify after the merge](how-it-works/verification/#why-verify-after-the-merge).
 
 </Card>
 
@@ -90,46 +75,52 @@ keep up otherwise, and a failure comes back as an Issue that the same pipeline f
 >
 > — Tejas Kumar, [the article](https://tej.as/blog/ai-software-factories-were-a-mistake)
 
-**Nibfin:** every Issue traces to one specification source. Scope splits approved
-requirements into Issues, each one pointing back to the request it came from, and the
-work stays within the Issue and its approved plan.
+**Nibfin:** every Issue traces to one specification source, and the work stays within the Issue and its approved plan. [See the stages](how-it-works/stages/#the-stages).
 
 </Card>
 
-You can check this on Nibfin's own work. GitHub shows how many Issues are open right
-now in [nibfin-core](https://github.com/taco3064/nibfin-core/issues),
+Check it on Nibfin's own work: open Issues in
+[nibfin-core](https://github.com/taco3064/nibfin-core/issues),
 [gh-nibfin](https://github.com/taco3064/gh-nibfin/issues),
 [nibfin-e2e](https://github.com/taco3064/nibfin-e2e/issues) and
-[nibfin-plugin](https://github.com/taco3064/nibfin-plugin/issues). The
-[live summary](#live-on-its-own-repositories) below counts the work as it happens.
+[nibfin-plugin](https://github.com/taco3064/nibfin-plugin/issues), or the
+[live summary](#live-on-its-own-repositories) below.
 
 ## What Nibfin is
 
-**Nibfin Core** runs the Scope, Shape, Deliver and Accept roles against a GitHub
-repository. Every decision it makes reads Issues, labels, branches, pull requests
-and checks from GitHub, and every result is written back there. The delivery state
-lives only in Git and GitHub.
+Nibfin takes a GitHub Issue to a merged change with AI agents that run on your own machines.
 
-**The Nibfin App and Nibfin Worker** connect GitHub to your machines. The Nibfin
-owner runs both: you install the shared App, GitHub sends it the events of your
-repositories, and the Worker hands the work to **nibfin-host** on your machine, your
-station. The Worker keeps only what the [Privacy policy](privacy/) lists.
-
-**gh nibfin** is the operator's side: a GitHub CLI extension and a local Dashboard.
-It installs the App, adds your station, logs its provider CLI in, registers
-repositories with `init`, and shows where each Issue stands.
+<CardGrid>
+  <Card title="GitHub holds the state">
+    Every decision reads Issues, labels, branches and pull requests, and every result is written back there.
+  </Card>
+  <Card title="Your stations run the work">
+    The Nibfin App passes your repositories' events to a station on your machine. The [Privacy policy](privacy/) lists what is kept.
+  </Card>
+  <Card title="You operate it with gh nibfin">
+    The `gh nibfin` extension and its Dashboard install the App, add stations, register repositories and show where each Issue stands.
+  </Card>
+</CardGrid>
 
 ## From Issue to merge
 
-An Issue with the `scope` label runs on its first Assignee's stations, so assign it to
-one person. Each stage hands over through GitHub, and a person can stop it at any
-point. By default the Issue is delivered when its pull request merges, and any
-[verification you declare](how-it-works/verification/) runs after the merge.
+Assign an Issue with the `scope` label to one person, and it runs on their stations.
 
 <IssueFlow />
 
+`pause` stops it at any point, and [verification](how-it-works/verification/) runs after the merge.
+
 ## Live on its own repositories
 
-Nibfin builds itself. These counts come from its own repositories as it works.
+Nibfin builds itself, and these counts come from its own repositories as it works.
 
 <LiveSummary client:visible />
+
+## Where to go next
+
+<CardGrid>
+  <LinkCard title="Try it yourself" description="Install and run your first Issue." href="quick-start/" />
+  <LinkCard title="Bring a team" description="Share Nibfin across an organization." href="organization/" />
+  <LinkCard title="Use it from Claude" description="Operate Nibfin through MCP." href="mcp/" />
+  <LinkCard title="Connect outside services" description="Extend what Nibfin reaches." href="extended-uses/" />
+</CardGrid>

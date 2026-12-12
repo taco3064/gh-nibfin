@@ -7,8 +7,9 @@ tableOfContents: false
 import { Card, CardGrid } from '@astrojs/starlight/components'
 import { before, figure, perThousandText, ratioText, withNibfin } from '@/app/lib/measured-results'
 
-This is the author of Nibfin's own measurement: the same developer with the same
-tool, Claude Code, before and with Nibfin. The figures were measured on 2026-12-10.
+With Nibfin, the author merged about {ratioText('mergedPullRequests')} times as many pull
+requests per NT$1,000 a week. This is the author's own measurement with the same tool,
+Claude Code, before and with Nibfin, taken on 2026-12-10.
 
 <CardGrid>
   <Card title="Merged pull requests per NT$1,000">

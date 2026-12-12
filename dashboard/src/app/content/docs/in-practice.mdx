@@ -1,9 +1,32 @@
 ---
 title: In practice
-description: "What Nibfin has delivered: the author's measured weekly output, and the live view of Nibfin's own repositories."
+description: "Five things keep many agents from running away, with the measured results and the live view as evidence."
 ---
 
-Two pages show Nibfin at work, one in numbers and one live.
+import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components'
+import { ratioText } from '@/app/lib/measured-results'
 
-- [Measured results](../measured-results/): the author's own weekly output before and with Nibfin, as merged pull requests and changed lines.
-- [Live](../live/): the live, read-only view of Nibfin's own repositories and the Nibfin owner's station.
+Five things keep many agents from running away; the evidence follows.
+
+<CardGrid>
+  <Card title="State is what happened on GitHub">
+    Labels, branches and pull requests decide status. [Labels and states](../how-it-works/issues-and-labels/#labels-and-states).
+  </Card>
+  <Card title="Stations set the pace">
+    Concurrent jobs and open blockers bound the work. [Stations](../setup/stations/#concurrent-jobs-and-the-resource-budget).
+  </Card>
+  <Card title="Questions keep their context">
+    A pending Issue carries its background and options. [Pending and pause](../how-it-works/issues-and-labels/#pending-and-pause).
+  </Card>
+  <Card title="Verification runs after the merge">
+    It stays independent and keeps up. [Why verify after the merge](../how-it-works/verification/#why-verify-after-the-merge).
+  </Card>
+  <Card title="Every Issue has one source">
+    Work stays within its Issue and approved plan. [The stages](../how-it-works/stages/#the-stages).
+  </Card>
+</CardGrid>
+
+<CardGrid>
+  <LinkCard title="Measured results" description={`About ${ratioText('mergedPullRequests')} times as many merged pull requests per NT$1,000 a week.`} href="../measured-results/" />
+  <LinkCard title="Live" description="Nibfin's own repositories, as it works." href="../live/" />
+</CardGrid>
