@@ -212,6 +212,10 @@ Put that work in a **manual Issue**:
 - Write three sections in the body: `What to do`, `Why a person` and `When done`.
 - List it under GitHub's native `Blocked by` in each automatic Issue that needs its
   result. Those Issues wait.
+- A manual Issue can wait too. List an automatic Issue under the manual Issue's
+  `Blocked by` when the person's step needs its result. When that automatic Issue is
+  delivered, Nibfin starts nothing and sends no notice for the manual Issue. The person
+  sees that it is no longer blocked through GitHub's `Blocked by`.
 - When the work is done, add `delivered` and close the Issue, in either order. This
   needs write access to the repository. Nibfin then treats it as delivered and starts
   the Issues it blocks.
@@ -231,7 +235,11 @@ The secret exists. Add `delivered` and close this Issue.
 The Scope skill separates the two for you. When it opens Issues, including when you
 plan in a chat through Nibfin MCP, it sorts each piece of work into automatic or
 manual, publishes the manual Issues without `scope` together with their `Blocked by`
-edges, and adds `scope` only to the automatic ones. An unattended `request` that
+edges, and adds `scope` only to the automatic ones. It can also make the new Issues
+wait on a manual Issue that already exists, whether it plans in a chat through Nibfin
+MCP or for an unattended `request`. That manual Issue must be open, have an Assignee,
+and have neither [`pending`](#pending-and-pause) nor `pause`. Otherwise, add the
+`Blocked by` edge yourself. An unattended `request` that
 needs a person's step opens no manual Issue: it gets [`pending`](#pending-and-pause)
 and a comment that lists the steps.
 
