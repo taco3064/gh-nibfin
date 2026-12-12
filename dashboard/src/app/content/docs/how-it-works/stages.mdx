@@ -30,7 +30,7 @@ An Issue passes through five stages, from Scope to delivery at merge, and the sw
 4. **Review and merge.** As soon as the pull request is open, a reviewer checks it
    against the Issue and the Shape. Unfinished or failed pull request CI does not hold
    the merge. Problems go back to Deliver; a clean review merges it with a method the
-   repository allows. Nibfin first rebases the pull request onto the newest default
+   repository allows. In after-merge mode, Nibfin first rebases the pull request onto the newest default
    branch and runs the [`checks`](../../setup/repository-settings/#checks) again; a
    failure goes back to the Writer. GitHub still enforces the rules the repository sets
    itself, such as required checks and approvals.

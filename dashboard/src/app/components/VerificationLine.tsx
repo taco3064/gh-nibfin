@@ -27,6 +27,8 @@ export const verificationLine: DiagramSpec = {
     { from: 'test', to: 'deploy' },
     { from: 'deploy', to: 'e2e' },
     { from: 'e2e', to: 'verified', label: 'passes' },
+    { from: 'test', to: 'request', label: 'fails' },
+    { from: 'deploy', to: 'request', label: 'fails or cannot start' },
     { from: 'e2e', to: 'request', label: 'fails' },
     { from: 'request', to: 'scope' },
     { from: 'scope', to: 'fix' },
