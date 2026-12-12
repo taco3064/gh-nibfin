@@ -8,7 +8,7 @@ export const stationDiagram: DiagramSpec = {
   groupStyle: 'frames',
   groups: [
     { id: 'machine', title: 'Your machine: one resource budget' },
-    { id: 'cloud', title: "The Owner's Cloudflare account" },
+    { id: 'cloud', title: 'Outside your machine' },
   ],
   nodes: [
     { id: 'host', group: 'machine', title: 'nibfin-host', detail: 'The station; Jobs run in Podman containers', badges: ['no inbound port'] },
