@@ -267,14 +267,21 @@ async function readSelfFound(gh: GitHub, p: Probe<SelfFoundResult>, now: number)
     const notPlanned = await total('not-planned')
     let excludedCompleted = 0
     let excludedNotPlanned = 0
-    for (const q of [specCandidatesQuery, websiteCandidatesQuery]) {
+    // Each list is matched only against its own titles, so an item both
+    // searches return (a Website error whose message contains "updated") is
+    // never subtracted twice.
+    const lists: [string, (title: string) => boolean][] = [
+      [specCandidatesQuery, (title) => specTitles.includes(title)],
+      [websiteCandidatesQuery, (title) => title.startsWith(websiteErrorPrefix)],
+    ]
+    for (const [q, mine] of lists) {
       for (let page = 1; ; page++) {
         const path = searchPath(q, { perPage, page })
         const pg = await part(path, (items) => {
           const out = { completed: 0, notPlanned: 0, full: items.length >= perPage }
           for (const it of items) {
             const title = str(it.title)
-            if (str(obj(it.user).login) !== `${plusApp}[bot]` || !(specTitles.includes(title) || title.startsWith(websiteErrorPrefix))) continue
+            if (str(obj(it.user).login) !== `${plusApp}[bot]` || !mine(title)) continue
             if (it.state_reason === 'completed') out.completed++
             else if (it.state_reason === 'not_planned') out.notPlanned++
           }

@@ -603,6 +603,17 @@ describe('self-found failures and stuck', () => {
     expect(JSON.stringify(summary(state))).not.toContain('Spec')
   })
 
+  it('subtracts a Website error whose title says "updated" once, though both lists return it', async () => {
+    const fake = new FakeGitHub()
+    setCounts(fake, 10, 5)
+    const both = requestJSON(plus, "Website error: Cannot read properties of undefined (reading 'updated')", 'completed')
+    fake.set(specPath(), { total_count: 2, items: [both, requestJSON(plus, 'Spec updated', 'completed')] }, null)
+    fake.set(websitePath(), { total_count: 1, items: [both] }, null)
+    const { state, errors } = await first(fake)
+    expect(errors).toEqual([])
+    expect(summary(state)).toMatchObject({ failures: 8, duplicates: 5 })
+  })
+
   it('reads every page of a candidate list up to the first short page', async () => {
     const fake = new FakeGitHub()
     setCounts(fake, 200, 0)
