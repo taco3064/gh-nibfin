@@ -6,7 +6,7 @@ description: "The optional .nibfin/settings.json, the Job environment, default b
 import { Card } from '@astrojs/starlight/components';
 import { RepositoryFiles } from '@/app/components/RepositoryFiles'
 
-A repository tells Nibfin what it needs through one optional file, `.nibfin/settings.json`, an optional `.nibfin/Containerfile`, and two rules on GitHub that `gh nibfin init` sets up.
+A repository tells Nibfin what it needs through one optional file, `.nibfin/settings.json`, an optional `.nibfin/Containerfile`, and the rules on GitHub's default branch: `gh nibfin init` sets up the default branch protection, and required reviews are the repository's own rule that Nibfin follows.
 
 <RepositoryFiles />
 
