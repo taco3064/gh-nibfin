@@ -67,7 +67,7 @@ const record = (over: Partial<WorkerRecord> = {}): WorkerRecord => ({
 
 describe('waitingWords', () => {
   it('says each reason in words', () => {
-    expect(waitingWords('EARLIER_JOB')).toBe('waits for an earlier job of the same Issue or commit')
+    expect(waitingWords('EARLIER_JOB')).toBe('waits for an earlier job of the same Issue, commit or verification line')
     expect(waitingWords('NO_HOST')).toBe('waits for a station that may run it to connect')
     expect(waitingWords('NO_FREE_SLOT')).toBe('waits for a free job on a connected station')
     expect(waitingWords('HOST_OFFLINE')).toBe('waits for this station to come back, or to be taken back after the offline limit')
@@ -241,6 +241,7 @@ describe('the health lights', () => {
   it('reads the last job', () => {
     expect(runsLight({ lastJob: record() })).toMatchObject({ tone: 'success', detail: 'shape of #7' })
     expect(runsLight({ lastJob: record({ issue: undefined, sha: 'x', result: 'JOB_FAILED' }) })).toMatchObject({ tone: 'danger', detail: 'shape of a commit: JOB_FAILED' })
+    expect(runsLight({ lastJob: record({ repo: 'acme/web', issue: undefined, stage: 'verify' }) })).toMatchObject({ tone: 'success', detail: 'verify of acme/web' })
     expect(runsLight({ lastJobError: { code: 'host_missing', message: 'm' } })).toMatchObject({ tone: 'warning', label: 'Unknown' })
     expect(runsLight({})).toMatchObject({ tone: 'neutral' })
   })

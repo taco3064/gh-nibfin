@@ -126,6 +126,14 @@ describe('WorkerSections', () => {
     expect(html).toContain('listed 1 job(s) or diagnostic(s)')
   })
 
+  it('names a verify job by its repository alone', () => {
+    const w = hostWorker.workers![0]
+    const html = render(view({ ...hostWorker, workers: [{ ...w, jobs: [{ repo: 'acme/web', stage: 'verify', state: 'queued', waiting: 'EARLIER_JOB' }] }] }, nh))
+    expect(html).toContain('>acme/web</span>')
+    expect(html).not.toContain('acme/web@')
+    expect(html).toContain('Waits for an earlier job of the same Issue, commit or verification line')
+  })
+
   it('shows only the counts for an earlier Worker or an empty queue, and a diagnostic without jobs', () => {
     for (const jobs of [undefined, []]) {
       const html = render(view({ ...hostWorker, workers: [{ ...hostWorker.workers![0], jobs }] }, nh))

@@ -69,6 +69,7 @@ func TestStatusWorkerJobsText(t *testing.T) {
 			{Repo: "acme/app", Issue: 8, Stage: "scope", State: "queued", Waiting: "NO_FREE_SLOT"},
 			{Repo: "acme/app", Issue: 9, Stage: "scope", State: "queued", Waiting: "NEXT_EVENT"},
 			{Repo: "acme/app", Issue: 10, Stage: "scope", State: "queued", Waiting: "LATER_CODE"},
+			{Repo: "acme/app", Stage: "verify", State: "queued", Waiting: "EARLIER_JOB"},
 		},
 		JobsError:   &op.Error{Code: op.CodeWorkerError, Err: errStop},
 		Diagnostics: []status.WorkerDiagnostic{{Repo: "acme/app", Code: "OFFLINE_REQUEUE_INVALID", Message: "offlineRequeueMinutes is wrong. The default of 60 minutes applies."}},
@@ -78,12 +79,13 @@ func TestStatusWorkerJobsText(t *testing.T) {
 	want := "Nibfin Worker https://nibfin-42.octo.workers.dev\ninstallation 10 (octo)\n" +
 		"  queue: 3 queued, 2 running; stations: 1 of 2 online\n" +
 		"  job acme/app#5  deliver  running on laptop (offline): waits for this station to come back, or to be taken back after the offline limit\n" +
-		"  job acme/app#5  route  queued: waits for an earlier job of the same Issue or commit\n" +
+		"  job acme/app#5  route  queued: waits for an earlier job of the same Issue, commit or verification line\n" +
 		"  job acme/app#6  shape  running on desktop (online)\n" +
 		"  job acme/app@0123456789ab  route  queued: waits for a station that may run it to connect\n" +
 		"  job acme/app#8  scope  queued: waits for a free job on a connected station\n" +
 		"  job acme/app#9  scope  queued: starts with the next event the Worker handles\n" +
 		"  job acme/app#10  scope  queued: LATER_CODE\n" +
+		"  job acme/app  verify  queued: waits for an earlier job of the same Issue, commit or verification line\n" +
 		"  jobs: worker_error: stop\n" +
 		"  diagnostic acme/app: offlineRequeueMinutes is wrong. The default of 60 minutes applies. (OFFLINE_REQUEUE_INVALID)\n" +
 		"  registered: none (gh nibfin init registers a repository)\n"
@@ -149,6 +151,19 @@ func TestStatusWorkerRepoAndGistText(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
+	}
+	// A verify job names only its repository, as the host's job and as the
+	// last job.
+	r["lastJob"] = status.WorkerRecord{Repo: "o/r", Stage: "verify", Host: "box", EndedAt: "t", Result: "success"}
+	out, _ = runStatus(t, []string{"status", "-R", "o/r"}, r)
+	if !strings.Contains(out, "last job: o/r verify success on box at t\n") {
+		t.Errorf("verify last job:\n%s", out)
+	}
+	var v strings.Builder
+	installed := true
+	writeNibfinHost(&v, n, &op.NibfinHostReport{Installed: &installed, Jobs: []op.HostJobReport{{Repo: "o/r", Stage: "verify", State: "running", StartedAt: "t"}}})
+	if !strings.Contains(v.String(), "  job o/r  verify  running since t\n") {
+		t.Errorf("verify host job: %s", v.String())
 	}
 	r["lastJob"] = nil
 	delete(r, "lastJob")

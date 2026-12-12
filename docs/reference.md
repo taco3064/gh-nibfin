@@ -899,13 +899,14 @@ The report holds:
   count (the field `slots`: each provider with the shared total, busy from
   nibfin-host's `status.json`) and its running and held
   jobs (job id, repository, Issue or commit, stage, provider, state, held
-  code, start). A job whose fields are not valid is left out and counted in
+  code, start; a `verify` job has no Issue or commit and names only its
+  repository). A job whose fields are not valid is left out and counted in
   `nibfinHost.error`. `host.nibfinHost.verification` is this host's
   verification jobs (`{total, busy}`, from nibfin-host's `status.json`);
 - in `nibfin.workers`, each report: the Worker's URL, `installation`, owner,
   on the host source `queue` (queued, running, hosts online and in total),
   `hosts` and `records` (repository, Issue or commit, stage, host name, start,
-  end, result), and `repos` (your registrations in the installation), each with
+  end, result; a `verify` record names only its repository), and `repos` (your registrations in the installation), each with
   its own error (`queueError`, `statusError`, `reposError`), and on
   the host source `jobs`, `diagnostics` and `jobsError` (see
   [Queued and running jobs](#queued-and-running-jobs) and
@@ -942,14 +943,14 @@ job. When reported, the nibfin-host block adds
 
 On the host source, `jobs` of a Worker lists every job in its queue
 (Proposal R5.43), queued and running together in the Worker's order,
-including those on an offline host. Each has `repo`, `issue` or `sha`,
-`stage` and `state` (`queued` or `running`); a running job adds `host` (the
+including those on an offline host. Each has `repo`, `issue` or `sha` (a
+`verify` job has neither and names only its repository), `stage` and `state` (`queued` or `running`); a running job adds `host` (the
 host's name) and `online`. `waiting` is the code of why the job waits: every
 queued job has one, and so does a running job whose host is offline.
 
 | `waiting` | In the text and the Dashboard |
 | --- | --- |
-| `EARLIER_JOB` | waits for an earlier job of the same Issue or commit |
+| `EARLIER_JOB` | waits for an earlier job of the same Issue, commit or verification line |
 | `NO_HOST` | waits for a station that may run it to connect |
 | `NO_FREE_SLOT` | waits for a free job on a connected station |
 | `HOST_OFFLINE` | waits for this station to come back, or to be taken back after the offline limit |
@@ -961,11 +962,12 @@ holds only the code. The text lists the jobs below the Worker's `queue:` line:
 ```text
 Nibfin Worker https://nibfin.example.workers.dev (build 1111111111111111111111111111111111111111)
 installation 1234567 (octo)
-  queue: 2 queued, 2 running; stations: 1 of 2 online
+  queue: 3 queued, 2 running; stations: 1 of 2 online
   job acme/app#5  deliver  running on laptop (offline): waits for this station to come back, or to be taken back after the offline limit
-  job acme/app#5  route  queued: waits for an earlier job of the same Issue or commit
+  job acme/app#5  route  queued: waits for an earlier job of the same Issue, commit or verification line
   job acme/app#6  shape  running on desktop (online)
   job acme/app@0123456789ab  route  queued: waits for a station that may run it to connect
+  job acme/app  verify  queued: waits for an earlier job of the same Issue, commit or verification line
   diagnostic acme/app: offlineRequeueMinutes in .nibfin/settings.json must be a whole number of minutes, 1 or more. The default of 60 minutes applies. (OFFLINE_REQUEUE_INVALID)
 ```
 
@@ -1074,12 +1076,13 @@ What the views show comes from `status` (see
   one card per concurrent job: idle, busy with the Issue, stage and time of its job and
   an Open log action, or offline when the service is not active or not
   connected. It shows each Worker's queue and hosts online, with the queued
-  and running jobs (repository and Issue or commit, stage, state, host with
+  and running jobs (repository and Issue or commit, the repository alone for a
+  `verify` job, stage, state, host with
   online or offline, and the waiting reason in words) and a warning per
   diagnostic, as [status](#queued-and-running-jobs) reads them and with no
   action on a job, and the busy periods of the last 24 hours from the host
   Worker's records of this host, one lane per job running at the same time
-  (`route` and `finish` run no agent and are left out). Without records (the
+  (`route`, `finish` and `verify` run no agent and are left out). Without records (the
   gist source, or a failed `GET /status`) it says why and shows the local
   state only. A host that could not be read shows its error instead of cards.
   It offers `setup`, `station add`, `station remove`, `login` and `upgrade`; each

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -274,6 +275,24 @@ func TestJobReportValidation(t *testing.T) {
 		if _, valid := jobReport(hostJob(j)); valid {
 			t.Errorf("%s=%q accepted", k, v)
 		}
+	}
+}
+
+// A verify job is about its repository only, so it has no Issue or commit.
+func TestVerifyJobReport(t *testing.T) {
+	st, err := runners.DecodeStatus([]byte(`{"jobs":[
+{"id":"` + jobA + `","repo":"o/r","stage":"verify","state":"running","startedAt":"2026-12-01T10:00:00Z"},
+{"id":"` + jobB + `","repo":"o/r","stage":"verify","state":"held","code":"HOST_GIT_FAILED","startedAt":"2026-12-01T10:01:00Z"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := NibfinHostReport{}.withStatus(st)
+	want := []HostJobReport{
+		{ID: jobA, Repo: "o/r", Stage: "verify", State: "running", StartedAt: "2026-12-01T10:00:00Z"},
+		{ID: jobB, Repo: "o/r", Stage: "verify", State: "held", Code: "HOST_GIT_FAILED", StartedAt: "2026-12-01T10:01:00Z"},
+	}
+	if r.Error != nil || !slices.Equal(r.Jobs, want) {
+		t.Errorf("jobs %+v, error %v", r.Jobs, r.Error)
 	}
 }
 
