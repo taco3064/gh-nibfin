@@ -403,16 +403,15 @@ Nibfin's pull requests are opened by the Nibfin App's bot, `<slug>[bot]`. GitHub
 
 ## Upgrading
 
-Run [`gh nibfin upgrade`](../../cli/#upgrade) before you use a setting a newer Nibfin release added, and so does everyone whose stations work on the repository. Each note applies from the first release after `v0.1.0`.
-
+Run [`gh nibfin upgrade`](../../cli/#upgrade) before you use a setting a newer Nibfin release added, and so does everyone whose stations work on the repository.
 <ul>
   <li id="moving-from-nibfinjson">
-    <strong>Settings location.</strong> Stations on <code>v0.1.0</code> read the root <code>.nibfin.json</code>, so keep both files with the same content until every station has upgraded, then remove the root file. Nibfin Plus already reads only the new file; a repository with only the root file gets the <a href="../../extended-uses/#verification-notice">verification notice</a>.
+    <strong>Settings location.</strong> From the first release after <code>v0.1.0</code>, Nibfin reads <code>.nibfin/settings.json</code>. Stations on <code>v0.1.0</code> read the root <code>.nibfin.json</code>, so keep both files with the same content until every station has upgraded, then remove the root file. Nibfin Plus already reads only the new file; a repository with only the root file gets the <a href="../../extended-uses/#verification-notice">verification notice</a>.
   </li>
   <li id="settings-that-need-a-newer-image">
-    <strong><code>checks</code> and <code>waitForCi</code>.</strong> Upgrade before you add or change them.
+    <strong><code>checks</code> and <code>waitForCi</code>.</strong> Both need the first release after <code>v0.1.0</code>; upgrade before you add or change them.
   </li>
   <li id="containerfile-support">
-    <strong>Containerfile.</strong> Stations on <code>v0.1.0</code> ignore <code>.nibfin/Containerfile</code>.
+    <strong>Containerfile.</strong> From the first release after <code>v0.1.0</code>, Nibfin builds <code>.nibfin/Containerfile</code>; stations on <code>v0.1.0</code> ignore it.
   </li>
 </ul>
