@@ -3,11 +3,30 @@ import { expect, test } from '@playwright/test'
 import { diagramTests, expectNoPageScroll, open, themes } from './site-support'
 
 // The Use with Claude group of the website: its two diagrams, the parent page's
-// cards and capability table, the collapsed relay details on Connect, and the
-// Proposals privacy link to the Privacy page. site.spec.ts already screenshots
+// cards and capability table, the collapsed relay details on Connect, the
+// sentences to type on Plan work, and the Proposals privacy link to the Privacy
+// page. site.spec.ts already screenshots
 // and link-checks each page at every width and theme.
 diagramTests('mcp/connect/', [{ name: 'claude-routes', caption: 'How Claude reaches Nibfin', items: 6, first: 'Claude Code plugin', shown: ['LR', 'TB', 'stacked'] }])
 diagramTests('mcp/plan-work/', [{ name: 'chat-plan', caption: 'Plan and publish in a chat', items: 6, first: 'Discuss', shown: ['LR', 'TB', 'stacked'] }])
+
+test('what to say covers every listed tool and each tool group links to its rows', async ({ page }) => {
+  const errors = await open(page, 'mcp/plan-work/', 'dark', 1280)
+  // The table that follows a section heading, before the next section.
+  const rows = (id: string) => page.locator(`main .sl-heading-wrapper:has(> #${id}) ~ table`).first().locator('tbody tr')
+  const said = await rows('what-to-say').locator('td:nth-child(3) code').allTextContents()
+  const listed = await rows('tools').locator('td:nth-child(2) > code').allTextContents()
+  expect(listed.length).toBeGreaterThan(0)
+  expect(listed.filter((tool) => !said.includes(tool))).toEqual([])
+  const groups = await rows('tools').locator('td:first-child').all()
+  expect(groups.length).toBeGreaterThan(0)
+  for (const cell of groups) {
+    const group = (await cell.innerText()).trim()
+    await expect(cell.getByRole('link')).toHaveAttribute('href', `#say-${group.toLowerCase()}`)
+    await expect(rows('what-to-say').locator(`td:first-child:has(#say-${group.toLowerCase()})`)).toHaveText(group)
+  }
+  expect(errors).toEqual([])
+})
 
 for (const theme of themes) {
   test(`parent page shows the clients, the table and the child links ${theme}`, async ({ page }) => {
@@ -18,6 +37,7 @@ for (const theme of themes) {
       await expect(main.getByText('Claude Code plugin', { exact: true }).first()).toBeVisible()
       await expect(main.locator('#what-each-client-can-do')).toHaveCount(1)
       for (const href of ['connect/', 'plan-work/', 'proposals/']) await expect(main.locator(`a[href$="${href}"]`).first()).toBeVisible()
+      await expect(main.locator('a[href$="plan-work/#what-to-say"]')).toBeVisible()
       await expectNoPageScroll(page)
       expect(errors).toEqual([])
     }
