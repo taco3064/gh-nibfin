@@ -12,6 +12,7 @@ export function StageLanes() {
     <Diagram
       spec={stageLanes}
       layout="vertical"
+      name="stages"
       title="The stages, by role"
       description="Arrows down hand the work on; arrows back show where it returns. The list below describes the same stages."
     />

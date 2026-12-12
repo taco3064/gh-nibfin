@@ -34,7 +34,7 @@ export function LabelStates() {
   const spec = labelStateDiagram(labelStates)
   const items = describeDiagram(spec, { order: spec.nodes.map((n) => n.id) })
   return (
-    <figure className="not-content m-0 mt-6 flex min-w-0 flex-col gap-3 p-0" data-slot="diagram">
+    <figure className="not-content m-0 mt-6 flex min-w-0 flex-col gap-3 p-0" data-diagram="labels" data-slot="diagram">
       <figcaption className="m-0 flex flex-col gap-1">
         <span className="font-heading text-base font-semibold text-foreground">Label states, checked in order</span>
         <span className="text-sm text-muted-foreground">

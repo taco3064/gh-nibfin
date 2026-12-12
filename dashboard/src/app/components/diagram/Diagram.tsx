@@ -27,6 +27,9 @@ export interface DiagramProps {
   // title is the figure's caption; description, when given, follows it.
   title: string
   description?: string
+  // name is the figure's short, stable name, written as data-diagram so the
+  // website's screenshot tests can find and name each diagram on a page.
+  name?: string
   // flow animates a slow dash along every edge, only without reduced motion.
   flow?: boolean
   className?: string
@@ -113,6 +116,7 @@ export function Diagram({
   spec,
   title,
   description,
+  name,
   flow = false,
   className,
   layout = 'responsive',
@@ -126,7 +130,7 @@ export function Diagram({
   const kindsTitle = spec.kindsTitle ?? 'Kinds'
   const { drawings, stacked } = choose(wide ? [wide, narrow] : [narrow])
   return (
-    <figure className={cn('not-content m-0 flex min-w-0 flex-col gap-3 p-0', className)} data-slot="diagram">
+    <figure className={cn('not-content m-0 flex min-w-0 flex-col gap-3 p-0', className)} data-diagram={name} data-slot="diagram">
       <figcaption className="m-0 flex flex-col gap-1">
         <span className="font-heading text-base font-semibold text-foreground">{title}</span>
         {description && <span className="text-sm text-muted-foreground">{description}</span>}
