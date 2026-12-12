@@ -1,18 +1,34 @@
 ---
 title: Run Nibfin
-description: "Run Nibfin day to day: stations, the local Dashboard, per-repository settings, collaborators and hosting."
+description: "Run Nibfin day to day: stations, repository settings and your team."
 ---
 
-This page covers running Nibfin day to day: the stations that do the work (a station
-is installed on your own computer or on any machine you manage), what a
-Job can reach through the Claude login and how to limit it, adding your team,
-letting a hosting operator run your verification work, how reviews fit in, the local Dashboard, and the per-repository
-`.nibfin/settings.json` and [Job environment](repository-settings/#job-environment). The [CLI commands](../cli/) page lists every command's flags and
-arguments.
+import { Card, CardGrid } from '@astrojs/starlight/components';
 
-In this group:
+You run three things so that Nibfin works on your Issues.
 
-- [Dashboard](dashboard/): The local browser view of the same commands.
-- [Stations](stations/): Add, run, remove and tune the stations that do the work.
-- [Repository settings](repository-settings/): `.nibfin/settings.json`, the Job environment, branch protection and reviews.
-- [Teams and hosting](teams-and-hosting/): Collaborators, and letting a hosting operator run verification work.
+<CardGrid>
+  <Card title="Stations">
+    The machines that do the work. Add one per machine and choose how many jobs it runs at once.
+
+    `gh nibfin station add claude`
+
+    [Stations](stations/)
+  </Card>
+  <Card title="Repository settings">
+    The per-repository rules in `.nibfin/settings.json`, the Job environment and reviews.
+
+    `gh nibfin init -R OWNER/REPO`
+
+    [Repository settings](repository-settings/)
+  </Card>
+  <Card title="Team">
+    Each collaborator runs their own station, and a hosting operator can run your verification work.
+
+    `gh nibfin station add claude`, then `gh nibfin init`
+
+    [Teams and hosting](teams-and-hosting/)
+  </Card>
+</CardGrid>
+
+Prefer a browser? The [Dashboard](dashboard/) runs the same commands: `gh nibfin dashboard`. Every command's flags are in the [CLI commands](../cli/).

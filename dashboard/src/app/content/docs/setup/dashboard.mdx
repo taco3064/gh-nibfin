@@ -3,65 +3,53 @@ title: Dashboard
 description: "The local browser view of the same commands: its three views and how its operations run."
 ---
 
-import { Card } from '@astrojs/starlight/components';
+import { Aside } from '@astrojs/starlight/components';
 
-<Card title="In this section">
+[`gh nibfin dashboard`](../../cli/#dashboard) opens the same commands in your browser. Read this if you prefer a browser to the terminal.
 
-The local browser view of the same commands: its three views and how its operations run. For anyone who prefers a browser to the terminal.
+<Aside>
+It listens on `127.0.0.1` only. The one-time session URL has the same access as your `gh` login, so keep it private and restart the command for a new one.
+</Aside>
 
-</Card>
-
-[`gh nibfin dashboard`](../../cli/#dashboard) opens the same commands in your
-browser. It listens on `127.0.0.1` only and opens a one-time session URL. The
-first page that opens that URL gets the only session, with the same access as
-your `gh` login, so keep the URL private and restart the command for a new
-one.
-
-It has three views. It opens on **Station** while this machine has no station yet,
-with a guide to `setup`, `station add` and `init`, and on **Person** otherwise.
+It opens on **Station** while this machine has no station yet, and on **Person** otherwise.
 
 ## Person
 
 ![The Person view: open Issues with scope assigned to you, grouped by repository, each with its stage, Pause or Resume, and its Nibfin Jobs.](../../../assets/dashboard/person.png)
 
-Your open Issues with `scope`, grouped by repository. Each Issue shows its stage
-from the labels, `pending` or `pause`, its Nibfin Jobs, and Pause or Resume. The
-view updates live.
+Your open Issues with `scope`, grouped by repository. Each shows its stage, `pending` or `pause`, its Nibfin Jobs, and Pause or Resume; the view updates live.
 
 ## Repositories
 
 ![The Repositories view of a repository: registered with the Nibfin Worker, health lights for Nibfin runs, image and Worker connection, and the Issue dependency graph.](../../../assets/dashboard/repo.png)
 
-Pick one of your registered repositories, or enter `OWNER/REPO`. It shows whether the
-repository is registered with the Nibfin Worker, `init`, a graph of the open Issues and what
-blocks them, and three lights:
+Pick a registered repository, or enter `OWNER/REPO`, to see whether it is registered with the Nibfin Worker and a graph of its open Issues and what blocks them.
+
+<details>
+<summary>The three lights</summary>
 
 - **Nibfin runs:** whether the repository's last Job succeeded.
 - **Image:** whether nibfin-host uses the latest image.
 - **Worker connection:** whether nibfin-host is connected to the Nibfin Worker.
 
+</details>
+
 ## Station
 
 ![The Station view: the podman machine with its free memory, nibfin-host and its Worker connection, then each provider's login and concurrent jobs, busy or idle.](../../../assets/dashboard/station.png)
 
-The podman machine and its free memory, nibfin-host, then each provider's login and
-the station's concurrent jobs: busy with which Issue, idle or offline. **Open log**
-shows the log of a Job on this machine. Below are the Worker's queue and the busy
-periods of the last 24 hours. The queue lists every queued and running Job with its
-repository, stage, station and why it waits, and warns about a setting the Worker
-cannot use. From here you run `setup`, add and remove providers, log in and
-`upgrade`.
+This machine's podman machine, nibfin-host, each provider's login and the station's concurrent jobs, busy or idle. From here you run `setup`, add and remove providers, log in and `upgrade`.
 
-A **Verification jobs** card shows how many of this station's
-[verification jobs](../stations/#verification-jobs) are busy, apart from the concurrent jobs.
-For [hosting](../teams-and-hosting/#hosting), the Worker's card has **Registration code…**,
-**Stations…** and **Revoke station…**, and the station's card has **Host an installation…**
-for a hosting operator's code.
+<details>
+<summary>What else the Station view shows</summary>
+
+- **Open log** shows the log of a Job on this machine.
+- Below are the Worker's queue and the busy periods of the last 24 hours. The queue lists every queued and running Job with its repository, stage, station and why it waits, and warns about a setting the Worker cannot use.
+- A **Verification jobs** card shows how many of the station's [verification jobs](../stations/#verification-jobs) are busy.
+- For [hosting](../teams-and-hosting/#hosting), the Worker's card has **Registration code…**, **Stations…** and **Revoke station…**, and the station's card has **Host an installation…**.
+
+</details>
 
 ## Operations
 
-Every change opens a dialog built from the command's own arguments. It shows a
-plan with each item's current state and the result, marking those that need no
-change, and runs only after you confirm. It then shows progress and reads every
-change back; a failure shows its code and the next step. Pause and Resume apply
-at once.
+Every change opens a dialog built from the command's own arguments. It shows a plan with each item's current state, runs only after you confirm, then reads every change back. A failure shows its code and the next step; Pause and Resume apply at once.
