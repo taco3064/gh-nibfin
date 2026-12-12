@@ -11,7 +11,7 @@ import { ExternalMark } from '@/components/issue/external-mark'
 import { NeedsPerson } from '@/components/issue/needs-person'
 import { AdviceBody, OptionList, RepairBadge, RepairSummary } from '@/components/issue/repair-dialog'
 import { RepairAnswer } from '@/components/issue/repair-inline'
-import { RunBars } from '@/components/issue/run-strip'
+import { RunBars, RunLegend } from '@/components/issue/run-strip'
 import { StageTrack } from '@/components/issue/stage-track'
 import { tones, type Tone } from '@/components/issue/tones'
 import { useRepairTarget } from '@/components/issue/use-repair-target'
@@ -91,6 +91,7 @@ function Jobs({ item }: { item: CardIssue }) {
         <h3 className="text-sm font-semibold">Jobs</h3>
         {runs.length > 0 && <RunBars number={issue.number} runs={runs} />}
       </div>
+      {runs.length > 0 && <RunLegend />}
       {issue.jobsError && <p className="text-sm break-words text-danger">{`Jobs could not be read in full: ${issue.jobsError.code}: ${issue.jobsError.message}`}</p>}
       {!issue.jobsError && !issue.jobs && <p className="text-sm text-warning">Finished jobs were not read.</p>}
       {lines.length > 0 ? (
