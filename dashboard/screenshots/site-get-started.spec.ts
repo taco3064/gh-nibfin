@@ -14,3 +14,17 @@ test('the rounded-border scan exempts only the Expressive Code frame', async ({ 
   expect((await unevenRoundedBorders(page, undefined, [])).length, 'frame parts without the exception').toBeGreaterThan(0)
   expect(errors).toEqual([])
 })
+
+// Get started shows its seven-step diagram, Organizations its three-step one,
+// and every collapsible block starts closed.
+for (const [path, diagram] of [
+  ['quick-start/', 'get-started'],
+  ['organization/', 'organization'],
+] as const) {
+  test(`${path} leads with its diagram and starts its details closed`, async ({ page }) => {
+    const errors = await open(page, path, 'dark', 375)
+    await expect(page.locator(`figure[data-diagram="${diagram}"]`)).toBeVisible()
+    expect(await page.locator('main details[open]').count()).toBe(0)
+    expect(errors).toEqual([])
+  })
+}
