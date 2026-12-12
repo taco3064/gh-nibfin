@@ -1465,37 +1465,40 @@ passes it to the scroll lock of shadcn/ui dialogs, menus and selects through
 
 ### The MCP App
 
-`dashboard/` also builds the Dashboard as an MCP App for Claude: one
-self-contained HTML file that Claude on the web and on the desktop shows in the
-chat. `npm run build` writes it with `vite build --mode mcp-app`, after Astro
-has filled `dist-site/`, to `dist-site/mcp-app/dashboard.html`, which the site
+`dashboard/` also builds an MCP App for Claude: one self-contained HTML file
+that Claude on the web, on the desktop and in the phone app shows in the chat.
+It reuses the Dashboard's components, but shows only two compact cards.
+`npm run build` writes it with `vite build --mode mcp-app`, after Astro has
+filled `dist-site/`, to `dist-site/mcp-app/dashboard.html`, which the site
 deploy publishes at `<site>/gh-nibfin/mcp-app/dashboard.html`. The Go binary
 does not embed it. Its entry is `dashboard/mcp-app/dashboard.html` with
 `src/mcp-app/`; `npm run screenshots` builds it into `.screenshots-dist/`
 too (mode `mcp-app-screenshots`).
 
-- **What it shows.** The same person, repo and Station views and dialogs, over
-  `mcpSource`, a data source that calls the Nibfin Worker's MCP tools through
-  the host: `view_person`, `view_repo`, `view_hosts`, `whoami`, `init`,
-  `setup`, `station_code`, `station_revoke`, `exclusion`, `pause` and
-  `resume`. The first view follows the tool that opened it (`view_repo` the
-  repo view, `view_hosts` the Station view, anything else the person view),
-  and that tool's result is the first read of the view. The header says the
-  view is refreshed by hand; nothing updates itself.
-- **What it offers.** `init`, `setup` (read-only: whether the App is
-  installed, and its install link), station code, station revoke, answering a
-  repair choice (an option or a reply) and single and bulk pause and resume.
-  Every write runs inputs, preview, confirm, progress and read-back, and a
-  preview can be cancelled: it calls its tool without the confirmation, which
-  writes nothing, and a cancel makes no further call. The forms come from the
-  CLI's command definition (`src/app/data/commands.json`), because a view cannot
-  list the tools; the table in `mcp-source.ts` only translates each command's
-  flags and arguments into a tool's, and a unit test checks that every name
-  in it exists in the definition. `station add`, `station remove`, `login`,
-  `upgrade` and job logs are not offered.
-- **No local data.** The source has `localData: false`, so the views show
-  nothing of a machine (memory, podman machine, provider logins, image, job logs);
-  the repository list is shown as not read, with manual `OWNER/REPO` entry.
+- **What it shows.** One card, with no tabs. The **status card** follows the
+  tool that opened the view: yourself (`view_person`, also without a view
+  tool), that repository (`view_repo`) or the stations (`view_hosts`). It
+  shows the summary numbers that tool returns (open Issues by stage, busy and
+  total station jobs, queued jobs) and at most five Issues that need you: a
+  waiting choice, other `pending` that Nibfin is not repairing, `pause`, or a
+  failed newest job; the rest are counted. For stations it lists no Issues,
+  only running and queued jobs. Choosing an Issue replaces it with the
+  **Issue card**: title and link, stage, open blockers, running, queued and
+  newest finished jobs, and why it waits. The frame follows the card's height
+  and shrinks with it.
+- **What it offers.** Only answering a waiting choice, for a user with write
+  permission or higher: an option, sent at once, or a reply, which stops at a
+  preview of the exact comment; both are read back, and the opening tool is
+  then read again. A choice without that permission, a repair Nibfin is doing
+  and one that needs your action are read-only. `pause`, `resume`, `init`,
+  `setup`, station codes and revocation, full Issue lists, the dependency
+  graph and the Proposal are left to the conversation.
+- **Tools it calls.** The tool that opened it (`view_person`, `view_repo` or
+  `view_hosts`), with the same arguments on Refresh, and `exclusion` for the
+  answer. The opening result is the first read. The header says the card is
+  refreshed by hand; nothing updates itself.
+- **No local data.** The cards show nothing of a machine (memory, podman
+  machine, provider logins, image, job logs).
 - **Contract version.** The file's `<head>` holds
   `<meta name="nibfin-mcp-app-contract" content="1">`, written by the build from
   `contractVersion` in `src/mcp-app/contract.ts`. Raise it whenever a tool name,
@@ -1512,5 +1515,6 @@ too (mode `mcp-app-screenshots`).
 `npm run screenshots` also runs the Playwright project `mcp-app`: a harness
 host page (`mcp-host.html`, never shipped) embeds the built file in an
 iframe under that policy through `AppBridge`, answers its tool calls with
-fictional results, captures the views and dialogs, and checks that the frame
-makes no request and that the file has the contract tag and no Sentry code.
+fictional results, captures the cards and the answer, and checks that the
+frame takes the height of its card, makes no request, and that the file has
+the contract tag and no Sentry code.

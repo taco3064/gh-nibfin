@@ -30,14 +30,14 @@ Once connected, type "Show my Nibfin status"; see [what to say](plan-work/#what-
 
 ## What each client can do
 
-| Capability | Claude connector (text) | In-chat view (Claude on the web and desktop) | Claude Code plugin |
+| Capability | Claude connector (text) | In-chat view (Claude on the web, desktop and phone) | Claude Code plugin |
 | --- | --- | --- | --- |
-| Status views (person, repository, stations) | text | view | text |
-| `init` | yes | yes | yes |
-| `setup`'s install link | yes | yes (read-only) | yes |
-| Station code and revoke | yes | yes | yes |
-| Answering a repair choice | yes | yes | yes |
-| `pause` and `resume` | yes | yes | yes |
+| Status views (person, repository, stations) | text | status card and Issue card | text |
+| `init` | yes | in the conversation | yes |
+| `setup`'s install link | yes | in the conversation | yes |
+| Station code and revoke | yes | in the conversation | yes |
+| Answering a repair choice | yes | yes, with write permission | yes |
+| `pause` and `resume` | yes | in the conversation | yes |
 | Filing a `request` and answering `pending` | yes | text tools only | yes |
 | Proposal and planning tools | yes | text tools only | yes, plus the skills |
 | `station add`, `station remove`, `upgrade` and `status` on this machine | gives the command to run | not offered | runs them (`/nibfin:station`) |
@@ -48,6 +48,9 @@ Once connected, type "Show my Nibfin status"; see [what to say](plan-work/#what-
 <summary>How the in-chat view works</summary>
 
 - The view opens after a view tool, when Claude can show it and the view and Nibfin MCP agree on their version. Otherwise, and in clients without views, the same tools answer in text.
+- The status card shows the numbers of what you asked about and up to five Issues that need you. For stations it shows running and queued jobs instead.
+- Choose an Issue to see its card: stage, open blockers and jobs. There you can answer a waiting choice.
+- For anything else, tell Claude in the conversation.
 - The view is refreshed by hand.
 - It shows no data that only your machine has.
 
