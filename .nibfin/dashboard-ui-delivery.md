@@ -79,3 +79,47 @@ tests only and starts no browser; the screenshot review above is separate.
 
 Run only the checks related to your change and leave the rest to CI, whose
 failure comes back to you as a `ci-failure` fix.
+
+# Writing the public website
+
+Apply this section only when the change touches the public website:
+`dashboard/src/app/`. For any other change, ignore it. It adds to the section
+above and keeps the approved Issue's scope and checks. Behavior, numbers and
+rules on the website follow the Proposal; a rewrite changes wording only.
+
+## Structure
+
+- The sidebar shows a few top items. Each one, except Overview and the
+  reference group, is a collapsible group (`collapsed: true`) whose first link
+  is its parent page.
+- A parent page fits on one screen, is led by a graphic or a set of cards,
+  links to each child page, and is enough on its own to understand the whole.
+  The reference group has no parent page.
+- When a page moves or a heading changes, every old URL and `#anchor` still
+  reaches its section: keep the old anchor (an explicit id) or add it to the
+  site's old-anchor forwarding.
+
+## Graphics first
+
+- Anything a diagram, table, flow or set of cards can show is not written as
+  paragraphs. Reuse the site's diagram components before writing a new one.
+- A child page runs: one-sentence conclusion → graphic → how to do it →
+  details. Exceptions, edge cases and full field tables go in a collapsible
+  block (`<details>`).
+
+## Copy
+
+- The first sentence of every page and section is the answer or the action the
+  reader wants.
+- Start headings with their most informative words ("Stations: how many jobs
+  run at once", not "About stations"). Readers scan the first words of headings
+  and lines.
+- One idea per sentence, about 25 words at most; at most three sentences per
+  paragraph. Steps are numbered: purpose, command, result.
+- Explain each concept in full on one page only. Other pages say it in one
+  sentence and link there.
+- Version-transition notes live only in the Upgrading section and are removed
+  when they expire.
+- Leave out internal mechanism names (stage roles, skill details) unless the
+  reader needs them to act.
+- Use bold and callouts only for what is truly critical.
