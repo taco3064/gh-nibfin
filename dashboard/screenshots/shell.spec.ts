@@ -509,7 +509,7 @@ for (const theme of themes) {
       const view = page.locator('[data-view=person]')
       await expect(tile(page, 'runs').getByRole('img')).toHaveAttribute(
         'aria-label',
-        'Runs by conclusion: Succeeded 3, Failed 2, Running 2',
+        'Runs by conclusion: Succeeded 3, Failed 2, Running 2, Skipped or cancelled 1',
       )
       await expect(tile(page, 'runs').locator('[data-note=runs-incomplete]')).toHaveCount(0)
       await expect(tile(page, 'station').locator('[data-slot=station-counts]')).toHaveText('3 concurrent jobs · 1 busy')

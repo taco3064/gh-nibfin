@@ -30,6 +30,7 @@ export const records = [
   { repo: 'acme/app', issue: 102, stage: 'scope', host: 'octo-laptop', startedAt: ago(590), endedAt: ago(520), result: 'JOB_FAILED' },
   { repo: 'acme/docs', issue: 7, stage: 'deliver', host: 'octo-laptop', startedAt: ago(300), endedAt: ago(200), result: 'success' },
   { repo: 'acme/docs', issue: 8, stage: 'review', host: 'build-box', startedAt: ago(100), endedAt: ago(90), result: 'success' },
+  { repo: 'acme/docs', issue: 9, stage: 'shape', host: 'build-box', startedAt: ago(80), endedAt: ago(70), result: 'ISSUE_CLOSED' },
 ]
 
 export const hostSource = {

@@ -61,11 +61,13 @@ const issues = [
   })),
   issue(app, 28, 'Retry the flaky upload test', pending(app, 28, { state: 'repairing', reason: 'The CI run failed once.', done: 'Nibfin runs the check again.' })),
   issue(app, 29, 'Show the reason when a record is not read', { pending: true, labels: ['scope', 'pending'], pendingCommentError: { code: 'GITHUB_UNAVAILABLE', message: 'GitHub did not answer' } }),
-  issue(app, 30, 'Pause the nightly import', { pause: true }),
+  // Needs the user because it is paused, not because its newest Job stopped as
+  // the Issue closed.
+  issue(app, 30, 'Pause the nightly import', { pause: true, jobs: [done('deliver', 'ISSUE_CLOSED', '2026-11-22T09:00:00Z')] }),
   issue(app, 31, 'Export the report as CSV', { jobs: [done('deliver', 'CI_FAILED', '2026-11-21T09:00:00Z')], blockedBy: [{ repo: app, number: 30, title: 'Pause the nightly import', state: 'OPEN', url: url(app, 30) }] }),
   issue(app, 32, 'Add a dark theme to the invoice page'),
 ]
-const latestRun: Record<number, string> = { 31: 'failed', 32: 'failed' }
+const latestRun: Record<number, string> = { 30: 'stopped', 31: 'failed', 32: 'failed' }
 const summaryOf = (repo: string, list: ReturnType<typeof issue>[]) => ({
   open: list.length + 3,
   stages: { shape: 3, deliver: list.length - 1, done: 1 },
@@ -222,6 +224,7 @@ for (const theme of themes) {
         ['act', 27],
         ['unread', 29],
         ['failed', 31],
+        ['stopped', 30],
       ] as const) {
         test(`Issue card: ${state}`, async ({ page }) => {
           const { frame, seen } = await open(page, 'view_repo', { repo: app }, theme)

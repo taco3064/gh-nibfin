@@ -85,6 +85,16 @@ describe('the person card', () => {
     expect(card.issues).toHaveLength(8)
   })
 
+  it('does not need you for a newest Job stopped by its closed Issue', () => {
+    const c = cardData(
+      'view_person',
+      { repos: [{ repo: 'o/r', permission: 'WRITE', issues: [issue(1), issue(2, { pause: true })] }], summary: summary({ issues: [{ repo: 'o/r', number: 1, latestRun: 'stopped' }, { repo: 'o/r', number: 2, latestRun: 'stopped' }] }) },
+      {},
+    )
+    expect(c.needs.map((i) => [i.issue.number, i.need])).toEqual([[2, 'paused']])
+    expect([c.complete, c.notes]).toEqual([true, []])
+  })
+
   it('keeps the live jobs apart, running first, and sets who may answer', () => {
     const six = card.issues.find((i) => i.issue.number === 6)!
     expect(six.issue.jobs).toEqual([])
@@ -169,6 +179,17 @@ describe('the stations card', () => {
     expect(c.issues).toEqual([])
     expect(c.jobs?.map((j) => j.issue)).toEqual([2, 1])
     expect(c.notes).toEqual([])
+  })
+
+  it('gives the same card whatever Issue state the 24-hour records carry', () => {
+    const result = { owner: 'o', queue: { queued: 0, running: 1 }, jobs: [{ repo: 'o/r', issue: 2, stage: 'deliver', state: 'running' }] }
+    const record = { repo: 'o/r', issue: 3, stage: 'shape', result: 'ISSUE_CLOSED' }
+    const records = [
+      { ...record, issueState: { state: 'CLOSED', reason: 'NOT_PLANNED' } },
+      { ...record, issueState: null },
+      { ...record, aLaterField: 1 },
+    ]
+    expect(cardData('view_hosts', { ...result, records, summary: { issueClosed: 3 } }, {})).toEqual(cardData('view_hosts', result, {}))
   })
 
   it('says when the stations or their jobs were not read', () => {

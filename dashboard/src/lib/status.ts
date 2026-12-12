@@ -143,7 +143,8 @@ export interface StatusIssue {
 export interface IssueJob {
   stage: string
   state: 'running' | 'held' | 'done'
-  // result is a done job's success or failure code; code a held job's.
+  // result is a done job's success, its failure code or ISSUE_CLOSED (stopped,
+  // not failed); code is a held job's.
   result?: string
   code?: string
   host?: string
@@ -333,8 +334,8 @@ export interface WorkerHost {
 }
 
 // WorkerRecord is one job a Worker finished in the last 24 hours
-// (status.WorkerRecord). result is success or the failure's code. A verify
-// job has neither issue nor sha.
+// (status.WorkerRecord). result is success, the failure's code or ISSUE_CLOSED
+// (stopped, not failed). A verify job has neither issue nor sha.
 export interface WorkerRecord {
   repo: string
   issue?: number

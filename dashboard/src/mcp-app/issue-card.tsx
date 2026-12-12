@@ -5,7 +5,7 @@
 // (Proposal R9.52, R9.55).
 
 import { useEffect, useRef } from 'react'
-import { ArrowLeft, CircleCheck, CirclePause, CircleX, Clock, LoaderCircle, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, CircleCheck, CirclePause, CircleStop, CircleX, Clock, LoaderCircle, type LucideIcon } from 'lucide-react'
 
 import { ExternalMark } from '@/components/issue/external-mark'
 import { NeedsPerson } from '@/components/issue/needs-person'
@@ -19,7 +19,7 @@ import { Note } from '@/components/shell/note'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { blockersView, recentRuns, safeLink, stageOf } from '@/lib/issue'
-import { waitingWords } from '@/lib/nibfin'
+import { issueClosedWords, stoppedByClose, waitingWords } from '@/lib/nibfin'
 import type { IssueJob, StatusIssue } from '@/lib/status'
 import { cn, formatTime } from '@/lib/utils'
 
@@ -55,6 +55,14 @@ function finishedJobs(issue: StatusIssue): IssueJob[] {
   return (issue.jobs ?? []).filter((j) => j.state === 'done').sort((a, b) => time(b) - time(a))
 }
 
+// finishedLook is how a finished job reads: succeeded, the neutral stop of a
+// closed Issue, or failed with its code.
+function finishedLook(result: string | undefined): Pick<JobLine, 'words' | 'tone' | 'icon'> {
+  if (result === 'success') return { words: 'Succeeded', tone: 'success', icon: CircleCheck }
+  if (stoppedByClose(result)) return { words: issueClosedWords, tone: 'neutral', icon: CircleStop }
+  return { words: `Failed${result ? `: ${result}` : ''}`, tone: 'danger', icon: CircleX }
+}
+
 // jobLines are the running and queued jobs and the newest finished one.
 function jobLines(item: CardIssue): JobLine[] {
   const lines: JobLine[] = item.live.map((j) => {
@@ -65,13 +73,13 @@ function jobLines(item: CardIssue): JobLine[] {
   })
   const last = finishedJobs(item.issue)[0]
   if (last) {
-    const ok = last.result === 'success'
+    const look = finishedLook(last.result)
     const words = [
-      ok ? 'Succeeded' : `Failed${last.result ? `: ${last.result}` : ''}`,
+      look.words,
       last.host ? `on ${last.host}` : '',
       last.endedAt ? `at ${formatTime(last.endedAt)}` : '',
     ]
-    lines.push({ stage: last.stage, words: words.filter(Boolean).join(' '), tone: ok ? 'success' : 'danger', icon: ok ? CircleCheck : CircleX })
+    lines.push({ ...look, stage: last.stage, words: words.filter(Boolean).join(' ') })
   }
   return lines
 }
