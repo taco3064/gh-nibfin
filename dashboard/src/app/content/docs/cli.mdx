@@ -3,27 +3,11 @@ title: CLI commands
 description: Every gh nibfin command with its flags and arguments, generated from the CLI definition, and troubleshooting.
 ---
 
-import { Card } from '@astrojs/starlight/components'
+import { Card, Steps } from '@astrojs/starlight/components'
 import commands from '@/app/data/commands.json'
 import { CommandIndex, CommandReference } from '@/app/components/CommandReference'
 
-`gh nibfin` is a [GitHub CLI](https://cli.github.com/) extension. It uses the
-account `gh` is logged in with and never switches it. Its commands manage your
-station: a station is installed on your own computer or on any machine you manage,
-and runs the work.
-
-A command that changes something first shows its plan: every item it
-considers, with `[no change]` for those already in place. It asks you to confirm
-and then reads every change back. `--yes` skips the question. `pause` and
-`resume` ask nothing, and `status` only reads. The [Dashboard](../setup/dashboard/)
-runs the same commands with the same plans.
-
-An error prints as `<code>: <message>` and exits with status 1. The code names
-the original cause and the message says what to do next; see
-[Common failure codes](#common-failure-codes).
-
-The reference below is generated from the commands' own definition, the same
-source the Dashboard builds its forms from, so it always matches the CLI.
+`gh nibfin` is a [GitHub CLI](https://cli.github.com/) extension that runs with the account `gh` is logged in with and manages your [stations](../setup/stations/). A command that changes something shows its plan (`[no change]` for what is already in place), asks you to confirm, then reads every change back. `--yes` skips the question, `pause` and `resume` ask nothing, and `status` only reads. The [Dashboard](../setup/dashboard/) runs the same commands. An error prints `<code>: <message>`; see [Common failure codes](#common-failure-codes).
 
 <CommandIndex commands={commands} />
 
@@ -39,39 +23,29 @@ How to answer `pending`, what the common failure codes mean, and what to do abou
 
 ### Answering `pending`
 
-`pending` is Nibfin asking you something on an Issue. While it is set, nothing runs
-for that Issue.
+Read Nibfin's comment on the Issue, act on it, then remove the `pending` label or run `gh nibfin resume <issue>`. [`pending`](../how-it-works/issues-and-labels/#pending-and-pause) is Nibfin asking you something; nothing runs for that Issue while it is set.
 
-**A decision or missing information** is the common case:
+| Kind | What the comment holds | What you do |
+| --- | --- | --- |
+| A decision or missing information | The background and, where a decision is needed, numbered options. | Answer on the Issue, or update the Proposal when it did not say enough. |
+| An environment problem, such as an expired login, too little memory on a station or a rejected push | The cause code, the message and the Job's id. The [Job's log](#reading-a-jobs-log) has the full output. | Fix the cause the comment names. A comment that says the failure _looks temporary_ (a network or GitHub error, or a single agent run that went wrong) needs no fix. |
 
-1. Open the Issue, or its pull request, and read Nibfin's comment: it gives the
-   background and, where a decision is needed, numbered options.
-2. Answer on the Issue, or update the Proposal when it did not say enough.
-3. Remove the `pending` label, or run `gh nibfin resume <issue>`, which also removes
-   `pause`. Nibfin reads the Issue's state from GitHub again and continues the
-   unfinished stage.
+<Steps>
 
-**An environment problem** is the second kind, for example an expired login,
-too little memory on a station or a rejected push. The comment names the
-cause code, the message and the Job's id, and the [Job's log](#reading-a-jobs-log) has
-the full output. Fix the cause the comment names, then remove `pending`. A comment
-that says the failure _looks temporary_ (a network or GitHub error, or a single agent
-run that went wrong) needs no fix.
+1. Open the Issue, or its pull request, and read Nibfin's comment.
+2. Answer or fix what it names.
+3. Remove `pending`, or run `gh nibfin resume <issue>`, which also removes `pause`. Nibfin reads the Issue's state from GitHub again and continues the unfinished stage.
 
-There is no retry limit: every stage that stops leaves `pending` with its comment.
-The codes are listed under [Common failure codes](#common-failure-codes). Work that
-waits for an offline station has not stopped and gets no `pending`; see
-[An offline station](#an-offline-station).
+</Steps>
+
+There is no retry limit: every stage that stops leaves `pending` with its comment. Work that waits for an offline station has not stopped and gets no `pending`; see [An offline station](#an-offline-station).
 
 ### Reading a Job's log
 
-The log is on the station that ran the Job, which keeps it for 7 days.
+The station that ran the Job keeps its log for 7 days.
 
-- **In the Dashboard,** use **Open log** in the Station view while nibfin-host still
-  lists the Job.
-- **Otherwise,** run this where nibfin-host runs: on the Linux host, or after
-  `podman machine ssh` on Windows and macOS. `<user id>` is your GitHub user id, which
-  `gh api user --jq .id` prints.
+- **In the Dashboard,** use **Open log** in the Station view while nibfin-host still lists the Job.
+- **Otherwise,** run this where nibfin-host runs: on the Linux host, or after `podman machine ssh` on Windows and macOS. `<user id>` is your GitHub user id, which `gh api user --jq .id` prints.
 
   ```sh
   podman exec nibfin-host-<user id> nibfin host log <job id>
@@ -79,23 +53,25 @@ The log is on the station that ran the Job, which keeps it for 7 days.
 
 ### Common failure codes
 
+Each code reads: cause. What to do. Open the list that matches where you saw the code.
+
 <details>
 <summary>Codes from `gh nibfin` on your host</summary>
 
 - `podman_missing`: Podman is not installed. [Install Podman](https://podman.io/docs/installation); gh nibfin never installs system software.
 - `machine_missing`: Windows or macOS has no `podman machine`. Run `podman machine init`.
 - `machine_start_failed`: The `podman machine` did not start. Start it with `podman machine start` and read its error.
-- `machine_stopped`: `status` could not read a part because the machine is stopped. `status` never starts it; see [An offline station](#an-offline-station).
+- `machine_stopped`: `status` could not read a part because the machine is stopped, and `status` never starts it. Start the machine; see [An offline station](#an-offline-station).
 - `no_stations`: This machine has no station of yours, or your station does not have that provider. Add it first with `gh nibfin station add <provider>`.
 - `not_logged_in`: The provider CLI is not logged in after `login` or `station add`. Run `gh nibfin login <provider>` again.
 - `scope_missing`: Your `gh` login lacks a scope the command needs. Run the `gh auth refresh` command the message names, for example `gh auth refresh -s read:org`.
 - `station_install_failed`: nibfin-host could not be installed, changed or started. Fix what the message names where nibfin-host runs, then run the command again.
-- `autostart_failed`: The task or LaunchAgent that keeps the machine up could not be set. Read the message; nothing after it was changed.
+- `autostart_failed`: The task or LaunchAgent that keeps the machine up could not be set. Read the message and fix what it names; nothing after it was changed.
 - `unsupported_host`: The host lacks something nibfin-host needs, such as WSL 2 or a Podman with Quadlet. Install or upgrade what the message names, for example `wsl --update`.
 - `worker_missing`: There is no station key to read the Nibfin Worker with. Run `gh nibfin station add <provider>`.
 - `not_org_admin`: `setup --org` was run by someone who is not an active admin of the organization. Ask an admin to run it.
 - `app_not_installed`: The Nibfin App does not cover the account or repository. Install it with the link in the message; without admin rights, ask an admin.
-- `worker_error`: The Nibfin Worker refused a request or did not answer. The message has the Worker's own code and reason.
+- `worker_error`: The Nibfin Worker refused a request or did not answer. Read the Worker's own code and reason in the message, fix what it names, then run the command again.
 - `listen_failed`: The Dashboard's port is taken. Use another `--port`, or leave it out for any free port.
 - `proof_invalid`: The Dashboard's session URL was wrong or already used. Restart `gh nibfin dashboard` for a new URL.
 
@@ -122,28 +98,13 @@ The log is on the station that ran the Job, which keeps it for 7 days.
 
 ### An offline station
 
-`gh nibfin status` shows whether the `podman machine` runs, nibfin-host's service, its
-connection to the Nibfin Worker (`connecting`, `connected` or `key-refused`) and its
-Jobs.
+Run `gh nibfin status` and follow the row for what it shows.
 
-- **Windows and macOS.** nibfin-host runs inside the `podman machine`, so the station is
-  offline whenever the machine is stopped. Run `podman machine start`.
-  `station add` set up the Windows task `Nibfin podman machine` or the macOS
-  LaunchAgent that starts it at login (and on Windows, on resume from sleep);
-  `status` shows whether it is there. Adding a station sets it up again.
-- **Linux.** nibfin-host is a systemd user service with linger, so it runs from boot.
-  When `status` shows the service as not active, read its log with
-  `journalctl --user -u nibfin-host-<user id>.service`.
-- **`connecting`.** The service runs but has no connection to the Worker yet. It keeps
-  trying on its own; check the machine's network.
-- **`key-refused`.** The Worker no longer accepts the station's key. Running
-  `gh nibfin station add <provider>` registers the station again.
+| `status` shows | What to do |
+| --- | --- |
+| **Windows or macOS:** the `podman machine` is stopped | nibfin-host runs inside the machine, so the station is offline while it is stopped. Run `podman machine start`. `station add` set up the Windows task `Nibfin podman machine` or the macOS LaunchAgent that starts it at login (and on Windows, on resume from sleep); `status` shows whether it is there, and adding a station sets it up again. |
+| **Linux:** the service is not active | nibfin-host is a systemd user service with linger, so it runs from boot. Read its log with `journalctl --user -u nibfin-host-<user id>.service`. |
+| `connecting` | The service runs but has no connection to the Worker yet. It keeps trying on its own; check the machine's network. |
+| `key-refused` | The Worker no longer accepts the station's key. Run `gh nibfin station add <provider>` to register the station again. |
 
-While all your stations are offline, work for you waits in the Worker's queue. The
-Issue gets no `pending`, no event is lost and the work is not moved to someone else.
-When a station connects, it runs in order; you do not need to wake the Issue.
-
-`gh nibfin station remove` takes a provider off the station at once, and running Jobs
-finish. When it removes the last provider, it waits for running Jobs, then stops
-nibfin-host and revokes the station's key. If you stop it while it waits, run it again
-to finish.
+Work waits and nothing is lost; see [Offline stations](../setup/stations/#offline-stations). To take a provider off a station, see [Removing a provider](../setup/stations/#removing-a-provider); if you stop `gh nibfin station remove` while it waits for running Jobs, run it again to finish.

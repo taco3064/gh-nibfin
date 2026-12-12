@@ -3,66 +3,61 @@ title: Extended uses
 description: What Nibfin Plus is, how to set up its four functions, how to connect things without it, and how an error can fix itself.
 ---
 
-import { Aside, Steps } from '@astrojs/starlight/components'
+import { Aside, Card, CardGrid, LinkCard, Steps } from '@astrojs/starlight/components'
 import { SelfRepairFlow } from '@/app/components/SelfRepairFlow'
 
-Nibfin starts on a GitHub Issue with the `request` label. Anything that can open such an
-Issue can feed it. Nibfin Plus does that for some common events.
+Anything that opens a `request` Issue can start Nibfin. Nibfin Plus does it for four common events, and you can also do it [without Plus](#without-plus).
+
+<CardGrid>
+  <Card title="Verification notice" icon="rocket">
+    When a change is delivered, Plus sends a `repository_dispatch` to a second repository. [Set it up](#verification-notice).
+  </Card>
+  <Card title="Failure filing" icon="error">
+    A workflow uploads a list, and Plus opens a `request` for each entry. [Set it up](#failure-filing).
+  </Card>
+  <Card title="Specification sync" icon="document">
+    When your Notion page or Worker Proposal changes, Plus opens one **Spec updated** `request`. [Set it up](#specification-sync).
+  </Card>
+  <Card title="Error self-repair" icon="setting">
+    A new Sentry error becomes a `Website error` `request`. [Set it up](#error-self-repair).
+  </Card>
+</CardGrid>
+
+<LinkCard title="Without Plus" description="Open the request Issue yourself." href="#without-plus" />
 
 ## Nibfin Plus
 
-Nibfin Plus is a separate, optional GitHub App and Worker run by Nibfin's author. Anyone
-can install it. It is not part of Nibfin, the Nibfin image, `gh nibfin` or
-`gh nibfin init`, and it puts no files in your repositories.
+Nibfin Plus is a separate, optional GitHub App and Worker run by Nibfin's author. It is not part of Nibfin, the Nibfin image, `gh nibfin` or `gh nibfin init`, and it puts no files in your repositories.
 
-It does only two things:
+It does only two things: it opens or updates `request` Issues as its own bot, and it sends `repository_dispatch` events.
 
-- it opens or updates `request` Issues as its own bot, which Nibfin then picks up like
-  any other;
-- it sends `repository_dispatch` events.
+[Install Nibfin Plus](https://github.com/apps/nibfin-plus/installations/new) on the repositories you want to connect. Its [source is public](https://github.com/taco3064/nibfin-plugin) under FSL-1.1-ALv2, so you can read it first.
 
-[Install Nibfin Plus](https://github.com/apps/nibfin-plus/installations/new) on the
-repositories you want to connect. Its
-[source is public](https://github.com/taco3064/nibfin-plugin) under FSL-1.1-ALv2, so
-you can read it before you install.
-
-You set it up on its
-[settings page](https://nibfin-plus.tabacotaco.workers.dev/settings), where you sign in
-with GitHub, open the installation and find your repository's sections.
+Set it up on its [settings page](https://nibfin-plus.tabacotaco.workers.dev/settings): sign in with GitHub, open the installation and find your repository's sections.
 
 - Only an admin of a repository can change its settings.
-- Settings belong to one installation. They are deleted when you uninstall the App or
-  remove the repository from it.
-- Plus acts only between repositories that both have Plus and were set by the same
-  admin.
+- Settings belong to one installation. They are deleted when you uninstall the App or remove the repository from it.
+- Plus acts only between repositories that both have Plus and were set by the same admin.
 
 ## Verification notice
 
-Tell a second repository, for example your end-to-end tests, that the first one has
-delivered a change.
+Plus tells a second repository, for example your end-to-end tests, that the first one has delivered a change.
 
 <Steps>
 
-1. Install Plus on the source and the target repository. You need admin permission on
-   both.
-2. In the source repository's **Verification notice / retest** section, enter the
-   **Target repository** as `owner/repo` and save.
+1. Install Plus on the source and the target repository. You need admin permission on both.
+2. In the source repository's **Verification notice / retest** section, enter the **Target repository** as `owner/repo` and save.
 
 </Steps>
 
-What triggers the notice depends on the `.nibfin/settings.json` on the source's default branch:
+The target gets a `repository_dispatch` with the event type `issue-delivered`. What triggers it depends on the `.nibfin/settings.json` on the source's default branch:
 
-- **The source has a [verification line](../setup/repository-settings/#verify)** (`verify` is present and
-  `waitForCi` is not `true`). The notice is sent when `Nibfin · verify` succeeds on a
-  commit of the default branch, with this `client_payload`:
-  `{"repository": "<owner/repo>", "sha": "<commit>"}`
-- **The source has none** (`waitForCi: true`, no `verify`, no `.nibfin/settings.json`, or a file
-  that does not parse). The notice is sent when an Issue labelled `delivered` is closed,
-  with this `client_payload`:
-  `{"repository": "<owner/repo>", "issue": <number>}`
+| The source | Sent when | `client_payload` |
+| --- | --- | --- |
+| Has a [verification line](../setup/repository-settings/#verify) (`verify` is present and `waitForCi` is not `true`) | `Nibfin · verify` succeeds on a commit of the default branch | `{"repository": "<owner/repo>", "sha": "<commit>"}` |
+| Has none (`waitForCi: true`, no `verify`, no `.nibfin/settings.json`, or a file that does not parse) | An Issue labelled `delivered` is closed | `{"repository": "<owner/repo>", "issue": <number>}` |
 
-The target gets a `repository_dispatch` with the event type `issue-delivered`. A
-workflow there can receive it. The workflow file must be on the target's default branch.
+A workflow on the target receives it. The workflow file must be on the target's default branch.
 
 ```yaml
 on:
@@ -80,13 +75,16 @@ jobs:
         run: echo "Delivered by $SOURCE (commit $SHA, Issue $ISSUE)"
 ```
 
-A source has one target; saving another replaces it. Several sources can share a target.
-Deleting the mapping stops the notice.
+<details>
+<summary>One target, several sources</summary>
+
+A source has one target; saving another replaces it. Several sources can share a target. Deleting the mapping stops the notice.
+
+</details>
 
 ## Failure filing
 
-Your workflow decides what to file, and Plus writes it. The workflow uploads a list as an
-artifact, and each entry becomes a `request` Issue in the workflow's repository.
+Your workflow uploads a list as an artifact, and each entry becomes a `request` Issue in the workflow's repository.
 
 ### Set it up
 
@@ -94,17 +92,18 @@ In the repository's **Run filing** section, fill in and save:
 
 - **Workflow file**, such as `.github/workflows/ci.yml`. One workflow per repository.
 - **Mode**: `log` writes nothing and only logs what would be filed; `write` files it.
-- **List version**: `2`, the format below, or the deprecated `1`. Each list carries its
-  own version and is filed by it. This setting only decides what is filed for a run
-  without a usable list.
+- **List version**: `2`, the format below, or the deprecated `1`. Each list carries its own version and is filed by it. This setting only decides what is filed for a run without a usable list.
 
-Runs from forks are never filed. If the admin who saved the setting is no longer an admin
-when a run completes, nothing is filed until an admin saves it again.
+<details>
+<summary>Forks and admins</summary>
+
+Runs from forks are never filed. If the admin who saved the setting is no longer an admin when a run completes, nothing is filed until an admin saves it again.
+
+</details>
 
 ### The list format (version 2)
 
-Upload an artifact named `requests`, or `requests-<anything>` (for example one per matrix
-job), that holds a file `requests.json`:
+Upload an artifact named `requests`, or `requests-<anything>` (for example one per matrix job), that holds a file `requests.json`:
 
 ```json
 {
@@ -117,6 +116,9 @@ job), that holds a file `requests.json`:
 }
 ```
 
+<details>
+<summary>All fields of version 2</summary>
+
 | Field | Value |
 | --- | --- |
 | `version` | Required. `2` |
@@ -127,8 +129,7 @@ job), that holds a file `requests.json`:
 | `commentOn` | Optional. `owner/repo#<number>`: comment on this Issue instead of opening a request. |
 | `platform` | Optional. 1 to 40 letters, digits or `._-`. |
 
-Other fields are ignored. A file is used whole or not at all. Of several uploads with one
-name, the newest counts. For example, in a job's last step:
+Other fields are ignored. A file is used whole or not at all. Of several uploads with one name, the newest counts. For example, in a job's last step:
 
 ```yaml
 - if: failure()
@@ -140,37 +141,39 @@ name, the newest counts. For example, in a job's last step:
 
 Version 1 is deprecated. It is kept until the next Nibfin release and then removed.
 
+</details>
+
 ### What is written
 
-- One `request` per entry. If an open `request` with the same title exists, the run is
-  added to it as a comment instead. A redelivery of the same run files nothing twice.
-- All lists of a run are read together, in artifact name order. Entries with the same
-  title and different platforms become one Issue with a section per platform, at most 16.
-  A re-run adds only the sections not yet written. The first entry of a title decides its
-  `assignee` and `commentOn`; other duplicates of a title are dropped.
-- An entry with `commentOn` becomes a comment there. That Issue must be in a repository of
-  the same installation that the admin who saved the setting administers. If it is not, or
-  cannot be read or commented on, a `request` is filed under the entry's title instead.
-  When it is unknown whether the comment was written, nothing else is filed for the entry.
-- A new request is assigned to the entry's `assignee` when that login can be assigned,
-  else to the admin who saved the setting. A reused Issue keeps its Assignees.
+Each entry becomes one `request`. If an open `request` with the same title exists, the run is added to it as a comment instead.
+
+<details>
+<summary>All rules for what is written</summary>
+
+- One `request` per entry. A redelivery of the same run files nothing twice.
+- All lists of a run are read together, in artifact name order. Entries with the same title and different platforms become one Issue with a section per platform, at most 16. A re-run adds only the sections not yet written. The first entry of a title decides its `assignee` and `commentOn`; other duplicates of a title are dropped.
+- An entry with `commentOn` becomes a comment there. That Issue must be in a repository of the same installation that the admin who saved the setting administers. If it is not, or cannot be read or commented on, a `request` is filed under the entry's title instead. When it is unknown whether the comment was written, nothing else is filed for the entry.
+- A new request is assigned to the entry's `assignee` when that login can be assigned, else to the admin who saved the setting. A reused Issue keeps its Assignees.
+
+</details>
 
 ### A run without a usable list
 
-- A run with a job that did not succeed (a conclusion other than `success`, `skipped` or
-  `neutral`) and no usable list gets one request, `Job failed: <workflow file name>`,
-  which names those jobs and their steps.
-- A list that cannot be used (invalid, unknown version, expired or not downloadable) gets
-  that request too, saying why.
-- Without a usable list, a run with a cancelled job is not filed when a newer run of the
-  same workflow was created after this attempt started: it was interrupted, not failed.
+A failed run with no usable list still gets one `request`; a successful run without a list files nothing.
+
+<details>
+<summary>When a run has no usable list</summary>
+
+- A run with a job that did not succeed (a conclusion other than `success`, `skipped` or `neutral`) and no usable list gets one request, `Job failed: <workflow file name>`, which names those jobs and their steps.
+- A list that cannot be used (invalid, unknown version, expired or not downloadable) gets that request too, saying why.
+- Without a usable list, a run with a cancelled job is not filed when a newer run of the same workflow was created after this attempt started: it was interrupted, not failed.
 - A successful run without a list files nothing.
+
+</details>
 
 ## Specification sync
 
-When the page or the Proposal that specifies your product changes, Plus asks for the
-repository to follow it. The source is a Notion page, or a project's Proposal stored in
-the Worker (see [Nibfin MCP](../mcp/)).
+When the Notion page or the Worker Proposal that specifies your product changes, Plus opens or updates one **Spec updated** `request`. The Proposal source is a project's Proposal stored in the Worker (see [Nibfin MCP](../mcp/)).
 
 ### From Notion
 
@@ -178,46 +181,44 @@ the Worker (see [Nibfin MCP](../mcp/)).
 
 1. On the installation's page, choose **Connect Notion** and authorize your own Notion.
 2. In Notion, share the page with that connection.
-3. In the repository's **Spec sync / Notion** section, pick **Your Notion connection**,
-   paste the **Page** URL or id, and save. Saving is refused when the page is not shared
-   with that connection.
+3. In the repository's **Spec sync / Notion** section, pick **Your Notion connection**, paste the **Page** URL or id, and save. Saving is refused when the page is not shared with that connection.
 
 </Steps>
 
-When the page changes, Plus opens a `request` titled **Spec updated**, or comments on the
-open one, so there is only one. A new one is assigned to you. It lists the changed rule
-ids (`R<section>.<number>`), or the headings of the changed sections when the text has no
-rule ids.
+When the page changes, Plus opens a `request` titled **Spec updated**, or comments on the open one, so there is only one. It lists the changed rule ids (`R<section>.<number>`), or the headings of the changed sections when the text has no rule ids.
 
-If you are no longer an admin of the repository, nothing is filed for your mapping. Only
-you can **Revoke** your connection, which also deletes the mappings that use it. Any admin
-of the repository can **Delete page mapping**.
+<details>
+<summary>Assignee, revoke and delete</summary>
+
+A new request is assigned to you. If you are no longer an admin of the repository, nothing is filed for your mapping. Only you can **Revoke** your connection, which also deletes the mappings that use it. Any admin of the repository can **Delete page mapping**.
+
+</details>
 
 ### From a Worker Proposal
 
-Every new version of a project's Proposal can ask the repository to follow it. Only an
-admin of the repository can set this up.
+Every new version of a project's Proposal can ask the repository to follow it. Only an admin of the repository can set this up.
 
 <Steps>
 
 1. Install Nibfin Plus on the repository.
-2. On the settings page, sign in, and in the repository's **Spec sync / Worker
-   Proposal** section choose **Turn on**.
+2. On the settings page, sign in, and in the repository's **Spec sync / Worker Proposal** section choose **Turn on**.
 
 </Steps>
 
-- Each new version opens a `request` titled **Spec updated**, or comments on the open
-  one, so there is only one. It is assigned to the admin who turned this on. It lists the
-  added, changed and deleted rule ids and the project, and points to the version diff of
-  [Nibfin MCP](../mcp/plan-work/#notifications-to-your-repositories).
-- Turning it on again makes you the assignee.
+Each new version opens a `request` titled **Spec updated**, or comments on the open one, so there is only one. It lists the added, changed and deleted rule ids and the project, and points to the version diff of [Nibfin MCP](../mcp/plan-work/#notifications-to-your-repositories).
+
+<details>
+<summary>Assignee and turning it off</summary>
+
+- The request is assigned to the admin who turned this on. Turning it on again makes you the assignee.
 - If that admin is no longer an admin of the repository, nothing is filed.
 - **Turn off**, removing the repository or uninstalling Plus deletes the setting.
 
+</details>
+
 ## Error self-repair
 
-New and unresolved errors of your Sentry project are filed as `Website error` requests in
-a repository you choose, once per error. You need admin permission on that repository.
+New and unresolved errors of your Sentry project are filed as `Website error` requests in a repository you choose, once per error. You need admin permission on that repository.
 
 <Steps>
 
@@ -246,48 +247,32 @@ Enter the client secret and token only in the form on the settings page. The pag
 shows them again. Saving again replaces the whole connection, so enter both each time.
 </Aside>
 
-- A request is titled `Website error: <Sentry short id>`. While one with that title is
-  open, a new report is added to it as a comment.
-- An error is checked against the deployed build only when the connection has both the API
-  token and the verification fields. The check needs your Sentry release to be the full
-  commit SHA, a successful push run of the deploy workflow on `main` for that commit, and
-  source maps in Sentry.
-- A request that was not checked, or failed the check, gets the `pause` label: anyone can
-  send an event through your project's public DSN. Remove `pause` once you have read it.
-- A new request is assigned to the admin who saved the connection, and at most 5 are filed
-  per repository per UTC day. If that person is no longer an admin of the repository,
-  nothing is filed until an admin saves the connection again.
-- **Disconnect Sentry** deletes the connection and its credentials, as does uninstalling
-  the App or removing the repository from it. Remove the internal integration in Sentry
-  too.
+A request that was not checked, or failed the check, gets the `pause` label, because anyone can send an event through your project's public DSN. Remove `pause` once you have read it.
+
+<details>
+<summary>Titles, checks, limits and disconnecting</summary>
+
+- A request is titled `Website error: <Sentry short id>`. While one with that title is open, a new report is added to it as a comment.
+- An error is checked against the deployed build only when the connection has both the API token and the verification fields. The check needs your Sentry release to be the full commit SHA, a successful push run of the deploy workflow on `main` for that commit, and source maps in Sentry.
+- A new request is assigned to the admin who saved the connection, and at most 5 are filed per repository per UTC day. If that person is no longer an admin of the repository, nothing is filed until an admin saves the connection again.
+- **Disconnect Sentry** deletes the connection and its credentials, as does uninstalling the App or removing the repository from it. Remove the internal integration in Sentry too.
+
+</details>
 
 ### Sentry's own GitHub Issues
 
-Sentry Business and Enterprise plans can
-[open a GitHub Issue from an alert](https://docs.sentry.io/organization/integrations/source-code-mgmt/github/)
-without Plus. Create an alert and choose **GitHub** under **Ticket Creation**. In that
-action's settings panel, set the fields so that the Issue has the `request` label and one
-Assignee. If the panel does not offer them, add them to the Issue yourself. Nibfin then
-starts on it as on any `request`.
+Sentry Business and Enterprise plans can [open a GitHub Issue from an alert](https://docs.sentry.io/organization/integrations/source-code-mgmt/github/) without Plus. Create an alert and choose **GitHub** under **Ticket Creation**, and set the fields so that the Issue has the `request` label and one Assignee. If the panel does not offer them, add them to the Issue yourself. Nibfin then starts on it as on any `request`.
 
-This route does not check the error against your build and adds no `pause`, although
-anyone can send an event through your project's public DSN.
+This route does not check the error against your build and adds no `pause`, although anyone can send an event through your project's public DSN.
 
 ## Without Plus
 
-You do not need Plus to connect something to Nibfin. Any person, workflow or App with
-write access to the repository starts the same flow: it opens an Issue with the `request`
-label and one Assignee, and the first Assignee's stations take it. A station is installed on your own computer or any
-machine you manage, and runs the work. See
-[who can start work](../how-it-works/security/#security) and
-[who gets the Job](../how-it-works/issues-and-labels/#who-gets-the-job).
+Anyone with write access to the repository can start the same flow: a person, workflow or App opens an Issue with the `request` label and one Assignee, and the first Assignee's [stations](../setup/stations/) take it. See [who can start work](../how-it-works/security/#security) and [who gets the Job](../how-it-works/issues-and-labels/#who-gets-the-job).
 
-When the Assignee does not own the repository, they
-[consent before work starts](../how-it-works/issues-and-labels/#consent-before-work-starts).
+When the Assignee does not own the repository, they [consent before work starts](../how-it-works/issues-and-labels/#consent-before-work-starts).
 
 ## Example: an error fixes itself
 
-No real error of the Nibfin website has gone through this path yet, so the flow below is
-drawn as an illustration, not quoted from an Issue and a pull request.
+No real error of the Nibfin website has gone through this path yet, so the flow below is drawn as an illustration, not quoted from an Issue and a pull request.
 
 <SelfRepairFlow />
