@@ -3,25 +3,18 @@ title: Stations
 description: "How a station is added, how many jobs it runs at once and what it may use, and how it is kept running, removed and given a model."
 ---
 
-import { Card, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import { Card, CardGrid, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import { StationDiagram } from '@/app/components/StationDiagram';
 
-<Card title="In this section">
+A **station** is **nibfin-host** on your own computer or any machine you manage: it runs your Issues' Jobs in Podman containers and only connects out to the Nibfin Worker. Read this before your first `station add`, or when a station goes offline.
 
-How a station is added, how many jobs it runs at once and what it may use, and how it is kept running, removed and given a model. Read it before your first `station add`, or when a station goes offline.
+<StationDiagram />
 
-</Card>
-
-A **station** is installed on your own computer or on any machine you manage, and
-runs the work. It is **nibfin-host**, the service that runs Nibfin's Jobs in
-Podman containers. On Linux nibfin-host is a systemd user service on the host. On
-Windows and macOS it runs inside the `podman machine` Linux VM. It only connects
-out to the Nibfin Worker and opens no inbound port.
+On Linux nibfin-host is a systemd user service on the host. On Windows and macOS it runs inside the `podman machine` Linux VM. It opens no inbound port.
 
 ## Adding a station
 
-[`gh nibfin station add <claude|codex>`](../../cli/#station-add) adds a provider to
-your station on this machine. Install the Nibfin App with
-[`gh nibfin setup`](../../quick-start/#2-install-the-nibfin-app) first.
+Run [`gh nibfin station add <claude|codex>`](../../cli/#station-add) to add a provider to your station on this machine. Install the Nibfin App with [`gh nibfin setup`](../../quick-start/#2-install-the-nibfin-app) first.
 
 <Steps>
 
@@ -33,102 +26,82 @@ your station on this machine. Install the Nibfin App with
 
 </Steps>
 
-- A GitHub account has **one station per machine**. Each GitHub user on a machine
-  has their own, and they never replace each other.
-- A station's providers share **one number of concurrent jobs**. To use both
-  providers, run `station add` for each.
-- The first run installs nibfin-host and registers the station with the Nibfin
-  Worker. The station gets its own key, which stays on the machine.
-- The station works on Issues whose first Assignee is you, in every repository you
-  registered with [`init`](../../cli/#init). With no registered repository yet, it is
-  installed but not started, and connects when `init` runs.
-- No Issue or repository setting chooses the provider.
-
-The options of `station add` are:
-
-- `--jobs N|auto`: the station's concurrent jobs, 1 to 64, or automatic.
-- `--memory SIZE|auto` or `--dedicated`: the machine's memory budget, below.
-- `--verification-jobs N`: the [verification jobs](#verification-jobs).
-- `--code CODE`: serve another installation as a [hosting operator](../teams-and-hosting/#hosting).
+| Option | What it sets |
+| --- | --- |
+| `--jobs N\|auto` | The station's concurrent jobs, 1 to 64, or automatic. |
+| `--memory SIZE\|auto` or `--dedicated` | The machine's memory budget, below. |
+| `--verification-jobs N` | The [verification jobs](#verification-jobs). |
+| `--code CODE` | Serve another installation as a [hosting operator](../teams-and-hosting/#hosting). |
 
 An option you do not give keeps its last value; the first run uses the defaults.
 
+<details>
+<summary>One station per machine, and what the first run does</summary>
+
+- A GitHub account has **one station per machine**. Each GitHub user on a machine has their own, and they never replace each other.
+- A station's providers share **one number of concurrent jobs**. To use both providers, run `station add` for each.
+- The first run installs nibfin-host and registers the station with the Nibfin Worker. The station gets its own key, which stays on the machine.
+- The station works on Issues whose first Assignee is you, in every repository you registered with [`init`](../../cli/#init). With no registered repository yet, it is installed but not started, and connects when `init` runs.
+- No Issue or repository setting chooses the provider.
+
+</details>
+
 ## Concurrent jobs and the resource budget
 
-A station's **concurrent jobs** is the number of agent Jobs it runs at once,
-shared by its providers. By default it is automatic: the memory budget divided by
-2 GiB, less the verification jobs, at least 1 and at most 64. An automatic count
-is recomputed when the budget changes. `--jobs N` fixes it and `--jobs auto` makes
-it automatic again.
+A station's **concurrent jobs** is the number of agent Jobs it runs at once, shared by its providers. By default it is automatic: the memory budget divided by 2 GiB, less the verification jobs, at least 1 and at most 64.
 
-A machine has **one resource budget**, shared by every station of the same system
-user, such as stations of other GitHub accounts and test profiles. Each station
-computes its automatic count from the whole budget, so when several stations share
-a machine, split it by giving each one its own `--jobs`.
+An automatic count is recomputed when the budget changes. `--jobs N` fixes it and `--jobs auto` makes it automatic again.
 
-- **Memory.** By default the budget is the total memory less 4 GiB or 25% of it,
-  whichever is larger, with no swap. `--memory SIZE` (at least 2G, such as `12G`)
-  sets it, `--memory auto` returns to the default, and `--dedicated`, for a machine
-  that only runs Nibfin, keeps nothing back and sets no memory limit.
+A machine has **one resource budget**, shared by every station of the same system user, such as stations of other GitHub accounts and test profiles. Each station computes its automatic count from the whole budget, so when several stations share a machine, give each one its own `--jobs`.
+
+- **Memory.** By default the budget is the total memory less 4 GiB or 25% of it, whichever is larger, with no swap. `--memory SIZE` (at least 2G, such as `12G`) sets it, `--memory auto` returns to the default, and `--dedicated`, for a machine that only runs Nibfin, keeps nothing back and sets no memory limit.
 - **CPU.** Jobs run with a lower CPU weight than your programs.
-- **Linux.** The budget is the systemd user slice `nibfin.slice`. When the
-  `memory` and `cpu` cgroup controllers are not delegated to your user, no slice
-  is written: only the memory check before each agent run protects the machine,
-  and `--memory` and `--dedicated` have no effect until the controllers are
-  delegated.
-- **Windows and macOS.** The budget is the memory of the `podman machine`, which
-  Nibfin does not change. When it does not fit, `station add` prints the
-  recommended size. Set it with `[wsl2] memory=` in `%UserProfile%\.wslconfig` and
-  then `wsl --shutdown` on Windows, or `podman machine set --memory` on macOS.
-  There, `--memory` and `--dedicated` only change the recommendation.
+
+<details>
+<summary>Linux, Windows and macOS: where the budget lives</summary>
+
+- **Linux.** The budget is the systemd user slice `nibfin.slice`. When the `memory` and `cpu` cgroup controllers are not delegated to your user, no slice is written: only the memory check before each agent run protects the machine, and `--memory` and `--dedicated` have no effect until the controllers are delegated.
+- **Windows and macOS.** The budget is the memory of the `podman machine`, which Nibfin does not change. When it does not fit, `station add` prints the recommended size. Set it with `[wsl2] memory=` in `%UserProfile%\.wslconfig` and then `wsl --shutdown` on Windows, or `podman machine set --memory` on macOS. There, `--memory` and `--dedicated` only change the recommendation.
+
+</details>
 
 ### What more concurrent jobs cost
 
-- **A lever, not free speed.** Concurrent jobs is the main lever for how much
-  Nibfin gets done in a day. More jobs means more Issues worked on in parallel, as
-  long as enough Issues are ready. Issues waiting on `Blocked by` don't run sooner.
-- **Your subscription is used faster.** Every agent Job runs on the station owner's
-  own Claude or Codex subscription. Route, finish and verification jobs run no
-  agent. More agent Jobs at once means more model usage per hour, so your plan's
-  usage limits are reached sooner.
-- **At the limit.** The agent's Job stops and the Issue gets `pending` with
-  [`AGENT_USAGE_LIMIT`](../../cli/#common-failure-codes). The repair stage then waits
-  in a Job until the reset time the provider CLI reported, and removes `pending`.
-  It can leave advice for a person instead, for example when there is no reset
-  time or it is past the Job time limit. Either way, a higher count gets nothing
-  more done past the plan's limit.
-- **Seeing the cost.** Each Issue's [token-usage comment](../../how-it-works/stages/#token-usage)
-  and closing comment show how many tokens each stage used.
-- **The automatic count follows memory, not usage.** It does not consider your
-  plan. If Issues often stop on `AGENT_USAGE_LIMIT`, lower the count with
-  `--jobs N`.
-- **Providers share the count.** With both Claude and Codex logged in, the station's
-  concurrent jobs are shared between them, and usage is spread across the two
-  subscriptions.
-- **Your machine.** More concurrent jobs also use more memory and CPU, within the
-  budget above. When memory runs short, an Issue can stop with
-  [`STAGE_HOST_MEMORY_LOW`](../../cli/#common-failure-codes) or
-  [`JOB_MEMORY_EXHAUSTED`](../../cli/#common-failure-codes).
+More concurrent jobs get more done only until your plan or your machine runs out.
+
+<CardGrid>
+  <Card title="More Issues at once">
+    Concurrent jobs is the main lever for how much Nibfin gets done in a day, as long as enough Issues are ready. Issues waiting on `Blocked by` don't run sooner.
+  </Card>
+  <Card title="Your subscription runs out sooner">
+    Every agent Job runs on the station owner's own Claude or Codex subscription. Route, finish and verification jobs run no agent. With both providers logged in, the station's concurrent jobs are shared between them and usage is spread across the two subscriptions.
+
+    More agent Jobs at once reach your plan's usage limits sooner. At the limit the Job stops and the Issue gets `pending` with [`AGENT_USAGE_LIMIT`](../../cli/#common-failure-codes). It resumes after the reset time the provider reported, or advice is left for a person, for example when there is no reset time or it is past the Job time limit. A higher count gets nothing more done past the limit.
+  </Card>
+  <Card title="The automatic count follows memory, not your plan">
+    If Issues often stop on `AGENT_USAGE_LIMIT`, lower the count with `--jobs N`. Each Issue's [token-usage comment](../../how-it-works/stages/#token-usage) and closing comment show how many tokens each stage used.
+  </Card>
+  <Card title="Your machine">
+    More concurrent jobs use more memory and CPU, within the budget above. When memory runs short, an Issue can stop with [`STAGE_HOST_MEMORY_LOW`](../../cli/#common-failure-codes) or [`JOB_MEMORY_EXHAUSTED`](../../cli/#common-failure-codes).
+  </Card>
+</CardGrid>
 
 ## Verification jobs
 
-A verification job runs a [`verify`](../repository-settings/#verify) stage declared with `run`.
-Verification jobs are apart from the concurrent jobs and are never counted with
-them.
+A verification job runs a [`verify`](../repository-settings/#verify) stage declared with `run`, apart from the concurrent jobs and never counted with them.
 
-- A new station runs one verification job at a time. Set the number with
-  `gh nibfin station add <claude|codex> --verification-jobs N`, from 0 to 64. With
-  0 the station takes no verification work.
-- Verification jobs share the machine's resource budget.
+- A new station runs one at a time. Set the number with `gh nibfin station add <claude|codex> --verification-jobs N`, from 0 to 64. With 0 the station takes no verification work.
+- They share the machine's resource budget.
 - No agent runs in a verification job, and no AI provider login is used or mounted.
-- The Nibfin Worker sends a `run` stage only to a station with a free verification
-  job of a user who registered that repository, or to a
-  [hosting operator's](../teams-and-hosting/#hosting) station registered with the installation admin's
-  code. A member who only uses other repositories never receives it.
-- A repository has one verification round at a time. Different repositories can run
-  in parallel.
-- [`gh nibfin status`](../../cli/#status) and the [Dashboard](../dashboard/) show
-  verification jobs apart from concurrent jobs.
+- A repository has one verification round at a time. Different repositories can run in parallel.
+- [`gh nibfin status`](../../cli/#status) and the [Dashboard](../dashboard/) show them apart from concurrent jobs.
+
+<details>
+<summary>Who receives a run stage</summary>
+
+The Nibfin Worker sends a `run` stage only to a station with a free verification job of a user who registered that repository, or to a [hosting operator's](../teams-and-hosting/#hosting) station registered with the installation admin's code. A member who only uses other repositories never receives it.
+
+</details>
 
 ## Always on
 
@@ -167,52 +140,39 @@ When the last station on the machine goes, the resource budget slice
 
 ## Removing a provider
 
-[`gh nibfin station remove <claude|codex> [--delete-login]`](../../cli/#station-remove)
-removes a provider from your station.
+[`gh nibfin station remove <claude|codex> [--delete-login]`](../../cli/#station-remove) removes a provider from your station.
 
-- nibfin-host restarts at once: no new Job of the provider starts, and running Jobs
-  keep running and finish. The station keeps its concurrent jobs for the other
-  providers.
-- With the last provider, the command waits until no Job runs, then stops
-  nibfin-host and revokes the station's key.
+- nibfin-host restarts at once: no new Job of the provider starts, and running Jobs keep running and finish. The station keeps its concurrent jobs for the other providers.
+- With the last provider, the command waits until no Job runs, then stops nibfin-host and revokes the station's key.
 - `--delete-login` also deletes the provider's login, once no Job of it remains.
 
 ## Offline stations
 
-[`gh nibfin status`](../../cli/#status) shows whether the machine runs, nibfin-host's
-service, its connection to the Nibfin Worker and its Jobs.
+An offline station's work waits and then moves on to another station of yours. [`gh nibfin status`](../../cli/#status) shows whether the machine runs, nibfin-host's service, its connection to the Nibfin Worker and its Jobs.
 
-While all your stations are offline, work for you waits in the Worker's queue. The
-Issue gets no `pending` and the work is not moved to someone else. It runs in order
-when a station connects again. See
-[An offline station](../../cli/#an-offline-station).
+| What happened | What happens to the work |
+| --- | --- |
+| All your stations are offline | It waits in the Worker's queue. The Issue gets no `pending`, the work is not moved to someone else, and it runs in order when a station connects again. See [An offline station](../../cli/#an-offline-station). |
+| A station goes offline while running a Job | The Job waits for that station, up to 60 minutes unless the repository sets [`offlineRequeueMinutes`](../repository-settings/#offlinerequeueminutes). |
+| It stays offline past that limit | The Worker takes the Job back. It returns to its place in the queue and goes to another connected station of the same member, never to someone else. |
+| The old station reconnects | It is told to stop its run. |
 
-A Job whose station goes offline while running it waits for that station. When the
-station stays offline past the limit, 60 minutes unless the repository sets
-[`offlineRequeueMinutes`](../repository-settings/#offlinerequeueminutes), the Worker takes the Job back. It
-returns to its place in the queue and goes to another connected station of the same
-member, never to someone else. When the old station reconnects, it is told to stop
-its run. [`gh nibfin status`](../../cli/#status) lists every queued and running Job with
-its station and why it waits.
+`gh nibfin status` lists every queued and running Job with its station and why it waits.
 
 ## Choosing a station's model
 
-A station and a repository can both name a model. The first of these that is set
-applies:
+The first of these that is set applies:
 
-1. The station's own model for the provider, `NIBFIN_MODEL`. It applies to every
-   kind of work of that provider's Jobs.
-2. The repository's [`models`](../repository-settings/#models) entry in `.nibfin/settings.json` for the provider
-   and that kind of work.
+1. The station's own model for the provider, `NIBFIN_MODEL`. It applies to every kind of work of that provider's Jobs.
+2. The repository's [`models`](../repository-settings/#models) entry in `.nibfin/settings.json` for the provider and that kind of work.
 3. Nibfin's default for the provider (Claude: Opus; Codex: the Codex CLI's own default).
 
-On nibfin-host, the provider's `model` in its settings is this `NIBFIN_MODEL`
-setting, and nibfin-host must be restarted after a change. No repository variable
-chooses the model.
+On nibfin-host, the provider's `model` in its settings is this `NIBFIN_MODEL` setting, and nibfin-host must be restarted after a change. No repository variable chooses the model.
 
-To set the station's model, edit nibfin-host's settings on the Linux host or inside
-the `podman machine`. `<user id>` is your GitHub user id, which
-`gh api user --jq .id` prints.
+<details>
+<summary>Set the station's model by hand</summary>
+
+Edit nibfin-host's settings on the Linux host or inside the `podman machine`. `<user id>` is your GitHub user id, which `gh api user --jq .id` prints.
 
 <Steps>
 
@@ -242,5 +202,6 @@ the `podman machine`. `<user id>` is your GitHub user id, which
 
 </Steps>
 
-Remove `model` and restart nibfin-host to let repositories choose again.
-`station add` and `upgrade` keep the setting.
+</details>
+
+Remove `model` and restart nibfin-host to let repositories choose again. `station add` and `upgrade` keep the setting.
