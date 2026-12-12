@@ -1,15 +1,35 @@
 ---
 title: How it works
-description: "The stages an Issue goes through, the labels that steer them, and the key points of Nibfin's architecture and security."
+description: "An Issue's whole path in one screen: the stages, the labels that steer it and when a person steps in."
 ---
 
-Nibfin keeps no delivery state of its own. Every Job reads the Issue, its labels, branches,
-pull requests and checks from GitHub, decides what runs next, and writes its result
-back to GitHub. A person steers it with the same labels, Assignees and pull requests.
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
+import { IssueFlow } from '@/app/components/IssueFlow'
 
-In this group:
+Nibfin reads every Issue's state from GitHub and runs the next stage; you steer it with labels and Assignees.
 
-- [Issues and labels](issues-and-labels/): The labels that steer an Issue, pending and pause, automatic and manual Issues, and who gets the Job.
-- [The stages](stages/): The five stages from Scope to delivery, token usage and traditional mode.
-- [Verification](verification/): The line that runs the full tests, deployment and end-to-end tests after the merge.
-- [Security](security/): The architecture, what Nibfin protects and what a Job can reach through the Claude login.
+<IssueFlow />
+
+## Labels at a glance
+
+| Label | Added by | Means |
+| --- | --- | --- |
+| `scope` / `request` | You | Start work on this Issue |
+| `shaped` | Nibfin | The plan is approved |
+| `pending` | Nibfin | Nibfin is asking you |
+| `pause` | You | Stop this Issue |
+| `delivered` | Nibfin | The work is merged |
+
+## When you step in
+
+- Create and assign the Issue: [who gets the Job](issues-and-labels/#who-gets-the-job).
+- Answer `pending`: [Answering `pending`](../cli/#answering-pending).
+- Stop with `pause`: [pending and pause](issues-and-labels/#pending-and-pause).
+- Give the [required reviews](../setup/repository-settings/#required-reviews).
+
+<CardGrid>
+  <LinkCard title="Issues and labels" href="issues-and-labels/" description="Label order, pending, pause and manual Issues." />
+  <LinkCard title="The stages" href="stages/" description="Each stage, token usage and traditional mode." />
+  <LinkCard title="Verification" href="verification/" description="Tests, deploy and e2e after the merge." />
+  <LinkCard title="Security" href="security/" description="Architecture, credentials and the Claude login." />
+</CardGrid>
