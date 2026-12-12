@@ -1,0 +1,136 @@
+---
+title: Teams and hosting
+description: "How team members and organization members run Nibfin on their own machines, and how an admin lets a hosting operator run verification work."
+---
+
+import { Card, Steps } from '@astrojs/starlight/components';
+
+## Collaborators
+
+<Card title="In this section">
+
+How team members and organization members run Nibfin on their own machines, and how that access is withdrawn. For anyone who works on a repository with others.
+
+</Card>
+
+A collaborator runs Nibfin on their own station. Issues whose first Assignee is
+them then run on their machine. For an organization, see also
+[Organization](../../organization/).
+
+### Joining
+
+<Steps>
+
+1. **The collaborator gets write access** to the repository, so Issues can be
+   assigned to them.
+
+2. **An admin of the repository installs the Nibfin App** on it, once, with
+   [`gh nibfin setup`](../../cli/#setup) or the install link that `init` prints with
+   `app_not_installed`.
+
+3. **The collaborator adds their station and registers the repository:**
+
+   ```sh
+   gh nibfin station add claude
+   gh nibfin init -R OWNER/REPO
+   ```
+
+   Without admin rights on the repository, `init` changes none of its settings; it
+   only registers.
+
+</Steps>
+
+- Each person uses their own station and their own provider login.
+- [`gh nibfin status`](../../cli/#status) lists, for an ordinary member, only the Jobs
+  of repositories they registered. An admin of the installation sees all.
+
+### Withdrawing access
+
+Removing the repository from the App's installation withdraws it for everyone: all
+registrations of it and its queued Jobs are removed. A person's own
+[`gh nibfin station remove`](../../cli/#station-remove) affects only their station.
+
+:::caution[Only for teams that trust each other]
+A collaborator's station runs the repository's code and uses the collaborator's own
+provider CLI login. Work this way only within a team whose members trust each other
+with that.
+:::
+
+:::note[Windows]
+On Windows nibfin-host runs in a WSL-based VM, and WSL can read and write the
+Windows user folder. gh nibfin does not change that setting.
+:::
+
+## Hosting
+
+<Card title="In this section">
+
+How an installation's admin lets a hosting operator run verification work on the operator's station, how the operator connects it, and what that station sees. For both sides of a hosting arrangement.
+
+</Card>
+
+A station can serve several installations. An installation's admin can use this to
+have a hosting operator run the installation's verification work, the
+[`verify`](../repository-settings/#verify) stages declared with `run`, on the operator's station. Such a
+connection runs verification jobs only, never agent Jobs.
+
+### For the installation's admin
+
+The admin is the account of a personal installation, or an active admin of the
+organization. Only an admin runs these commands. For an organization's
+installation, add `--org ORG`.
+
+<Steps>
+
+1. **Create a registration code** with
+   [`gh nibfin station code [--org ORG]`](../../cli/#station-code). The code works once,
+   within one hour, and is shown only once.
+
+2. **Give the operator the code** and the operator's command line, which the same
+   result shows. The operator does not need to be a member of your organization.
+
+</Steps>
+
+- [`gh nibfin station list [--org ORG]`](../../cli/#station-list) shows every station
+  registered in the installation: its `<user id>:<name>`, the login that registered
+  it or created its code, whether it registered by `code` or by `gh` login, whether
+  it is online and when it was created.
+- [`gh nibfin station revoke <user id>:<name> [--org ORG]`](../../cli/#station-revoke)
+  revokes a station. Its key stops working, and its unfinished jobs are queued again.
+- The [Dashboard](../dashboard/) offers the same commands on the Worker's card.
+
+:::caution[What the operator's station sees]
+The operator's station reads your repository's code at the commit being verified,
+runs your `run` command and holds its log. Give a code only to an operator you would
+let read that code.
+
+- The verification container gets no GitHub token and mounts no login.
+- Each connected installation's jobs, logs and tool cache are kept apart from the
+  others'.
+- Your deployment credentials stay in GitHub, because `deploy` accepts only
+  `workflow`.
+:::
+
+### For the hosting operator
+
+Connect your station with the code, shown as `<installation id>.<code>`.
+`station add` first makes sure the provider is on your station, installing the
+station when there is none:
+
+```sh wrap
+gh nibfin station add claude --code CODE
+```
+
+The [Dashboard](../dashboard/) offers the same with **Host an installation…**.
+
+- Your own connections and settings are kept, and your `gh` token is never sent to
+  the Nibfin Worker.
+- The connection runs only verification jobs, within your station's
+  [verification jobs](../stations/#verification-jobs). With 0 it gets no work.
+- The connection shares them with your own verification work, in the order jobs
+  arrive.
+- Removing your station's last provider removes hosting connections too. Only a new
+  code renews them.
+- When a code has registered the station but its key is lost, the code is spent. The
+  admin revokes that station and creates a new code. A revoked station also needs a
+  new code.

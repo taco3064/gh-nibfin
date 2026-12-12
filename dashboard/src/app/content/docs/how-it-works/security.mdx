@@ -1,0 +1,259 @@
+---
+title: Security
+description: "The key points of Nibfin's architecture and security, and what a Job can reach through the Claude login and its connectors."
+---
+
+import { Card, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import { ArchitectureDiagram } from '@/app/components/ArchitectureDiagram'
+
+## Architecture
+
+The figure shows how an event on GitHub reaches a Job container on your station, and
+where the App private key and the webhook secret are. The points below and the
+Security section describe the same.
+
+<ArchitectureDiagram />
+
+<details>
+<summary>Read as text</summary>
+
+- **The App.** All users share one Nibfin App on GitHub, run by the Nibfin owner.
+  [`gh nibfin setup`](../../cli/#setup) installs it on your account or organization.
+  GitHub sends the events of the repositories where it is installed to the Nibfin
+  Worker as signed webhooks. Nibfin writes its comments, labels and pull requests as
+  the App's bot, `<slug>[bot]`.
+- **The Worker.** One Nibfin Worker, run by the Owner in the Owner's Cloudflare
+  account, serves every installation. It checks each webhook's signature and works
+  out which Issue an event wakes. One Issue has one Job at a time, and repeated wakes
+  merge into one. It also serves [Nibfin MCP](../../mcp/). You need no Cloudflare account.
+- **What the Worker keeps.** Only what the [Privacy policy](../../privacy/) lists, such
+  as the registered repositories, the stations, the queue and the Job records of the
+  last 24 hours. It keeps no delivery state: events only wake an Issue, and Nibfin
+  Core derives what runs next from GitHub.
+- **nibfin-host.** This service is your station, installed on your own computer or on
+  any machine you manage. It runs on your Linux host, or inside the `podman machine`
+  on Windows and macOS. It keeps an outbound connection to the Worker and receives
+  Jobs over it. Work runs only there.
+- **Job containers.** nibfin-host runs each Job in its own rootless Podman container
+  from the attested Nibfin image `ghcr.io/taco3064/nibfin`, pulled by digest. A
+  repository's Scope, Shape, Deliver, Review and `run` stages may use its
+  [Job environment](../../setup/repository-settings/#job-environment), which is built on that image. Two
+  short kinds of Job start no agent and count toward no concurrent jobs: `route`,
+  which works out the next stage, and `finish`, which merges a reviewed pull request
+  or closes a delivered Issue.
+- **First Assignee only.** Only the first Assignee GitHub lists counts: their stations
+  run the Issue. While all their stations are offline the work waits in the Worker's
+  queue, without `pending`, and runs when a station connects.
+- **Your repository.** Nibfin puts no files, Secrets or variables into it. Your own
+  optional settings are [`.nibfin/settings.json`](../../setup/repository-settings/#nibfinsettingsjson),
+  [`.nibfin/Containerfile`](../../setup/repository-settings/#job-environment) and `.rulesync/`.
+
+</details>
+
+## Security
+
+- **The App's key and secret.** The App private key and the webhook secret exist only
+  as secrets of the Nibfin Worker, in the Owner's Cloudflare account. They are never
+  on your machine.
+- **Command authorization.** `gh nibfin` identifies you to the Worker with a Nibfin App
+  user authorization, limited to the Nibfin App's permissions. The Worker uses it for
+  that request and does not store it. Your `gh` login token is never sent. See the
+  [Privacy policy](../../privacy/).
+- **Job tokens.** The Worker issues a short-lived GitHub token for a Job a station is
+  running. It covers the Job's repository and the repositories its user registered in
+  the same App installation. Nibfin uses it to push, open pull requests and merge, and
+  does not pass it to the agents. The agent does run in the same container as Nibfin
+  Core, so this is not full isolation.
+- **Your station.** nibfin-host only connects out to the Worker and opens no inbound
+  port. It authenticates with a key stored on the machine, which
+  `gh nibfin station remove` revokes when it removes the last provider. Job containers
+  never get that key, nibfin-host's settings or the Podman socket.
+- **Who can start work.** An Issue's text is the agent's requirement, so Nibfin is only
+  as trustworthy as whoever writes Issues and pull requests. With collaborators only,
+  what drives the agents is as trustworthy as you typing a prompt on your own machine.
+  `init` limits pull request creation to collaborators and prints the link where you
+  set Issue creation to collaborators only, which GitHub offers only in the web UI.
+  Issue events and reviews wake an Issue only when they come from someone with write or
+  admin permission, or from an App installed on the repository; reviews from forks are
+  ignored. An outsider's Issue starts no work by itself, but once a collaborator labels
+  or assigns it, its text, including any instructions aimed at the agent, becomes the
+  requirement. On a public repository open Issue creation also invites spam. If you
+  relax the setting, Nibfin does not check it again, and this promise no longer holds:
+  that is your choice and your responsibility. Projects that still want outside reports
+  can take them in GitHub Discussions or another channel, and have a collaborator write
+  the Issue in their own words, with a link to the report, without copying the
+  outsider's text as instructions. Outside contributions to the code go through a
+  collaborator in the same way.
+- **Protected paths.** Agents cannot change their own execution policy: a branch that
+  changes `.github/workflows/`, `.nibfin.json`, `.nibfin/`, `.rulesync/`, the
+  CODEOWNERS files or the configured role skills is stopped before it is pushed.
+- **The Dashboard.** `gh nibfin dashboard` listens on `127.0.0.1` only. Its URL holds
+  a single-use proof for the one session, and its page allows only same-origin files.
+- **The provider login.** gh nibfin stores no provider token: the provider CLI keeps its
+  own login in the `nibfin-home-<provider>` Podman volume, which is mounted into that
+  provider's Job containers.
+
+For the details, see the [gh nibfin reference](https://github.com/taco3064/gh-nibfin/blob/main/docs/reference.md)
+and the [Nibfin Core stages](https://github.com/taco3064/nibfin-core/blob/main/src/stages/README.md).
+
+## The Claude login and connectors
+
+<Card title="In this section">
+
+What a Claude Job on your station can reach through its claude.ai login, and how to limit those connectors. For anyone running Claude with connectors on claude.ai.
+
+</Card>
+
+Claude Jobs on a station use the login stored in the `nibfin-home-claude` volume.
+What that login can reach, a Job can reach too.
+
+### What a Job loads
+
+- With a claude.ai subscription login (`claude auth login`, what
+  [`gh nibfin login`](../../cli/#login) runs), every Job loads all the connectors
+  you have connected on claude.ai.
+- Jobs run Claude in `bypassPermissions` mode, so a Job can call any connector
+  tool without a prompt.
+- A setup token or an API key login loads no claude.ai connectors (see
+  [Use MCP servers from claude.ai](https://code.claude.com/docs/en/mcp)).
+- Codex logins do not load claude.ai connectors.
+
+The Job log shows the agent's output unchanged. Its first `system` / `init`
+event lists the MCP servers the Job loaded, with their exact names.
+
+### Pointing the agent at your specification
+
+A rule under `.rulesync/rules/` can tell the agent where your repository's
+specification lives and which tool reads it. Connector tools load on demand, so
+the rule names the tool to look for:
+
+<details>
+<summary>Example rule in `.rulesync/rules/`</summary>
+
+```md
+---
+root: true
+targets: ["*"]
+description: "Where this repository's specification is and how to read it"
+globs: ["**/*"]
+---
+
+# Specification
+
+The specification for this repository is <where it lives>.
+Read it with the <tool name> tool before you rely on a requirement.
+If the tool is not loaded yet, search for it by name first.
+```
+
+</details>
+
+A repository in a [Nibfin MCP](../../mcp/proposals/#where-a-proposal-can-live) project needs no
+such rule: its Jobs get the project's Proposal.
+
+`.rulesync/` is a [protected path](../../setup/repository-settings/#protected-paths): Nibfin's agents never
+change it, so commit the rule yourself.
+
+### Limiting connectors
+
+Limit connectors in Claude's user settings: the `settings.json` at the root of
+the `nibfin-home-claude` volume.
+
+<Steps>
+
+1. **Open a shell where the volume lives.**
+
+   <Tabs syncKey="platform">
+     <TabItem label="Windows">
+
+     Run `podman machine ssh` first.
+
+     </TabItem>
+     <TabItem label="macOS">
+
+     Run `podman machine ssh` first.
+
+     </TabItem>
+     <TabItem label="Linux">
+
+     Run the next step on the host.
+
+     </TabItem>
+   </Tabs>
+
+2. **Open `settings.json` in the volume.**
+
+   ```sh
+   cd "$(podman volume inspect nibfin-home-claude --format '{{.Mountpoint}}')"
+   vi settings.json
+   ```
+
+   If access is denied, run `podman unshare vi settings.json` instead.
+
+3. **Add the deny settings.** Keep the file a JSON object and keep the
+   `enableAllProjectMcpServers` line Nibfin added.
+
+   <details>
+   <summary>Example `settings.json`</summary>
+
+   ```json
+   {
+     "enableAllProjectMcpServers": true,
+     "deniedMcpServers": [
+       { "serverName": "claude.ai Example" },
+       { "serverUrl": "https://mcp.example.com/*" }
+     ],
+     "permissions": {
+       "deny": [
+         "mcp__claude_ai_Other__create_item",
+         "mcp__claude_ai_Other__delete_item"
+       ]
+     }
+   }
+   ```
+
+   </details>
+
+</Steps>
+
+A file that is not a JSON object stops Jobs with `AGENT_CONFIG_INVALID`.
+
+- **`deniedMcpServers`** keeps whole connectors out of Jobs. A `serverName`
+  entry matches the connector's claude.ai display name exactly, and that name
+  can change, so also add a `serverUrl` entry (`*` wildcards allowed) for the
+  connector's server address.
+- **`permissions.deny`** blocks single tools of a connector the Jobs still
+  load, for example its write tools. `mcp__<server>__<tool>` names one tool and
+  `mcp__<server>__*` names all of a server's tools. In `<server>`, spaces and
+  dots become `_`, so `claude.ai Other` is written `claude_ai_Other`.
+- **Use a deny list.** In `allowedMcpServers`, a `serverName` may only contain
+  letters, numbers, hyphens and underscores, so connector names with spaces
+  cannot be listed there.
+- Both settings apply under `bypassPermissions`: deny rules block in every
+  mode.
+- After you connect a new connector on claude.ai, or one gains new write tools,
+  add it to the deny list.
+
+See Claude Code's [settings](https://code.claude.com/docs/en/settings),
+[permissions](https://code.claude.com/docs/en/permissions) and
+[MCP server limits](https://code.claude.com/docs/en/managed-mcp)
+documentation.
+
+### What keeps or removes these settings
+
+<details>
+<summary>How image updates, `upgrade` and `station remove` treat these settings</summary>
+
+- They live in the login volume, not in the image. Image updates and
+  [`gh nibfin upgrade`](../../cli/#upgrade) leave them as they are; Nibfin only
+  merges `enableAllProjectMcpServers` into the file.
+- [`gh nibfin station remove claude --delete-login`](../../cli/#station-remove)
+  deletes the whole volume, these settings included.
+
+</details>
+
+:::note[A harmless warning]
+With `deniedMcpServers` in your user settings, Claude prints a line saying a
+server is "blocked by enterprise policy" on stderr when it starts, so it shows
+in the Job log. It comes from your own settings, not from an organization
+policy, and does not affect the Job.
+:::

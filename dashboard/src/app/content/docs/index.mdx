@@ -39,7 +39,7 @@ Each point below quotes that article, then says what Nibfin does.
 **Nibfin:** state is what really happened on GitHub: labels, branches, pull requests
 and the result of each run. An Issue is `delivered` after a lawful merge that meets the
 repository's delivery mode: the merge itself by default, or a passing CD in
-[traditional mode](how-it-works/#traditional-mode). A Job that needs a person adds `pending`.
+[traditional mode](how-it-works/stages/#traditional-mode). A Job that needs a person adds `pending`.
 
 </Card>
 
@@ -50,7 +50,7 @@ repository's delivery mode: the merge itself by default, or a passing CD in
 > — Tejas Kumar, [the article](https://tej.as/blog/ai-software-factories-were-a-mistake)
 
 **Nibfin:** agents work only within the concurrent jobs of the
-[stations](setup/#stations) you add, and an Issue waits while its native `Blocked by`
+[stations](setup/stations/) you add, and an Issue waits while its native `Blocked by`
 Issues are open. A station is installed on your own computer or any machine you
 manage, and runs the work. Both bound how much is in progress at once.
 
@@ -62,7 +62,7 @@ manage, and runs the work. Both bound how much is in progress at once.
 >
 > — Tejas Kumar, [the article](https://tej.as/blog/ai-software-factories-were-a-mistake)
 
-**Nibfin:** the question stays on the Issue. [`pending`](how-it-works/#pending-and-pause)
+**Nibfin:** the question stays on the Issue. [`pending`](how-it-works/issues-and-labels/#pending-and-pause)
 comes with a comment giving the background and, where a decision is needed, numbered
 options to choose from. Many `pending` usually point to parts of the Proposal that
 need more detail, not to an unstable pipeline.
@@ -75,11 +75,11 @@ need more detail, not to an unstable pipeline.
 >
 > — Tejas Kumar, [the article](https://tej.as/blog/ai-software-factories-were-a-mistake)
 
-**Nibfin:** verification is [independent](how-it-works/#the-stages) and follows only
+**Nibfin:** verification is [independent](how-it-works/stages/#the-stages) and follows only
 the specification. A separate validator checks each implementation plan, a fresh
 Acceptor checks the change before the pull request opens, and the review judges it
 against the Issue and that plan. Full verification
-[runs after the merge](how-it-works/#why-verify-after-the-merge), because it cannot
+[runs after the merge](how-it-works/verification/#why-verify-after-the-merge), because it cannot
 keep up otherwise, and a failure comes back as an Issue that the same pipeline fixes.
 
 </Card>
@@ -124,7 +124,7 @@ repositories with `init`, and shows where each Issue stands.
 An Issue with the `scope` label runs on its first Assignee's stations, so assign it to
 one person. Each stage hands over through GitHub, and a person can stop it at any
 point. By default the Issue is delivered when its pull request merges, and any
-[verification you declare](how-it-works/#the-verification-line) runs after the merge.
+[verification you declare](how-it-works/verification/) runs after the merge.
 
 <IssueFlow />
 

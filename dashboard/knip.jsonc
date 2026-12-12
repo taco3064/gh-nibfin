@@ -14,6 +14,8 @@
     "src/app/content/docs/**/*.{md,mdx}!",
     // Starlight's routeMiddleware, named as a string in astro.config.mjs.
     "src/app/route-data.ts!",
+    // The old-anchor forwarding middleware, the second routeMiddleware entry.
+    "src/app/old-anchors.ts!",
     // Imported only by astro.config.mjs, which production mode skips.
     "src/app/lib/sentry-integration.ts!",
     // Loaded by sentry-integration.ts's injectScript as a string, not an import.

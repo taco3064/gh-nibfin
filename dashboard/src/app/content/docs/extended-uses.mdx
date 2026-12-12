@@ -52,7 +52,7 @@ delivered a change.
 
 What triggers the notice depends on the `.nibfin/settings.json` on the source's default branch:
 
-- **The source has a [verification line](../setup/#verify)** (`verify` is present and
+- **The source has a [verification line](../setup/repository-settings/#verify)** (`verify` is present and
   `waitForCi` is not `true`). The notice is sent when `Nibfin · verify` succeeds on a
   commit of the default branch, with this `client_payload`:
   `{"repository": "<owner/repo>", "sha": "<commit>"}`
@@ -209,7 +209,7 @@ admin of the repository can set this up.
 - Each new version opens a `request` titled **Spec updated**, or comments on the open
   one, so there is only one. It is assigned to the admin who turned this on. It lists the
   added, changed and deleted rule ids and the project, and points to the version diff of
-  [Nibfin MCP](../mcp/#notifications-to-your-repositories).
+  [Nibfin MCP](../mcp/plan-work/#notifications-to-your-repositories).
 - Turning it on again makes you the assignee.
 - If that admin is no longer an admin of the repository, nothing is filed.
 - **Turn off**, removing the repository or uninstalling Plus deletes the setting.
@@ -279,11 +279,11 @@ You do not need Plus to connect something to Nibfin. Any person, workflow or App
 write access to the repository starts the same flow: it opens an Issue with the `request`
 label and one Assignee, and the first Assignee's stations take it. A station is installed on your own computer or any
 machine you manage, and runs the work. See
-[who can start work](../how-it-works/#security) and
-[who gets the Job](../setup/#who-gets-the-job).
+[who can start work](../how-it-works/security/#security) and
+[who gets the Job](../how-it-works/issues-and-labels/#who-gets-the-job).
 
 When the Assignee does not own the repository, they
-[consent before work starts](../setup/#consent-before-work-starts).
+[consent before work starts](../how-it-works/issues-and-labels/#consent-before-work-starts).
 
 ## Example: an error fixes itself
 

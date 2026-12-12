@@ -394,13 +394,14 @@ test('home leads with why it does not run away', async ({ page }) => {
   for (const repo of nibfinRepos) {
     await expect(content.getByRole('link', { name: repo, exact: true })).toHaveAttribute('href', `https://github.com/taco3064/${repo}/issues`)
   }
-  // Every link into How it works and Setup reaches an anchor that exists.
-  const anchors = await content.locator('article.card a[href*="/#"], article.card a[href^="how-it-works/#"], article.card a[href^="setup/#"]').evaluateAll((as) => as.map((a) => a.getAttribute('href')!))
+  // Every link into How it works and Run Nibfin reaches a page and, when it has one, an anchor that exists.
+  const anchors = await content.locator('article.card a[href^="how-it-works/"], article.card a[href^="setup/"]').evaluateAll((as) => as.map((a) => a.getAttribute('href')!))
   expect(anchors.length).toBeGreaterThan(0)
   for (const href of new Set(anchors)) {
     const [path, id] = href.split('#')
     await page.goto(path)
-    await expect(page.locator(`[id="${id}"]`), href).toHaveCount(1)
+    await expect(page.locator('main h1').first(), href).not.toHaveText('404')
+    if (id) await expect(page.locator(`[id="${id}"]`), href).toHaveCount(1)
   }
   expect(errors).toEqual([])
 })

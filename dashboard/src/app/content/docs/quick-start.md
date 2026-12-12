@@ -1,5 +1,5 @@
 ---
-title: Quick start
+title: Get started
 description: Install gh nibfin, install the Nibfin App, add a station, log in, prepare a repository and run the first Issue.
 ---
 
@@ -72,12 +72,12 @@ Windows and macOS. It shows its plan and asks before it changes anything.
 
 The station's **concurrent jobs**, the number of agent Jobs it runs at once, is
 set automatically from the machine's memory; see
-[Concurrent jobs and the resource budget](../setup/#concurrent-jobs-and-the-resource-budget).
+[Concurrent jobs and the resource budget](../setup/stations/#concurrent-jobs-and-the-resource-budget).
 With no registered repository yet, the station is installed but not started; it
 connects when `init` runs in a repository.
 
 Issues whose first Assignee is you run on your station. Collaborators add their
-own; see [Collaborators](../setup/#collaborators).
+own; see [Collaborators](../setup/teams-and-hosting/#collaborators).
 
 ## 4. Log in
 
@@ -120,7 +120,7 @@ another channel. A collaborator then writes the Issue in their own words, with a
 link to the report, and never copies the outsider's text as instructions. `init`
 already limits pull requests to collaborators, and outside contributions go through
 a collaborator in the same way. See
-[who can start work](../how-it-works/#security).
+[who can start work](../how-it-works/security/#security).
 
 ## 7. Run the first Issue
 
@@ -132,11 +132,11 @@ a collaborator in the same way. See
 Nibfin then shapes the Issue, delivers it as a pull request, reviews and merges
 it, and closes it with `delivered` when the pull request merges.
 [How it works](../how-it-works/) also covers the
-[verification line](../how-it-works/#the-verification-line) you can declare with
-`verify`, and [traditional mode](../how-it-works/#traditional-mode), which waits for
+[verification line](../how-it-works/verification/) you can declare with
+`verify`, and [traditional mode](../how-it-works/stages/#traditional-mode), which waits for
 CI and CD. Work Nibfin cannot do by itself, such as a Secret or an admin setting,
 goes in a manual Issue: see
-[Automatic and manual Issues](../how-it-works/#automatic-and-manual-issues). Follow
+[Automatic and manual Issues](../how-it-works/issues-and-labels/#automatic-and-manual-issues). Follow
 it with:
 
 ```sh
