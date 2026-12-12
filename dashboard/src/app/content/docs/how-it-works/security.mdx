@@ -49,14 +49,14 @@ Your work runs only on your own station; the Nibfin Worker only wakes it, and th
 
 ## Security
 
-Credentials stay where they are made, and the one Job token is kept from agents, though the container is shared.
+Each credential reaches only what it needs: the App key never leaves the Worker, and the Job token is kept from agents, though they share its container.
 
 | Credential | Lives | Can reach |
 | --- | --- | --- |
 | **App private key and webhook secret** | Only as secrets of the Nibfin Worker, in the Owner's Cloudflare account | Never on your machine |
 | **Command authorization** | Sent by `gh nibfin` as a Nibfin App user authorization; the Worker uses it for that request and does not store it | Only the Nibfin App's permissions. Your `gh` login token is never sent; see the [Privacy policy](../../privacy/) |
 | **Job token** | Issued by the Worker, short-lived, for one running Job | The Job's repository and the repositories its user registered in the same App installation. Nibfin uses it to push, open pull requests and merge, and does not pass it to the agents |
-| **Station key** | Stored on the station; `gh nibfin station remove` revokes it with the last provider | Authenticates nibfin-host to the Worker. Job containers never get it, nibfin-host's settings or the Podman socket |
+| **Station key** | Stored on the station; `gh nibfin station remove` revokes it with the last provider | Authenticates nibfin-host to the Worker. Job containers get neither it, nibfin-host's settings nor the Podman socket |
 | **Provider login** | The provider CLI's own login, in the `nibfin-home-<provider>` Podman volume | That provider's Job containers. gh nibfin stores no provider token |
 
 The agent runs in the same container as Nibfin Core, so this is not full isolation. nibfin-host
