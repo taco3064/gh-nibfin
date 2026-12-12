@@ -383,10 +383,11 @@ test('home live summary links the Live page', async ({ page }) => {
 const article = 'https://tej.as/blog/ai-software-factories-were-a-mistake'
 const nibfinRepos = ['nibfin-core', 'gh-nibfin', 'nibfin-e2e', 'nibfin-plugin']
 
-test('home leads with why it does not run away', async ({ page }) => {
+test('home opens with the guarantees, then why it does not run away', async ({ page }) => {
   const errors = await open(page, './', 'dark', 1280)
   const content = page.locator('.sl-markdown-content')
-  await expect(content.locator('h2').first()).toHaveText('Why it does not run away')
+  await expect(content.locator('h2').nth(0)).toHaveText('What Nibfin guarantees')
+  await expect(content.locator('h2').nth(1)).toHaveText('Why it does not run away')
   await expect(content.locator('article.card:has(blockquote)')).toHaveCount(5)
   await expect(content.locator('article.card blockquote')).toHaveCount(5)
   await expect(content.getByRole('link', { name: 'AI Software Factories Were a Mistake: We’re Not There Yet' })).toHaveAttribute('href', article)
@@ -404,6 +405,23 @@ test('home leads with why it does not run away', async ({ page }) => {
     if (id) await expect(page.locator(`[id="${id}"]`), href).toHaveCount(1)
   }
   expect(errors).toEqual([])
+})
+
+test('home opens with the hand-over sentence and six guarantee cards', async ({ page }) => {
+  for (const theme of themes) {
+    for (const width of widths) {
+      const errors = await open(page, './', theme, width)
+      await expect(page.getByText(/whole project/).first()).toBeVisible()
+      await expect(page.locator('.sl-markdown-content h2#what-nibfin-guarantees')).toHaveCount(1)
+      const cards = page.locator('.sl-markdown-content .card-grid').first().locator('article.card')
+      await expect(cards).toHaveCount(6)
+      for (let i = 0; i < 6; i++) expect(await cards.nth(i).locator('a').count()).toBeGreaterThan(0)
+      await expect(cards.last().locator('a[href$="privacy/#what-the-worker-keeps"]')).toHaveCount(1)
+      await expectNoPageScroll(page)
+      await page.screenshot({ path: `${outDir}site-guarantees-${theme}-${width}.png`, fullPage: true })
+      expect(errors).toEqual([])
+    }
+  }
 })
 
 test('in practice closes with five points and links to its evidence', async ({ page }) => {
