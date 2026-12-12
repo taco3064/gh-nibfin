@@ -3,20 +3,14 @@ title: Privacy policy
 description: What the shared Nibfin Worker keeps about your Nibfin App installation, how long it keeps it, how commands identify you and how to delete it.
 ---
 
-This page says what Nibfin stores about the people and repositories that use it,
-for how long, and how to delete it.
+The Worker keeps only what it needs to dispatch Jobs and serve Nibfin MCP. It never keeps your code, your Issue bodies or comments, or your Claude or Codex login. Removing the App deletes everything it keeps for your installation except the daily counts.
 
 ## Who runs what
 
-- The Nibfin owner runs the **Nibfin App**, a GitHub App, and the **Nibfin
-  Worker**, a Cloudflare Worker with Durable Objects in the Owner's Cloudflare
-  account.
-- The Worker also serves [Nibfin MCP](../mcp/), the connector that lets Claude work
-  with your Nibfin projects and Proposals.
-- GitHub sends the App's webhook events for the repositories where the App is
-  installed to that Worker.
-- Jobs run only on the users' own [stations](../setup/stations/). A station is
-  installed on your own computer or on any machine you manage, and runs the work.
+- The Nibfin owner runs the **Nibfin App**, a GitHub App, and the **Nibfin Worker**, a Cloudflare Worker with Durable Objects in the Owner's Cloudflare account.
+- The Worker also serves [Nibfin MCP](../mcp/), the connector that lets Claude work with your Nibfin projects and Proposals.
+- GitHub sends the App's webhook events for the repositories where the App is installed to that Worker.
+- Jobs run only on your own [stations](../setup/stations/).
 
 ## What the Worker keeps
 
@@ -24,16 +18,16 @@ For each installation of the Nibfin App:
 
 | What | Kept |
 | --- | --- |
-| Registered repositories and who registered them | Until the registration is removed, the repository leaves the installation or the App is removed |
-| Stations, each with the SHA-256 of its key | Until the station is removed or revoked, or the App is removed |
-| Registration codes, as hashes only | A code works once, within one hour; what is stored goes with the App's removal at the latest |
-| Queued and running Jobs, with the Issue title of the delivery that woke them | Until the Job ends or the App is removed. A queued Job is also removed when its repository leaves the installation |
-| Job records: repository, Issue or commit, stage, station, start, end and result | Shown for 24 hours and never after. Kept until their day is counted, normally at the installation's first request after the day ends, then deleted a few at a time as later Jobs end and the status is read |
-| What was read of each repository's offline limit | Until the repository leaves the installation or the App is removed |
-| The App's bot account and whether the installation is suspended | Until the App is removed |
-| Projects and their Proposals: the project's name and repositories, every version of its Proposal with each version's editor (GitHub id and login), the time and the changed ids | Until the App is removed. A project that loses its last repository is kept, but nobody can read it any more; it is deleted with the App |
-| Station command records from Nibfin MCP: the command, its value, the station, the user who issued it, the times and the result (the `gh nibfin` preview or read-back, at most 64 KiB). Only a station with the MCP command relay creates such records | 24 hours. Only the person who issued the command reads it. Removed with the App at the latest |
-| Daily counts (below) | 400 days, also after the App is removed |
+| Registered repositories and who registered them | Until the registration is removed, the repository leaves the installation or the App is removed. |
+| Stations, each with the SHA-256 of its key | Until the station is removed or revoked, or the App is removed. |
+| Registration codes, as hashes only | A code works once, within one hour. What is stored goes with the App's removal at the latest. |
+| Queued and running Jobs, with the Issue title of the delivery that woke them | Until the Job ends or the App is removed. A queued Job is also removed when its repository leaves the installation. |
+| Job records: repository, Issue or commit, stage, station, start, end and result | Shown for 24 hours and never after. Kept until that day is counted, normally at the installation's first request after the day ends. Then deleted a few at a time as later Jobs end and the status is read. |
+| What was read of each repository's offline limit | Until the repository leaves the installation or the App is removed. |
+| The App's bot account and whether the installation is suspended | Until the App is removed. |
+| Projects and their Proposals: the project's name and repositories, every version of its Proposal with each version's editor (GitHub id and login), the time and the changed ids | Until the App is removed. A project that loses its last repository is kept, but nobody can read it any more. It is deleted with the App. |
+| Station command records from Nibfin MCP: the command, its value, the station, the user who issued it, the times and the result (the `gh nibfin` preview or read-back, at most 64 KiB). Only a station with the MCP command relay creates such records. | 24 hours. Only the person who issued the command reads it. Removed with the App at the latest. |
+| Daily counts (below) | 400 days, also after the App is removed. |
 
 The Worker also keeps the bookkeeping of its queue.
 
@@ -87,15 +81,9 @@ repositories and active stations. No repository, station, user or Issue is named
 
 ## What the Worker does not keep
 
-- Issue bodies or comments. Of an Issue's text it keeps only the title, and only
-  while a Job of that Issue is queued or running.
-- Your code. Code read while planning in a chat goes only to your chat. Code, Issues and
-  search queries that the Nibfin MCP planning tools read pass through to it and are
-  neither stored nor logged. Files Claude Code reads locally, and its plan file, stay on
-  your machine. Only the Issue text you confirm is published, to GitHub, and the Worker
-  does not keep it. See [Code stays in the chat](../mcp/plan-work/#code-stays-in-the-chat).
-- Your Claude or Codex login. The provider CLI keeps its own login on your
-  station.
+- **Issue bodies or comments.** Of an Issue's text it keeps only the title, and only while a Job of that Issue is queued or running.
+- **Your code.** Code, Issues and search queries that the Nibfin MCP planning tools read pass through and are neither stored nor logged. Only the Issue text you confirm is published, to GitHub, and the Worker does not keep it. See [Code stays in the chat](../mcp/plan-work/#code-stays-in-the-chat).
+- **Your Claude or Codex login.** The provider CLI keeps its own login on your station.
 
 ## How commands identify you
 

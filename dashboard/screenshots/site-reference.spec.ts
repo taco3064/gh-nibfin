@@ -70,3 +70,72 @@ test('Support links to the repository Issues', async ({ page }) => {
 
 // The Extended uses illustration: an error that fixes itself.
 diagramTests('extended-uses/', [{ name: 'self-repair', caption: 'Illustration: an error fixes itself', items: 6, first: 'Error in the website', shown: ['LR', 'TB'] }])
+
+// The CLI page opens with one paragraph and no heading, so the generated
+// reference follows it directly.
+test('the CLI intro is one paragraph and Troubleshooting answers with tables and steps', async ({ page }) => {
+  const errors = await open(page, 'cli/', 'dark', 1280)
+  const intro = await page.locator('.sl-markdown-content').evaluate((el) => {
+    const out: string[] = []
+    for (const child of Array.from(el.children)) {
+      if (child.hasAttribute('data-command') || child.querySelector('[data-command]')) break
+      out.push(child.tagName)
+    }
+    return out
+  })
+  expect(intro.filter((t) => t === 'P')).toHaveLength(1)
+  expect(intro.filter((t) => /^H[1-6]$/.test(t))).toEqual([])
+
+  const answering = page.locator('#answering-pending')
+  const pendingBlock = await answering.evaluate((h) => {
+    let n = h.parentElement?.nextElementSibling ?? h.nextElementSibling
+    const tags: string[] = []
+    while (n && !/^H[1-6]$/.test(n.tagName) && !n.classList.contains('sl-heading-wrapper')) {
+      tags.push(n.tagName, ...Array.from(n.querySelectorAll('table, ol')).map((e) => e.tagName))
+      n = n.nextElementSibling
+    }
+    return tags
+  })
+  expect(pendingBlock).toContain('TABLE')
+  expect(pendingBlock).toContain('OL')
+
+  const offline = await page.locator('#an-offline-station').evaluate((h) => {
+    let n = h.parentElement?.nextElementSibling ?? h.nextElementSibling
+    const found = { table: false, link: false }
+    while (n && !/^H[1-6]$/.test(n.tagName) && !n.classList.contains('sl-heading-wrapper')) {
+      if (n.tagName === 'TABLE' || n.querySelector('table')) found.table = true
+      if (n.querySelector('a[href$="setup/stations/#offline-stations"]')) found.link = true
+      n = n.nextElementSibling
+    }
+    return found
+  })
+  expect(offline).toEqual({ table: true, link: true })
+  expect(errors).toEqual([])
+})
+
+test('Extended uses leads with four function cards and folds the field table', async ({ page }) => {
+  const errors = await open(page, 'extended-uses/', 'dark', 1280)
+  for (const id of ['verification-notice', 'failure-filing', 'specification-sync', 'error-self-repair']) {
+    await expect(page.locator(`.sl-markdown-content article.card a[href="#${id}"]`)).toHaveCount(1)
+  }
+  await expect(page.locator('#the-list-format-version-2')).toBeVisible()
+  await expect(page.locator('#what-is-written')).toBeVisible()
+  const fields = page.locator('.sl-markdown-content details', { has: page.locator('table td code', { hasText: /^version$/ }) })
+  await expect(fields).toHaveCount(1)
+  await expect(fields).not.toHaveAttribute('open')
+  await fields.locator('> summary').focus()
+  await page.keyboard.press('Enter')
+  await expect(fields).toHaveAttribute('open')
+  await expect(fields.locator('table')).toBeVisible()
+  await expect(page.locator('main figure[data-slot=diagram][data-diagram="self-repair"]')).toHaveCount(1)
+  expect(errors).toEqual([])
+})
+
+test('Privacy and Support do not define a station and link to Stations', async ({ page }) => {
+  for (const path of ['privacy/', 'support/']) {
+    const errors = await open(page, path, 'dark', 1280)
+    await expect(page.getByText('A station is installed')).toHaveCount(0)
+    await expect(page.locator('.sl-markdown-content a[href$="setup/stations/"]').first()).toBeVisible()
+    expect(errors).toEqual([])
+  }
+})
