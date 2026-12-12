@@ -369,7 +369,8 @@ func (p Provider) Model() string {
 
 // HostSettings is nibfin-host's settings.json. gh nibfin owns worker,
 // installation, user, name, image, the station's count of concurrent jobs,
-// whether that count is automatic, and the providers' slots; every other
+// whether that count is automatic, and the provider list (providers carry slots
+// only in an old-form file); every other
 // field is kept as it is. The providers keep their order, which is the order
 // nibfin-host offers them to the Worker.
 type HostSettings struct {
@@ -492,8 +493,8 @@ func (s *HostSettings) InstanceSelected() bool {
 	return json.Unmarshal(s.extra[instanceField], &v) == nil && v == p
 }
 
-// Slots is provider's own slot count in the file, 0 when absent. In the new
-// form it only serves an earlier nibfin-host.
+// Slots is provider's own slot count as read from the file, 0 when absent. Only
+// an old-form file sets it; the new form carries no provider counts.
 func (s *HostSettings) Slots(provider string) int {
 	for _, p := range s.Providers {
 		if p.Name == provider {
@@ -603,8 +604,9 @@ func (s *HostSettings) Flag(field string) (value, set bool) {
 }
 
 // Encode is settings.json: the fields gh nibfin owns first, then the kept
-// ones in name order. In the new form the first provider also gets the whole
-// count as its slots and the others 0, which an earlier nibfin-host reads.
+// ones in name order. In the new form the station's one count is the top-level
+// slots and no provider entry carries a slots field. In the old form (no
+// top-level count) each provider keeps its own slots.
 func (s *HostSettings) Encode() []byte {
 	var b bytes.Buffer
 	b.WriteString("{\n")
@@ -637,14 +639,9 @@ func (s *HostSettings) Encode() []byte {
 		for k, v := range p.extra {
 			fields[k] = v
 		}
-		n := p.Slots
-		if shared {
-			n = 0
-			if i == 0 {
-				n = s.Jobs
-			}
+		if !shared {
+			fields["slots"], _ = json.Marshal(p.Slots)
 		}
-		fields["slots"], _ = json.Marshal(n)
 		raw, _ := json.Marshal(fields)
 		name, _ := json.Marshal(p.Name)
 		fmt.Fprintf(&b, "\n    %s: %s", name, raw)

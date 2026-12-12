@@ -462,8 +462,9 @@ other:
   `NIBFIN_HOST_DIR`: `settings.json` (`worker`, `installation`, `user`,
   `name`, `image`, `connections`, the station's concurrent jobs (`slots`),
   `jobsAuto` (gh's own field: the count is automatic), `providers` in order
-  (each with the field `providers.<p>.slots`, which only an earlier nibfin-host
-  reads: the first has the whole count, the others 0), `cgroupSlice`,
+  (entries carry no job count; a file still in the old form, with a count per
+  provider, is read as their sum and written back in the current form),
+  `cgroupSlice`,
   `cgroupPath` and `containerLimits`, which gh writes;
   `verificationSlots`, which gh writes when `--verification-jobs` is given and
   otherwise keeps; every other field, such as a provider's `model` or
