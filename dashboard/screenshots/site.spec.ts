@@ -19,6 +19,8 @@ const pages = sitePages()
 for (const { name, path } of pages) {
   for (const theme of themes) {
     test(`${name} ${theme}`, async ({ page }) => {
+      // test.slow() multiplies the timeout on every call, so call it once.
+      let slowed = false
       for (const width of widths) {
         const errors = await open(page, path, theme, width)
         await expect(page.getByRole('img', { name: 'Nibfin', exact: true }).first()).toBeVisible()
@@ -27,7 +29,10 @@ for (const { name, path } of pages) {
         // No rounded box has a one-sided or differently coloured border.
         expect(await unevenRoundedBorders(page), `${name} ${width}px ${theme}: rounded boxes with uneven borders`).toEqual([])
         const names = await page.locator('main figure[data-slot=diagram]').evaluateAll((figures) => figures.map((f) => f.getAttribute('data-diagram') ?? ''))
-        if (names.length > 0) test.slow()
+        if (names.length > 0 && !slowed) {
+          slowed = true
+          test.slow()
+        }
         for (const diagram of names) expect(diagram, `${name} ${width}px: a diagram has no data-diagram name`).not.toBe('')
         expect(new Set(names).size, `${name} ${width}px: diagram names are unique (${names.join(', ')})`).toBe(names.length)
         for (const diagram of names) {
