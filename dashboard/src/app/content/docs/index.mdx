@@ -1,10 +1,10 @@
 ---
 title: Nibfin
-description: Nibfin takes a GitHub Issue from scope to a merged, delivered change with AI agents on your own stations.
+description: Hand Nibfin the running of the whole project and get time back, focus on what to build, and work that keeps going after hours.
 tableOfContents: false
 hero:
   title: Issues in, delivered changes out
-  tagline: Nibfin runs AI agents on your own machines to plan, build, check and merge the GitHub Issues you mark for it. Everything it does is recorded on GitHub.
+  tagline: You hand Nibfin the running of the whole project, from your spec to split and ordered Issues, delivery, verification after the merge and fixing its own failures, and you get time back, more focus on deciding what to build, and work that keeps going after hours.
   image:
     file: ../../../../public/apple-touch-icon.png
     alt: The Nibfin "b" mark
@@ -21,6 +21,31 @@ import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components'
 
 import { IssueFlow } from '@/app/components/IssueFlow'
 import { LiveSummary } from '@/app/components/LiveSummary'
+
+## What Nibfin guarantees
+
+Whatever the agents do, these six things hold.
+
+<CardGrid>
+  <Card title="The agent that writes the code never accepts it">
+    Another agent checks the work before it merges. [See the stages](how-it-works/stages/#the-stages).
+  </Card>
+  <Card title="Agents cannot change your rules">
+    They cannot change a Proposal kept in Nibfin, the workflows, Secrets or protected paths. [See protected paths](setup/repository-settings/#protected-paths) and [where a Proposal can live](mcp/proposals/#where-a-proposal-can-live).
+  </Card>
+  <Card title="State is what happened on GitHub">
+    Status comes only from labels, branches, pull requests and run results. [See labels and states](how-it-works/issues-and-labels/#labels-and-states).
+  </Card>
+  <Card title="Outsiders cannot start work">
+    When Issue creation is set to collaborators only, an outsider's Issue starts no work until a collaborator labels or assigns it. [See who can start work](how-it-works/security/#who-can-start-work).
+  </Card>
+  <Card title="Code runs only on your stations">
+    Work runs only on stations you or your team register. [See stations](setup/stations/) and [teams](setup/teams-and-hosting/#collaborators).
+  </Card>
+  <Card title="Pause anytime, remove the App to stop everything">
+    You can pause at any point, and removing the App stops all work. [See pause](how-it-works/issues-and-labels/#pending-and-pause) and [what removal deletes](privacy/#what-the-worker-keeps).
+  </Card>
+</CardGrid>
 
 ## Why it does not run away
 
@@ -92,7 +117,7 @@ Nibfin takes a GitHub Issue to a merged change with AI agents that run on your o
 
 <CardGrid>
   <Card title="GitHub holds the state">
-    Every decision reads Issues, labels, branches and pull requests, and every result is written back there.
+    Every result is written back to your Issues and pull requests.
   </Card>
   <Card title="Your stations run the work">
     The Nibfin App passes your repositories' events to a station on your machine. The [Privacy policy](privacy/) lists what is kept.
