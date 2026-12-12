@@ -3,12 +3,13 @@ import { describe, expect, it } from 'vitest'
 import { issueOfTitle } from './build'
 import { createGitHub } from './github'
 import { check, minInterval, missingWorkflowInterval } from './poller'
-import { createdQuery, deliveredQuery, initialState, repos, type State } from './state'
+import { createdQuery, deliveredQuery, initialState, loadedState, repos, type State } from './state'
 import type { OwnerReader } from './owner'
 import { FakeGitHub, issueJSON, issuesPath, runJSON, runsPath, searchPathOf, token, trendDateOf, quick } from './testing'
 
 const core = 'taco3064/nibfin-core'
 const cli = 'taco3064/gh-nibfin'
+const plugin = 'taco3064/nibfin-plugin'
 const t0 = Date.parse('2026-11-25T00:00:00Z')
 // The 7 Taipei days that end on 25 Nov, the Taipei date of t0, without a delivery.
 const noDays = ['19', '20', '21', '22', '23', '24', '25'].map((d) => ({ date: `2026-11-${d}`, delivered: 0 }))
@@ -145,6 +146,30 @@ describe('check', () => {
     expect(fake.gets()).not.toContain(runsPath(cli, 'nibfin-shared-runner.yml'))
   })
 
+  it('shows no runs and no error for a repository with neither polled workflow', async () => {
+    const fake = new FakeGitHub()
+    for (const wf of ['nibfin-issue.yml', 'nibfin-shared-runner.yml'] as const) fake.routes.delete(runsPath(plugin, wf))
+    fake.set(issuesPath(plugin), [issueJSON(1)])
+    const one = await first(fake)
+    expect(one.errors).toEqual([])
+    const [issue] = issuesOf(one.state, plugin)
+    expect(issue.runsError).toBeUndefined()
+    expect(issue.runs ?? []).toEqual([])
+    for (const wf of ['nibfin-issue.yml', 'nibfin-shared-runner.yml'] as const) {
+      expect(one.state.repos[plugin].runs[wf].due).toBe(t0 + missingWorkflowInterval)
+    }
+  })
+
+  it('adds the entry of a repository missing from a stored state', async () => {
+    const stored = initialState()
+    delete stored.repos[plugin]
+    const loaded = loadedState(JSON.parse(JSON.stringify(stored)) as State)
+    expect(Object.keys(loaded.repos).sort()).toEqual([...repos].sort())
+    const res = await run(new FakeGitHub(), loaded, t0)
+    expect(res.errors).toEqual([])
+    expect(res.state.data?.repos.map((r) => r.repo)).toEqual(repos.map((r) => `github.com/${r}`))
+  })
+
   it('delays only the probe that sent x-poll-interval, and a failed probe until Retry-After', async () => {
     const fake = new FakeGitHub()
     fake.set(runsPath(cli, 'nibfin-issue.yml'), { workflow_runs: [] }, 'W/"r"', { 'x-poll-interval': '120' })
@@ -265,8 +290,8 @@ describe('check', () => {
   })
 
   describe('Summary', () => {
-    const created = 'repo:taco3064/nibfin-core repo:taco3064/gh-nibfin repo:taco3064/nibfin-e2e is:issue created:>=2026-11-21T00:00:00+08:00'
-    const delivered = 'repo:taco3064/nibfin-core repo:taco3064/gh-nibfin repo:taco3064/nibfin-e2e is:issue is:closed label:delivered closed:>=2026-11-21T00:00:00+08:00'
+    const created = 'repo:taco3064/nibfin-core repo:taco3064/gh-nibfin repo:taco3064/nibfin-e2e repo:taco3064/nibfin-plugin is:issue created:>=2026-11-21T00:00:00+08:00'
+    const delivered = 'repo:taco3064/nibfin-core repo:taco3064/gh-nibfin repo:taco3064/nibfin-e2e repo:taco3064/nibfin-plugin is:issue is:closed label:delivered closed:>=2026-11-21T00:00:00+08:00'
 
     it('sends exactly the two queries, the delivered one without created:', async () => {
       const fake = new FakeGitHub()
@@ -360,7 +385,7 @@ describe("the Owner's Worker", () => {
 
 describe('delivered trend', () => {
   const trend = (state: State) => state.data?.summary.days
-  const dayQ = (date: string) => `repo:taco3064/nibfin-core repo:taco3064/gh-nibfin repo:taco3064/nibfin-e2e is:issue is:closed label:delivered closed:${date}T00:00:00+08:00..${date}T23:59:59+08:00`
+  const dayQ = (date: string) => `repo:taco3064/nibfin-core repo:taco3064/gh-nibfin repo:taco3064/nibfin-e2e repo:taco3064/nibfin-plugin is:issue is:closed label:delivered closed:${date}T00:00:00+08:00..${date}T23:59:59+08:00`
   const dates = (from: number, to = from + 6) => Array.from({ length: to - from + 1 }, (_, i) => `2026-11-${String(from + i).padStart(2, '0')}`)
   const etagsOf = (ds: string[]) => Object.fromEntries(ds.map((d) => [d, `W/"${d}"`]))
   const ifNoneMatch = (fake: FakeGitHub) => fake.requests.filter((r) => trendDateOf(r.path) !== null).map((r) => r.headers['If-None-Match'] ?? null)
@@ -504,9 +529,9 @@ describe('delivered trend', () => {
     const fake = new FakeGitHub()
     fake.set(issuesPath(cli), [issueJSON(1)])
     fake.trend.counts = { '2026-11-23': 1 }
-    // 3 × (issues, 2 workflows), 2 searches and 1 blocker query.
-    const one = await run(fake, initialState(), t0, 12)
-    expect(fake.requests).toHaveLength(12)
+    // 4 × (issues, 2 workflows), 2 searches and 1 blocker query.
+    const one = await run(fake, initialState(), t0, 15)
+    expect(fake.requests).toHaveLength(15)
     expect(fake.trendQueries()).toEqual([])
     expect(one.errors).toHaveLength(1)
     expect(one.errors[0].message).toContain('request budget of this check reached')
@@ -516,7 +541,7 @@ describe('delivered trend', () => {
     expect(one.state.blockers.lastError).toBeNull()
 
     // A budget spent part way through the trend fails the trend as a whole.
-    const mid = await run(fake, initialState(), t0, 15)
+    const mid = await run(fake, initialState(), t0, 18)
     expect(fake.trendQueries()).toHaveLength(3)
     expect(mid.errors.map((e) => e.message)).toEqual([expect.stringContaining('request budget of this check reached')])
     expect(mid.state.search.trend.result).toBeNull()

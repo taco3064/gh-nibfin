@@ -17,7 +17,7 @@ export type LiveEvent =
   | { event: 'error'; source: 'github'; error: ApiError }
 
 export interface LiveData {
-  repos: RepoData[] // the three repositories, in a fixed order
+  repos: RepoData[] // the polled repositories, in a fixed order
   summary: Summary
   runners: LiveRunners
 }
@@ -30,7 +30,7 @@ export interface RepoData {
   issuesError?: ApiError
 }
 
-// Summary counts Issues since the showcase start, summed over the three
+// Summary counts Issues since the showcase start, summed over the polled
 // repositories: created since then, and closed since then with delivered
 // whenever they were created. A count is null before its first read.
 // days is the delivered count of each of the last 7 Asia/Taipei days,

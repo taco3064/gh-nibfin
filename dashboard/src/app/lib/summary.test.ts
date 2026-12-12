@@ -22,7 +22,7 @@ describe('summary text', () => {
 
   it('joins the repository names', () => {
     const r = (repo: string) => ({ repo, issues: [] })
-    expect(repoNames([r('github.com/a/nibfin-core'), r('github.com/a/gh-nibfin'), r('github.com/a/nibfin-e2e')])).toBe('nibfin-core, gh-nibfin and nibfin-e2e')
+    expect(repoNames([r('github.com/a/nibfin-core'), r('github.com/a/gh-nibfin'), r('github.com/a/nibfin-e2e'), r('github.com/a/nibfin-plugin')])).toBe('nibfin-core, gh-nibfin, nibfin-e2e and nibfin-plugin')
     expect(repoNames([r('github.com/a/one')])).toBe('one')
   })
 })
