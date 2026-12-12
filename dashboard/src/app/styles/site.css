@@ -131,6 +131,12 @@ h6 {
 .sl-markdown-content {
   overflow-wrap: anywhere;
 }
+/* A table cell never shrinks below its longest word, so a wide table scrolls
+   in its own box instead of breaking words letter by letter. */
+.sl-markdown-content :is(th, td),
+.sl-markdown-content :is(th, td) :is(code, a, span, strong, em) {
+  overflow-wrap: normal;
+}
 :focus-visible {
   outline: 3px solid var(--nf-focus);
   outline-offset: 3px;
@@ -217,9 +223,4 @@ a[aria-current='page']:hover {
 /* A card with several blocks, such as a quote and its answer, keeps them apart. */
 .sl-markdown-content .card .body > * + * {
   margin-top: 0.75rem;
-}
-
-/* The measured figures never break inside a number on a narrow screen. */
-.sl-markdown-content .measured-figures td {
-  overflow-wrap: normal;
 }

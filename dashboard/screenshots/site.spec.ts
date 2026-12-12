@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 import { unevenRoundedBorders } from './border-scan'
 import { expectDiagramFits } from './diagram-fit'
+import { brokenTableWords } from './table-words'
 import { oldAnchors } from '../src/app/old-anchors'
 import { expectNoPageScroll, open, outDir, sitePages, themes, widths } from './site-support'
 
@@ -26,6 +27,8 @@ for (const { name, path } of pages) {
         const errors = await open(page, path, theme, width)
         await expect(page.getByRole('img', { name: 'Nibfin', exact: true }).first()).toBeVisible()
         await expectNoPageScroll(page)
+        // No table cell breaks a word across lines.
+        expect(await brokenTableWords(page), `${name} ${width}px ${theme}: table words broken across lines`).toEqual([])
         await page.screenshot({ path: `${outDir}site-${name}-${theme}-${width}.png`, fullPage: true })
         // No rounded box has a one-sided or differently coloured border.
         expect(await unevenRoundedBorders(page), `${name} ${width}px ${theme}: rounded boxes with uneven borders`).toEqual([])
@@ -221,6 +224,18 @@ test('the rounded-border scan catches a one-sided card border', async ({ page })
     expect(new Set(coloured[0].colors).size, `${path}: different colours`).toBe(2)
     expect(errors).toEqual([])
   }
+})
+
+// The table-word scan catches table cells that may shrink below their longest
+// word again (overflow-wrap: anywhere on a cell).
+test('the table-word scan catches a table that breaks words', async ({ page }) => {
+  const errors = await open(page, 'mcp/', 'dark', 375)
+  expect(await brokenTableWords(page), 'before the fixture').toEqual([])
+  const style = await page.addStyleTag({ content: '.sl-markdown-content :is(th, td) { overflow-wrap: anywhere; }' })
+  expect((await brokenTableWords(page)).length, 'the broken words are reported').toBeGreaterThan(0)
+  await style.evaluate((s) => (s as Element).remove())
+  expect(await brokenTableWords(page), 'after the fixture is removed').toEqual([])
+  expect(errors).toEqual([])
 })
 
 // On a child page its own group is open and the other groups stay closed.
