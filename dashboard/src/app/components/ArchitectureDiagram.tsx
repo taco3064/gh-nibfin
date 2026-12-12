@@ -7,6 +7,7 @@ export function ArchitectureDiagram() {
   return (
     <Diagram
       spec={architecture}
+      name="architecture"
       title="Where Nibfin runs"
       description="Your tools, GitHub, the Owner's Cloudflare account and your host: repository events go through the Nibfin App and Nibfin Worker to nibfin-host, which starts the Job containers. The App private key and webhook secret are only in the Worker. The lists below say the same in text."
     />
