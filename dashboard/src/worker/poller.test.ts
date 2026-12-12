@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { issueOfTitle } from './build'
 import { createGitHub } from './github'
 import { check, minInterval, missingWorkflowInterval } from './poller'
-import { createdQuery, deliveredQuery, initialState, loadedState, repos, type State } from './state'
+import { createdQuery, deliveredQuery, failureTotalQuery, initialState, loadedState, repos, type State } from './state'
 import type { OwnerReader } from './owner'
-import { FakeGitHub, issueJSON, issuesPath, runJSON, runsPath, searchPathOf, token, trendDateOf, quick } from './testing'
+import { FakeGitHub, failuresPath, issueJSON, issuesPath, requestJSON, runJSON, runsPath, searchPathOf, specPath, stuckPath, token, trendDateOf, websitePath, quick } from './testing'
 
 const core = 'taco3064/nibfin-core'
 const cli = 'taco3064/gh-nibfin'
@@ -62,7 +62,7 @@ describe('check', () => {
     const is = issuesOf(state, cli)
     expect(is).toHaveLength(1)
     expect(is[0]).toMatchObject({ number: 1, labels: ['Pause', 'scope'], pause: true, pending: false, blockedBy: [], runs: [] })
-    expect(state.data?.summary).toEqual({ since: '2026-11-21T00:00:00+08:00', created: 50, delivered: 42, days: noDays })
+    expect(state.data?.summary).toEqual({ since: '2026-11-21T00:00:00+08:00', created: 50, delivered: 42, failures: 0, duplicates: 0, stuck: 0, days: noDays })
   })
 
   it('makes no follow-up and reports no change when every probe answers 304', async () => {
@@ -293,14 +293,14 @@ describe('check', () => {
     const created = 'repo:taco3064/nibfin-core repo:taco3064/gh-nibfin repo:taco3064/nibfin-e2e repo:taco3064/nibfin-plugin is:issue created:>=2026-11-21T00:00:00+08:00'
     const delivered = 'repo:taco3064/nibfin-core repo:taco3064/gh-nibfin repo:taco3064/nibfin-e2e repo:taco3064/nibfin-plugin is:issue is:closed label:delivered closed:>=2026-11-21T00:00:00+08:00'
 
-    it('sends exactly the two queries, the delivered one without created:', async () => {
+    it('sends the created and delivered queries first, the delivered one without created:', async () => {
       const fake = new FakeGitHub()
       await first(fake)
       const qs = fake
         .gets()
         .filter((p) => p.startsWith('search/issues?per_page=1&') && trendDateOf(p) === null)
         .map((p) => new URLSearchParams(p.slice('search/issues?'.length)).get('q'))
-      expect(qs).toEqual([created, delivered])
+      expect(qs.slice(0, 2)).toEqual([created, delivered])
       expect(qs[1]).not.toContain('created:')
     })
 
@@ -309,7 +309,7 @@ describe('check', () => {
       fake.set(searchPathOf(created), { total_count: 7, items: [] }, null)
       fake.set(searchPathOf(delivered), { total_count: 3, items: [] }, null)
       const { state } = await first(fake)
-      expect(state.data?.summary).toEqual({ since: '2026-11-21T00:00:00+08:00', created: 7, delivered: 3, days: noDays })
+      expect(state.data?.summary).toEqual({ since: '2026-11-21T00:00:00+08:00', created: 7, delivered: 3, failures: 0, duplicates: 0, stuck: 0, days: noDays })
     })
 
     it('keeps the previous counts on a failure, and is null before the first success', async () => {
@@ -319,7 +319,7 @@ describe('check', () => {
       expect(one.state.data?.summary).toMatchObject({ created: 50, delivered: null, error: { code: 'github_api_failed' } })
       fake.set(searchPathOf(delivered), { total_count: 42 }, null)
       const two = await run(fake, one.state, t0 + minInterval)
-      expect(two.state.data?.summary).toEqual({ since: '2026-11-21T00:00:00+08:00', created: 50, delivered: 42, days: noDays })
+      expect(two.state.data?.summary).toEqual({ since: '2026-11-21T00:00:00+08:00', created: 50, delivered: 42, failures: 0, duplicates: 0, stuck: 0, days: noDays })
       fake.fail(searchPathOf(created), 500, 'boom')
       const three = await run(fake, two.state, t0 + 2 * minInterval)
       expect(three.state.data?.summary).toMatchObject({ created: 50, delivered: 42, error: { message: expect.stringContaining('HTTP 500') } })
@@ -421,7 +421,7 @@ describe('delivered trend', () => {
     expect(fake.trendQueries()).toHaveLength(7)
     expect(trend(state)?.reduce((n, d) => n + d.delivered, 0)).toBe(302)
     expect(trend(state)?.map((d) => d.delivered)).toEqual([40, 41, 42, 43, 44, 45, 47])
-    expect(state.data?.summary).toEqual({ since: '2026-11-21T00:00:00+08:00', created: 402, delivered: 330, days: trend(state) })
+    expect(state.data?.summary).toEqual({ since: '2026-11-21T00:00:00+08:00', created: 402, delivered: 330, failures: 0, duplicates: 0, stuck: 0, days: trend(state) })
     // The cost of the trend is 7 requests, whatever the counts are.
     fake.trend.counts['2026-11-25'] = 5047
     const two = await run(fake, state, t0 + minInterval)
@@ -533,9 +533,10 @@ describe('delivered trend', () => {
     const one = await run(fake, initialState(), t0, 15)
     expect(fake.requests).toHaveLength(15)
     expect(fake.trendQueries()).toEqual([])
-    expect(one.errors).toHaveLength(1)
-    expect(one.errors[0].message).toContain('request budget of this check reached')
-    expect(one.state.data?.summary).toMatchObject({ created: 50, delivered: 42, error: { message: expect.stringContaining('request budget of this check reached') } })
+    // The trend and the self-found and stuck counts are all held back.
+    expect(one.errors).toHaveLength(3)
+    expect(one.errors.every((e) => e.message.includes('request budget of this check reached'))).toBe(true)
+    expect(one.state.data?.summary).toMatchObject({ created: 50, delivered: 42, failures: null, duplicates: null, stuck: null, error: { message: expect.stringContaining('request budget of this check reached') } })
     expect(one.state.data?.summary.days).toBeUndefined()
     expect(issuesOf(one.state, cli).map((i) => i.number)).toEqual([1])
     expect(one.state.blockers.lastError).toBeNull()
@@ -543,12 +544,150 @@ describe('delivered trend', () => {
     // A budget spent part way through the trend fails the trend as a whole.
     const mid = await run(fake, initialState(), t0, 18)
     expect(fake.trendQueries()).toHaveLength(3)
-    expect(mid.errors.map((e) => e.message)).toEqual([expect.stringContaining('request budget of this check reached')])
+    expect(mid.errors).toHaveLength(3)
+    expect(mid.errors.every((e) => e.message.includes('request budget of this check reached'))).toBe(true)
     expect(mid.state.search.trend.result).toBeNull()
 
     const two = await run(fake, one.state, t0 + minInterval)
     expect(fake.trendQueries()).toEqual(dates(19).map(dayQ))
     expect(two.errors).toEqual([])
     expect(trend(two.state)?.[4].delivered).toBe(1)
+    expect(two.state.data?.summary).toMatchObject({ failures: 0, duplicates: 0, stuck: 0 })
+  })
+})
+
+describe('self-found failures and stuck', () => {
+  const plus = 'nibfin-plus[bot]'
+  const app = 'nibfin-taco3064[bot]'
+  const slow = 60_000
+
+  function setCounts(fake: FakeGitHub, completed: number, notPlanned: number, stuck = 0) {
+    fake.set(failuresPath('completed'), { total_count: completed, items: [] }, null)
+    fake.set(failuresPath('not-planned'), { total_count: notPlanned, items: [] }, null)
+    fake.set(stuckPath, { total_count: stuck, items: [] }, null)
+  }
+
+  function summary(state: State) {
+    return state.data?.summary
+  }
+
+  it('asks the exact queries over the four repositories and the start date', () => {
+    const q = failureTotalQuery('completed')
+    for (const repo of repos) expect(q).toContain(`repo:${repo}`)
+    expect(q).toContain('author:app/nibfin-taco3064 author:app/nibfin-plus label:request is:closed reason:completed closed:>=2026-11-21T00:00:00+08:00')
+    expect(failureTotalQuery('not-planned')).toContain('reason:not-planned')
+  })
+
+  it('takes the Spec, Proposal and Website error requests off the counts', async () => {
+    const fake = new FakeGitHub()
+    setCounts(fake, 71, 25, 2)
+    fake.set(
+      specPath(),
+      {
+        total_count: 4,
+        items: [
+          requestJSON(plus, 'Spec updated', 'completed'),
+          requestJSON(plus, 'Proposal updated', 'completed'),
+          requestJSON(plus, 'Spec updated', 'not_planned'),
+          // A failure whose title merely has the word, and a user's request with an update title, stay counted.
+          requestJSON(plus, 'Scenario failed: the page was updated', 'completed'),
+          requestJSON('someone', 'Spec updated', 'completed'),
+        ],
+      },
+      null,
+    )
+    fake.set(websitePath(), { total_count: 1, items: [requestJSON(plus, 'Website error: boom', 'not_planned'), requestJSON(app, 'Website error: x', 'not_planned')] }, null)
+    const { state, errors } = await first(fake)
+    expect(errors).toEqual([])
+    expect(summary(state)).toMatchObject({ failures: 69, duplicates: 23, stuck: 2 })
+    expect(JSON.stringify(summary(state))).not.toContain('Spec')
+  })
+
+  it('reads every page of a candidate list up to the first short page', async () => {
+    const fake = new FakeGitHub()
+    setCounts(fake, 200, 0)
+    const full = Array.from({ length: 100 }, () => requestJSON(plus, 'Spec updated', 'completed'))
+    fake.set(specPath(1), { total_count: 130, items: full }, null)
+    fake.set(specPath(2), { total_count: 130, items: full.slice(0, 30) }, null)
+    const { state } = await first(fake)
+    expect(fake.gets()).toContain(specPath(2))
+    expect(fake.gets()).not.toContain(specPath(3))
+    expect(summary(state)).toMatchObject({ failures: 70 })
+  })
+
+  it('is null before the first read, then keeps the counts on a failure with the error', async () => {
+    const fake = new FakeGitHub()
+    setCounts(fake, 5, 2, 1)
+    fake.fail(websitePath(), 500, 'boom')
+    const one = await first(fake)
+    expect(summary(one.state)).toMatchObject({ created: 50, delivered: 42, failures: null, duplicates: null, stuck: 1 })
+    expect(summary(one.state)?.error?.message).toContain('HTTP 500')
+    expect(summary(one.state)?.days).toHaveLength(7)
+    fake.set(websitePath(), { total_count: 0, items: [] }, null)
+    const two = await run(fake, one.state, t0 + slow)
+    expect(summary(two.state)).toMatchObject({ failures: 5, duplicates: 2, stuck: 1 })
+    expect(summary(two.state)?.error).toBeUndefined()
+    // A total that changes while the exclusion list fails is never mixed with the old list.
+    setCounts(fake, 9, 3, 4)
+    fake.fail(websitePath(), 502, 'bad')
+    const three = await run(fake, two.state, t0 + 2 * slow)
+    expect(summary(three.state)).toMatchObject({ failures: 5, duplicates: 2, stuck: 4 })
+    expect(summary(three.state)?.error?.message).toContain('HTTP 502')
+    expect(three.state.search.selfFound.result).toEqual(two.state.search.selfFound.result)
+  })
+
+  it('fails on a search without total_count or with incomplete results', async () => {
+    const fake = new FakeGitHub()
+    fake.set(failuresPath('completed'), { items: [] }, null)
+    const one = await first(fake)
+    expect(summary(one.state)?.failures).toBeNull()
+    expect(summary(one.state)?.error?.message).toContain('no total_count')
+    fake.set(failuresPath('completed'), { total_count: 3, items: [] }, null)
+    fake.set(specPath(), { total_count: 0, incomplete_results: true, items: [] }, null)
+    const two = await run(fake, one.state, t0 + slow)
+    expect(summary(two.state)?.failures).toBeNull()
+    expect(summary(two.state)?.error?.message).toContain('incomplete')
+  })
+
+  it('keeps the stored parts on 304', async () => {
+    const fake = new FakeGitHub()
+    setCounts(fake, 8, 3, 2)
+    fake.set(failuresPath('completed'), { total_count: 8, items: [] }, 'W/"c"')
+    fake.set(failuresPath('not-planned'), { total_count: 3, items: [] }, 'W/"n"')
+    fake.set(specPath(), { total_count: 1, items: [requestJSON(plus, 'Spec updated', 'completed')] }, 'W/"s"')
+    fake.set(websitePath(), { total_count: 0, items: [] }, 'W/"w"')
+    fake.set(stuckPath, { total_count: 2, items: [] }, 'W/"k"')
+    const one = await first(fake)
+    expect(summary(one.state)).toMatchObject({ failures: 7, duplicates: 3, stuck: 2 })
+    const two = await run(fake, one.state, t0 + slow)
+    expect(two.errors).toEqual([])
+    expect(fake.gets()).toContain(specPath())
+    expect(summary(two.state)).toMatchObject({ failures: 7, duplicates: 3, stuck: 2 })
+    expect(two.state.search.selfFound.result).toEqual(one.state.search.selfFound.result)
+  })
+
+  it('reads again no sooner than 60 s after a read', async () => {
+    const fake = new FakeGitHub()
+    const one = await first(fake)
+    const two = await run(fake, one.state, t0 + minInterval)
+    expect(fake.gets().filter((p) => p === failuresPath('completed') || p === stuckPath || p === specPath())).toEqual([])
+    const three = await run(fake, two.state, t0 + slow)
+    expect(fake.gets()).toEqual(expect.arrayContaining([failuresPath('completed'), failuresPath('not-planned'), specPath(), websitePath(), stuckPath]))
+    expect(three.errors).toEqual([])
+  })
+
+  it('loads a state stored without the new probes', async () => {
+    const fake = new FakeGitHub()
+    const one = await first(fake)
+    const stored = JSON.parse(JSON.stringify(one.state)) as State
+    const search = stored.search as unknown as Record<string, unknown>
+    delete search.selfFound
+    delete search.stuck
+    const loaded = loadedState(stored)
+    expect(loaded.search.selfFound.result).toBeNull()
+    expect(loaded.search.stuck.result).toBeNull()
+    const two = await run(fake, loaded, t0 + minInterval)
+    expect(two.errors).toEqual([])
+    expect(summary(two.state)).toMatchObject({ failures: 0, duplicates: 0, stuck: 0 })
   })
 })

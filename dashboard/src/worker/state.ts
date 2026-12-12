@@ -18,6 +18,38 @@ const repoQualifiers = repos.map((r) => `repo:${r}`).join(' ')
 export const createdQuery = `${repoQualifiers} is:issue created:>=${since}`
 export const deliveredQuery = `${repoQualifiers} is:issue is:closed label:delivered closed:>=${since}`
 
+// The Nibfin App and the Nibfin Plus App, whose failure requests the
+// self-found failure count reads (Proposal R9.73). They are the GitHub App
+// slugs of the verification line (nibfin-core) and of Plus (nibfin-plugin).
+export const nibfinApp = 'nibfin-taco3064'
+export const plusApp = 'nibfin-plus'
+
+// Titles of the requests Plus opens that are not failure reports, so they
+// are taken off the failure and duplicate counts. They are written by
+// nibfin-plugin: the "Spec updated" request, whose legacy title is "Proposal
+// updated" (src/proposal/index.ts SPEC_TITLE, LEGACY_TITLE; Proposal R13.5),
+// and the Sentry request prefixed "Website error: " (src/sentry/body.ts
+// TITLE_PREFIX; R13.6). Every other request of these two Apps is a failure
+// report; the Nibfin App's requests are all "Verification failed: ...".
+export const specTitles = ['Spec updated', 'Proposal updated']
+export const websiteErrorPrefix = 'Website error: '
+
+// failureTotalQuery counts every closed request of the two Apps with one
+// close reason: completed for a failure, not-planned for a duplicate report.
+export function failureTotalQuery(reason: 'completed' | 'not-planned'): string {
+  return `${repoQualifiers} is:issue author:app/${nibfinApp} author:app/${plusApp} label:request is:closed reason:${reason} closed:>=${since}`
+}
+
+// The candidates for the counts' exclusions: Plus's closed requests whose
+// title has the word. The title search only narrows the list; the poller
+// excludes a request by its exact title.
+const plusClosedRequests = `${repoQualifiers} is:issue author:app/${plusApp} label:request is:closed closed:>=${since}`
+export const specCandidatesQuery = `${plusClosedRequests} updated in:title`
+export const websiteCandidatesQuery = `${plusClosedRequests} "Website error" in:title`
+
+// stuckQuery counts the Issues open now with pending, so it has no date.
+export const stuckQuery = `${repoQualifiers} is:issue is:open label:pending`
+
 // trendDays is the length of the delivered trend, today included.
 export const trendDays = 7
 
@@ -86,6 +118,27 @@ export interface TrendResult {
   days: TrendDay[]
 }
 
+// SelfFoundPart is one stored search answer of the self-found read, kept
+// under its request path with its ETag so a 304 keeps it. A total query
+// answer sets total; a candidate page sets completed and notPlanned, the
+// requests on it to exclude by close reason, and full, whether it held 100.
+export interface SelfFoundPart {
+  etag: string | null
+  total: number
+  completed: number
+  notPlanned: number
+  full: boolean
+}
+
+// SelfFoundResult holds the failure count (completed requests less the
+// excluded ones), the duplicate count (not-planned less the excluded ones)
+// and the parts they came from, all of one read.
+export interface SelfFoundResult {
+  failures: number
+  duplicates: number
+  parts: Record<string, SelfFoundPart>
+}
+
 export interface BlockersEntry {
   blockedBy: Blocker[]
   error?: ApiError
@@ -106,7 +159,7 @@ export type OwnerRead = Source & { result: Omit<LiveRunners, 'error'> | null }
 export interface State {
   version: 1
   repos: Record<string, RepoState>
-  search: { created: Probe<{ total: number }>; delivered: Probe<{ total: number }>; trend: Probe<TrendResult> }
+  search: { created: Probe<{ total: number }>; delivered: Probe<{ total: number }>; trend: Probe<TrendResult>; selfFound: Probe<SelfFoundResult>; stuck: Probe<{ total: number }> }
   blockers: Source & { byIssue: Record<string, BlockersEntry> }
   owner: OwnerRead
   fatal: ApiError | null // a failure no probe could start past, the missing token
@@ -134,7 +187,7 @@ export function initialState(): State {
   return {
     version: 1,
     repos: r,
-    search: { created: probe(), delivered: probe(), trend: probe() },
+    search: { created: probe(), delivered: probe(), trend: probe(), selfFound: probe(), stuck: probe() },
     blockers: { byIssue: {}, lastError: null, errorAt: null },
     owner: { result: null, lastError: null, errorAt: null },
     fatal: null,
@@ -150,11 +203,14 @@ export function initialState(): State {
 // Worker deployed over old storage reads it: the trend probe, added later,
 // and a trend stored as close times rather than day counts, which is
 // simply read again; the Owner's Worker read, which replaced the GitHub
-// runner and job probes, whose stored answers are dropped; and the entry of
+// runner and job probes, whose stored answers are dropped; the self-found
+// failure and stuck probes, added after them; and the entry of
 // a repository added to repos later, which starts empty.
 export function loadedState(state: State): State {
   const trend = state.search.trend as Probe<Partial<TrendResult>> | undefined
   if (!trend || (trend.result !== null && !Array.isArray(trend.result.days))) state.search.trend = probe()
+  state.search.selfFound ??= probe()
+  state.search.stuck ??= probe()
   state.owner ??= { result: null, lastError: null, errorAt: null }
   for (const repo of repos) state.repos[repo] ??= freshRepo()
   for (const repo of repos) {
@@ -173,7 +229,7 @@ export function sources(state: State): Source[] {
     const r = state.repos[repo]
     out.push(r.issues, ...workflows.map((wf) => r.runs[wf]))
   }
-  out.push(state.search.created, state.search.delivered, state.blockers, state.search.trend)
+  out.push(state.search.created, state.search.delivered, state.blockers, state.search.trend, state.search.selfFound, state.search.stuck)
   return out
 }
 

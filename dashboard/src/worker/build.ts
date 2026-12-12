@@ -137,13 +137,20 @@ function liveRunners(state: State): LiveRunners {
 }
 
 function summary(state: State): Summary {
-  const { created, delivered, trend } = state.search
-  const out: Summary = { since, created: created.result?.total ?? null, delivered: delivered.result?.total ?? null }
+  const { created, delivered, trend, selfFound, stuck } = state.search
+  const out: Summary = {
+    since,
+    created: created.result?.total ?? null,
+    delivered: delivered.result?.total ?? null,
+    failures: selfFound.result?.failures ?? null,
+    duplicates: selfFound.result?.duplicates ?? null,
+    stuck: stuck.result?.total ?? null,
+  }
   // The trend carries counts only, never the Issues it read.
   if (trend.result !== null && trend.lastError === null) out.days = trend.result.days
   let error = created.lastError ?? delivered.lastError
   if (!error && (out.created === null || out.delivered === null)) error = notRead('the Summary')
-  error ??= trend.lastError
+  error ??= trend.lastError ?? selfFound.lastError ?? stuck.lastError
   if (error) out.error = error
   return out
 }
