@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-import { event, liveData, longRepo, longTitle, runnerNames, trendCounts, withoutDays, withoutIssues, withoutJobs } from './live-site-fixtures'
+import { event, liveData, longRepo, longTitle, runnerNames, trendCounts, withoutDays, withoutIssues, withoutJobs, withoutPracticeCounts } from './live-site-fixtures'
 import { diagramTests, expectNoPageScroll, mockWorker, open, outDir, themes, widths } from './site-support'
 
 // The Overview group of the website: Home, Measured results and Live. The
@@ -412,6 +412,42 @@ test('in practice closes with five points and links to its evidence', async ({ p
   await expect(content.locator('article.card')).toHaveCount(5)
   await expect(content.getByRole('link', { name: /Measured results/ })).toHaveAttribute('href', /\/measured-results\/$/)
   await expect(content.getByRole('link', { name: /Live/ })).toHaveAttribute('href', /\/live\/$/)
+  expect(errors).toEqual([])
+})
+
+test('in practice shows Nibfin results and one real case', async ({ page }) => {
+  for (const theme of themes) {
+    for (const width of widths) {
+      const errors = await open(page, 'in-practice/', theme, width)
+      const results = page.locator('[data-slot=practice-results]')
+      await expect(results.locator('[data-slot=live-connection]')).toHaveText('Live')
+      await expect(results.locator('[data-slot=practice-delivered] [data-slot=rolling-number]')).toHaveAttribute('data-value', '57')
+      await expect(results.locator('[data-slot=practice-failures] [data-slot=rolling-number]')).toHaveAttribute('data-value', '5')
+      await expect(results.locator('[data-slot=practice-break-rate]')).toContainText('8.8%')
+      await expect(results.locator('[data-slot=practice-stuck] [data-slot=rolling-number]')).toHaveAttribute('data-value', '1')
+      await expect(results.locator('[data-slot=practice-duplicates] [data-slot=rolling-number]')).toHaveAttribute('data-value', '2')
+      await expect(results.locator('[data-slot=practice-duplicates-row] [data-slot=practice-delivered]')).toHaveCount(0)
+      await expect(results.locator('[data-slot=practice-scope]')).toContainText('Since 21 Nov 2026 across nibfin-core, gh-nibfin, nibfin-e2e and nibfin-plugin')
+      const steps = page.locator('[data-slot=self-repair-case] > li')
+      await expect(steps).toHaveCount(7)
+      const hrefs = await steps.locator('a').evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).href))
+      expect(hrefs.length).toBeGreaterThanOrEqual(7)
+      for (const href of hrefs) expect(href).toMatch(/^https:\/\/github\.com\/taco3064\//)
+      await expectNoPageScroll(page)
+      await page.screenshot({ path: `${outDir}site-in-practice-${theme}-${width}.png`, fullPage: true })
+      expect(errors).toEqual([])
+    }
+  }
+})
+
+test('in practice shows not read yet when the Worker lacks the new counts', async ({ page }) => {
+  const worker = await mockWorker(page)
+  worker.greeting = [event({ event: 'snapshot', at: '2026-11-25T08:00:00Z', result: withoutPracticeCounts(liveData()) }), event({ event: 'checked', at: new Date().toISOString() })]
+  const errors = await open(page, 'in-practice/', 'dark', 1280, worker)
+  const results = page.locator('[data-slot=practice-results]')
+  await expect(results.locator('[data-slot=practice-delivered] [data-slot=rolling-number]')).toHaveAttribute('data-value', '57')
+  for (const slot of ['practice-failures', 'practice-stuck', 'practice-duplicates']) await expect(results.locator(`[data-slot=${slot}]`)).toContainText('Not read yet')
+  await expect(results.locator('[data-slot=practice-break-rate]')).toContainText('—')
   expect(errors).toEqual([])
 })
 

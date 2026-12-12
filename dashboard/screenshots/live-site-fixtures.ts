@@ -88,6 +88,13 @@ export function withoutDays(data: LiveData): LiveData {
   return { ...data, summary }
 }
 
+// withoutPracticeCounts is the data of a Worker that does not send the
+// failure, duplicate and stuck counts.
+export function withoutPracticeCounts(data: LiveData): LiveData {
+  const { failures: _f, duplicates: _d, stuck: _s, ...summary } = data.summary
+  return { ...data, summary }
+}
+
 // runnerName is a fictional host or Runner name: the Live data never
 // carries one, and the page must never show one.
 const runnerName = (n: number) => `fictional-host-${n}-runner`
@@ -120,7 +127,7 @@ export function liveData(created = 128, delivered = 57, second = false): LiveDat
       { repo: `github.com/${full('nibfin-e2e')}`, issues: [] },
       { repo: `github.com/${full('nibfin-plugin')}`, issues: [] },
     ],
-    summary: { since: '2026-11-21T00:00:00+08:00', created, delivered, days: trendDays },
+    summary: { since: '2026-11-21T00:00:00+08:00', created, delivered, failures: 5, duplicates: 2, stuck: 1, days: trendDays },
     // The Owner's Worker state: two of three hosts online, four concurrent jobs, and
     // the details of the busy ones. The per-provider form repeats the shared
     // total under each provider.

@@ -1,12 +1,22 @@
 ---
 title: In practice
-description: "Five things keep many agents from running away, with the measured results and the live view as evidence."
+description: "Nibfin finds, files and fixes its own failures; its live numbers and one real case, failures included."
 ---
 
 import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components'
 import { ratioText } from '@/app/lib/measured-results'
+import { PracticeResults } from '@/app/components/PracticeResults'
+import { SelfRepairCase } from '@/app/components/SelfRepairCase'
 
-Five things keep many agents from running away; the evidence follows.
+Nibfin finds, files and fixes its own failures, and these live numbers include them.
+
+<PracticeResults client:visible />
+
+One real failure, from verification to its fix:
+
+<SelfRepairCase />
+
+Five things keep many agents from running away.
 
 <CardGrid>
   <Card title="State is what happened on GitHub">
