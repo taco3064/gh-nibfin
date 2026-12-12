@@ -1,6 +1,6 @@
 name: Worker
 # Deploys the Live data Worker (dashboard/src/worker/) to Cloudflare. Called by
-# deploy.yml, the verification line's deploy stage (.nibfin.json verify.deploy).
+# deploy.yml, the verification line's deploy stage (.nibfin/settings.json verify.deploy).
 on:
   workflow_call:
   workflow_dispatch:
