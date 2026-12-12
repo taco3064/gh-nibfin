@@ -29,5 +29,6 @@ describe('DependencyGraph', () => {
     )
     expect(html).toContain('data-slot="graph-region"')
     expect(html).toContain('Point at, focus or tap an Issue to bring out its arrows')
+    expect(html).toContain('arrows point from the Issue done first to the one done after it')
   })
 })

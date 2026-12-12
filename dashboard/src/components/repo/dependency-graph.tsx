@@ -68,7 +68,8 @@ function joinLabels(labels: readonly string[]): string {
 
 // DependencyGraph shows the repository's open Issues as a layered node
 // graph (#409): blockers stand left of their dependents (above them on
-// narrow screens) and arrows point from an Issue to what blocks it. Closed
+// narrow screens) and arrows point from a blocker to the Issue it blocks, in
+// execution order. Closed
 // blockers collapse into one marker per dependent. Search and filters hide
 // Issues but keep every blocker of a shown one visible, labelled as context.
 export function DependencyGraph({ data, onChanged }: DependencyGraphProps) {
@@ -533,7 +534,7 @@ function GraphRegion({
   return (
     <div className="flex flex-col gap-2">
       <p className="text-sm text-muted-foreground" data-slot="legend" data-direction={direction}>
-        {lr ? 'Blockers stand left of the Issues they block' : 'Blockers stand above the Issues they block'}; arrows point from an Issue to what blocks it
+        {lr ? 'Blockers stand left of the Issues they block' : 'Blockers stand above the Issues they block'}; arrows point from the Issue done first to the one done after it
         {cycle && '; dashed arrows close a cycle'}. Point at, focus or tap an Issue to bring out its arrows. A grey “closed” marker on an Issue lists its closed blockers.
         {lr && ' Drag to pan; zoom with the buttons or Ctrl or ⌘ and the scroll wheel.'}
       </p>
@@ -612,7 +613,7 @@ function GraphRegion({
                     data-edge={e.id}
                     data-cycle={e.cycle ? 'true' : undefined}
                     data-active={touches(e) ? 'true' : undefined}
-                    data-lane={placement.direction === 'TB' ? e.lane : undefined}
+                    data-lane={placement.direction === 'TB' ? (e.lane ?? undefined) : undefined}
                     className={cn(
                       'fill-none',
                       touches(e) ? 'stroke-foreground' : e.cycle ? 'stroke-warning' : 'stroke-muted-foreground',
