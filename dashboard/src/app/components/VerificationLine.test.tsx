@@ -19,4 +19,10 @@ describe('VerificationLine', () => {
     expect([...titles].sort()).toEqual(['Merge', 'test', 'deploy', 'e2e', 'Verified', 'Failure', 'Scope', 'Fix delivered'].sort())
     expect(items.join(' ')).toContain('Nibfin · verify')
   })
+
+  it('shows a failure in any stage leading to the request', () => {
+    const failure = items.find((i) => i.startsWith('Failure'))!
+    for (const stage of ['test', 'deploy', 'e2e']) expect(items.find((i) => i.startsWith(`${stage}:`))).toContain('Failure')
+    expect(failure).toBeTruthy()
+  })
 })
