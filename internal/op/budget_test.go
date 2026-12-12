@@ -144,7 +144,7 @@ func TestHostAddBudgetOptions(t *testing.T) {
 	// The second provider follows the first and shares the count.
 	add(t, StationAddParams{Provider: "codex"})
 	s = n.settings(t)
-	if got := strings.Join(s.ProviderNames(), ","); got != "claude,codex" || s.Slots("claude") != 11 || s.Slots("codex") != 0 {
+	if got := strings.Join(s.ProviderNames(), ","); got != "claude,codex" || s.Count() != 11 || strings.Contains(string(s.Encode()), `"slots": 0`) || strings.Count(string(s.Encode()), `"slots"`) != 1 {
 		t.Errorf("providers %s", s.Encode())
 	}
 	if _, err := StationAdd(StationAddParams{Provider: "claude", Memory: "64G"}).Plan(context.Background()); Code(err) != CodeInvalidArgument {
@@ -356,6 +356,9 @@ func TestHostUpgradeConvertsTheOldForm(t *testing.T) {
 	if got := strings.Join(n.settings(t).ProviderNames(), ","); got != "scripted,claude" {
 		t.Errorf("providers %s", got)
 	}
+	if out := n.read(t, filepath.Join(n.hostDir(), "settings.json")); strings.Count(out, `"slots"`) != 1 || !strings.Contains(out, `"scripted": {}`) || strings.Contains(out, "codex") {
+		t.Errorf("old form written back with provider counts:\n%s", out)
+	}
 	// The user's own values stay.
 	add(t, StationAddParams{Jobs: "5", Memory: "10G"})
 	before := n.read(t, filepath.Join(n.hostDir(), "settings.json"))
@@ -393,5 +396,32 @@ func TestStationReportShared(t *testing.T) {
 		if r.Shared.Busy != busy || !slices.Equal(r.Slots, want) || base.Shared.Busy != 0 {
 			t.Errorf("%s: %+v %+v", feed, r.Shared, r.Slots)
 		}
+	}
+}
+
+// A station already in the current form (one top-level count, provider
+// entries without counts, scripted included) keeps its count and providers
+// byte for byte; the limit fields upgrade adds around them are not the subject.
+func TestHostUpgradeKeepsTheCurrentForm(t *testing.T) {
+	ctx := context.Background()
+	n, _, _ := budgetFixture(t, bigProbe)
+	n.installed(t, `{"worker":"`+nfWorker+`","installation":10,"user":42,"name":"box","image":"`+nfImage+`","slots":4,"providers":{"scripted":{},"claude":{"model":"opus"}}}`, nfImage)
+	n.put(filepath.Join(n.stub, "feed"), `{"jobs":[]}`)
+	path := filepath.Join(n.hostDir(), "settings.json")
+	n.put(path, string(n.settings(t).Encode()))
+	before := n.read(t, path)
+	u, found, err := FindNibfinHost(ctx, nfUser)
+	if err != nil || !found {
+		t.Fatalf("found %v %v", found, err)
+	}
+	steps, err := u.Plan(ctx, nfImage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := u.Apply(ctx, Changes(steps)); err != nil {
+		t.Fatal(err)
+	}
+	if after := n.read(t, path); !strings.Contains(after, before[strings.Index(before, `"slots"`):strings.LastIndex(before, "}\n}")+1]) || strings.Count(after, `"slots"`) != 1 || !strings.Contains(after, `"scripted": {}`) {
+		t.Errorf("settings changed:\n%s\nto\n%s", before, after)
 	}
 }

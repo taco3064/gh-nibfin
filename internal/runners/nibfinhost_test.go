@@ -240,12 +240,12 @@ func TestConvertAndEncodeTheSharedCount(t *testing.T) {
 	}
 	s.Convert()
 	out := string(s.Encode())
-	for _, want := range []string{`"slots": 64,`, `"claude": {"model":"opus","slots":64}`, `"scripted": {"slots":0}`} {
+	for _, want := range []string{`"slots": 64,`, `"claude": {"model":"opus"}`, `"scripted": {}`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("lacks %s:\n%s", want, out)
 		}
 	}
-	if strings.Contains(out, "codex") || strings.Contains(out, "jobsAuto") {
+	if strings.Contains(out, "codex") || strings.Contains(out, "jobsAuto") || strings.Count(out, `"slots"`) != 1 {
 		t.Errorf("encoded:\n%s", out)
 	}
 	s.JobsAuto = true

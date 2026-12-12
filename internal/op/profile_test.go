@@ -72,7 +72,7 @@ func TestProfileHostBesideTheOther(t *testing.T) {
 		}
 		return s
 	}
-	if s := settings(); s.Worker != profileWorker || s.Slots("claude") != 2 || !s.InstanceSelected() || !strings.Contains(string(s.Encode()), `"instance": "e2e"`) {
+	if s := settings(); s.Worker != profileWorker || s.Count() != 2 || !s.InstanceSelected() || !strings.Contains(string(s.Encode()), `"instance": "e2e"`) {
 		t.Errorf("settings %s", s.Encode())
 	}
 	if u := n.read(t, mine.unit); !strings.Contains(u, "ContainerName=nibfin-host-42-e2e\n") || !strings.Contains(u, "Volume="+mine.dir+":"+mine.dir) {

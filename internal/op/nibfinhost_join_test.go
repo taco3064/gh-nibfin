@@ -74,7 +74,7 @@ func TestHostAddWithoutInstallations(t *testing.T) {
 	}
 	confirmedAll(t, r)
 	s := n.settings(t)
-	if s.Worker != "" || s.Installation != 0 || s.Slots("claude") != 1 || len(side.names) != 0 {
+	if s.Worker != "" || s.Installation != 0 || s.Count() != 1 || len(side.names) != 0 {
 		t.Errorf("settings %s", s.Encode())
 	}
 	if unit := n.read(t, n.unitFile()); unit == "" || strings.Contains(unit, "[Install]") {
