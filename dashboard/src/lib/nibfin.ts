@@ -40,6 +40,15 @@ export function waitingWords(code: string): string {
   return Object.hasOwn(waitingTexts, code) ? waitingTexts[code] : code
 }
 
+// A job whose Issue someone else closed while it ran ends with the result
+// ISSUE_CLOSED. It stopped, it did not fail (Proposal R4.58, R9.76).
+export const issueClosedWords = 'Stopped: Issue closed'
+
+// stoppedByClose reports whether a job's result is that neutral stop.
+export function stoppedByClose(result: string | undefined): boolean {
+  return result === 'ISSUE_CLOSED'
+}
+
 // uncountedStages take none of the station's concurrent jobs: route and
 // finish run no agent, and verification runs have their own count.
 const uncountedStages = new Set(['route', 'finish', 'verify'])
@@ -214,13 +223,15 @@ export interface Light {
   detail?: string
 }
 
-// runsLight is whether Nibfin's latest job of the repository ran
-// successfully (R5.49), from the Worker's last record.
+// runsLight is how Nibfin's latest job of the repository ended (R5.49), from
+// the Worker's last record: succeeded, failed, or neutral when it stopped
+// because its Issue was closed.
 export function runsLight(view: Pick<RepoView, 'lastJob' | 'lastJobError'>): Light {
   const j = view.lastJob
   if (j) {
     // A verify job has neither an Issue nor a commit, so the repository names it.
     const subject = j.issue ? `#${j.issue}` : j.sha ? 'a commit' : j.repo
+    if (stoppedByClose(j.result)) return { tone: 'neutral', label: issueClosedWords, detail: `${j.stage} of ${subject}` }
     return j.result === 'success'
       ? { tone: 'success', label: 'The latest job succeeded', detail: `${j.stage} of ${subject}` }
       : { tone: 'danger', label: 'The latest job failed', detail: `${j.stage} of ${subject}: ${j.result}` }
@@ -262,21 +273,24 @@ export function workerLight(view: { nibfin?: NibfinReport; host: HostReport }): 
 }
 
 // jobRun is a Nibfin job as a run of the Issue's run strip and history: a
-// done record concludes success or failure, a held job fails with its
-// code, a running job runs. jobId opens the local log of this host's jobs.
+// done record concludes success, stopped (its Issue was closed while it ran)
+// or failure, a held job fails with its code, a running job runs. jobId opens
+// the local log of this host's jobs.
 export function jobRun(job: IssueJob, repo: string): Run {
   // A job without a start time comes from the Worker's queue, not from this
   // host: it has only its station, if the Worker named one.
   const here = job.state !== 'done' && job.startedAt !== undefined
   const where = here ? 'on this host' : job.host ? `on ${job.host}` : ''
-  const outcome = job.state === 'done' ? job.result : job.state === 'held' ? `held${job.code ? ` ${job.code}` : ''}` : undefined
+  const stopped = job.state === 'done' && stoppedByClose(job.result)
+  const ended = stopped ? 'stopped' : job.state === 'done' && job.result === 'success' ? 'success' : 'failure'
+  const outcome = job.state === 'done' ? (stopped ? issueClosedWords : job.result) : job.state === 'held' ? `held${job.code ? ` ${job.code}` : ''}` : undefined
   const name = [job.stage, outcome, where].filter(Boolean).join(' · ')
   return {
     repo,
     name,
     workflow: 'Nibfin',
     status: job.state === 'done' ? 'completed' : job.state,
-    conclusion: job.state === 'running' ? null : job.state === 'done' && job.result === 'success' ? 'success' : 'failure',
+    conclusion: job.state === 'running' ? null : ended,
     createdAt: job.startedAt ?? '',
     url: '',
     ...(job.id ? { jobId: job.id } : {}),

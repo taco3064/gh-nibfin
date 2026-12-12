@@ -8,6 +8,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { heldFlags, unlinkedGroups, type GraphNode, type UnlinkedGroupId } from '@/lib/graph'
 import { runBucket, runBucketLabels, runsView, stageLabels, stageOf, type RunBucket } from '@/lib/issue'
+import { issueClosedWords } from '@/lib/nibfin'
 import type { StatusIssue } from '@/lib/status'
 import { cn } from '@/lib/utils'
 
@@ -105,7 +106,10 @@ function latestRun(issue: StatusIssue): { bucket?: RunBucket; text: string } {
   const newest = v.runs[0]
   if (newest) {
     const bucket = runBucket(newest)
-    return { bucket, text: `Last run ${runBucketLabels[bucket].toLowerCase()}` }
+    // A job stopped by its Issue being closed says so, not "skipped or
+    // cancelled"; only jobRun gives a run that conclusion.
+    const words = newest.conclusion === 'stopped' ? issueClosedWords : runBucketLabels[bucket]
+    return { bucket, text: `Last run ${words.charAt(0).toLowerCase()}${words.slice(1)}` }
   }
   if (v.notes.some((n) => n.kind === 'failed')) return { text: 'Runs could not be read' }
   if (v.notes.some((n) => n.kind === 'notRead')) return { text: 'Runs not read' }

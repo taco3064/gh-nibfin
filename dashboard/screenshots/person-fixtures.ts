@@ -191,7 +191,7 @@ export const runRepos = repos.map((r) => ({
   issues: r.issues.map((i) => {
     const extra: Record<string, unknown[]> = {
       'acme/app#102': [done(300, 'JOB_FAILED'), done(200, 'success')],
-      'acme/docs#7': [done(500, 'success'), done(400, 'success'), done(100, 'JOB_TIMED_OUT')],
+      'acme/docs#7': [done(500, 'success'), done(400, 'success'), done(100, 'JOB_TIMED_OUT'), done(60, 'ISSUE_CLOSED')],
       'acme/infra#12': [{ stage: 'shape', state: 'running', startedAt: ago(5) }],
     }
     const more = extra[`${r.repo}#${i.number}`]

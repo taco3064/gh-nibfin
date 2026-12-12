@@ -46,7 +46,7 @@ test('the CLI sections open with a summary and fold the code tables', async ({ p
   expect(cli.at(-1)!.id).toBe('troubleshooting')
   for (const s of cli) expect(s, s.id).toEqual({ id: s.id, summary: true })
   const codes = page.locator('.sl-markdown-content details:not([data-slot=details])')
-  await expect(codes.locator('> summary')).toHaveText(['Codes from gh nibfin on your host', 'Codes in a pending comment from a Job'])
+  await expect(codes.locator('> summary')).toHaveText(['Codes from gh nibfin on your host', 'Job results that are not failures', 'Codes in a pending comment from a Job'])
   for (const d of await page.locator('.sl-markdown-content details').all()) await expect(d).not.toHaveAttribute('open')
   await expect(page.getByText('podman_missing', { exact: true })).toBeHidden()
   expect(errors).toEqual([])

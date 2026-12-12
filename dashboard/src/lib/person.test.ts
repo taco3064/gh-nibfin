@@ -165,6 +165,11 @@ describe('runCounts', () => {
     ])
     expect(runCounts(v)).toEqual({ total: 7, succeeded: 2, failed: 3, running: 1, skipped: 1, incomplete: false })
   })
+  it('never counts a job stopped by its closed Issue as failed', () => {
+    const done = (result: string) => ({ stage: 'deliver', state: 'done' as const, result })
+    const v = view([repo('a/x', [{ ...issue('u1', []), runs: [], jobs: [done('ISSUE_CLOSED'), done('JOB_FAILED')] }])])
+    expect(runCounts(v)).toMatchObject({ total: 2, failed: 1, skipped: 1 })
+  })
   it('marks missing, failed and truncated run reads as incomplete', () => {
     const read = { ...issue('u1', []), runs: [run('success')] }
     expect(runCounts(view([repo('a/x', [read])])).incomplete).toBe(false)

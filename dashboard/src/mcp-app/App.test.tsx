@@ -128,6 +128,16 @@ describe('McpApp', () => {
     await m.unmount()
   })
 
+  it('words a newest Job stopped by its closed Issue as a neutral stop', async () => {
+    const jobs = [{ stage: 'deliver', state: 'done', result: 'ISSUE_CLOSED', host: 'box' }]
+    const { m } = await open(worker({ issues: [issue(2, { jobs })] }))
+    await click(m, (p) => p['data-open-issue'] === url(2))
+    expect(m.text()).toContain('Stopped: Issue closed on box')
+    expect(m.text()).not.toContain('Failed: ')
+    expect(m.all((_, p) => String(p.className).includes('text-danger'))).toHaveLength(0)
+    await m.unmount()
+  })
+
   it('names the run colors wherever it draws the run bars', async () => {
     const run = (result: string) => ({ stage: 'deliver', state: 'done', result, endedAt: '2026-11-02T00:00:00Z' })
     const { m } = await open(worker({ issues: [issue(2, { jobs: [run('success'), run('CI_FAILED')] }), issue(3)] }))

@@ -148,6 +148,16 @@ var waitingText = map[string]string{
 	"NEXT_EVENT":   "starts with the next event the Worker handles",
 }
 
+// resultText is a finished job's result in words. A job whose Issue someone
+// else closed while it ran stopped, it did not fail; the Dashboard uses the
+// same words (dashboard/src/lib/nibfin.ts). Any other result is shown as it is.
+func resultText(result string) string {
+	if result == "ISSUE_CLOSED" {
+		return "stopped: Issue closed"
+	}
+	return clean(result)
+}
+
 // writeQueue prints a Worker's queued and running jobs in its order, why
 // any were left out, and its diagnostics. An empty or unread list prints
 // nothing: the counts above already say how many jobs there are.
@@ -195,7 +205,7 @@ func writeJobs(w io.Writer, is status.Issue) {
 	for _, j := range is.Jobs {
 		switch j.State {
 		case "done":
-			fmt.Fprintf(w, "    job %s %s on %s, %s to %s\n", clean(j.Stage), clean(j.Result), clean(j.Host), clean(j.StartedAt), clean(j.EndedAt))
+			fmt.Fprintf(w, "    job %s %s on %s, %s to %s\n", clean(j.Stage), resultText(j.Result), clean(j.Host), clean(j.StartedAt), clean(j.EndedAt))
 		default:
 			fmt.Fprintf(w, "    job %s %s here since %s%s (log: gh nibfin dashboard)\n", clean(j.Stage), clean(j.State), clean(j.StartedAt), heldCode(j.Code))
 		}
@@ -215,7 +225,7 @@ func writeRegistration(w io.Writer, r op.Result) {
 	}
 	writeErr(w, "registered", errOf(r["registeredError"]))
 	if last, ok := r["lastJob"].(status.WorkerRecord); ok {
-		fmt.Fprintf(w, "last job: %s %s %s on %s at %s\n", jobSubject(last.Repo, last.Issue, last.SHA), clean(last.Stage), clean(last.Result), clean(last.Host), clean(last.EndedAt))
+		fmt.Fprintf(w, "last job: %s %s %s on %s at %s\n", jobSubject(last.Repo, last.Issue, last.SHA), clean(last.Stage), resultText(last.Result), clean(last.Host), clean(last.EndedAt))
 	} else if r["lastJobError"] == nil {
 		fmt.Fprintln(w, "last job: none in the last 24 hours")
 	}

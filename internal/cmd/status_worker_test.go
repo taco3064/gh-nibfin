@@ -152,6 +152,29 @@ func TestStatusWorkerRepoAndGistText(t *testing.T) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
 	}
+	// A job stopped by its closed Issue reads as a stop in the Issue's jobs
+	// and in the last job; another code stays as it is, and the JSON keeps
+	// the result.
+	r["lastJob"] = status.WorkerRecord{Repo: "o/r", Issue: 7, Stage: "shape", Host: "box", EndedAt: "t", Result: "ISSUE_CLOSED"}
+	r["issues"] = []status.Issue{{Number: 7, Title: "Seven", Jobs: []status.IssueJob{
+		{Stage: "shape", State: "done", Result: "ISSUE_CLOSED", Host: "box", StartedAt: "s", EndedAt: "t"},
+		{Stage: "scope", State: "done", Result: "JOB_FAILED", Host: "box", StartedAt: "s", EndedAt: "t"},
+	}}}
+	out, _ = runStatus(t, []string{"status", "-R", "o/r"}, r)
+	for _, want := range []string{
+		"last job: o/r#7 shape stopped: Issue closed on box at t\n",
+		"    job shape stopped: Issue closed on box, s to t\n",
+		"    job scope JOB_FAILED on box, s to t\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	out, _ = runStatus(t, []string{"status", "-R", "o/r", "--json"}, r)
+	if !strings.Contains(out, `"ISSUE_CLOSED"`) || strings.Contains(out, "stopped: Issue closed") {
+		t.Errorf("json:\n%s", out)
+	}
+	delete(r, "issues")
 	// A verify job names only its repository, as the host's job and as the
 	// last job.
 	r["lastJob"] = status.WorkerRecord{Repo: "o/r", Stage: "verify", Host: "box", EndedAt: "t", Result: "success"}

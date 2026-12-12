@@ -2,7 +2,10 @@ import { isValidElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 
+import { tones } from '@/components/issue/tones'
+import { DataSourceContext } from '@/lib/data-source'
 import type { NibfinHostReport, NibfinReport, PersonView } from '@/lib/status'
+import { fakeSource } from '@/lib/testing'
 
 import type { SlotIssueView } from '@/lib/runner'
 
@@ -186,6 +189,25 @@ describe('WorkerSections', () => {
     expect(html).toContain('data-ring="offline"')
     expect(render(view(hostWorker, { ...nh, link: { state: 'key-refused' } }))).toContain('Host key refused')
     expect(render(view(hostWorker, { ...nh, link: { state: 'connecting' } }))).toContain('Connecting to the Worker')
+  })
+})
+
+describe('the record list of a source without local data', () => {
+  it('shows a job stopped by its closed Issue in the neutral tone and other codes as failures', () => {
+    const record = (result: string) => ({ ...hostWorker.workers![0]!.records![0]!, result })
+    const n: NibfinReport = { ...hostWorker, workers: [{ ...hostWorker.workers![0]!, records: [record('ISSUE_CLOSED'), record('JOB_FAILED')] }] }
+    const html = renderToStaticMarkup(
+      <DataSourceContext value={fakeSource({ localData: false })}>
+        <WorkerSections data={view(n)} has={() => true} open={() => {}} />
+      </DataSourceContext>,
+    )
+    const badges = [...html.matchAll(/<span[^>]*data-badge="record-result"[^>]*>.*?<\/span>/g)].map((m) => m[0])
+    expect(badges).toHaveLength(2)
+    expect(badges[0]).toContain('Stopped: Issue closed')
+    expect(badges[0]).toContain(tones.neutral.split(' ')[1])
+    expect(badges[0]).not.toContain('text-danger')
+    expect(badges[1]).toContain('JOB_FAILED')
+    expect(badges[1]).toContain('text-danger')
   })
 })
 

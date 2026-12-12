@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { runCounts } from '@/lib/person'
-import { runsView } from '@/lib/issue'
+import { runBucket, runsView } from '@/lib/issue'
 import {
   concurrency,
   hostWorker,
@@ -246,6 +246,11 @@ describe('the health lights', () => {
     expect(runsLight({})).toMatchObject({ tone: 'neutral' })
   })
 
+  it('shows a job stopped by its closed Issue as neutral, not failed', () => {
+    expect(runsLight({ lastJob: record({ result: 'ISSUE_CLOSED' }) })).toEqual({ tone: 'neutral', label: 'Stopped: Issue closed', detail: 'shape of #7' })
+    expect(runsLight({ lastJob: record({ result: 'STAGE_BLOCKED' }) })).toMatchObject({ tone: 'danger', detail: 'shape of #7: STAGE_BLOCKED' })
+  })
+
   it('compares the nibfin-host image', () => {
     const v = { nibfin: worker(), host: host(nibfinHost()) }
     expect(imageLight(v, { ref: 'img@sha256:a' }).tone).toBe('success')
@@ -293,6 +298,13 @@ describe('jobs as runs', () => {
     })
     expect(jobRun({ stage: 'deliver', state: 'held', startedAt: 't' }, 'o/r').name).toBe('deliver · held · on this host')
     expect(jobRun({ stage: 'deliver', state: 'running', startedAt: 't', id: 'j' }, 'o/r')).toMatchObject({ conclusion: null, status: 'running', jobId: 'j' })
+  })
+
+  it('concludes a job stopped by its closed Issue as stopped, in the neutral bucket', () => {
+    const run = jobRun({ stage: 'deliver', state: 'done', result: 'ISSUE_CLOSED', host: 'box', startedAt: 't', id: 'j' }, 'o/r')
+    expect(run).toMatchObject({ name: 'deliver · Stopped: Issue closed · on box', status: 'completed', conclusion: 'stopped', jobId: 'j' })
+    expect(runBucket(run)).toBe('skipped')
+    expect(runBucket(jobRun({ stage: 'deliver', state: 'done', result: 'STAGE_BLOCKED' }, 'o/r'))).toBe('failed')
   })
 
   it('makes the Issue runs of its jobs', () => {

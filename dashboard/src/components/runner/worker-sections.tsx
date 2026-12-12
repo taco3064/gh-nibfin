@@ -11,7 +11,7 @@ import type { Change } from '@/lib/issue'
 import { LoadingContext } from '@/lib/loading-context'
 import { providerTitle } from '@/lib/login'
 import type { Values } from '@/lib/operation'
-import { hostWorker, jobStates, localStation, recordsNote, stationJobs, verificationSlots, waitingWords, type StationJobs, type VerificationSlots } from '@/lib/nibfin'
+import { hostWorker, jobStates, localStation, recordsNote, stationJobs, verificationSlots, waitingWords, issueClosedWords, stoppedByClose, type StationJobs, type VerificationSlots } from '@/lib/nibfin'
 import { elapsed, slotIssueView, type Label, type SlotIssueView } from '@/lib/runner'
 import type { HostJob, HostSlot, NibfinHostReport, NibfinReport, PersonView, ProviderReport, WorkerJob, WorkerRecord, WorkerReport } from '@/lib/status'
 import { cn, formatTime } from '@/lib/utils'
@@ -600,6 +600,14 @@ function UpgradeCard({ open }: { open?: Opener }) {
   )
 }
 
+// recordLabel is a finished job's result: success, the neutral stop of a
+// closed Issue, or its failure code.
+function recordLabel(result: string): Label {
+  if (result === 'success') return { text: 'success', tone: 'success' }
+  if (stoppedByClose(result)) return { text: issueClosedWords, tone: 'neutral' }
+  return { text: result, tone: 'danger' }
+}
+
 // WorkerRecords lists the jobs each Worker finished in the last 24 hours,
 // newest first, for a view without a local station: the chart of one
 // station's jobs running at once needs this host's own jobs. A Worker whose
@@ -632,7 +640,7 @@ function WorkerRecords({ n }: { n?: NibfinReport }) {
                   <li key={i} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-2 text-sm">
                     <span className="font-medium">{r.stage}</span>
                     <span className="min-w-0 break-all text-muted-foreground">{r.issue ? `${r.repo}#${r.issue}` : r.repo}</span>
-                    <Tag slot="record-result" label={r.result === 'success' ? { text: 'success', tone: 'success' } : { text: r.result, tone: 'danger' }} />
+                    <Tag slot="record-result" label={recordLabel(r.result)} />
                     <span className="text-xs text-muted-foreground">
                       {r.host} · {formatTime(r.endedAt)}
                     </span>
