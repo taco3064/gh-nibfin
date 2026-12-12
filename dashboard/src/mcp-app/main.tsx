@@ -14,7 +14,8 @@ import '@/styles/mcp-app.css'
 
 import { McpApp } from './App'
 import { contractVersion } from './contract'
-import { mcpSource, type Opening } from './mcp-source'
+import { mcpSource } from './mcp-source'
+import { watchOpening } from './opening'
 
 type Context = ReturnType<App['getHostContext']>
 
@@ -30,28 +31,6 @@ function applyHost(ctx: Context) {
   }
 }
 
-// How long to wait for the result of the tool call that opened the view
-// before reading without it.
-const openingWaitMs = 3000
-
-// watchOpening collects the opening tool's arguments and result. It must be
-// set up before connect, so no notification is missed.
-function watchOpening(app: App): Promise<Opening | undefined> {
-  return new Promise((resolve) => {
-    let args: Record<string, unknown> = {}
-    const timer = setTimeout(() => resolve(undefined), openingWaitMs)
-    app.ontoolinput = (p) => {
-      args = p.arguments ?? {}
-    }
-    app.ontoolresult = (p) => {
-      clearTimeout(timer)
-      const tool = app.getHostContext()?.toolInfo?.tool.name
-      const result = p.structuredContent
-      resolve(tool ? { tool, args, ...(result && typeof result === 'object' ? { result: result as Record<string, unknown> } : {}) } : undefined)
-    }
-  })
-}
-
 async function start() {
   const app = new App({ name: 'nibfin-dashboard', version: String(contractVersion) }, {})
   app.onhostcontextchanged = () => applyHost(app.getHostContext())
@@ -64,7 +43,7 @@ async function start() {
   const openLink = app.getHostCapabilities()?.openLinks ? (url: string) => void app.openLink({ url }) : undefined
   createRoot(document.getElementById('root')!).render(
     <DataSourceContext value={source}>
-      <McpApp opening={opening} openLink={openLink} />
+      <McpApp read={source.readCard} openLink={openLink} />
     </DataSourceContext>,
   )
 }

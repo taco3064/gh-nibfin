@@ -27,6 +27,23 @@ function barName(run: Run): string {
   return [run.name, state, run.createdAt && formatTime(run.createdAt)].filter(Boolean).join(', ')
 }
 
+// RunBars are runs of Issue #number as bars, oldest left, colored by
+// conclusion.
+export function RunBars({ number, runs }: { number: number; runs: readonly Run[] }) {
+  return (
+    <ol aria-label={`Recent runs of #${number}, oldest first`} className="m-0 flex h-4 list-none items-end gap-0.5 p-0">
+      {runs.map((r, i) => {
+        const bucket = runBucket(r)
+        return (
+          <li key={runKey(r, i)} className="flex h-full items-end">
+            <span role="img" aria-label={barName(r)} data-run={bucket} className={cn('block w-1.5 rounded-[1px]', barClass[bucket])} />
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
 // RunStrip shows the Issue's newest runs as bars, oldest left, colored by
 // conclusion. Selecting it opens the run-history dialog. The bars stay
 // outside the button, which would flatten them, so screen readers reach
@@ -42,16 +59,7 @@ export function RunStrip({ issue, repo = '' }: { issue: StatusIssue; repo?: stri
       className="relative inline-flex h-8 max-w-full items-center gap-2 rounded-md border border-border bg-background px-2.5 shadow-xs has-[button:hover]:bg-accent dark:bg-input/30 has-[button:hover]:dark:bg-input/50"
     >
       {runs.length > 0 ? (
-        <ol aria-label={`Recent runs of #${issue.number}, oldest first`} className="m-0 flex h-4 list-none items-end gap-0.5 p-0">
-          {runs.map((r, i) => {
-            const bucket = runBucket(r)
-            return (
-              <li key={runKey(r, i)} className="flex h-full items-end">
-                <span role="img" aria-label={barName(r)} data-run={bucket} className={cn('block w-1.5 rounded-[1px]', barClass[bucket])} />
-              </li>
-            )
-          })}
-        </ol>
+        <RunBars number={issue.number} runs={runs} />
       ) : (
         <span className="text-sm whitespace-nowrap text-muted-foreground">No runs</span>
       )}

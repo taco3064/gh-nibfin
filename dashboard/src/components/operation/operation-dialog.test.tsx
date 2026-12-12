@@ -7,7 +7,7 @@ import type { Command, Flag } from '@/lib/operation'
 import { fakeSource, mount, type Mounted } from '@/lib/testing'
 
 import { LoginPanel } from './login-panel'
-import { OperationDialog } from './operation-dialog'
+import { InlineOperation, OperationDialog } from './operation-dialog'
 
 // The dialog parts render their children inline, without a portal.
 vi.mock('@/components/ui/dialog', () => {
@@ -82,6 +82,38 @@ describe('OperationDialog', () => {
     await press(m, 'Cancel')
     expect(dropPlan).toHaveBeenCalledExactlyOnceWith('p1')
     await m.unmount()
+  })
+})
+
+describe('InlineOperation', () => {
+  it('renders the same operation in the page, tells when it applies and leaves closing to its parent', async () => {
+    const onApplying = vi.fn()
+    const onClose = vi.fn()
+    const onFinished = vi.fn()
+    let answer: (v: unknown) => void = () => {}
+    const source = fakeSource({
+      plan: vi.fn(async () => ({ ok: true as const, value: { id: 'p1', plan: { steps: [] } } })) as DataSource['plan'],
+      apply: vi.fn(() => new Promise((r) => (answer = r))) as unknown as DataSource['apply'],
+    })
+    const m = await mount(
+      <DataSourceContext value={source}>
+        <InlineOperation command={command} onClose={onClose} onApplying={onApplying} onFinished={onFinished} />
+      </DataSourceContext>,
+    )
+    const inline = () => m.all((_, p) => p['data-slot'] === 'operation-inline')[0]
+    expect(inline()['data-phase']).toBe('inputs')
+    await submit(m)
+    expect(inline()['data-phase']).toBe('preview')
+    expect(onApplying).not.toHaveBeenCalled()
+    await press(m, 'Apply')
+    expect(onApplying.mock.calls).toEqual([[true]])
+    await act(async () => answer({ ok: true, value: {} }))
+    expect(onApplying.mock.calls).toEqual([[true], [false]])
+    expect(inline()['data-phase']).toBe('finished')
+    await press(m, 'Close')
+    expect(onClose).toHaveBeenCalledOnce()
+    await m.unmount()
+    expect(onFinished).toHaveBeenCalledOnce()
   })
 })
 

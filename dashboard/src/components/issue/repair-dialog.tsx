@@ -204,7 +204,7 @@ function OptionText({ option: o, id }: { option: RepairOption; id?: string }) {
 // repository field: the Issue URL carries it. Exactly one of the option and
 // the reply is sent (repair-reply.ts); last is the option picked last,
 // which a blank reply brings back.
-function optionInputs(issue: StatusIssue, repair: Repair, last: string, setLast: (v: string) => void): FieldInputs {
+export function optionInputs(issue: StatusIssue, repair: Repair, last: string, setLast: (v: string) => void): FieldInputs {
   const options = repair.options ?? []
   return ({ field, value, error, disabled, onChange, values, set }) => {
     if (field.key === issuesKey) {
@@ -360,14 +360,13 @@ function ReadDialog({ issue, repair, open, onOpenChange, children }: ReadDialogP
   )
 }
 
-// AdviceDialog shows a Needs your action record's advice; nothing in it
-// runs or writes anything (Proposal R9.55). The person resumes afterwards.
-function AdviceDialog(props: ReadDialogProps) {
-  const { repair } = props
+// AdviceBody is what a Needs your action record says to do: its advice, steps
+// and bug report. Nothing in it runs or writes anything (Proposal R9.55).
+export function AdviceBody({ repair }: { repair: Repair }) {
   const steps = repair.steps ?? []
   const bug = repair.bugReport
   return (
-    <ReadDialog {...props}>
+    <>
       {repair.advice && (
         <section aria-label="What to do" data-slot="repair-advice" className="flex flex-col gap-1">
           <h3 className="font-semibold">What to do</h3>
@@ -407,6 +406,15 @@ function AdviceDialog(props: ReadDialogProps) {
           <CopyBlock text={bug.body} label="the bug report" />
         </section>
       )}
+    </>
+  )
+}
+
+// AdviceDialog shows that advice. The person resumes afterwards.
+function AdviceDialog(props: ReadDialogProps) {
+  return (
+    <ReadDialog {...props}>
+      <AdviceBody repair={props.repair} />
       <p data-slot="repair-resume-note" className="rounded-md border border-border-subtle px-3 py-2 text-muted-foreground">
         Nothing here runs from the Dashboard. When you have done this, use Resume on the Issue to remove pending.
       </p>
@@ -414,15 +422,15 @@ function AdviceDialog(props: ReadDialogProps) {
   )
 }
 
-// OptionsDialog shows a choose record the viewer cannot answer: its options as
-// text, with nothing to pick or send (Proposal R9.56).
-function OptionsDialog({ reason, ...props }: ReadDialogProps & { reason: string }) {
+// OptionList shows a choose record to a viewer who cannot answer it: its
+// options as text, with nothing to pick or send, and why (Proposal R9.56).
+export function OptionList({ options, reason }: { options: readonly RepairOption[]; reason: string }) {
   return (
-    <ReadDialog {...props}>
+    <>
       <section aria-label="Suggested options" data-slot="repair-options" className="flex flex-col gap-2">
         <h3 className="font-semibold">Suggested options</h3>
         <ul className="flex flex-col gap-2">
-          {(props.repair.options ?? []).map((o) => (
+          {options.map((o) => (
             <li key={o.number} data-option={o.number} className="flex rounded-md border border-border p-3">
               <OptionText option={o} />
             </li>
@@ -432,6 +440,15 @@ function OptionsDialog({ reason, ...props }: ReadDialogProps & { reason: string 
       <p data-slot="repair-read-only" className="rounded-md border border-border-subtle px-3 py-2 text-muted-foreground">
         {reason}
       </p>
+    </>
+  )
+}
+
+// OptionsDialog shows that list for a choose record the viewer cannot answer.
+function OptionsDialog({ reason, ...props }: ReadDialogProps & { reason: string }) {
+  return (
+    <ReadDialog {...props}>
+      <OptionList options={props.repair.options ?? []} reason={reason} />
     </ReadDialog>
   )
 }

@@ -16,6 +16,8 @@ declare global {
   interface Window {
     nibfinToolCall: ToolCall
     nibfinOpenedLinks: string[]
+    // nibfinHeights are the heights the view asked for, in order.
+    nibfinHeights: number[]
   }
 }
 
@@ -29,6 +31,7 @@ async function start() {
   const args = JSON.parse(q.get('args') ?? '{}') as Record<string, unknown>
   const theme = q.get('theme') === 'light' ? 'light' : 'dark'
   window.nibfinOpenedLinks = []
+  window.nibfinHeights = []
 
   const html = await (await fetch('/mcp-app/dashboard.html')).text()
   const frame = document.createElement('iframe')
@@ -53,9 +56,9 @@ async function start() {
   // The view asks for its height (autoResize); the frame follows, so a full
   // page capture shows the whole view.
   bridge.onsizechange = ({ height }) => {
-    // fixed=1 keeps the frame at the window's height, which a modal dialog is
-    // captured in.
-    if (height && q.get('fixed') !== '1') frame.style.height = `${Math.ceil(height)}px`
+    if (!height) return
+    window.nibfinHeights.push(height)
+    frame.style.height = `${Math.ceil(height)}px`
   }
   bridge.oninitialized = async () => {
     bridge.sendToolInput({ arguments: args })

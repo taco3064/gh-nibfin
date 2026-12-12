@@ -1,1 +1,1 @@
-export { OperationDialog } from './operation-dialog'
+export { InlineOperation, OperationDialog } from './operation-dialog'
