@@ -387,15 +387,15 @@ test('home leads with why it does not run away', async ({ page }) => {
   const errors = await open(page, './', 'dark', 1280)
   const content = page.locator('.sl-markdown-content')
   await expect(content.locator('h2').first()).toHaveText('Why it does not run away')
-  await expect(content.locator('article.card')).toHaveCount(5)
+  await expect(content.locator('article.card:has(blockquote)')).toHaveCount(5)
   await expect(content.locator('article.card blockquote')).toHaveCount(5)
   await expect(content.getByRole('link', { name: 'AI Software Factories Were a Mistake: We’re Not There Yet' })).toHaveAttribute('href', article)
   await expect(content.getByRole('link', { name: 'Internet Archive copy' })).toHaveAttribute('href', `https://web.archive.org/web/20261208103633/${article}`)
   for (const repo of nibfinRepos) {
     await expect(content.getByRole('link', { name: repo, exact: true })).toHaveAttribute('href', `https://github.com/taco3064/${repo}/issues`)
   }
-  // Every link into How it works and Run Nibfin reaches a page and, when it has one, an anchor that exists.
-  const anchors = await content.locator('article.card a[href^="how-it-works/"], article.card a[href^="setup/"]').evaluateAll((as) => as.map((a) => a.getAttribute('href')!))
+  // Every internal link in a card reaches a page and, when it has one, an anchor that exists.
+  const anchors = await content.locator('article.card a:not([href^="http"]):not([href^="#"])').evaluateAll((as) => as.map((a) => a.getAttribute('href')!))
   expect(anchors.length).toBeGreaterThan(0)
   for (const href of new Set(anchors)) {
     const [path, id] = href.split('#')
@@ -403,6 +403,15 @@ test('home leads with why it does not run away', async ({ page }) => {
     await expect(page.locator('main h1').first(), href).not.toHaveText('404')
     if (id) await expect(page.locator(`[id="${id}"]`), href).toHaveCount(1)
   }
+  expect(errors).toEqual([])
+})
+
+test('in practice closes with five points and links to its evidence', async ({ page }) => {
+  const errors = await open(page, 'in-practice/', 'dark', 1280)
+  const content = page.locator('.sl-markdown-content')
+  await expect(content.locator('article.card')).toHaveCount(5)
+  await expect(content.getByRole('link', { name: /Measured results/ })).toHaveAttribute('href', /\/measured-results\/$/)
+  await expect(content.getByRole('link', { name: /Live/ })).toHaveAttribute('href', /\/live\/$/)
   expect(errors).toEqual([])
 })
 
