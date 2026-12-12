@@ -5,26 +5,29 @@ description: Install the Nibfin App on an organization once, let each member add
 
 import { Steps } from '@astrojs/starlight/components';
 
-An organization installs the shared Nibfin App once. Each member then adds their own
-station. A **station** is installed on your own computer or on any machine you
-manage, and runs the work.
+import { OrganizationFlow } from '@/app/components/GetStartedFlow'
+
+An organization's admin installs the shared Nibfin App once, then each member adds a station and runs `init`.
+
+<OrganizationFlow />
 
 ## Who can install it
 
-Only an **active admin** of the organization runs
-[`gh nibfin setup --org ORG`](../cli/#setup), with their own gh login. Before it
-changes anything, `setup` reads the gh login's membership of the organization:
+Only an **active admin** of the organization runs [`gh nibfin setup --org ORG`](../cli/#setup), with their own gh login. `setup` never switches the gh account; log in as the admin first.
 
-- A member who is not an admin, an admin whose invitation is still pending, or
-  someone outside the organization is refused with `not_org_admin`.
-- A gh login that cannot read the membership is refused with `scope_missing`.
-  Add the scope and run it again:
+<details>
+<summary>Who is refused</summary>
+
+Before it changes anything, `setup` reads the gh login's membership of the organization:
+
+- A member who is not an admin, an admin whose invitation is still pending, or someone outside the organization is refused with `not_org_admin`.
+- A gh login that cannot read the membership is refused with `scope_missing`. Add the scope and run it again:
 
   ```sh
   gh auth refresh -s read:org
   ```
 
-`setup` never switches the gh account; log in as the admin first.
+</details>
 
 ## Set it up
 
@@ -53,23 +56,8 @@ changes anything, `setup` reads the gh login's membership of the organization:
 
 </Steps>
 
-An Issue runs on the station of its first Assignee. Running `setup --org ORG` again
-only reports.
-
-You can also run `setup` from the [Dashboard](../setup/dashboard/).
+An Issue runs on the station of its first Assignee. Running `setup --org ORG` again only reports. You can also run `setup` from the [Dashboard](../setup/dashboard/).
 
 ## Hosting
 
-An active admin of the organization can let a hosting operator run the
-organization's verification work on the operator's own station. The operator does
-not need to be a member.
-
-- [`gh nibfin station code --org ORG`](../cli/#station-code) creates a one-time
-  registration code for the operator.
-- [`gh nibfin station list --org ORG`](../cli/#station-list) shows every station
-  registered in the installation.
-- [`gh nibfin station revoke <user id>:<name> --org ORG`](../cli/#station-revoke)
-  revokes one.
-
-Before you give out a code, read [Hosting](../setup/teams-and-hosting/#hosting): it describes what the
-operator's station sees and how the operator connects it.
+An active admin can let a hosting operator, who need not be a member, run the organization's verification work on the operator's own station. See [Hosting](../setup/teams-and-hosting/#hosting) for the commands and what the operator's station sees.
