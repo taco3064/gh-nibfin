@@ -16,8 +16,9 @@ import (
 // (Proposal R5.43–R5.50, R5.90).
 //
 // With the gh user's nibfin-host here status reads each installation it serves
-// with that connection's host key; without it, only the user's installations
-// and registrations, with the Nibfin App user token. In both cases each pending
+// with that connection's host key; without it, only the user's installations,
+// registrations and each installation's queue count, with the Nibfin App user
+// token. In both cases each pending
 // Issue's exclusion state is read from GET /exclusion with the Nibfin App user
 // token, the only credential that route accepts (R5.90, R5.104). The Worker is
 // the shared one whose URL is built into gh nibfin; its build commit is
@@ -220,6 +221,9 @@ type nibfinWorker interface {
 	// Installations are the user's, read with the stored App user token;
 	// status asks nobody to authorize.
 	Installations(ctx context.Context) ([]nibfinapp.UserInstallation, error)
+	// UserStatus is GET /status of the installation, read with the stored App
+	// user token; status asks nobody to authorize.
+	UserStatus(ctx context.Context, installation int64) (nibfinapp.WorkerStatus, error)
 	Build(ctx context.Context) (string, error)
 	// Exclusion is the exclusion state of the Issue of repo (OWNER/REPO),
 	// read with the stored App user token.
@@ -245,6 +249,18 @@ func (realWorker) Installations(ctx context.Context) (out []nibfinapp.UserInstal
 	}
 	_, err = appauth.With(ctx, gh, appauth.IO{}, func(token string) (err error) {
 		out, _, err = nibfinapp.Installations(ctx, token)
+		return err
+	})
+	return out, err
+}
+
+func (realWorker) UserStatus(ctx context.Context, installation int64) (out nibfinapp.WorkerStatus, err error) {
+	gh, err := ws.GitHub()
+	if err != nil {
+		return out, err
+	}
+	_, err = appauth.With(ctx, gh, appauth.IO{}, func(token string) (err error) {
+		out, err = nibfinapp.UserStatus(ctx, installation, token)
 		return err
 	})
 	return out, err
@@ -330,12 +346,22 @@ func (rt *routing) readWorkers(ctx context.Context) {
 	}
 	missing := rt.noRecords()
 	for _, in := range installations {
-		wr := WorkerReport{URL: w.URL(), Installation: in.ID, Owner: in.Login, OwnerType: in.Type, QueueError: missing, StatusError: missing}
+		wr := WorkerReport{URL: w.URL(), Installation: in.ID, Owner: in.Login, OwnerType: in.Type, StatusError: missing}
+		// The queue count needs no host key: the user token reads it (R5.90).
+		if st, err := w.UserStatus(ctx, in.ID); err != nil {
+			wr.QueueError = op.AsError(err)
+		} else {
+			wr.Queue = queueOf(st)
+		}
 		wr.Repos = rt.registrations(w, in)
 		rt.report.Workers = append(rt.report.Workers, wr)
 	}
 	if len(rt.report.Workers) == 0 {
-		rt.report.Workers = append(rt.report.Workers, WorkerReport{URL: w.URL(), QueueError: missing, StatusError: missing,
+		queueErr := op.AsError(listErr)
+		if listErr == nil {
+			queueErr = op.AsError(op.Errorf(op.CodeAppNotInstalled, "no installation of yours has a queue to read"))
+		}
+		rt.report.Workers = append(rt.report.Workers, WorkerReport{URL: w.URL(), QueueError: queueErr, StatusError: missing,
 			Repos: []Registration{}, ReposError: op.AsError(listErr)})
 	}
 }
@@ -370,6 +396,17 @@ func (rt *routing) hostWorkers(ctx context.Context, w nibfinWorker, installation
 	}
 }
 
+// queueOf is the queue count and station count of a Worker's answer.
+func queueOf(st nibfinapp.WorkerStatus) *WorkerQueue {
+	q := &WorkerQueue{Queued: st.Queued, Running: st.Running, HostsTotal: len(st.Hosts), Verification: st.Verification, Shared: st.Shared}
+	for _, h := range st.Hosts {
+		if h.Online {
+			q.HostsOnline++
+		}
+	}
+	return q
+}
+
 // readStatus adds what GET /status says with the host key to wr.
 func readStatus(ctx context.Context, w nibfinWorker, wr WorkerReport, key string) WorkerReport {
 	st, err := w.HostStatus(ctx, wr.Installation, key)
@@ -378,14 +415,10 @@ func readStatus(ctx context.Context, w nibfinWorker, wr WorkerReport, key string
 		wr.QueueError, wr.StatusError = e, e
 		return wr
 	}
-	q := &WorkerQueue{Queued: st.Queued, Running: st.Running, HostsTotal: len(st.Hosts), Verification: st.Verification, Shared: st.Shared}
 	for _, h := range st.Hosts {
-		if h.Online {
-			q.HostsOnline++
-		}
 		wr.Hosts = append(wr.Hosts, WorkerHost{Name: h.Name, Login: h.Login, Online: h.Online, Slots: h.Slots, Busy: h.Busy, Verification: h.Verification, Shared: h.Shared})
 	}
-	wr.Queue = q
+	wr.Queue = queueOf(st)
 	for _, r := range st.Records {
 		wr.Records = append(wr.Records, WorkerRecord(r))
 	}

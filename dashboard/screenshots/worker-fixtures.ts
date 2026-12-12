@@ -89,7 +89,9 @@ export const gistSource = (host: 'absent' | 'unknown') => ({
       installation: 1001,
       owner: 'acme',
       ownerType: 'Organization',
-      queueError: { code: host === 'absent' ? 'host_missing' : 'machine_stopped', message: 'the Nibfin job records need this machine’s nibfin-host' },
+      ...(host === 'absent'
+        ? { queue: { queued: 2, running: 1, hostsOnline: 1, hostsTotal: 2 } }
+        : { queueError: { code: 'machine_stopped', message: 'the Nibfin queue could not be read' } }),
       statusError: { code: host === 'absent' ? 'host_missing' : 'machine_stopped', message: 'the Nibfin job records need this machine’s nibfin-host' },
       repos: [{ repo: 'acme/app', by: 'octo-dev', worker: workerURL }],
     },

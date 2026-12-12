@@ -55,6 +55,10 @@ type fakeWorker struct {
 	listErr       error
 	buildErr      error
 	keys          []string
+	// userStatus is the answer to UserStatus; userReads the installations asked.
+	userStatus    nibfinapp.WorkerStatus
+	userStatusErr error
+	userReads     []int64
 	// exclusions are the exclusion states by OWNER/REPO#N; an Issue without
 	// one has no pending label. exclusionReads are those asked for.
 	exclusions     map[string]op.Exclusion
@@ -174,6 +178,9 @@ func TestWorkerPathHostSource(t *testing.T) {
 	useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42}, probe: probe, at: map[string]*fakeWorker{hostWorkerURL: w}})
 
 	res := run(t, "")
+	if len(w.userReads) != 0 {
+		t.Errorf("user token read on the host source: %v", w.userReads)
+	}
 	if len(w.keys) != 1 || w.keys[0] != "hk-secret" {
 		t.Errorf("keys %q", w.keys)
 	}
@@ -269,7 +276,8 @@ func TestWorkerPathGistSource(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			setup(t, workerRoutes())
-			gw := &fakeWorker{url: gistWorkerURL, installations: []nibfinapp.UserInstallation{{ID: 10, Login: "acme", Type: "Organization", Repos: []string{"O/R"}}}}
+			gw := &fakeWorker{url: gistWorkerURL, installations: []nibfinapp.UserInstallation{{ID: 10, Login: "acme", Type: "Organization", Repos: []string{"O/R"}}},
+				userStatus: nibfinapp.WorkerStatus{Queued: 2, Running: 1, Hosts: []nibfinapp.WorkerHost{{Name: "box", Online: true}, {Name: "old"}}}}
 			tc.probe.report = op.HostReport{NibfinHost: &op.NibfinHostReport{Slots: []op.HostSlot{}, Jobs: []op.HostJobReport{}, Error: tc.probe.err}}
 			useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42}, probe: tc.probe, gist: []nibfinWorker{gw}})
 
@@ -284,7 +292,8 @@ func TestWorkerPathGistSource(t *testing.T) {
 					t.Errorf("unknown host = %v", n)
 				}
 				wr := n["workers"].([]any)[0].(map[string]any)
-				if wr["queue"] != nil || wr["queueError"].(map[string]any)["code"] != tc.code || len(wr["repos"].([]any)) != 1 || wr["statusError"].(map[string]any)["code"] != tc.code {
+				q, _ := wr["queue"].(map[string]any)
+				if q == nil || q["queued"] != float64(2) || q["hostsOnline"] != float64(1) || wr["queueError"] != nil || wr["hosts"] != nil || wr["records"] != nil || len(wr["repos"].([]any)) != 1 || wr["statusError"].(map[string]any)["code"] != tc.code {
 					t.Errorf("worker = %v", wr)
 				}
 				if tc.probe.keyReads != 0 || len(gw.keys) != 0 {
@@ -378,7 +387,7 @@ func TestRouteWithoutHost(t *testing.T) {
 	if n.Path != PathWorker || n.Source != SourceGist || n.Error != nil || n.Note == "" || ecode(n.BuildError) != op.CodeWorkerError {
 		t.Fatalf("report = %+v %v", n, n.Error)
 	}
-	if w := n.Workers[0]; ecode(w.QueueError) != op.CodeHostMissing || ecode(w.ReposError) != op.CodeWorkerError || w.Queue != nil || len(w.Repos) != 0 {
+	if w := n.Workers[0]; ecode(w.QueueError) != op.CodeWorkerError || ecode(w.ReposError) != op.CodeWorkerError || w.Queue != nil || len(w.Repos) != 0 {
 		t.Errorf("worker = %+v", w)
 	}
 	if reg, ok, err := registration(&n, "o/r"); reg != nil || ok || ecode(err) != op.CodeWorkerError {
@@ -606,5 +615,34 @@ func TestWorkerPathPartial(t *testing.T) {
 		if seen["runs"] || seen["image"] {
 			t.Errorf("%q: keys status does not read are loading: %v", view, loads)
 		}
+	}
+}
+
+func (w *fakeWorker) UserStatus(_ context.Context, installation int64) (nibfinapp.WorkerStatus, error) {
+	w.userReads = append(w.userReads, installation)
+	return w.userStatus, w.userStatusErr
+}
+
+// Without nibfin-host a failed queue read is the queue's own error and the
+// rest of the report stays; an empty list of installations has no queue to
+// read; neither path sends a host key.
+func TestGistQueueRead(t *testing.T) {
+	in := []nibfinapp.UserInstallation{{ID: 10, Login: "acme", Type: "Organization", Repos: []string{"O/R"}}}
+	refused := op.Errorf(op.CodeWorkerError, "Worker refused the user token")
+	gw := &fakeWorker{url: gistWorkerURL, installations: in, userStatusErr: refused}
+	useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42}, probe: &fakeProbe{state: op.HostAbsent}, gist: []nibfinWorker{gw}})
+	w := ReadNibfin(context.Background()).Workers[0]
+	if w.Queue != nil || ecode(w.QueueError) != op.CodeWorkerError || ecode(w.StatusError) != op.CodeHostMissing || len(w.Repos) != 1 || w.ReposError != nil {
+		t.Errorf("failed read = %+v", w)
+	}
+	if len(gw.userReads) != 1 || gw.userReads[0] != 10 || len(gw.keys) != 0 {
+		t.Errorf("reads %v keys %q", gw.userReads, gw.keys)
+	}
+
+	gw = &fakeWorker{url: gistWorkerURL, installations: []nibfinapp.UserInstallation{}}
+	useRoute(t, &routeFixture{caller: op.Caller{Login: "me", ID: 42}, probe: &fakeProbe{state: op.HostAbsent}, gist: []nibfinWorker{gw}})
+	w = ReadNibfin(context.Background()).Workers[0]
+	if w.Queue != nil || ecode(w.QueueError) != op.CodeAppNotInstalled || ecode(w.StatusError) != op.CodeHostMissing || len(gw.userReads) != 0 {
+		t.Errorf("empty list = %+v", w)
 	}
 }
