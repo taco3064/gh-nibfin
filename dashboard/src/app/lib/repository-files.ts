@@ -5,7 +5,7 @@ import type { DiagramSpec } from '@/app/components/diagram'
 // What Nibfin reads from a repository and the default branch's rules on GitHub.
 // Every node restates a fact the Repository settings page gives in full.
 const kinds: NonNullable<DiagramSpec['kinds']> = [
-  { id: 'file', title: 'A file you write', description: 'Kept in the repository and read from the default branch.', icon: FileJson, tone: 'info' },
+  { id: 'file', title: 'A file you write', description: 'Kept in the repository and read by Nibfin.', icon: FileJson, tone: 'info' },
   { id: 'rule', title: 'A GitHub rule', description: 'Set on GitHub; gh nibfin init adds the ruleset.', icon: ShieldCheck, tone: 'primary' },
   { id: 'locked', title: 'Agents never change it', description: 'A protected path: change it yourself, outside Nibfin.', icon: Lock, tone: 'warning' },
 ]
