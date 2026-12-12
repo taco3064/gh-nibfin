@@ -36,11 +36,22 @@ export interface RepoData {
 // days is the delivered count of each of the last 7 Asia/Taipei days,
 // oldest first and today last, by the same delivered rule; it is absent
 // until that trend is read and whenever its last read failed.
+// failures, duplicates and stuck follow Proposal R9.73 over the same
+// repositories: failures are the failure requests of the verification line
+// and Plus's failure reports (R13.4) closed as completed, from the start
+// date; duplicates are those closed as not planned, not failures; stuck
+// counts the Issues open now with pending. Requests for a Proposal or spec
+// update (R13.5) and Website errors (R13.6) are in none of them. A field is
+// absent when the data came from a Worker that predates these counts, and
+// null before its first read.
 export interface Summary {
   since: '2026-11-21T00:00:00+08:00'
   created: number | null
   delivered: number | null
   days?: TrendDay[]
+  failures?: number | null
+  duplicates?: number | null
+  stuck?: number | null
   error?: ApiError
 }
 

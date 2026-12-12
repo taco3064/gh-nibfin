@@ -103,6 +103,9 @@ const validateSummary = ajv.compile({
     since: { const: '2026-11-21T00:00:00+08:00' },
     created: { type: ['integer', 'null'], minimum: 0 },
     delivered: { type: ['integer', 'null'], minimum: 0 },
+    failures: { type: ['integer', 'null'], minimum: 0 },
+    duplicates: { type: ['integer', 'null'], minimum: 0 },
+    stuck: { type: ['integer', 'null'], minimum: 0 },
     days: {
       type: 'array',
       minItems: 7,
@@ -143,5 +146,17 @@ describe('Summary against the Summary type of messages.ts', () => {
     expect(s?.days).toBeUndefined()
     expect(s?.error).toBeDefined()
     expect(validateSummary(s)).toBe(true)
+  })
+
+  it('validates the failure, duplicate and stuck counts, and rejects a bad count or key', async () => {
+    const s = await summaryOf(new FakeGitHub())
+    expect(s).toMatchObject({ failures: 0, duplicates: 0, stuck: 0 })
+    expect(validateSummary({ ...s, failures: 62, duplicates: 15, stuck: null })).toBe(true)
+    const { failures: _f, duplicates: _d, stuck: _s, ...old } = s ?? {}
+    expect(validateSummary(old)).toBe(true)
+    expect(validateSummary({ ...s, failures: -1 })).toBe(false)
+    expect(validateSummary({ ...s, duplicates: 1.5 })).toBe(false)
+    expect(validateSummary({ ...s, stuck: '2' })).toBe(false)
+    expect(validateSummary({ ...s, breakRate: 0.1 })).toBe(false)
   })
 })

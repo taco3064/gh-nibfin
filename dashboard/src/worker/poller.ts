@@ -12,7 +12,14 @@ import {
   currentErrors,
   deliveredQuery,
   addDays,
+  failureTotalQuery,
+  plusApp,
   repos,
+  specCandidatesQuery,
+  specTitles,
+  stuckQuery,
+  websiteCandidatesQuery,
+  websiteErrorPrefix,
   trendDayQuery,
   trendDays,
   trendStart,
@@ -22,6 +29,8 @@ import {
   type IssuesResult,
   type Probe,
   type RunsResult,
+  type SelfFoundPart,
+  type SelfFoundResult,
   type Source,
   type State,
   type TrendResult,
@@ -55,8 +64,8 @@ function failProbe(p: Probe<unknown>, e: GitHubError, now: number): void {
   p.due = e.retryAfter !== null ? now + e.retryAfter * 1000 : 0
 }
 
-function nextDue(now: number, pollInterval: number | null): number {
-  return now + Math.max(minInterval, (pollInterval ?? 0) * 1000)
+function nextDue(now: number, pollInterval: number | null, interval: number): number {
+  return now + Math.max(interval, (pollInterval ?? 0) * 1000)
 }
 
 function pass(s: Source): void {
@@ -67,19 +76,19 @@ function pass(s: Source): void {
 // Outcome is one probe's read: unchanged, new (to commit) or failed.
 type Outcome<T> = { kind: 'skip' } | { kind: 'same'; poll: number | null } | { kind: 'new'; result: T; etags: (string | null)[]; poll: number | null } | { kind: 'failed'; error: GitHubError }
 
-function commit<T>(p: Probe<T>, o: Outcome<T>, now: number): void {
+function commit<T>(p: Probe<T>, o: Outcome<T>, now: number, interval = minInterval): void {
   switch (o.kind) {
     case 'skip':
       return
     case 'same':
       pass(p)
-      p.due = nextDue(now, o.poll)
+      p.due = nextDue(now, o.poll, interval)
       return
     case 'new':
       pass(p)
       p.result = o.result
       p.etags = o.etags
-      p.due = nextDue(now, o.poll)
+      p.due = nextDue(now, o.poll, interval)
       return
     case 'failed':
       failProbe(p, o.error, now)
@@ -210,6 +219,87 @@ async function readTrend(gh: GitHub, p: Probe<TrendResult>, now: number): Promis
     return { kind: 'failed', error: asError(e) }
   }
   return changed ? { kind: 'new', result: { start, days }, etags, poll } : { kind: 'same', poll }
+}
+
+// slowInterval is the least time between reads of the self-found and stuck
+// searches (Proposal R9.44 allows 30 to 60 s): with the trend they keep the
+// search requests under GitHub's 30 a minute.
+export const slowInterval = 60_000
+// searchPages is how many pages of 100 a search can return; GitHub answers
+// no more than the first 1000 results.
+const searchPages = 10
+
+function selfFoundFail(what: string): GitHubError {
+  return new GitHubError(200, null, { code: 'github_api_failed', message: `read the self-found failures: ${what}` })
+}
+
+// readSelfFound reads the failure and duplicate counts: the closed requests
+// of the two Apps by close reason, less Plus's spec-update and Website error
+// requests, which are found by their exact titles among the candidates the
+// two title searches list. Every page of each list is read up to the first
+// short page. Each answer is asked for with its ETag and keeps its stored
+// part on 304. It fails as a whole, keeping the stored result, when a
+// request fails or a search has no total_count or reports incomplete
+// results, so a count never mixes parts of different reads.
+async function readSelfFound(gh: GitHub, p: Probe<SelfFoundResult>, now: number): Promise<Outcome<SelfFoundResult>> {
+  if (now < p.due) return { kind: 'skip' }
+  const old = p.result?.parts ?? {}
+  const parts: Record<string, SelfFoundPart> = {}
+  let poll: number | null = null
+  let changed = p.result === null
+  const part = async (path: string, parse: (items: Record<string, unknown>[]) => Omit<SelfFoundPart, 'etag' | 'total'>): Promise<SelfFoundPart> => {
+    const prev = old[path]
+    const res = await gh.get(path, prev?.etag ?? null)
+    poll = Math.max(poll ?? 0, res.pollInterval ?? 0) || null
+    if (res.status === 304) {
+      if (!prev || prev.etag === null) throw new GitHubError(304, null, { code: 'github_api_failed', message: `GET ${path}: HTTP 304 without a stored answer` })
+      return (parts[path] = prev)
+    }
+    const body = obj(res.body)
+    if (typeof body.total_count !== 'number') throw selfFoundFail('a search has no total_count')
+    if (body.incomplete_results === true) throw selfFoundFail('GitHub reported incomplete results')
+    changed = true
+    return (parts[path] = { etag: res.etag, total: body.total_count, ...parse(list(body.items).map(obj)) })
+  }
+  try {
+    const total = (reason: 'completed' | 'not-planned') => part(searchPath(failureTotalQuery(reason)), () => ({ completed: 0, notPlanned: 0, full: false }))
+    const completed = await total('completed')
+    const notPlanned = await total('not-planned')
+    let excludedCompleted = 0
+    let excludedNotPlanned = 0
+    for (const q of [specCandidatesQuery, websiteCandidatesQuery]) {
+      for (let page = 1; ; page++) {
+        const path = searchPath(q, { perPage, page })
+        const pg = await part(path, (items) => {
+          const out = { completed: 0, notPlanned: 0, full: items.length >= perPage }
+          for (const it of items) {
+            const title = str(it.title)
+            if (str(obj(it.user).login) !== `${plusApp}[bot]` || !(specTitles.includes(title) || title.startsWith(websiteErrorPrefix))) continue
+            if (it.state_reason === 'completed') out.completed++
+            else if (it.state_reason === 'not_planned') out.notPlanned++
+          }
+          return out
+        })
+        excludedCompleted += pg.completed
+        excludedNotPlanned += pg.notPlanned
+        if (!pg.full) break
+        if (page >= searchPages) throw selfFoundFail('a title search has more results than GitHub returns')
+      }
+    }
+    const result = { failures: Math.max(0, completed.total - excludedCompleted), duplicates: Math.max(0, notPlanned.total - excludedNotPlanned), parts }
+    return changed ? { kind: 'new', result, etags: [], poll } : { kind: 'same', poll }
+  } catch (e) {
+    return { kind: 'failed', error: asError(e) }
+  }
+}
+
+// totalOf parses a count-only search answer of the query q.
+function totalOf(q: string) {
+  return (body: unknown): { total: number } => {
+    const total = obj(body).total_count
+    if (typeof total !== 'number') throw new GitHubError(200, null, { code: 'github_api_failed', message: `search ${q}: no total_count` })
+    return { total }
+  }
 }
 
 function parseRuns(repo: string) {
@@ -410,12 +500,7 @@ export async function check(input: State, gh: GitHub, now: number, owner: OwnerR
     [state.search.created, createdQuery],
     [state.search.delivered, deliveredQuery],
   ] as const) {
-    const o = await single(gh, p, searchPath(q), now, (body) => {
-      const total = obj(body).total_count
-      if (typeof total !== 'number') throw new GitHubError(200, null, { code: 'github_api_failed', message: `search ${q}: no total_count` })
-      return { total }
-    })
-    commit(p, o, now)
+    commit(p, await single(gh, p, searchPath(q), now, totalOf(q)), now)
   }
 
   // Blockers in another repository close there without changing this
@@ -446,9 +531,11 @@ export async function check(input: State, gh: GitHub, now: number, owner: OwnerR
     else commit(state.repos[repo].issues, o, now)
   }
 
-  // The trend runs last: a spent request budget then holds back only the
-  // trend, read again on the next check.
+  // The trend and the self-found and stuck counts run last: a spent request
+  // budget then holds back only them, read again on the next check.
   commit(state.search.trend, await readTrend(gh, state.search.trend, now), now)
+  commit(state.search.selfFound, await readSelfFound(gh, state.search.selfFound, now), now, slowInterval)
+  commit(state.search.stuck, await single(gh, state.search.stuck, searchPath(stuckQuery), now, totalOf(stuckQuery)), now, slowInterval)
 
   const errors = currentErrors(state)
   if (errors.length === 0) state.okAt = now

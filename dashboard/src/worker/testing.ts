@@ -2,7 +2,7 @@
 // import this module.
 
 import type { Blocker } from './messages'
-import { createdQuery, deliveredQuery, repos, workflows } from './state'
+import { createdQuery, deliveredQuery, failureTotalQuery, repos, specCandidatesQuery, stuckQuery, websiteCandidatesQuery, workflows } from './state'
 
 export const token = 'github_pat_TEST_SECRET_0123456789'
 
@@ -46,7 +46,17 @@ export function runJSON(title: string, createdAt: string, extra: Record<string, 
 
 export const issuesPath = (repo: string, page = 1) => `repos/${repo}/issues?state=open&per_page=100&page=${page}`
 export const runsPath = (repo: string, wf: string) => `repos/${repo}/actions/workflows/${wf}/runs?per_page=100`
-export const searchPathOf = (q: string) => `search/issues?${new URLSearchParams({ per_page: '1', q }).toString()}`
+export const searchPathOf = (q: string, perPage = 1, page?: number) => `search/issues?${new URLSearchParams({ per_page: String(perPage), ...(page ? { page: String(page) } : {}), q }).toString()}`
+export const failuresPath = (reason: 'completed' | 'not-planned') => searchPathOf(failureTotalQuery(reason))
+export const specPath = (page = 1) => searchPathOf(specCandidatesQuery, 100, page)
+export const websitePath = (page = 1) => searchPathOf(websiteCandidatesQuery, 100, page)
+export const stuckPath = searchPathOf(stuckQuery)
+
+// requestJSON is a search item of a closed request: its author's login, its
+// title and its close reason.
+export function requestJSON(login: string, title: string, reason: 'completed' | 'not_planned') {
+  return { title, user: { login }, state_reason: reason, number: 1 }
+}
 
 export class FakeGitHub {
   routes = new Map<string, Answer>()
@@ -68,6 +78,7 @@ export class FakeGitHub {
     }
     this.set(searchPathOf(createdQuery), { total_count: 50, items: [] }, null)
     this.set(searchPathOf(deliveredQuery), { total_count: 42, items: [] }, null)
+    for (const path of [failuresPath('completed'), failuresPath('not-planned'), specPath(), websitePath(), stuckPath]) this.set(path, { total_count: 0, items: [] }, null)
   }
 
   // set answers path with 200 and body, under a new ETag (or none).
