@@ -46,7 +46,7 @@ type WorkerStatus struct {
 // WorkerJob is one queued or running job (R5.43).
 type WorkerJob struct {
 	// Repo is OWNER/REPO; the job is about Issue or, when Issue is 0, the
-	// commit SHA.
+	// commit SHA. A verify job has neither: it is about its repository only.
 	Repo  string
 	Issue int
 	SHA   string
@@ -88,7 +88,7 @@ type WorkerHost struct {
 // JobRecord is one finished job of the last 24 hours (R4.58).
 type JobRecord struct {
 	// Repo is OWNER/REPO; the job is about Issue or, when Issue is 0, the
-	// commit SHA.
+	// commit SHA. A verify job has neither: it is about its repository only.
 	Repo  string
 	Issue int
 	SHA   string
@@ -249,8 +249,10 @@ func readList[T any](raw json.RawMessage, read func(json.RawMessage) (T, bool)) 
 	return out, invalid
 }
 
-// readJob checks one job: a queued one waits and names no host; a running
-// one names its host and whether it is online, and waits when it is not.
+// readJob checks one job: it is about an Issue or a commit, never both, and
+// only a verify job may be about neither. A queued one waits and names no
+// host; a running one names its host and whether it is online, and waits when
+// it is not.
 // Any well-formed waiting code is accepted, as a later Worker may add codes.
 func readJob(raw json.RawMessage) (WorkerJob, bool) {
 	var j struct {
@@ -264,7 +266,7 @@ func readJob(raw json.RawMessage) (WorkerJob, bool) {
 		Waiting *string `json:"waiting"`
 	}
 	if json.Unmarshal(raw, &j) != nil || !op.ValidRepo(j.Repo) || !op.JobStages[j.Stage] ||
-		(j.Issue == nil) == (j.SHA == nil) || j.Issue != nil && *j.Issue < 1 || j.SHA != nil && !readSHAPattern.MatchString(*j.SHA) ||
+		j.Issue != nil && j.SHA != nil || j.Issue == nil && j.SHA == nil && j.Stage != "verify" || j.Issue != nil && *j.Issue < 1 || j.SHA != nil && !readSHAPattern.MatchString(*j.SHA) ||
 		j.Waiting != nil && !readResultPattern.MatchString(*j.Waiting) {
 		return WorkerJob{}, false
 	}

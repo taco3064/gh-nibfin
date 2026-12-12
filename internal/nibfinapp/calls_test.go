@@ -207,6 +207,29 @@ func TestHostStatus(t *testing.T) {
 	}
 }
 
+// A verify job and its record are about a repository only, with no Issue or
+// commit; no other stage may be, and no job may name both.
+func TestHostStatusVerify(t *testing.T) {
+	a := &answer{status: 200, body: `{"records":[{"repo":"o/r","stage":"verify","host":"box","startedAt":1765000000000,"endedAt":1765000060000,"result":"success"}],
+		"jobs":[{"repo":"o/r","stage":"verify","state":"queued","waiting":"EARLIER_JOB"},
+			{"repo":"o/r","stage":"verify","state":"running","host":"box","online":true},
+			{"repo":"o/r","stage":"shape","state":"queued","waiting":"NO_HOST"},
+			{"repo":"o/r","issue":1,"sha":"0123456789abcdef0123456789abcdef01234567","stage":"verify","state":"queued","waiting":"NO_HOST"}]}`}
+	serveAll(t, a)
+	st, err := HostStatus(context.Background(), 5, "hk_a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Invalid != 0 || len(st.Records) != 1 || st.Records[0].Stage != "verify" || st.InvalidItems != 2 || len(st.Jobs) != 2 {
+		t.Fatalf("status %+v", st)
+	}
+	for _, j := range st.Jobs {
+		if j.Stage != "verify" || j.Repo != "o/r" || j.Issue != 0 || j.SHA != "" {
+			t.Errorf("job %+v", j)
+		}
+	}
+}
+
 func TestUserStatus(t *testing.T) {
 	ctx := context.Background()
 	a := &answer{status: 200, body: `{"queued":2,"running":1,"hosts":[{"name":"box","online":true,"slots":{"claude":1},"busy":0}]}`}

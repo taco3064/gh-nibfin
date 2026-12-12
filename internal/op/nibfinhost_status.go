@@ -117,9 +117,11 @@ type HostJobReport struct {
 var (
 	jobSHAPattern  = regexp.MustCompile(`^[0-9a-f]{40}$`)
 	jobCodePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$`)
-	// JobStages are the stages a Nibfin job runs (nibfin-core
-	// src/worker/queue.ts); route and finish run no agent.
-	JobStages = map[string]bool{"route": true, "scope": true, "shape": true, "deliver": true, "review": true, "finish": true, "repair": true}
+	// JobStages are the stages a Nibfin job runs, as the Worker and
+	// nibfin-host send them; route, finish and verify run no agent. The list's
+	// source is nibfin-core's src/worker/queue.ts (stages): add a new stage in
+	// both places.
+	JobStages = map[string]bool{"route": true, "scope": true, "shape": true, "deliver": true, "review": true, "finish": true, "repair": true, "verify": true}
 )
 
 // repoPattern is OWNER/REPO as GitHub allows the names; ValidRepo also

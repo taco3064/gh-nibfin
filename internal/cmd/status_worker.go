@@ -77,11 +77,14 @@ func heldCode(code string) string {
 	return " (" + clean(code) + ")"
 }
 
-// jobSubject is OWNER/REPO#N, or OWNER/REPO@<commit> for a job about a
-// commit.
+// jobSubject is OWNER/REPO#N, OWNER/REPO@<commit> for a job about a commit,
+// or OWNER/REPO alone for a job with neither, as a verify job is.
 func jobSubject(repo string, issue int, sha string) string {
 	if issue > 0 {
 		return fmt.Sprintf("%s#%d", clean(repo), issue)
+	}
+	if sha == "" {
+		return clean(repo)
 	}
 	if len(sha) > 12 {
 		sha = sha[:12]
@@ -138,7 +141,7 @@ func writeWorkers(w io.Writer, n status.NibfinReport) {
 // waitingText is a Worker's waiting codes in words; the Dashboard uses the
 // same ones (dashboard/src/lib/nibfin.ts).
 var waitingText = map[string]string{
-	"EARLIER_JOB":  "waits for an earlier job of the same Issue or commit",
+	"EARLIER_JOB":  "waits for an earlier job of the same Issue, commit or verification line",
 	"NO_HOST":      "waits for a station that may run it to connect",
 	"NO_FREE_SLOT": "waits for a free job on a connected station",
 	"HOST_OFFLINE": "waits for this station to come back, or to be taken back after the offline limit",

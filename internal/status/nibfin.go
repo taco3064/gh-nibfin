@@ -125,7 +125,8 @@ type WorkerHost struct {
 }
 
 // WorkerRecord is one job the Worker finished in the last 24 hours
-// (Proposal R4.58). A job is about Issue or, when Issue is 0, a commit.
+// (Proposal R4.58). A job is about Issue or, when Issue is 0, a commit; a
+// verify job has neither and is about its repository only.
 type WorkerRecord struct {
 	Repo  string `json:"repo"`
 	Issue int    `json:"issue,omitempty"`
@@ -140,7 +141,8 @@ type WorkerRecord struct {
 }
 
 // WorkerJob is one job in a Worker's queue (Proposal R5.43). A job is about
-// Issue or, when Issue is 0, a commit.
+// Issue or, when Issue is 0, a commit; a verify job has neither and is about
+// its repository only.
 type WorkerJob struct {
 	Repo  string `json:"repo"`
 	Issue int    `json:"issue,omitempty"`

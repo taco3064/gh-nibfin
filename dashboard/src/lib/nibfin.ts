@@ -27,7 +27,7 @@ export function withNibfinHost<T extends { host: HostReport }>(view: T, nibfinHo
 // waitingTexts is a Worker's waiting codes in words; the CLI uses the same
 // ones (internal/cmd/status_worker.go).
 const waitingTexts: Record<string, string> = {
-  EARLIER_JOB: 'waits for an earlier job of the same Issue or commit',
+  EARLIER_JOB: 'waits for an earlier job of the same Issue, commit or verification line',
   NO_HOST: 'waits for a station that may run it to connect',
   NO_FREE_SLOT: 'waits for a free job on a connected station',
   HOST_OFFLINE: 'waits for this station to come back, or to be taken back after the offline limit',
@@ -219,7 +219,8 @@ export interface Light {
 export function runsLight(view: Pick<RepoView, 'lastJob' | 'lastJobError'>): Light {
   const j = view.lastJob
   if (j) {
-    const subject = j.issue ? `#${j.issue}` : 'a commit'
+    // A verify job has neither an Issue nor a commit, so the repository names it.
+    const subject = j.issue ? `#${j.issue}` : j.sha ? 'a commit' : j.repo
     return j.result === 'success'
       ? { tone: 'success', label: 'The latest job succeeded', detail: `${j.stage} of ${subject}` }
       : { tone: 'danger', label: 'The latest job failed', detail: `${j.stage} of ${subject}: ${j.result}` }

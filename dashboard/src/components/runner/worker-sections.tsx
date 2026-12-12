@@ -482,7 +482,7 @@ function QueueJob({ job: j }: { job: WorkerJob }) {
     <li data-queue-job data-state={j.state} className="flex min-w-0 flex-col gap-1.5 p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
         <p className="min-w-0 break-words">
-          {j.issue ? <IssueLink repo={j.repo} issue={j.issue} /> : <span className="font-medium">{`${j.repo}@${(j.sha ?? '').slice(0, 12)}`}</span>}
+          {j.issue ? <IssueLink repo={j.repo} issue={j.issue} /> : <span className="font-medium">{j.sha ? `${j.repo}@${j.sha.slice(0, 12)}` : j.repo}</span>}
           <span className="text-muted-foreground"> · {j.stage}</span>
         </p>
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">

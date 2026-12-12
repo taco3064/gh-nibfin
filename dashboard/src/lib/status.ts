@@ -333,7 +333,8 @@ export interface WorkerHost {
 }
 
 // WorkerRecord is one job a Worker finished in the last 24 hours
-// (status.WorkerRecord). result is success or the failure's code.
+// (status.WorkerRecord). result is success or the failure's code. A verify
+// job has neither issue nor sha.
 export interface WorkerRecord {
   repo: string
   issue?: number
@@ -346,7 +347,7 @@ export interface WorkerRecord {
 }
 
 // WorkerJob is one job in a Worker's queue (status.WorkerJob), about an Issue
-// or a commit. host and online come with a running job; waiting is the code
+// or a commit; a verify job has neither and is about its repository only. host and online come with a running job; waiting is the code
 // of why a job waits, which a later Worker may add to.
 export interface WorkerJob {
   repo: string
