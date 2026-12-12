@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest'
 import { createGitHub } from './github'
 import type { RepoData } from './messages'
 import { check } from './poller'
-import { initialState } from './state'
+import { formerAppTotals, initialState } from './state'
 import { FakeGitHub, issueJSON, issuesPath, runJSON, runsPath, token, quick } from './testing'
 
 type Schema = { $defs: Record<string, { properties: Record<string, unknown> }> }
@@ -150,7 +150,7 @@ describe('Summary against the Summary type of messages.ts', () => {
 
   it('validates the failure, duplicate and stuck counts, and rejects a bad count or key', async () => {
     const s = await summaryOf(new FakeGitHub())
-    expect(s).toMatchObject({ failures: 0, duplicates: 0, stuck: 0 })
+    expect(s).toMatchObject({ failures: formerAppTotals.completed, duplicates: formerAppTotals.notPlanned, stuck: 0 })
     expect(validateSummary({ ...s, failures: 62, duplicates: 15, stuck: null })).toBe(true)
     const { failures: _f, duplicates: _d, stuck: _s, ...old } = s ?? {}
     expect(validateSummary(old)).toBe(true)

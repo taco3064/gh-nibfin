@@ -18,11 +18,17 @@ const repoQualifiers = repos.map((r) => `repo:${r}`).join(' ')
 export const createdQuery = `${repoQualifiers} is:issue created:>=${since}`
 export const deliveredQuery = `${repoQualifiers} is:issue is:closed label:delivered closed:>=${since}`
 
-// The Nibfin App and the Nibfin Plus App, whose failure requests the
+// The shared Nibfin App and the Nibfin Plus App, whose failure requests the
 // self-found failure count reads (Proposal R9.73). They are the GitHub App
 // slugs of the verification line (nibfin-core) and of Plus (nibfin-plugin).
-export const nibfinApp = 'nibfin-taco3064'
+export const nibfinApp = 'nibfin'
 export const plusApp = 'nibfin-plus'
+
+// The totals of the closed failure requests of the per-user App the
+// verification line used before the shared one, with the same qualifiers and
+// exclusions as the live counts (none of them matched an exclusion), read on
+// 2026-12-12. They are fixed history, added to the live counts.
+export const formerAppTotals = { completed: 8, notPlanned: 5 } as const
 
 // Titles of the requests Plus opens that are not failure reports, so they
 // are taken off the failure and duplicate counts. They are written by
@@ -34,7 +40,7 @@ export const plusApp = 'nibfin-plus'
 export const specTitles = ['Spec updated', 'Proposal updated']
 export const websiteErrorPrefix = 'Website error: '
 
-// failureTotalQuery counts every closed request of the two Apps with one
+// failureTotalQuery counts every closed request of those two Apps with one
 // close reason: completed for a failure, not-planned for a duplicate report.
 export function failureTotalQuery(reason: 'completed' | 'not-planned'): string {
   return `${repoQualifiers} is:issue author:app/${nibfinApp} author:app/${plusApp} label:request is:closed reason:${reason} closed:>=${since}`
