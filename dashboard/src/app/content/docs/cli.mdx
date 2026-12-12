@@ -7,7 +7,7 @@ import { Card, Steps } from '@astrojs/starlight/components'
 import commands from '@/app/data/commands.json'
 import { CommandIndex, CommandReference } from '@/app/components/CommandReference'
 
-`gh nibfin` is a [GitHub CLI](https://cli.github.com/) extension that runs with the account `gh` is logged in with and manages your [stations](../setup/stations/). A command that changes something shows its plan (`[no change]` for what is already in place), asks you to confirm, then reads every change back. `--yes` skips the question, `pause` and `resume` ask nothing, and `status` only reads. The [Dashboard](../setup/dashboard/) runs the same commands. An error prints `<code>: <message>`; see [Common failure codes](#common-failure-codes).
+`gh nibfin` is a [GitHub CLI](https://cli.github.com/) extension that runs with the account `gh` is logged in with and never switches it, and manages your [stations](../setup/stations/). A command that changes something shows its plan (`[no change]` for what is already in place), asks you to confirm, then reads every change back. `--yes` skips the question, `pause` and `resume` ask nothing, and `status` only reads. The [Dashboard](../setup/dashboard/) runs the same commands. An error prints `<code>: <message>` and exits with status 1: the code names the original cause and the message says what to do next (see [Common failure codes](#common-failure-codes)).
 
 <CommandIndex commands={commands} />
 
