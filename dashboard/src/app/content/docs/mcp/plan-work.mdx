@@ -1,6 +1,6 @@
 ---
 title: Plan work in a chat
-description: "Start work from a request or a chat plan, plan and publish work in a chat, the tools Claude can call and the notifications to your repositories."
+description: "Start work from a request or a chat plan, plan and publish work in a chat, what to say to Claude, the tools it calls and the notifications to your repositories."
 ---
 
 import { Steps } from '@astrojs/starlight/components'
@@ -58,18 +58,52 @@ Code read during planning goes only to your chat.
 - Code and Issues read through the planning tools pass through Nibfin MCP to the chat and are neither stored nor logged: see [Privacy](../../privacy/).
 - Only the Issue text you confirm is sent, to be published on GitHub.
 
+## What to say
+
+Type a sentence like these to Claude, in any language; Claude picks the tools.
+
+| Group | Say | Tools | Preview first |
+| --- | --- | --- | --- |
+| <span id="say-views">Views</span> | "Show my Nibfin status" (opens the in-chat view on Claude web and desktop; text elsewhere) | `view_person` | no |
+| Views | "Anything waiting for me?" | `view_person` | no |
+| Views | "What is Nibfin doing in OWNER/REPO?" / "Where is #123 stuck?" | `view_repo` | no |
+| Views | "How busy are my stations? What ran in the last day?" | `view_hosts` | no |
+| <span id="say-issues">Issues</span> | "Pause #123" / "Resume #123" | `pause`, `resume` | no (acts at once) |
+| Issues | "Answer the pending on #123: rebase and continue" (your own words are posted as the answer) | `answer` | yes |
+| Issues | "Why did #123 stop?" / "Answer it with option 2" (an Issue with an exclusion record) | `exclusion` | reading: no; answering: yes |
+| Issues | "File a request: …" | `request` | yes |
+| <span id="say-planning">Planning</span> | "Plan adding X to OWNER/REPO" (you discuss and decide, then confirm before anything is written: see [how planning runs](#plan-and-publish-work-in-a-chat)) | `scope_guide`, `repo_tree`, `repo_read`, `code_search`, `issue_search`, `publish_plan`, `publish_apply` | yes, before anything is written |
+| <span id="say-proposals">Proposals</span> | "Which projects do I have?" | `projects` | no |
+| Proposals | "Create a project for OWNER/REPO" / "Add OWNER/OTHER to the project" / "Rename the project" / "Remove OWNER/OTHER from the project" | `project_create`, `project_attach`, `project_rename`, `project_detach` | yes |
+| Proposals | "What does R5.21 say?" / "Find the rules about sign-in" | `proposal_read`, `proposal_search` | no |
+| Proposals | "What changed in the Proposal this week?" / "Compare version 3 and 5" | `proposal_versions`, `proposal_diff` | no |
+| Proposals | "Change R14.6 to …" / "Add a rule to section 9: …" | `proposal_edit` | yes |
+| Proposals | "Export the whole Proposal" | `proposal_export` | no |
+| Proposals | "Import my Proposal" (into an empty project) | `import_proposal` | yes |
+| <span id="say-account">Account</span> | "Who am I signed in as?" / "Is the Nibfin App installed on ORG, and what is left to accept?" | `whoami`, `setup` | no |
+| Account | "Which stations do I have?" | `stations` | no |
+| Account | "Set up Nibfin in OWNER/REPO" (needs the [App permissions for init](../connect/#permissions-for-init); your first station is added [only on your own machine](../connect/#only-on-your-own-machine)) | `init` | yes |
+| Account | "Give me a station code" (installation admins) / "Revoke the station NAME" (your own; admins, any) | `station_code`, `station_revoke` | yes |
+| <span id="say-stations">Stations</span> | "Upgrade my station" / "Set my station to 4 jobs" / "Remove codex from my station" / "Make my station serve ORG" (see [which stations take a command](../connect/#station-commands-from-mcp)) | `host_upgrade`, `host_jobs`, `host_remove_provider`, `host_serve_installation` | yes |
+| Stations | "What did that station command return?" | `host_command` | no |
+| <span id="say-plugin">Claude Code plugin only</span> | "Draft a Proposal from this code" / "Draft a Proposal for a new project" / "Import my Notion Proposal" (needs the [plugin](../connect/#install-the-claude-code-plugin)) | `/nibfin:draft-from-code`, `/nibfin:draft-new-project`, `/nibfin:import-proposal` | yes |
+| Claude Code plugin only | "Add a station on this machine" (the first one is added [in your own terminal](../connect/#only-on-your-own-machine)) | `/nibfin:station` | yes |
+
+- Put your own names in place of OWNER/REPO, OWNER/OTHER, ORG, NAME and #123. Name the repository when the chat has not yet.
+- Anything that changes something shows a preview first. `pause` and `resume` act at once.
+
 ## Tools
 
-A tool that changes something shows a preview first and acts only after you confirm. `pause` and `resume` act at once.
+Each group name leads to the sentences for it in [What to say](#what-to-say).
 
 | Group | Tools |
 | --- | --- |
-| Account | `whoami`, `setup`, `stations`, `station_code`, `station_revoke`, `init`: see [Only on your own machine](../connect/#only-on-your-own-machine) |
-| Issues | `request`, `answer`, `exclusion`, `pause`, `resume` |
-| Views | `view_person`, `view_repo`, `view_hosts`: the Dashboard's three views |
-| Proposals | `projects`, `project_create`, `project_rename`, `project_attach`, `project_detach`, `proposal_read`, `proposal_search`, `proposal_edit`, `proposal_versions`, `proposal_diff`, `proposal_export`, `import_proposal` |
-| [Planning](#plan-and-publish-work-in-a-chat) | `scope_guide`, `repo_tree`, `repo_read`, `code_search`, `issue_search`, `publish_plan`, `publish_apply`: see [Code stays in the chat](#code-stays-in-the-chat) |
-| [Stations](../connect/#station-commands-from-mcp) | `host_upgrade`, `host_jobs`, `host_remove_provider`, `host_serve_installation`, `host_command` |
+| [Account](#say-account) | `whoami`, `setup`, `stations`, `station_code`, `station_revoke`, `init`: see [Only on your own machine](../connect/#only-on-your-own-machine) |
+| [Issues](#say-issues) | `request`, `answer`, `exclusion`, `pause`, `resume` |
+| [Views](#say-views) | `view_person`, `view_repo`, `view_hosts`: the Dashboard's three views |
+| [Proposals](#say-proposals) | `projects`, `project_create`, `project_rename`, `project_attach`, `project_detach`, `proposal_read`, `proposal_search`, `proposal_edit`, `proposal_versions`, `proposal_diff`, `proposal_export`, `import_proposal` |
+| [Planning](#say-planning) | `scope_guide`, `repo_tree`, `repo_read`, `code_search`, `issue_search`, `publish_plan`, `publish_apply`: see [how planning runs](#plan-and-publish-work-in-a-chat) and [Code stays in the chat](#code-stays-in-the-chat) |
+| [Stations](#say-stations) | `host_upgrade`, `host_jobs`, `host_remove_provider`, `host_serve_installation`, `host_command`: see [Station commands from MCP](../connect/#station-commands-from-mcp) |
 
 ## Notifications to your repositories
 
