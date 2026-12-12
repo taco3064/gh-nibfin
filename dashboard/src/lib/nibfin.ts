@@ -244,8 +244,8 @@ export function imageLight(view: { nibfin?: NibfinReport; host: HostReport }, la
 }
 
 // workerLight is the connection to the Worker: nibfin-host's link on the
-// host source, whether the Worker answered on the gist source, where no queue
-// is read and its build tells.
+// host source, whether the Worker answered on the gist source, which its build
+// tells.
 export function workerLight(view: { nibfin?: NibfinReport; host: HostReport }): Light {
   const n = view.nibfin
   if (n?.source === 'host') {

@@ -396,7 +396,8 @@ function WorkerCard({ worker: w, n, first, open, has }: { worker: WorkerReport; 
   const q = w.queue
   const regs = w.repos ?? []
   const account = w.owner ?? (w.installation ? `installation ${w.installation}` : '')
-  // Without a station here no queue is read, and the note says why.
+  // Without a station here the queue is read with the App user token; the
+  // note says why the job records are not read, and a failed queue read shows.
   const stationless = n !== undefined && n.source !== 'host'
   return (
     <Card className="gap-4 border-border-subtle py-4" data-card="worker">
@@ -425,11 +426,14 @@ function WorkerCard({ worker: w, n, first, open, has }: { worker: WorkerReport; 
             {q.verification && <Stat label="Verification jobs busy" value={`${q.verification.busy} of ${q.verification.total}`} />}
           </dl>
         ) : stationless ? (
-          !w.reposError && (
-            <dl className="text-sm" data-slot="registrations">
-              <Stat label="Registered" value={w.repos === null ? 'Not read' : regs.length} />
-            </dl>
-          )
+          <>
+            {!w.reposError && (
+              <dl className="text-sm" data-slot="registrations">
+                <Stat label="Registered" value={w.repos === null ? 'Not read' : regs.length} />
+              </dl>
+            )}
+            {w.queueError && <ErrorText error={w.queueError} />}
+          </>
         ) : (
           w.queueError && <ErrorText error={w.queueError} />
         )}

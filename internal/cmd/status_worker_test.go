@@ -210,3 +210,23 @@ func TestStatusVerificationSlotsText(t *testing.T) {
 		t.Errorf("absent:\n%s", got)
 	}
 }
+
+// Without a station the text shows the queue read with the App user token and
+// says why the job records are missing.
+func TestStatusWorkerGistQueueText(t *testing.T) {
+	n := status.NibfinReport{Path: status.PathWorker, Source: status.SourceGist, Host: op.HostAbsent,
+		Note: "this machine has no nibfin-host yet; run gh nibfin station add to see the job records, the queued and running jobs and the Worker's diagnostics",
+		Workers: []status.WorkerReport{{URL: "https://nibfin-9.acme.workers.dev", Installation: 10, Owner: "acme", OwnerType: "Organization", Repos: []status.Registration{},
+			Queue:       &status.WorkerQueue{Queued: 2, Running: 1, HostsOnline: 1, HostsTotal: 2},
+			StatusError: &op.Error{Code: op.CodeHostMissing, Err: errStop}}}}
+	r := op.Result{"nibfin": n, "host": workerHost(), "latestImage": status.LatestImage{Ref: digestA}}
+	out, _ := runStatus(t, []string{"status"}, r)
+	for _, want := range []string{"  queue: 2 queued, 1 running; stations: 1 of 2 online", "  job records: host_missing: stop\n", "gh nibfin station add"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "queue: host_missing") {
+		t.Errorf("queue shown as an error:\n%s", out)
+	}
+}

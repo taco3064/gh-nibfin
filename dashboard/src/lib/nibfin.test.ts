@@ -266,7 +266,7 @@ describe('the health lights', () => {
     expect(workerLight(v(nibfinHost({ link: { state: 'connected' } }))).detail).toBeUndefined()
     const gist = (workers: NibfinReport['workers'], error?: NibfinReport['error']) => ({ nibfin: worker({ source: 'gist', host: 'absent', workers, error }), host: host() })
     expect(workerLight(gist([{ url: 'u', repos: [], queue: { queued: 0, running: 0, hostsOnline: 0, hostsTotal: 0 } }])).tone).toBe('success')
-    // No queue is read without a station: the build says whether the Worker answered.
+    // Without a station the build says whether the Worker answered, whatever the queue read says.
     const stationless = gist([{ url: 'u', repos: [], queueError: { code: 'host_missing', message: 'no station' } }])
     expect(workerLight(stationless)).toEqual({ tone: 'success', label: 'The Worker answered' })
     expect(workerLight({ ...stationless, nibfin: { ...stationless.nibfin, build: 'abcdef0123456789' } }).detail).toBe('build abcdef012345')

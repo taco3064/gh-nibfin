@@ -552,8 +552,9 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			"jobs, each provider's login, the Nibfin Worker's build commit and, per\n" +
 			"installation of the Nibfin App, your registered repositories. With a station here, each\n" +
 			"installation it serves is read with its host key: stations, queue, queued and running jobs,\n" +
-			"job records and diagnostics. Without one, status shows only your installations and\n" +
-			"registrations, read with the Nibfin App's authorization (gh nibfin setup), and says that\n" +
+			"job records and diagnostics. Without one, status shows only your installations,\n" +
+			"registrations and each installation's queue count, read with the Nibfin App's authorization\n" +
+			"(gh nibfin setup), and says that\n" +
 			"this machine has no station yet.\n\n" +
 			"With or without a station, each pending Issue's repair state is read from the Nibfin\n" +
 			"Worker with the Nibfin App's authorization; without it, on another host or when the\n" +

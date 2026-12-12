@@ -876,10 +876,12 @@ is the commit it was built from (`GET /live`, without a credential;
   station serves as yours, the default connection first, each read with that
   connection's host key.
 - **`gist`**, otherwise (the value keeps its name for the format): one report
-  for each of your installations, with your registrations only. Queues, job
-  records, jobs and diagnostics are not read; `nibfin.note` says why: "this
-  machine has no station yet; run gh nibfin station add to see the job records,
-  the queued and running jobs and the Worker's diagnostics" for an absent host,
+  for each of your installations, with your registrations and its queue count
+  (`queue`, read with the stored Nibfin App token; `queueError` when that read
+  fails). Job records, jobs and diagnostics are not read; `nibfin.note` says
+  why: "this machine has no station yet; run gh nibfin station add to see the
+  job records, the queued and running jobs and the Worker's diagnostics" for an
+  absent host,
   or that this machine's nibfin-host could not be read, with the error, for an
   unknown one. When the gh user cannot be read, the host is `unknown` and
   `nibfin.error` says why.

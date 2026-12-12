@@ -149,7 +149,8 @@ describe('WorkerSections', () => {
     const without = render(view({ path: 'worker', source: 'gist', host: 'absent', note: 'no station', buildError: { code: 'worker_error', message: 'down' }, workers: [{ url: 'u', installation: 10, owner: 'octo', repos: [{ repo: 'acme/web', worker: 'u' }], queueError: { code: 'host_missing', message: 'queue-less' } }, { url: 'u', installation: 20, repos: [] }] }))
     expect(without.match(/data-note="gist-source"/g)).toHaveLength(1)
     expect(without.match(/data-slot="registrations"/g)).toHaveLength(2)
-    expect(without.slice(without.indexOf('data-card="worker"'), without.indexOf('data-card="timeline"'))).not.toContain('queue-less')
+    // A failed queue read shows on the stationless card.
+    expect(without.slice(without.indexOf('data-card="worker"'), without.indexOf('data-card="timeline"'))).toContain('queue-less')
   })
 
   it('shows an unreadable host as unknown, with no card', () => {

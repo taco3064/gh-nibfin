@@ -206,3 +206,23 @@ func TestHostStatus(t *testing.T) {
 		t.Errorf("no key: %v", err)
 	}
 }
+
+func TestUserStatus(t *testing.T) {
+	ctx := context.Background()
+	a := &answer{status: 200, body: `{"queued":2,"running":1,"hosts":[{"name":"box","online":true,"slots":{"claude":1},"busy":0}]}`}
+	calls := serveAll(t, a)
+	st, err := UserStatus(ctx, 5, "ghu_a")
+	if err != nil || st.Queued != 2 || st.Running != 1 || len(st.Hosts) != 1 {
+		t.Fatalf("status %+v %v", st, err)
+	}
+	if len(*calls) != 1 || !strings.HasPrefix((*calls)[0], "GET /installations/5/status Bearer ghu_a") {
+		t.Errorf("calls %q", *calls)
+	}
+	if _, err := UserStatus(ctx, 5, ""); op.Code(err) != op.CodeWorkerMissing {
+		t.Errorf("no token: %v", err)
+	}
+	*a = answer{status: 401, body: `{"code":"USER_TOKEN_INVALID","message":"bad ghu_a"}`}
+	if _, err := UserStatus(ctx, 5, "ghu_a"); err == nil || strings.Contains(err.Error(), "ghu_a") {
+		t.Errorf("token echoed or no error: %v", err)
+	}
+}

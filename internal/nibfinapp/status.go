@@ -121,6 +121,23 @@ func millis(ms float64) (string, bool) {
 // HostStatus reads GET /status of the installation with the host key, which
 // goes only to the built-in Worker URL and never into an error.
 func HostStatus(ctx context.Context, id int64, key string) (WorkerStatus, error) {
+	if key == "" {
+		return WorkerStatus{}, op.Errorf(op.CodeWorkerMissing, "no host key to read %s%s with", Current().WorkerURL, under(id, "/status"))
+	}
+	return readStatus(ctx, id, key)
+}
+
+// UserStatus reads the same answer with the Nibfin App user token, which the
+// Worker limits to that user's scope of the installation (R2.13, R14.17).
+func UserStatus(ctx context.Context, id int64, token string) (WorkerStatus, error) {
+	if token == "" {
+		return WorkerStatus{}, op.Errorf(op.CodeWorkerMissing, "no user token to read %s%s with", Current().WorkerURL, under(id, "/status"))
+	}
+	return readStatus(ctx, id, token)
+}
+
+// readStatus reads GET /status of the installation with the bearer credential.
+func readStatus(ctx context.Context, id int64, key string) (WorkerStatus, error) {
 	var r struct {
 		Hosts []struct {
 			Name   string         `json:"name"`
@@ -149,9 +166,6 @@ func HostStatus(ctx context.Context, id int64, key string) (WorkerStatus, error)
 		// Decoded entry by entry, so a wrong value affects only its entry.
 		Jobs        json.RawMessage `json:"jobs"`
 		Diagnostics json.RawMessage `json:"diagnostics"`
-	}
-	if key == "" {
-		return WorkerStatus{}, op.Errorf(op.CodeWorkerMissing, "no host key to read %s%s with", Current().WorkerURL, under(id, "/status"))
 	}
 	if err := Send(ghretry.Once(ctx), http.MethodGet, under(id, "/status"), key, nil, &r); err != nil {
 		return WorkerStatus{}, err
