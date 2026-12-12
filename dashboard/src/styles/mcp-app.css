@@ -12,6 +12,15 @@
   --nf-font-heading: system-ui, sans-serif;
 }
 
+/* The card puts secondary text inside selected and hovered rows, such as the
+   preselected option of a waiting choice: the accent surface is the raised
+   one here, not the brand color, so that text stays readable. */
+:root,
+:root[data-theme='light'] {
+  --accent: var(--nf-raised);
+  --accent-foreground: var(--nf-text);
+}
+
 @layer base {
   * {
     @apply border-border;

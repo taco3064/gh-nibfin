@@ -1,5 +1,5 @@
 import { CircleAlert, CircleCheck, CircleHelp, CircleStop, LoaderCircle } from 'lucide-react'
-import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useReducer, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 
 import { tones, type Tone } from '@/components/issue/tones'
 import { Button } from '@/components/ui/button'
@@ -77,6 +77,57 @@ export interface ActionLabels {
   apply?: string
 }
 
+// Surface is the frame the operation is shown in: its parts and the classes
+// of its body. Only the frame differs between surfaces; the state, the
+// requests, the phases and the buttons are one implementation.
+interface Surface {
+  Content: (props: ComponentProps<typeof DialogContent> & { 'data-phase': Phase }) => ReactNode
+  Header: (props: { children: ReactNode }) => ReactNode
+  Title: (props: { children: ReactNode }) => ReactNode
+  Description: (props: { children: ReactNode }) => ReactNode
+  Footer: (props: { children: ReactNode }) => ReactNode
+  body: string
+}
+
+const dialogSurface: Surface = {
+  Content: (props) => <DialogContent {...props} />,
+  Header: ({ children }) => <DialogHeader className="gap-3 pr-8 text-left">{children}</DialogHeader>,
+  Title: ({ children }) => <DialogTitle className="break-words">{children}</DialogTitle>,
+  Description: ({ children }) => <DialogDescription className="break-words">{children}</DialogDescription>,
+  Footer: ({ children }) => <DialogFooter>{children}</DialogFooter>,
+  body: '-mx-6 flex min-h-0 flex-col gap-4 overflow-y-auto px-6 py-1 outline-none',
+}
+
+// The inline surface is part of the page: it has no fixed position, no
+// maximum height tied to the viewport and no scroll of its own, so a frame
+// whose height follows the page shows all of it.
+const inlineSurface: Surface = {
+  Content: (props) => (
+    <div data-slot="operation-inline" data-phase={props['data-phase']} className="flex min-w-0 flex-col gap-4">
+      {props.children}
+    </div>
+  ),
+  Header: ({ children }) => <div className="flex flex-col gap-2">{children}</div>,
+  Title: ({ children }) => <h3 className="text-base font-semibold break-words">{children}</h3>,
+  Description: ({ children }) => <p className="text-sm break-words text-muted-foreground">{children}</p>,
+  Footer: ({ children }) => <div className="flex flex-wrap justify-end gap-2">{children}</div>,
+  body: 'flex min-w-0 flex-col gap-4 outline-none',
+}
+
+export interface InlineOperationProps extends Omit<OperationDialogProps, 'open' | 'onOpenChange'> {
+  // onClose is Cancel or Close: the placing view starts over or removes it.
+  onClose: () => void
+  // onApplying says when an apply starts and ends running. The dialog blocks
+  // closing then; the placing view must not remove this meanwhile.
+  onApplying?: (applying: boolean) => void
+}
+
+// InlineOperation is OperationDialog's content as part of the page, for a
+// view too small for a modal dialog.
+export function InlineOperation(props: InlineOperationProps) {
+  return <OperationContent surface={inlineSurface} {...props} />
+}
+
 // OperationDialog runs one changing command: inputs from its schema, the
 // plan's preview, confirm or cancel, the apply's progress and the read-back.
 // While a login waits for the person, closing it ends the login.
@@ -85,6 +136,7 @@ export function OperationDialog({ command, open, onOpenChange, onFinished, initi
     <Dialog open={open} onOpenChange={onOpenChange}>
       {open && (
         <OperationContent
+          surface={dialogSurface}
           command={command}
           initial={initial}
           onClose={() => onOpenChange(false)}
@@ -160,6 +212,8 @@ const summaryLook: Record<Summary['kind'], [Tone, typeof CircleAlert]> = {
 export const endedInDialog = 'you chose End login'
 
 function OperationContent({
+  surface,
+  onApplying,
   command,
   initial,
   onClose,
@@ -170,6 +224,8 @@ function OperationContent({
   confirm: confirmOf = true,
   labels,
 }: {
+  surface: Surface
+  onApplying?: (applying: boolean) => void
   command: Command
   initial?: Values
   onClose: () => void
@@ -216,6 +272,13 @@ function OperationContent({
       applied.current = false
     }
   }, [])
+
+  const applying = state.phase === 'applying'
+  useEffect(() => {
+    if (!applying || !onApplying) return
+    onApplying(true)
+    return () => onApplying(false)
+  }, [applying, onApplying])
 
   // Each new phase moves focus to the dialog body, whose controls changed.
   useEffect(() => {
@@ -363,8 +426,10 @@ function OperationContent({
       </div>
     ) : null
 
+  const { Content, Header, Title, Description, Footer } = surface
+
   return (
-    <DialogContent
+    <Content
       showCloseButton={!locked}
       onEscapeKeyDown={(e) => {
         if (locked) e.preventDefault()
@@ -375,9 +440,9 @@ function OperationContent({
       data-phase={phase}
       className="flex max-h-[calc(100svh-2rem)] flex-col bg-card sm:max-w-2xl"
     >
-      <DialogHeader className="gap-3 pr-8 text-left">
-        <DialogTitle className="break-words">{title ?? command.path}</DialogTitle>
-        <DialogDescription className="break-words">{command.short}</DialogDescription>
+      <Header>
+        <Title>{title ?? command.path}</Title>
+        <Description>{command.short}</Description>
         {command.long && command.long !== command.short && (
           <details className="text-sm text-muted-foreground">
             <summary className="w-fit cursor-pointer rounded-sm text-foreground focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring">
@@ -387,13 +452,13 @@ function OperationContent({
           </details>
         )}
         <Stages phase={phase} confirm={confirm} />
-      </DialogHeader>
+      </Header>
 
       <div
         ref={body}
         tabIndex={-1}
         aria-busy={busy}
-        className="-mx-6 flex min-h-0 flex-col gap-4 overflow-y-auto px-6 py-1 outline-none"
+        className={surface.body}
       >
         {intro}
         {(phase === 'inputs' || phase === 'planning' || phase === 'planFailed') && (
@@ -512,7 +577,7 @@ function OperationContent({
         )}
       </div>
 
-      <DialogFooter>
+      <Footer>
         {(phase === 'inputs' || phase === 'planning' || phase === 'planFailed') && (
           <>
             <Button variant="outline" onClick={cancel}>
@@ -556,7 +621,7 @@ function OperationContent({
             Close
           </Button>
         )}
-      </DialogFooter>
-    </DialogContent>
+      </Footer>
+    </Content>
   )
 }
