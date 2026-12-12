@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { issueOfTitle } from './build'
 import { createGitHub } from './github'
 import { check, minInterval, missingWorkflowInterval } from './poller'
-import { createdQuery, deliveredQuery, failureTotalQuery, initialState, loadedState, repos, type State } from './state'
+import { createdQuery, deliveredQuery, failureTotalQuery, formerAppTotals, initialState, loadedState, repos, type State } from './state'
 import type { OwnerReader } from './owner'
 import { FakeGitHub, failuresPath, issueJSON, issuesPath, requestJSON, runJSON, runsPath, searchPathOf, specPath, stuckPath, token, trendDateOf, websitePath, quick } from './testing'
 
@@ -32,6 +32,11 @@ async function first(fake: FakeGitHub) {
 function issuesOf(state: State, repo: string) {
   return state.data?.repos.find((r) => r.repo === `github.com/${repo}`)?.issues ?? []
 }
+
+// withFormer is the counts shown for these live results: each with the former
+// App's fixed total added.
+const withFormer = (failures: number, duplicates: number) => ({ failures: failures + formerAppTotals.completed, duplicates: duplicates + formerAppTotals.notPlanned })
+const formerOnly = withFormer(0, 0)
 
 describe('issueOfTitle', () => {
   it('read run titles as status does', () => {
@@ -62,7 +67,7 @@ describe('check', () => {
     const is = issuesOf(state, cli)
     expect(is).toHaveLength(1)
     expect(is[0]).toMatchObject({ number: 1, labels: ['Pause', 'scope'], pause: true, pending: false, blockedBy: [], runs: [] })
-    expect(state.data?.summary).toEqual({ since: '2026-11-21T00:00:00+08:00', created: 50, delivered: 42, failures: 0, duplicates: 0, stuck: 0, days: noDays })
+    expect(state.data?.summary).toEqual({ since: '2026-11-21T00:00:00+08:00', created: 50, delivered: 42, ...formerOnly, stuck: 0, days: noDays })
   })
 
   it('makes no follow-up and reports no change when every probe answers 304', async () => {
@@ -309,7 +314,7 @@ describe('check', () => {
       fake.set(searchPathOf(created), { total_count: 7, items: [] }, null)
       fake.set(searchPathOf(delivered), { total_count: 3, items: [] }, null)
       const { state } = await first(fake)
-      expect(state.data?.summary).toEqual({ since: '2026-11-21T00:00:00+08:00', created: 7, delivered: 3, failures: 0, duplicates: 0, stuck: 0, days: noDays })
+      expect(state.data?.summary).toEqual({ since: '2026-11-21T00:00:00+08:00', created: 7, delivered: 3, ...formerOnly, stuck: 0, days: noDays })
     })
 
     it('keeps the previous counts on a failure, and is null before the first success', async () => {
@@ -319,7 +324,7 @@ describe('check', () => {
       expect(one.state.data?.summary).toMatchObject({ created: 50, delivered: null, error: { code: 'github_api_failed' } })
       fake.set(searchPathOf(delivered), { total_count: 42 }, null)
       const two = await run(fake, one.state, t0 + minInterval)
-      expect(two.state.data?.summary).toEqual({ since: '2026-11-21T00:00:00+08:00', created: 50, delivered: 42, failures: 0, duplicates: 0, stuck: 0, days: noDays })
+      expect(two.state.data?.summary).toEqual({ since: '2026-11-21T00:00:00+08:00', created: 50, delivered: 42, ...formerOnly, stuck: 0, days: noDays })
       fake.fail(searchPathOf(created), 500, 'boom')
       const three = await run(fake, two.state, t0 + 2 * minInterval)
       expect(three.state.data?.summary).toMatchObject({ created: 50, delivered: 42, error: { message: expect.stringContaining('HTTP 500') } })
@@ -421,7 +426,7 @@ describe('delivered trend', () => {
     expect(fake.trendQueries()).toHaveLength(7)
     expect(trend(state)?.reduce((n, d) => n + d.delivered, 0)).toBe(302)
     expect(trend(state)?.map((d) => d.delivered)).toEqual([40, 41, 42, 43, 44, 45, 47])
-    expect(state.data?.summary).toEqual({ since: '2026-11-21T00:00:00+08:00', created: 402, delivered: 330, failures: 0, duplicates: 0, stuck: 0, days: trend(state) })
+    expect(state.data?.summary).toEqual({ since: '2026-11-21T00:00:00+08:00', created: 402, delivered: 330, ...formerOnly, stuck: 0, days: trend(state) })
     // The cost of the trend is 7 requests, whatever the counts are.
     fake.trend.counts['2026-11-25'] = 5047
     const two = await run(fake, state, t0 + minInterval)
@@ -552,13 +557,19 @@ describe('delivered trend', () => {
     expect(fake.trendQueries()).toEqual(dates(19).map(dayQ))
     expect(two.errors).toEqual([])
     expect(trend(two.state)?.[4].delivered).toBe(1)
-    expect(two.state.data?.summary).toMatchObject({ failures: 0, duplicates: 0, stuck: 0 })
+    expect(two.state.data?.summary).toMatchObject({ ...formerOnly, stuck: 0 })
   })
 })
 
 describe('self-found failures and stuck', () => {
+  it('counts exactly the fixed totals of the former App when the live searches are empty', async () => {
+    const { state, errors } = await first(new FakeGitHub())
+    expect(errors).toEqual([])
+    expect(state.data?.summary).toMatchObject({ failures: 8, duplicates: 5 })
+  })
+
   const plus = 'nibfin-plus[bot]'
-  const app = 'nibfin-taco3064[bot]'
+  const app = 'nibfin[bot]'
   const slow = 60_000
 
   function setCounts(fake: FakeGitHub, completed: number, notPlanned: number, stuck = 0) {
@@ -574,7 +585,8 @@ describe('self-found failures and stuck', () => {
   it('asks the exact queries over the four repositories and the start date', () => {
     const q = failureTotalQuery('completed')
     for (const repo of repos) expect(q).toContain(`repo:${repo}`)
-    expect(q).toContain('author:app/nibfin-taco3064 author:app/nibfin-plus label:request is:closed reason:completed closed:>=2026-11-21T00:00:00+08:00')
+    expect(q.match(/author:\S+/g)).toEqual(['author:app/nibfin', 'author:app/nibfin-plus'])
+    expect(q).toContain('author:app/nibfin author:app/nibfin-plus label:request is:closed reason:completed closed:>=2026-11-21T00:00:00+08:00')
     expect(failureTotalQuery('not-planned')).toContain('reason:not-planned')
   })
 
@@ -599,7 +611,7 @@ describe('self-found failures and stuck', () => {
     fake.set(websitePath(), { total_count: 1, items: [requestJSON(plus, 'Website error: boom', 'not_planned'), requestJSON(app, 'Website error: x', 'not_planned')] }, null)
     const { state, errors } = await first(fake)
     expect(errors).toEqual([])
-    expect(summary(state)).toMatchObject({ failures: 69, duplicates: 23, stuck: 2 })
+    expect(summary(state)).toMatchObject({ ...withFormer(69, 23), stuck: 2 })
     expect(JSON.stringify(summary(state))).not.toContain('Spec')
   })
 
@@ -611,7 +623,7 @@ describe('self-found failures and stuck', () => {
     fake.set(websitePath(), { total_count: 1, items: [both] }, null)
     const { state, errors } = await first(fake)
     expect(errors).toEqual([])
-    expect(summary(state)).toMatchObject({ failures: 8, duplicates: 5 })
+    expect(summary(state)).toMatchObject({ ...withFormer(8, 5) })
   })
 
   it('reads every page of a candidate list up to the first short page', async () => {
@@ -623,7 +635,7 @@ describe('self-found failures and stuck', () => {
     const { state } = await first(fake)
     expect(fake.gets()).toContain(specPath(2))
     expect(fake.gets()).not.toContain(specPath(3))
-    expect(summary(state)).toMatchObject({ failures: 70 })
+    expect(summary(state)).toMatchObject({ failures: withFormer(70, 0).failures })
   })
 
   it('is null before the first read, then keeps the counts on a failure with the error', async () => {
@@ -636,13 +648,13 @@ describe('self-found failures and stuck', () => {
     expect(summary(one.state)?.days).toHaveLength(7)
     fake.set(websitePath(), { total_count: 0, items: [] }, null)
     const two = await run(fake, one.state, t0 + slow)
-    expect(summary(two.state)).toMatchObject({ failures: 5, duplicates: 2, stuck: 1 })
+    expect(summary(two.state)).toMatchObject({ ...withFormer(5, 2), stuck: 1 })
     expect(summary(two.state)?.error).toBeUndefined()
     // A total that changes while the exclusion list fails is never mixed with the old list.
     setCounts(fake, 9, 3, 4)
     fake.fail(websitePath(), 502, 'bad')
     const three = await run(fake, two.state, t0 + 2 * slow)
-    expect(summary(three.state)).toMatchObject({ failures: 5, duplicates: 2, stuck: 4 })
+    expect(summary(three.state)).toMatchObject({ ...withFormer(5, 2), stuck: 4 })
     expect(summary(three.state)?.error?.message).toContain('HTTP 502')
     expect(three.state.search.selfFound.result).toEqual(two.state.search.selfFound.result)
   })
@@ -669,11 +681,11 @@ describe('self-found failures and stuck', () => {
     fake.set(websitePath(), { total_count: 0, items: [] }, 'W/"w"')
     fake.set(stuckPath, { total_count: 2, items: [] }, 'W/"k"')
     const one = await first(fake)
-    expect(summary(one.state)).toMatchObject({ failures: 7, duplicates: 3, stuck: 2 })
+    expect(summary(one.state)).toMatchObject({ ...withFormer(7, 3), stuck: 2 })
     const two = await run(fake, one.state, t0 + slow)
     expect(two.errors).toEqual([])
     expect(fake.gets()).toContain(specPath())
-    expect(summary(two.state)).toMatchObject({ failures: 7, duplicates: 3, stuck: 2 })
+    expect(summary(two.state)).toMatchObject({ ...withFormer(7, 3), stuck: 2 })
     expect(two.state.search.selfFound.result).toEqual(one.state.search.selfFound.result)
   })
 
@@ -699,6 +711,6 @@ describe('self-found failures and stuck', () => {
     expect(loaded.search.stuck.result).toBeNull()
     const two = await run(fake, loaded, t0 + minInterval)
     expect(two.errors).toEqual([])
-    expect(summary(two.state)).toMatchObject({ failures: 0, duplicates: 0, stuck: 0 })
+    expect(summary(two.state)).toMatchObject({ ...formerOnly, stuck: 0 })
   })
 })

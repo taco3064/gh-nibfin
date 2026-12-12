@@ -13,6 +13,7 @@ import {
   deliveredQuery,
   addDays,
   failureTotalQuery,
+  formerAppTotals,
   plusApp,
   repos,
   specCandidatesQuery,
@@ -236,8 +237,9 @@ function selfFoundFail(what: string): GitHubError {
 // readSelfFound reads the failure and duplicate counts: the closed requests
 // of the two Apps by close reason, less Plus's spec-update and Website error
 // requests, which are found by their exact titles among the candidates the
-// two title searches list. Every page of each list is read up to the first
-// short page. Each answer is asked for with its ETag and keeps its stored
+// two title searches list, plus the fixed totals of the former per-user App.
+// The stored parts keep GitHub's own answers, without those totals. Every
+// page of each list is read up to the first short page. Each answer is asked for with its ETag and keeps its stored
 // part on 304. It fails as a whole, keeping the stored result, when a
 // request fails or a search has no total_count or reports incomplete
 // results, so a count never mixes parts of different reads.
@@ -293,7 +295,11 @@ async function readSelfFound(gh: GitHub, p: Probe<SelfFoundResult>, now: number)
         if (page >= searchPages) throw selfFoundFail('a title search has more results than GitHub returns')
       }
     }
-    const result = { failures: Math.max(0, completed.total - excludedCompleted), duplicates: Math.max(0, notPlanned.total - excludedNotPlanned), parts }
+    const result = {
+      failures: Math.max(0, completed.total - excludedCompleted) + formerAppTotals.completed,
+      duplicates: Math.max(0, notPlanned.total - excludedNotPlanned) + formerAppTotals.notPlanned,
+      parts,
+    }
     return changed ? { kind: 'new', result, etags: [], poll } : { kind: 'same', poll }
   } catch (e) {
     return { kind: 'failed', error: asError(e) }
