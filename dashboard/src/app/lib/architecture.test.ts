@@ -6,7 +6,7 @@ import { layoutDiagram, type Direction } from '@/app/components/diagram/layout'
 
 import { architecture } from './architecture'
 
-const page = readFileSync(new URL('../content/docs/how-it-works.mdx', import.meta.url), 'utf8')
+const page = readFileSync(new URL('../content/docs/how-it-works/security.mdx', import.meta.url), 'utf8')
 
 const node = (id: string) => architecture.nodes.find((n) => n.id === id)
 const edge = (from: string, to: string) => architecture.edges.find((e) => e.from === from && e.to === to)

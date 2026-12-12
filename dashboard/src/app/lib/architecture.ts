@@ -1,7 +1,7 @@
 import type { DiagramSpec } from '@/app/components/diagram'
 
-// The architecture figure of How it works. It draws the page's own
-// Architecture and Security bullets (content/docs/how-it-works.mdx) and adds
+// The architecture figure of How it works › Security. It draws the page's own
+// Architecture and Security bullets (content/docs/how-it-works/security.mdx) and adds
 // nothing to them: how a repository event reaches a job container through the
 // Nibfin App, the Nibfin Worker and nibfin-host, where the image comes from,
 // and where the App key, the webhook secret and the job's token are. Every
