@@ -107,6 +107,9 @@ describe('InlineOperation', () => {
     expect(onApplying).not.toHaveBeenCalled()
     await press(m, 'Apply')
     expect(onApplying.mock.calls).toEqual([[true]])
+    // There is no dialog here, so the progress message names none.
+    expect(m.text()).toContain('The result is shown here once it is read back.')
+    expect(m.text()).not.toContain('dialog')
     await act(async () => answer({ ok: true, value: {} }))
     expect(onApplying.mock.calls).toEqual([[true], [false]])
     expect(inline()['data-phase']).toBe('finished')

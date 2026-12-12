@@ -128,6 +128,18 @@ describe('McpApp', () => {
     await m.unmount()
   })
 
+  it('names the run colors wherever it draws the run bars', async () => {
+    const run = (result: string) => ({ stage: 'deliver', state: 'done', result, endedAt: '2026-11-02T00:00:00Z' })
+    const { m } = await open(worker({ issues: [issue(2, { jobs: [run('success'), run('CI_FAILED')] }), issue(3)] }))
+    await click(m, (p) => p['data-open-issue'] === url(2))
+    expect(has(m, 'data-slot', 'run-legend')).toBe(true)
+    expect(m.text()).toContain('Succeeded')
+    await click(m, (p) => p['data-action'] === 'back')
+    await click(m, (p) => p['data-open-issue'] === url(3))
+    expect(has(m, 'data-slot', 'run-legend')).toBe(false)
+    await m.unmount()
+  })
+
   it('sends the recommended option at once, reads back and reads the opening tool again after Close', async () => {
     const { m, calls } = await open()
     await click(m, (p) => p['data-open-issue'] === url(1))

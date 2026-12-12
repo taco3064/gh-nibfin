@@ -229,6 +229,9 @@ for (const theme of themes) {
           await expect(frame.locator('[data-card="issue"]')).toBeVisible()
           await expect(frame.locator('[data-slot="operation-inline"]')).toHaveCount(state === 'choose' ? 1 : 0)
           if (state === 'choose') await expect(frame.locator('[data-option="1"] [role="radio"]')).toBeChecked()
+          // Run bars always come with the legend that names their colors.
+          const bars = await frame.locator('[data-run]').count()
+          await expect(frame.locator('[data-slot="run-legend"]')).toHaveCount(bars > 0 ? 1 : 0)
           await check(page, frame, `issue-${state}-${theme}-${width}`)
           await frame.locator('[data-action="back"]').click()
           await expect(frame.locator('[data-card="status"]')).toBeVisible()

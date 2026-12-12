@@ -87,6 +87,8 @@ interface Surface {
   Description: (props: { children: ReactNode }) => ReactNode
   Footer: (props: { children: ReactNode }) => ReactNode
   body: string
+  // applying is shown while an apply runs, outside a login wait.
+  applying: string
 }
 
 const dialogSurface: Surface = {
@@ -96,6 +98,7 @@ const dialogSurface: Surface = {
   Description: ({ children }) => <DialogDescription className="break-words">{children}</DialogDescription>,
   Footer: ({ children }) => <DialogFooter>{children}</DialogFooter>,
   body: '-mx-6 flex min-h-0 flex-col gap-4 overflow-y-auto px-6 py-1 outline-none',
+  applying: 'Applying. The dialog stays open until the result is read back.',
 }
 
 // The inline surface is part of the page: it has no fixed position, no
@@ -112,6 +115,7 @@ const inlineSurface: Surface = {
   Description: ({ children }) => <p className="text-sm break-words text-muted-foreground">{children}</p>,
   Footer: ({ children }) => <div className="flex flex-wrap justify-end gap-2">{children}</div>,
   body: 'flex min-w-0 flex-col gap-4 outline-none',
+  applying: 'Applying. The result is shown here once it is read back.',
 }
 
 export interface InlineOperationProps extends Omit<OperationDialogProps, 'open' | 'onOpenChange'> {
@@ -540,7 +544,7 @@ function OperationContent({
             <Message tone="info" icon={LoaderCircle} slot="applying" role="status">
               {loginWait
                 ? 'Applying. Sign in below to continue.'
-                : 'Applying. The dialog stays open until the result is read back.'}
+                : surface.applying}
             </Message>
             {panels}
             {loginWait && (

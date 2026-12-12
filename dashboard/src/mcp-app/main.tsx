@@ -34,11 +34,11 @@ function applyHost(ctx: Context) {
 async function start() {
   const app = new App({ name: 'nibfin-dashboard', version: String(contractVersion) }, {})
   app.onhostcontextchanged = () => applyHost(app.getHostContext())
-  const watched = watchOpening(app)
+  const waitForOpening = watchOpening(app)
   await app.connect()
   applyHost(app.getHostContext())
   // A view not opened by a tool has no result to wait for.
-  const opening = app.getHostContext()?.toolInfo ? await watched : undefined
+  const opening = app.getHostContext()?.toolInfo ? await waitForOpening() : undefined
   const source = mcpSource(app, { opening: Promise.resolve(opening) })
   const openLink = app.getHostCapabilities()?.openLinks ? (url: string) => void app.openLink({ url }) : undefined
   createRoot(document.getElementById('root')!).render(
