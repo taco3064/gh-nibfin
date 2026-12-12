@@ -261,7 +261,7 @@ A request that was not checked, or failed the check, gets the `pause` label, bec
 
 ### Sentry's own GitHub Issues
 
-Sentry Business and Enterprise plans can [open a GitHub Issue from an alert](https://docs.sentry.io/organization/integrations/source-code-mgmt/github/) without Plus. Create an alert and choose **GitHub** under **Ticket Creation**, and set the fields so that the Issue has the `request` label and one Assignee. If the panel does not offer them, add them to the Issue yourself. Nibfin then starts on it as on any `request`.
+Sentry Business and Enterprise plans can [open a GitHub Issue from an alert](https://docs.sentry.io/organization/integrations/source-code-mgmt/github/) without Plus. Create an alert and choose **GitHub** under **Ticket Creation**. In that action's settings, set the fields so that the Issue has the `request` label and one Assignee. If they are not offered, add them to the Issue yourself. Nibfin then starts on it as on any `request`.
 
 This route does not check the error against your build and adds no `pause`, although anyone can send an event through your project's public DSN.
 
