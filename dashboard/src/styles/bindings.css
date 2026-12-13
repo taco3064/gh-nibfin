@@ -74,4 +74,23 @@
   --color-danger: var(--nf-danger);
   --color-danger-bg: var(--nf-danger-bg);
   --color-link: var(--nf-link);
+  --color-series-1: var(--nf-series-1);
+  --color-series-2: var(--nf-series-2);
+  --color-series-3: var(--nf-series-3);
+  --color-series-4: var(--nf-series-4);
+  --color-series-5: var(--nf-series-5);
+  --color-series-6: var(--nf-series-6);
+}
+
+/* The delivered trend's bars growing in once (motion-safe only). */
+@theme {
+  --animate-grow: nf-grow 0.7s ease-out both;
+  @keyframes nf-grow {
+    from {
+      transform: scaleY(0);
+    }
+    to {
+      transform: scaleY(1);
+    }
+  }
 }
