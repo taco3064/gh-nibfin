@@ -1,8 +1,9 @@
 # Accepting Dashboard frontend changes
 
 Apply this section only when the diff touches the Dashboard frontend:
-`dashboard/` or what it builds into `internal/dashboard/dist/`. For any other
-change, ignore it. It adds to the Accept skill above.
+`dashboard/` or what it builds into `internal/dashboard/dist/`, or, in another
+Nibfin repository whose own extension points here, the user-facing pages that
+extension names. For any other change, ignore it. It adds to the Accept skill above.
 
 Check these by reading the diff; a violation the Writer can fix within the
 Shape is a defect:
@@ -15,6 +16,10 @@ Shape is a defect:
 - Components come from shadcn/ui, used directly or composed, wherever one
   fits; a custom component exists only where the library has nothing that
   fits, and does not duplicate an existing project component.
+- Only the one primary action of a form or view is a filled button.
+  Destructive actions use an outline or ghost button with only the label and
+  icon in the danger color; no button or large area is filled with
+  `--nf-danger` or another status color.
 - Changed views keep a responsive layout: no fixed widths or layouts that force
   horizontal page scroll or push controls off screen at narrow widths.
 - Any meaning shown by color or animation also has a text label, and motion

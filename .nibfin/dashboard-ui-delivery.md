@@ -1,8 +1,11 @@
 # Developing the Dashboard frontend
 
 Apply this section only when the change touches the Dashboard frontend:
-`dashboard/` or what it builds into `internal/dashboard/dist/`. For any other
-change, ignore it. It adds to the Deliver skill above and keeps the approved
+`dashboard/` or what it builds into `internal/dashboard/dist/`, or, in another
+Nibfin repository whose own extension points here, the user-facing pages that
+extension names (read `dashboard/` as that repository's page directory, and its
+own screenshot script and checks in place of the ones named below). For any
+other change, ignore it. It adds to the Deliver skill above and keeps the approved
 Issue's scope and checks.
 
 ## Design
@@ -30,6 +33,11 @@ Issue's scope and checks.
   boundaries, focus indicators, meaningful graphics), in both dark and light
   themes; decorative borders and layered surfaces are exempt. Keep visible
   keyboard focus.
+- Fill a button with color only for the one primary action of a form or view
+  (`--nf-accent`). Destructive actions (delete, revoke, disconnect, turn off)
+  use an outline or ghost button on the surface, with only the label and icon
+  in the danger color (`--nf-danger`); never fill a button or a large area with
+  `--nf-danger` or another status color.
 
 ## Screenshot review before each visual commit
 
