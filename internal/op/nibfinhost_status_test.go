@@ -266,7 +266,7 @@ func TestJobReportValidation(t *testing.T) {
 	if _, valid := jobReport(hostJob(ok)); !valid {
 		t.Fatal("valid job refused")
 	}
-	for k, v := range map[string]string{"repo": "o/r/x", "stage": "nap", "state": "done", "startedAt": "yesterday", "sha": "abc", "code": "a b", "provider": "Claude!"} {
+	for k, v := range map[string]string{"repo": "o/r/x", "stage": "na p", "state": "done", "startedAt": "yesterday", "sha": "abc", "code": "a b", "provider": "Claude!"} {
 		j := map[string]string{}
 		for a, b := range ok {
 			j[a] = b
@@ -274,6 +274,23 @@ func TestJobReportValidation(t *testing.T) {
 		j[k] = v
 		if _, valid := jobReport(hostJob(j)); valid {
 			t.Errorf("%s=%q accepted", k, v)
+		}
+	}
+}
+
+// A stage gh does not know is kept by its name; a malformed one is refused.
+func TestJobReportStage(t *testing.T) {
+	job := func(stage string) (HostJobReport, bool) {
+		return jobReport(hostJob(map[string]string{"id": jobA, "repo": "o/r", "stage": stage, "state": "running", "startedAt": "2026-12-01T10:00:00Z"}))
+	}
+	for _, stage := range []string{"later-stage", "Later_2.0", strings.Repeat("a", 64)} {
+		if r, valid := job(stage); !valid || r.Stage != stage {
+			t.Errorf("stage %q: %+v %v", stage, r, valid)
+		}
+	}
+	for _, stage := range []string{"", "-x", "na p", "a\nb", "a\x1b[0m", "../x", "a/b", `a"b`, "a'b", strings.Repeat("a", 65)} {
+		if _, valid := job(stage); valid {
+			t.Errorf("stage %q accepted", stage)
 		}
 	}
 }
