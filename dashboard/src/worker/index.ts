@@ -8,7 +8,7 @@ import { DurableObject } from 'cloudflare:workers'
 import { createGitHub, requestBudget } from './github'
 import { createHub, type Store } from './hub'
 import { ownerReader } from './owner'
-import type { State } from './state'
+import { readApps, type State } from './state'
 
 export interface Env {
   LIVE: DurableObjectNamespace<Live>
@@ -16,6 +16,10 @@ export interface Env {
   // NIBFIN_WORKER_URL is the shared Nibfin Worker, a Worker secret so it
   // is not kept in the repository and survives deploys.
   NIBFIN_WORKER_URL?: string
+  // NIBFIN_APP and PLUS_APP are the slugs of the two GitHub Apps the
+  // self-found failure counts read, vars in wrangler.jsonc.
+  NIBFIN_APP?: string
+  PLUS_APP?: string
 }
 
 export class Live extends DurableObject<Env> {
@@ -33,6 +37,7 @@ export class Live extends DurableObject<Env> {
       // The shared Worker's read takes one subrequest of the check's budget.
       github: () => createGitHub({ token: this.env.GITHUB_TOKEN, fetch: (input, init) => fetch(input, init), budget: requestBudget - 1 }),
       owner: ownerReader(this.env.NIBFIN_WORKER_URL, (input, init) => fetch(input, init)),
+      apps: readApps(this.env.NIBFIN_APP, this.env.PLUS_APP),
       now: () => Date.now(),
     })
   }

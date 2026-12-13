@@ -2,12 +2,14 @@
 // sets the GITHUB_TOKEN secret. The Owner sets the NIBFIN_WORKER_URL secret
 // once (wrangler secret put NIBFIN_WORKER_URL), the https origin of the shared
 // Nibfin Worker, whose GET /live gives the station counts and busy jobs of the
-// Owner's own installation. No secret or variable lives here.
+// Owner's own installation. No secret lives here; the vars are plain
+// configuration: the slugs of the shared Nibfin App and the Nibfin Plus App.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "nibfin-live",
   "main": "index.ts",
   "compatibility_date": "2026-11-20",
+  "vars": { "NIBFIN_APP": "nibfin", "PLUS_APP": "nibfin-plus" },
   "durable_objects": {
     "bindings": [{ "name": "LIVE", "class_name": "Live" }]
   },

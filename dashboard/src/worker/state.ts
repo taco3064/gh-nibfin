@@ -20,9 +20,20 @@ export const deliveredQuery = `${repoQualifiers} is:issue is:closed label:delive
 
 // The shared Nibfin App and the Nibfin Plus App, whose failure requests the
 // self-found failure count reads (Proposal R9.73). They are the GitHub App
-// slugs of the verification line (nibfin-core) and of Plus (nibfin-plugin).
-export const nibfinApp = 'nibfin'
-export const plusApp = 'nibfin-plus'
+// slugs of the verification line (nibfin-core) and of Plus (nibfin-plugin),
+// set as the Worker's vars.
+export interface Apps {
+  nibfin: string
+  plus: string
+}
+
+const appSlug = /^[a-z0-9][a-z0-9-]{0,63}$/
+
+// readApps reads the two slugs; null when one is missing or is not a slug,
+// so a mistyped value never adds qualifiers to a search.
+export function readApps(nibfin: string | undefined, plus: string | undefined): Apps | null {
+  return nibfin && plus && appSlug.test(nibfin) && appSlug.test(plus) ? { nibfin, plus } : null
+}
 
 // The totals of the closed failure requests of the per-user App the
 // verification line used before the shared one, with the same qualifiers and
@@ -42,16 +53,16 @@ export const websiteErrorPrefix = 'Website error: '
 
 // failureTotalQuery counts every closed request of those two Apps with one
 // close reason: completed for a failure, not-planned for a duplicate report.
-export function failureTotalQuery(reason: 'completed' | 'not-planned'): string {
-  return `${repoQualifiers} is:issue author:app/${nibfinApp} author:app/${plusApp} label:request is:closed reason:${reason} closed:>=${since}`
+export function failureTotalQuery(apps: Apps, reason: 'completed' | 'not-planned'): string {
+  return `${repoQualifiers} is:issue author:app/${apps.nibfin} author:app/${apps.plus} label:request is:closed reason:${reason} closed:>=${since}`
 }
 
 // The candidates for the counts' exclusions: Plus's closed requests whose
 // title has the word. The title search only narrows the list; the poller
 // excludes a request by its exact title.
-const plusClosedRequests = `${repoQualifiers} is:issue author:app/${plusApp} label:request is:closed closed:>=${since}`
-export const specCandidatesQuery = `${plusClosedRequests} updated in:title`
-export const websiteCandidatesQuery = `${plusClosedRequests} "Website error" in:title`
+const plusClosedRequests = (apps: Apps) => `${repoQualifiers} is:issue author:app/${apps.plus} label:request is:closed closed:>=${since}`
+export const specCandidatesQuery = (apps: Apps) => `${plusClosedRequests(apps)} updated in:title`
+export const websiteCandidatesQuery = (apps: Apps) => `${plusClosedRequests(apps)} "Website error" in:title`
 
 // stuckQuery counts the Issues open now with pending, so it has no date.
 export const stuckQuery = `${repoQualifiers} is:issue is:open label:pending`

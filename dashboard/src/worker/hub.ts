@@ -6,7 +6,7 @@ import type { GitHub } from './github'
 import type { OwnerReader } from './owner'
 import type { ApiError, LiveEvent } from './messages'
 import { check, minInterval, type CheckResult } from './poller'
-import { currentErrors, initialState, loadedState, type State } from './state'
+import { currentErrors, initialState, loadedState, type Apps, type State } from './state'
 
 export interface Socket {
   send(message: string): void
@@ -25,6 +25,7 @@ export interface HubDeps {
   store: Store
   github: () => GitHub // a new client, with a new request budget, per check
   owner: OwnerReader // reads the Owner's Nibfin Worker once per check
+  apps: Apps | null // the two App slugs, null when not configured
   now: () => number
 }
 
@@ -55,7 +56,7 @@ function errorEvents(errors: ApiError[]): LiveEvent[] {
   return errors.map((error) => ({ event: 'error', source: 'github', error }))
 }
 
-export function createHub({ store, github, owner, now }: HubDeps) {
+export function createHub({ store, github, owner, apps, now }: HubDeps) {
   return {
     // connect greets a newly accepted socket with the stored snapshot, then
     // checked with the last good time or the current errors, and starts
@@ -88,7 +89,7 @@ export function createHub({ store, github, owner, now }: HubDeps) {
 
       let result: CheckResult
       try {
-        result = await check(state, github(), start, owner)
+        result = await check(state, github(), start, owner, apps)
       } catch (e) {
         const error: ApiError = { code: 'github_api_failed', message: `the check failed: ${e instanceof Error ? e.message : String(e)}` }
         result = { state, changed: false, errors: [error] }

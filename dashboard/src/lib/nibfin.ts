@@ -50,7 +50,9 @@ export function stoppedByClose(result: string | undefined): boolean {
 }
 
 // uncountedStages take none of the station's concurrent jobs: route and
-// finish run no agent, and verification runs have their own count.
+// finish run no agent, and verification runs have their own count. The
+// stages are listed here because the Worker's records carry no field saying
+// whether a job ran an agent; a stage not listed counts as an agent job.
 const uncountedStages = new Set(['route', 'finish', 'verify'])
 
 // RingState is what one job place of the station does.

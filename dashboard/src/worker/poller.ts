@@ -14,7 +14,6 @@ import {
   addDays,
   failureTotalQuery,
   formerAppTotals,
-  plusApp,
   repos,
   specCandidatesQuery,
   specTitles,
@@ -25,6 +24,7 @@ import {
   trendDays,
   trendStart,
   workflows,
+  type Apps,
   type BlockersEntry,
   type IssueBase,
   type IssuesResult,
@@ -243,8 +243,9 @@ function selfFoundFail(what: string): GitHubError {
 // part on 304. It fails as a whole, keeping the stored result, when a
 // request fails or a search has no total_count or reports incomplete
 // results, so a count never mixes parts of different reads.
-async function readSelfFound(gh: GitHub, p: Probe<SelfFoundResult>, now: number): Promise<Outcome<SelfFoundResult>> {
+async function readSelfFound(gh: GitHub, p: Probe<SelfFoundResult>, now: number, apps: Apps | null): Promise<Outcome<SelfFoundResult>> {
   if (now < p.due) return { kind: 'skip' }
+  if (!apps) return { kind: 'failed', error: selfFoundFail('the App names are not configured') }
   const old = p.result?.parts ?? {}
   const parts: Record<string, SelfFoundPart> = {}
   let poll: number | null = null
@@ -264,7 +265,7 @@ async function readSelfFound(gh: GitHub, p: Probe<SelfFoundResult>, now: number)
     return (parts[path] = { etag: res.etag, total: body.total_count, ...parse(list(body.items).map(obj)) })
   }
   try {
-    const total = (reason: 'completed' | 'not-planned') => part(searchPath(failureTotalQuery(reason)), () => ({ completed: 0, notPlanned: 0, full: false }))
+    const total = (reason: 'completed' | 'not-planned') => part(searchPath(failureTotalQuery(apps, reason)), () => ({ completed: 0, notPlanned: 0, full: false }))
     const completed = await total('completed')
     const notPlanned = await total('not-planned')
     let excludedCompleted = 0
@@ -273,8 +274,8 @@ async function readSelfFound(gh: GitHub, p: Probe<SelfFoundResult>, now: number)
     // searches return (a Website error whose message contains "updated") is
     // never subtracted twice.
     const lists: [string, (title: string) => boolean][] = [
-      [specCandidatesQuery, (title) => specTitles.includes(title)],
-      [websiteCandidatesQuery, (title) => title.startsWith(websiteErrorPrefix)],
+      [specCandidatesQuery(apps), (title) => specTitles.includes(title)],
+      [websiteCandidatesQuery(apps), (title) => title.startsWith(websiteErrorPrefix)],
     ]
     for (const [q, mine] of lists) {
       for (let page = 1; ; page++) {
@@ -283,7 +284,7 @@ async function readSelfFound(gh: GitHub, p: Probe<SelfFoundResult>, now: number)
           const out = { completed: 0, notPlanned: 0, full: items.length >= perPage }
           for (const it of items) {
             const title = str(it.title)
-            if (str(obj(it.user).login) !== `${plusApp}[bot]` || !mine(title)) continue
+            if (str(obj(it.user).login) !== `${apps.plus}[bot]` || !mine(title)) continue
             if (it.state_reason === 'completed') out.completed++
             else if (it.state_reason === 'not_planned') out.notPlanned++
           }
@@ -473,7 +474,7 @@ async function readOwner(state: State, owner: OwnerReader, now: number): Promise
 // changed), whether the built LiveData changed, and the current GitHub
 // errors. The Owner's Worker is read on every check, also without a
 // GitHub token; its error shows on the Runner capacity.
-export async function check(input: State, gh: GitHub, now: number, owner: OwnerReader): Promise<CheckResult> {
+export async function check(input: State, gh: GitHub, now: number, owner: OwnerReader, apps: Apps | null): Promise<CheckResult> {
   const state = structuredClone(input)
   await readOwner(state, owner, now)
   if (!gh.hasToken) {
@@ -547,7 +548,7 @@ export async function check(input: State, gh: GitHub, now: number, owner: OwnerR
   // The trend and the self-found and stuck counts run last: a spent request
   // budget then holds back only them, read again on the next check.
   commit(state.search.trend, await readTrend(gh, state.search.trend, now), now)
-  commit(state.search.selfFound, await readSelfFound(gh, state.search.selfFound, now), now, slowInterval)
+  commit(state.search.selfFound, await readSelfFound(gh, state.search.selfFound, now, apps), now, slowInterval)
   commit(state.search.stuck, await single(gh, state.search.stuck, searchPath(stuckQuery), now, totalOf(stuckQuery)), now, slowInterval)
 
   const errors = currentErrors(state)

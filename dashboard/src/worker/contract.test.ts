@@ -13,7 +13,7 @@ import { createGitHub } from './github'
 import type { RepoData } from './messages'
 import { check } from './poller'
 import { formerAppTotals, initialState } from './state'
-import { FakeGitHub, issueJSON, issuesPath, runJSON, runsPath, token, quick } from './testing'
+import { FakeGitHub, apps, issueJSON, issuesPath, runJSON, runsPath, token, quick } from './testing'
 
 type Schema = { $defs: Record<string, { properties: Record<string, unknown> }> }
 // The schema lies outside src, so the test reads it from disk. The URL goes
@@ -38,7 +38,7 @@ const cli = 'taco3064/gh-nibfin'
 const t0 = Date.parse('2026-11-25T00:00:00Z')
 
 async function built(fake: FakeGitHub): Promise<RepoData[]> {
-  const { state } = await check(initialState(), createGitHub({ token, fetch: fake.fetch, ...quick }), t0, noOwner)
+  const { state } = await check(initialState(), createGitHub({ token, fetch: fake.fetch, ...quick }), t0, noOwner, apps)
   return state.data?.repos ?? []
 }
 
@@ -125,7 +125,7 @@ const validateSummary = ajv.compile({
 
 describe('Summary against the Summary type of messages.ts', () => {
   async function summaryOf(fake: FakeGitHub) {
-    const { state } = await check(initialState(), createGitHub({ token, fetch: fake.fetch, ...quick }), t0, noOwner)
+    const { state } = await check(initialState(), createGitHub({ token, fetch: fake.fetch, ...quick }), t0, noOwner, apps)
     return state.data?.summary
   }
 
