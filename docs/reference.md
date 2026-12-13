@@ -1500,7 +1500,7 @@ passes it to the scroll lock of shadcn/ui dialogs, menus and selects through
 
 `dashboard/` also builds an MCP App for Claude: one self-contained HTML file
 that Claude on the web, on the desktop and in the phone app shows in the chat.
-It reuses the Dashboard's components, but shows only two compact cards.
+It reuses the Dashboard's components, but shows only three compact cards.
 `npm run build` writes it with `vite build --mode mcp-app`, after Astro has
 filled `dist-site/`, to `dist-site/mcp-app/dashboard.html`, which the site
 deploy publishes at `<site>/gh-nibfin/mcp-app/dashboard.html`. The Go binary
@@ -1517,7 +1517,15 @@ too (mode `mcp-app-screenshots`).
   failed newest job; the rest are counted. For stations it lists no Issues,
   only running and queued jobs. Choosing an Issue replaces it with the
   **Issue card**: title and link, stage, open blockers, running, queued and
-  newest finished jobs, and why it waits. The frame follows the card's height
+  newest finished jobs, and why it waits. The **delivered-trend card**, opened
+  by `view_delivered`, shows the period total and, below it, one bar per day of
+  the period (1 to 14) stacked by repository, today or the period's last day
+  last, with each day's total, weekday and date, a legend of the repositories'
+  period totals and the per-repository counts of the hovered or focused day.
+  With more than six repositories the smallest share one color; every name
+  stays in each day's text for screen readers. Days not read completely are
+  marked, with the reason the tool gives, and no count is estimated. Its header
+  also shows the period and the time zone. The frame follows the card's height
   and shrinks with it.
 - **What it offers.** Only answering a waiting choice, for a user with write
   permission or higher: an option, sent at once, or a reply, which stops at a
@@ -1526,14 +1534,14 @@ too (mode `mcp-app-screenshots`).
   and one that needs your action are read-only. `pause`, `resume`, `init`,
   `setup`, station codes and revocation, full Issue lists, the dependency
   graph and the Proposal are left to the conversation.
-- **Tools it calls.** The tool that opened it (`view_person`, `view_repo` or
-  `view_hosts`), with the same arguments on Refresh, and `exclusion` for the
-  answer. The opening result is the first read. The header says the card is
+- **Tools it calls.** The tool that opened it (`view_person`, `view_repo`,
+  `view_hosts` or `view_delivered`), with the same arguments on Refresh, and
+  `exclusion` for the answer. The opening result is the first read. The header says the card is
   refreshed by hand; nothing updates itself.
 - **No local data.** The cards show nothing of a machine (memory, podman
   machine, provider logins, image, job logs).
 - **Contract version.** The file's `<head>` holds
-  `<meta name="nibfin-mcp-app-contract" content="1">`, written by the build from
+  `<meta name="nibfin-mcp-app-contract" content="2">`, written by the build from
   `contractVersion` in `src/mcp-app/contract.ts`. Raise it whenever a tool name,
   an argument or a result field that `mcpSource` reads changes in a way an older
   Worker or view would misread. nibfin-core serves the file as a `ui://`
@@ -1548,6 +1556,7 @@ too (mode `mcp-app-screenshots`).
 `npm run screenshots` also runs the Playwright project `mcp-app`: a harness
 host page (`mcp-host.html`, never shipped) embeds the built file in an
 iframe under that policy through `AppBridge`, answers its tool calls with
-fictional results, captures the cards and the answer, and checks that the
+fictional results (the delivered trend over 1, 7 and 14 days, with incomplete
+days and with many repositories), captures the cards and the answer, and checks that the
 frame takes the height of its card, makes no request, and that the file has
 the contract tag and no Sentry code.

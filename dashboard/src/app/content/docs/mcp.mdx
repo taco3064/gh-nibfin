@@ -35,6 +35,7 @@ Once connected, type "Show my Nibfin status"; see [what to say](plan-work/#what-
 | Capability | Claude connector (text) | In-chat view (Claude on the web, desktop and phone) | Claude Code plugin |
 | --- | --- | --- | --- |
 | Status views (person, repository, stations) | text | status card and Issue card | text |
+| Issues delivered per day | text | delivered-trend card | text |
 | `init` | yes | in the conversation | yes |
 | `setup`'s install link | yes | in the conversation | yes |
 | Station code and revoke | yes | in the conversation | yes |
@@ -49,9 +50,10 @@ Once connected, type "Show my Nibfin status"; see [what to say](plan-work/#what-
 <details>
 <summary>How the in-chat view works</summary>
 
-- The view opens after a view tool, when Claude can show it and the view and Nibfin MCP agree on their version. Otherwise, and in clients without views, the same tools answer in text.
+- The view opens after a view tool or `view_delivered`, when Claude can show it and the view and Nibfin MCP agree on their version. Otherwise, and in clients without views, the same tools answer in text.
 - The status card shows the numbers of what you asked about and up to five Issues that need you. For stations it shows running and queued jobs instead.
 - Choose an Issue to see its card: stage, open blockers and jobs. There you can answer a waiting choice.
+- The delivered-trend card shows the period total and one bar per day, stacked by repository, with incomplete days marked. Its header shows the period and time zone.
 - For anything else, tell Claude in the conversation.
 - The view is refreshed by hand.
 - It shows no data that only your machine has.
