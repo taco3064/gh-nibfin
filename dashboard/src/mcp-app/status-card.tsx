@@ -16,7 +16,7 @@ import { maxRows, needLabels, type CardData, type CardScope } from './cards'
 export function scopeTitle(scope: CardScope): string {
   if (scope.kind === 'repo') return scope.repo
   if (scope.kind === 'hosts') return scope.owner ? `Stations of ${scope.owner}` : 'Stations'
-  return scope.user ? `Your Issues (${scope.user})` : 'Your Issues'
+  return scope.kind === 'person' && scope.user ? `Your Issues (${scope.user})` : 'Your Issues'
 }
 
 function Figure({ term, value, slot }: { term: string; value: string; slot: string }) {

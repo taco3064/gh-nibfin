@@ -7,5 +7,6 @@
 //
 // Raise it whenever a tool name, an argument or a result field that mcpSource
 // reads changes in a way an older Worker or an older view would read wrongly.
-// It is a positive integer.
-export const contractVersion = 1
+// It is a positive integer. Version 2 covers view_delivered's arguments and
+// result fields.
+export const contractVersion = 2
