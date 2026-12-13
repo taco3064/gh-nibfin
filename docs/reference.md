@@ -1433,6 +1433,35 @@ Dashboard's repository view with its operations removed. `npm run build` and
 `tsc` checks the site with. `.github/workflows/website.yml` builds and deploys
 it to GitHub Pages.
 
+The site build also writes the site's text version for AI agents from the
+endpoints in `dashboard/src/app/pages/`, and publishes it at the site root:
+
+- `llms.txt`: the site's name and summary, then one
+  `- [<title>](<absolute URL>): <description>` line per docs page.
+- `llms-full.txt`: the full text of every docs page, the Home page first. Each
+  page is one block, and blocks are separated by a blank line:
+
+  ```text
+  <!-- page: https://taco3064.github.io/gh-nibfin/setup/stations/ -->
+  # <title>
+
+  <description>
+
+  <page body>
+  ```
+
+  Every section heading in a body carries the anchor the site gives it, as in
+  `## Add a station {#add-a-station}`, and links are absolute. No MDX import,
+  JSX or unevaluated expression remains; the build fails otherwise.
+
+nibfin-core's docs tools parse `llms-full.txt` (Proposal R14.24), so changing
+its format is a contract change.
+
+What a page draws with a React component is written by a text module beside the
+component (`<Name>.text.ts`), from the same data, and appears only in the text
+version. A new component on a docs page needs such a module and an entry in
+`dashboard/src/app/llms/equivalents.ts`; the build fails without one.
+
 The site's CLI commands page renders `dashboard/src/app/data/commands.json`,
 the command schema of the cobra tree that `/api/commands` also serves. After
 changing a command, its flags or its arguments, regenerate it with

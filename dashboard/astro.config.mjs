@@ -10,6 +10,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { defineConfig, envField } from 'astro/config'
 
 import { sentryIntegration } from './src/app/lib/sentry-integration.ts'
+import { siteDescription, siteTitle } from './src/app/llms/site.ts'
 
 const site = process.env.WEBSITE_SITE || 'https://taco3064.github.io'
 const base = process.env.WEBSITE_BASE || '/gh-nibfin/'
@@ -53,8 +54,8 @@ export default defineConfig({
     ...sentryIntegration({ dsn: sentryDsn, release: process.env.GITHUB_SHA, siteUrl: new URL(base, site).href }),
     react(),
     starlight({
-      title: 'Nibfin',
-      description: 'Nibfin takes a GitHub Issue from scope to a merged, delivered change with AI agents on your own stations.',
+      title: siteTitle,
+      description: siteDescription,
       logo: { src: './src/assets/nibfin-logo.png', alt: 'Nibfin', replacesTitle: true },
       favicon: '/favicon.png',
       head: [{ tag: 'link', attrs: { rel: 'apple-touch-icon', href: `${base}apple-touch-icon.png` } }],
