@@ -149,5 +149,6 @@ test('the How it works parent page leads with the flow and links to its children
   ]) {
     await expect(content.getByRole('link', { name: title }).first()).toHaveAttribute('href', href)
   }
+  await expect(content.locator('#what-nibfin-owns-and-what-your-project-owns')).toHaveCount(1)
   expect(errors).toEqual([])
 })

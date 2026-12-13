@@ -1,6 +1,6 @@
 ---
 title: How it works
-description: "An Issue's whole path in one screen: the stages, the labels that steer it and when a person steps in."
+description: "An Issue's whole path in one screen: the stages, the labels that steer it, when a person steps in and what your project owns."
 ---
 
 import { CardGrid, LinkCard } from '@astrojs/starlight/components';
@@ -33,3 +33,17 @@ Nibfin reads every Issue's state from GitHub and runs the next stage; you steer 
   <LinkCard title="Verification" href="verification/" description="Tests, deploy and e2e after the merge." />
   <LinkCard title="Security" href="security/" description="Architecture, credentials and the Claude login." />
 </CardGrid>
+
+## What Nibfin owns and what your project owns
+
+Nibfin owns the flow every Issue goes through; your project owns its conventions and lessons, written in your Proposal or a role skill's `extend`.
+
+| | Nibfin | Your project |
+| --- | --- | --- |
+| Owns | The [stages](stages/), retries, delivery and [verification after the merge](verification/), including the e2e gate and how it maps to your Proposal's rule ids | Its conventions, technical choices and the lessons learned from fixes |
+| Written in | Nibfin's built-in role skills and code | Your [Proposal](../mcp/proposals/), or a role skill's [`extend`](../setup/repository-settings/#skills) |
+| Changed by | Nibfin's releases | You; Nibfin's Jobs never write these lessons back into your Proposal or skills |
+
+For example, "after a GitHub write, read it back for a bounded time" may apply to your project only. Put it in your `extend` for `shape` or `deliver`, or in your Proposal.
+
+Nibfin does not learn a pattern across Issues by itself. When the same kind of fix keeps coming back, write it down; this can also [save tokens](stages/#saving-tokens). Your `extend` file is a [protected path](../setup/repository-settings/#protected-paths), so Nibfin's agents do not change it.
