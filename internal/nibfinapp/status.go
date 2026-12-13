@@ -189,7 +189,7 @@ func readStatus(ctx context.Context, id int64, key string) (WorkerStatus, error)
 		start, ok1 := millis(rec.StartedAt)
 		end, ok2 := millis(rec.EndedAt)
 		if !ok1 || !ok2 || !op.ValidRepo(rec.Repo) || rec.Issue < 0 || rec.SHA != "" && !readSHAPattern.MatchString(rec.SHA) ||
-			!op.JobStages[rec.Stage] || !readNamePattern.MatchString(rec.Host) || !readResultPattern.MatchString(rec.Result) {
+			!op.ValidJobStage(rec.Stage) || !readNamePattern.MatchString(rec.Host) || !readResultPattern.MatchString(rec.Result) {
 			out.Invalid++
 			continue
 		}
@@ -265,7 +265,7 @@ func readJob(raw json.RawMessage) (WorkerJob, bool) {
 		Online  *bool   `json:"online"`
 		Waiting *string `json:"waiting"`
 	}
-	if json.Unmarshal(raw, &j) != nil || !op.ValidRepo(j.Repo) || !op.JobStages[j.Stage] ||
+	if json.Unmarshal(raw, &j) != nil || !op.ValidRepo(j.Repo) || !op.ValidJobStage(j.Stage) ||
 		j.Issue != nil && j.SHA != nil || j.Issue == nil && j.SHA == nil && j.Stage != "verify" || j.Issue != nil && *j.Issue < 1 || j.SHA != nil && !readSHAPattern.MatchString(*j.SHA) ||
 		j.Waiting != nil && !readResultPattern.MatchString(*j.Waiting) {
 		return WorkerJob{}, false

@@ -117,11 +117,9 @@ type HostJobReport struct {
 var (
 	jobSHAPattern  = regexp.MustCompile(`^[0-9a-f]{40}$`)
 	jobCodePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$`)
-	// JobStages are the stages a Nibfin job runs, as the Worker and
-	// nibfin-host send them; route, finish and verify run no agent. The list's
-	// source is nibfin-core's src/worker/queue.ts (stages): add a new stage in
-	// both places.
-	JobStages = map[string]bool{"route": true, "scope": true, "shape": true, "deliver": true, "review": true, "finish": true, "repair": true, "verify": true}
+	// A job's stage is checked by its form, not against a list of known
+	// names, so a stage the Nibfin Worker adds later is shown by its name.
+	jobStagePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 )
 
 // repoPattern is OWNER/REPO as GitHub allows the names; ValidRepo also
@@ -135,6 +133,9 @@ func ValidRepo(s string) bool {
 	return repoPattern.MatchString(s) && strings.Trim(name, ".") != ""
 }
 
+// ValidJobStage reports whether s is a job stage that may be shown.
+func ValidJobStage(s string) bool { return jobStagePattern.MatchString(s) }
+
 // ValidJobID reports whether id is a job id: a UUID.
 func ValidJobID(id string) bool { return repair.ValidJobID(id) }
 
@@ -146,7 +147,7 @@ func jobReport(j runners.HostJob) (HostJobReport, bool) {
 	t, err := time.Parse(time.RFC3339, j.StartedAt)
 	switch {
 	case j.Malformed, err != nil, !ValidJobID(j.ID), !ValidRepo(j.Repo),
-		j.Issue < 0, j.SHA != "" && !jobSHAPattern.MatchString(j.SHA), !JobStages[j.Stage],
+		j.Issue < 0, j.SHA != "" && !jobSHAPattern.MatchString(j.SHA), !ValidJobStage(j.Stage),
 		j.State != "running" && j.State != "held", j.Code != "" && !jobCodePattern.MatchString(j.Code),
 		j.Provider != "" && !providerPattern.MatchString(j.Provider):
 		return HostJobReport{}, false

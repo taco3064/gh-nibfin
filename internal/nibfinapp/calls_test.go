@@ -230,6 +230,26 @@ func TestHostStatusVerify(t *testing.T) {
 	}
 }
 
+// A stage gh does not know is kept by its name in records and jobs; a
+// malformed one is left out and counted.
+func TestHostStatusStages(t *testing.T) {
+	a := &answer{status: 200, body: `{"records":[
+			{"repo":"o/r","issue":1,"stage":"later-stage","host":"box","startedAt":1765000000000,"endedAt":1765000060000,"result":"success"},
+			{"repo":"o/r","issue":1,"stage":"na p","host":"box","startedAt":1765000000000,"endedAt":1765000060000,"result":"success"}],
+		"jobs":[{"repo":"o/r","issue":1,"stage":"later-stage","state":"queued","waiting":"NO_HOST"},
+			{"repo":"o/r","issue":1,"stage":"../x","state":"queued","waiting":"NO_HOST"},
+			{"repo":"o/r","stage":"later-stage","state":"queued","waiting":"NO_HOST"}]}`}
+	serveAll(t, a)
+	st, err := HostStatus(context.Background(), 5, "hk_a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Invalid != 1 || len(st.Records) != 1 || st.Records[0].Stage != "later-stage" ||
+		st.InvalidItems != 2 || len(st.Jobs) != 1 || st.Jobs[0].Stage != "later-stage" {
+		t.Errorf("status %+v", st)
+	}
+}
+
 func TestUserStatus(t *testing.T) {
 	ctx := context.Background()
 	a := &answer{status: 200, body: `{"queued":2,"running":1,"hosts":[{"name":"box","online":true,"slots":{"claude":1},"busy":0}]}`}
