@@ -91,8 +91,9 @@ Find the stages and Issues that use the most tokens, then choose a smaller model
 | One kind of work uses the most, for example Deliver or Review | Its model in [`models`](../../setup/repository-settings/#models) |
 | A station should use one model for all its work | Its [`NIBFIN_MODEL`](../../setup/stations/#choosing-a-stations-model), which goes before `models` |
 | An Issue retries a lot | The model of the stage that shows the retry tokens |
+| The same kind of fix keeps coming back | Write your project's convention or lesson into your role skill's [`extend`](../../setup/repository-settings/#skills) or your Proposal |
 
-You make the change; Claude only suggests it. `.nibfin/settings.json` is a [protected path](../../setup/repository-settings/#protected-paths).
+You make the change; Claude only suggests it. `.nibfin/settings.json` and the role skill files it names are [protected paths](../../setup/repository-settings/#protected-paths).
 
 ### What Nibfin cannot show
 
