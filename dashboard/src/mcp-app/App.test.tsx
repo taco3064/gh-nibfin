@@ -128,6 +128,45 @@ describe('McpApp', () => {
     await m.unmount()
   })
 
+  it('shows the delivered-trend card for view_delivered, with the period and time zone in the header', async () => {
+    const calls: string[] = []
+    const app = {
+      async callServerTool({ name }: { name: string }) {
+        calls.push(name)
+        return ok({
+          time_zone: 'Asia/Taipei',
+          scope: { repo: 'o/r' },
+          total: 2,
+          repos: [{ repo: 'o/r', total: 2 }],
+          days: [{ date: '2026-12-01', total: 2, repos: [{ repo: 'o/r', count: 2 }], complete: true }],
+          complete: true,
+        })
+      },
+    }
+    const source = mcpSource(app, { opening: Promise.resolve({ tool: 'view_delivered', args: {} }) })
+    const m = await mount(
+      <DataSourceContext value={source}>
+        <McpApp read={source.readCard} />
+      </DataSourceContext>,
+    )
+    expect(has(m, 'data-card', 'delivered')).toBe(true)
+    expect(has(m, 'data-card', 'status')).toBe(false)
+    expect(has(m, 'data-slot', 'delivered-period')).toBe(true)
+    expect(m.text()).toContain('Tue 1 Dec · Asia/Taipei')
+    expect(m.text()).toContain('Updates on Refresh')
+    expect(m.text()).toContain('Tue 1 Dec: 2 delivered (o/r 2)')
+    await click(m, (p) => p['data-action'] === 'refresh')
+    expect(calls).toEqual(['view_delivered', 'view_delivered'])
+    await m.unmount()
+  })
+
+  it('keeps the header of the status card without a period', async () => {
+    const { m } = await open()
+    expect(has(m, 'data-card', 'status')).toBe(true)
+    expect(has(m, 'data-slot', 'delivered-period')).toBe(false)
+    await m.unmount()
+  })
+
   it('words a newest Job stopped by its closed Issue as a neutral stop', async () => {
     const jobs = [{ stage: 'deliver', state: 'done', result: 'ISSUE_CLOSED', host: 'box' }]
     const { m } = await open(worker({ issues: [issue(2, { jobs })] }))

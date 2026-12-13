@@ -80,10 +80,45 @@ const liveJobs = [
   { repo: app, issue: 31, stage: 'shape', state: 'running', host: 'octo-laptop' },
 ]
 
+// The delivered-trend answers, by the fictional case.
+const deliveredCases = ['week', 'day', 'fortnight', 'incomplete', 'many'] as const
+type DeliveredCase = (typeof deliveredCases)[number]
+
+function delivered(kind: DeliveredCase) {
+  const length = kind === 'day' ? 1 : kind === 'fortnight' || kind === 'many' ? 14 : 7
+  const names = kind === 'many' ? ['app', 'api', 'web', 'docs', 'cli', 'infra', 'design-system', 'billing'] : ['app', 'api', 'web']
+  const why = [{ code: 'RATE_LIMITED', message: 'GitHub rate limit reached' }]
+  const incomplete = (i: number) => kind === 'incomplete' && i < 2
+  const days = Array.from({ length }, (_, i) => {
+    const repos = names
+      .map((n, r) => ({ repo: `acme/${n}`, count: kind === 'many' ? ((i + r) % 4) + (r < 2 ? 6 : 0) : Math.max(0, ((i * 5 + r * 3) % 9) - 2) }))
+      .filter((r) => r.count > 0)
+    return {
+      date: new Date(Date.UTC(2026, 11, 14 - length + i)).toISOString().slice(0, 10),
+      total: repos.reduce((n, r) => n + r.count, 0),
+      repos,
+      complete: !incomplete(i),
+      ...(incomplete(i) ? { incomplete: why } : {}),
+    }
+  })
+  const totals = names.map((n) => ({ repo: `acme/${n}`, total: days.flatMap((d) => d.repos).filter((r) => r.repo === `acme/${n}`).reduce((s, r) => s + r.count, 0) }))
+  return {
+    from: `${days[0].date}T00:00:00.000Z`,
+    to: `${days.at(-1)!.date}T23:59:59.999Z`,
+    time_zone: 'Asia/Taipei',
+    scope: { org: 'acme' },
+    total: days.reduce((n, d) => n + d.total, 0),
+    repos: totals.filter((r) => r.total > 0).sort((a, b) => a.repo.localeCompare(b.repo)),
+    days,
+    complete: kind !== 'incomplete',
+  }
+}
+
 interface Options {
   permission?: string
   // short is a repository with one Issue only.
   short?: boolean
+  delivered?: DeliveredCase
 }
 
 // worker is the fictional Worker: the result of each tool the view calls. An
@@ -106,6 +141,8 @@ function worker(options: Options) {
         return ok({ repo: args.repo, issues: listed, permission: options.permission ?? 'WRITE', liveJobs, summary: summaryOf(app, listed), health: { worker: { answered: true, queue } } })
       case 'view_hosts':
         return ok({ owner: 'acme', installation: 2, queue, jobs: liveJobs })
+      case 'view_delivered':
+        return ok(delivered(options.delivered ?? 'week'))
       case 'exclusion':
         if (args.yes) {
           listed = listed.map((i) => (i.number === 26 ? issue(app, 26, i.title) : i))
@@ -184,7 +221,7 @@ const frameHeight = (page: Page) => page.evaluate(() => (window as unknown as { 
 test.describe('the file', () => {
   test('declares its contract version and holds no Sentry', () => {
     const html = readFileSync(file, 'utf8')
-    expect(html).toContain('<meta name="nibfin-mcp-app-contract" content="1">')
+    expect(html).toContain('<meta name="nibfin-mcp-app-contract" content="2">')
     expect(html.toLowerCase()).not.toContain('sentry')
     expect(html).not.toMatch(/<(script|link)[^>]+(src|href)=/)
   })
@@ -243,6 +280,41 @@ for (const theme of themes) {
           expect(seen.errors).toEqual([])
         })
       }
+
+      for (const kind of deliveredCases) {
+        test(`delivered-trend card: ${kind}`, async ({ page }) => {
+          const args = { org: 'acme', time_zone: 'Asia/Taipei' }
+          const { frame, seen } = await open(page, 'view_delivered', args, theme, { delivered: kind })
+          const expected = delivered(kind)
+          await expect(frame.locator('[data-card="delivered"]')).toBeVisible()
+          await expect(frame.getByText('Updates on Refresh')).toBeVisible()
+          await expect(frame.locator('[data-slot="delivered-period"]')).toContainText('Asia/Taipei')
+          await expect(frame.locator('[data-slot="trend-day"]')).toHaveCount(expected.days.length)
+          await expect(frame.locator('[data-slot="trend-incomplete"]')).toHaveCount(kind === 'incomplete' ? 2 : 0)
+          await expect(frame.locator('[data-slot="delivered-legend"] li')).toHaveCount(Math.min(expected.repos.length, 6))
+          // No column is wider than its share: nothing in it is clipped.
+          const clipped = await frame.locator('[data-slot="trend-day"]').evaluateAll((days) =>
+            days.flatMap((d) => [...d.querySelectorAll('span:not(.sr-only)')]).filter((s) => s.scrollWidth > s.clientWidth + 1 && s.clientWidth > 0).length,
+          )
+          expect(clipped).toBe(0)
+          await check(page, frame, `delivered-${kind}-${theme}-${width}`)
+          // The opening result was the only read; Refresh reads the same again.
+          expect(seen.calls).toEqual([{ name: 'view_delivered', args }])
+          await frame.locator('[data-action="refresh"]').click()
+          await expect.poll(() => seen.calls).toEqual([{ name: 'view_delivered', args }, { name: 'view_delivered', args }])
+          await expect(frame.locator('[data-action="refresh"]')).toBeEnabled()
+          expect(seen.requests).toEqual([])
+          expect(seen.errors).toEqual([])
+        })
+      }
+
+      test('delivered-trend card: the focused day is detailed', async ({ page }) => {
+        const { frame } = await open(page, 'view_delivered', {}, theme)
+        const first = delivered('week').days[0]
+        await frame.locator('[data-slot="trend-day"] button').first().focus()
+        for (const r of first.repos) await expect(frame.locator('[data-slot="delivered-detail"]')).toContainText(`${r.repo} ${r.count}`)
+        await check(page, frame, `delivered-focus-${theme}-${width}`)
+      })
 
       test('Issue card: a choice without write permission', async ({ page }) => {
         const { frame } = await open(page, 'view_repo', { repo: app }, theme, { permission: 'TRIAGE' })

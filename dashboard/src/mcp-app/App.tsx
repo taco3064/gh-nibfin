@@ -1,5 +1,6 @@
-// The shell of the MCP App: one compact card, the status card or the card of
-// one of its Issues (Proposal R14.16, R14.19, R14.20). It has no session, no
+// The shell of the MCP App: one compact card, the status card, the card of
+// one of its Issues or the delivered-trend card (Proposal R14.16, R14.19,
+// R14.20, R14.29). It has no session, no
 // theme control and no live stream: Refresh reads again, and the header says
 // so (Proposal R9.8). Nothing gives it a height tied to the viewport: the
 // host's frame follows the card, and shrinks with it.
@@ -14,6 +15,7 @@ import { Note } from '@/components/shell/note'
 import { SectionLoading } from '@/components/shell/section-loading'
 import { Button } from '@/components/ui/button'
 
+import { DeliveredCard, DeliveredPeriod } from './delivered-card'
 import { IssueCard } from './issue-card'
 import { externalLink } from './links'
 import { StatusCard } from './status-card'
@@ -67,6 +69,7 @@ export function McpApp({ read, openLink }: { read: ReadCard; openLink?: (url: st
         </div>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <RefreshOnlyBadge />
+          {data?.delivered && <DeliveredPeriod data={data.delivered} />}
           <FreshnessIndicator readAt={card.readAt} />
         </div>
       </header>
@@ -78,7 +81,7 @@ export function McpApp({ read, openLink }: { read: ReadCard; openLink?: (url: st
         )}
         {error && (
           <Note tone="danger" data-note="read-error">
-            {data ? 'Refresh failed; the data shown is kept' : 'The status could not be read'}: {error.code}: {error.message}
+            {data ? 'Refresh failed; the data shown is kept' : 'The card could not be read'}: {error.code}: {error.message}
           </Note>
         )}
         {open === undefined &&
@@ -88,7 +91,9 @@ export function McpApp({ read, openLink }: { read: ReadCard; openLink?: (url: st
             </Note>
           ))}
         {!data ? (
-          reading && <SectionLoading label="Reading the status…" />
+          reading && <SectionLoading label="Reading…" />
+        ) : data.delivered ? (
+          <DeliveredCard data={data.delivered} />
         ) : open === undefined ? (
           <StatusCard data={data} onOpen={setOpen} focus={last} />
         ) : item ? (

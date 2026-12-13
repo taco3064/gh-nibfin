@@ -1,11 +1,13 @@
-// What the two cards of the MCP App show, mapped from the result of the view
-// tool that opened it: view_person, view_repo or view_hosts (Proposal R14.19,
-// R14.20). A number or part the tool did not answer is left out or named in a
+// What the cards of the MCP App show, mapped from the result of the view
+// tool that opened it: view_person, view_repo, view_hosts or view_delivered
+// (Proposal R14.19, R14.20, R14.29). A number or part the tool did not answer is left out or named in a
 // note, never shown as zero (Proposal R9.34). Nothing of this machine is
 // included (Proposal R14.17).
 
 import { needsYou, repairing } from '@/lib/person'
 import { ownerRepo, type ApiError, type StatusIssue, type WorkerJob } from '@/lib/status'
+
+import { deliveredCard, type DeliveredData } from './delivered'
 
 export type Rec = Record<string, unknown>
 
@@ -14,7 +16,7 @@ export const list = <T = Rec>(v: unknown): T[] => (Array.isArray(v) ? (v as T[])
 export const text = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined)
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
 
-export type CardTool = 'view_person' | 'view_repo' | 'view_hosts'
+export type CardTool = 'view_person' | 'view_repo' | 'view_hosts' | 'view_delivered'
 
 export interface CardCall {
   tool: CardTool
@@ -22,11 +24,11 @@ export interface CardCall {
 }
 
 // cardCall is the tool a card reads: the one that opened the view, with the
-// same arguments. A view opened without one of the three view tools shows
+// same arguments. A view opened without one of the four view tools shows
 // the user's own status.
 export function cardCall(opening: { tool: string; args: Rec } | undefined): CardCall {
   const tool = opening?.tool
-  return tool === 'view_person' || tool === 'view_repo' || tool === 'view_hosts'
+  return tool === 'view_person' || tool === 'view_repo' || tool === 'view_hosts' || tool === 'view_delivered'
     ? { tool, args: opening!.args }
     : { tool: 'view_person', args: {} }
 }
@@ -61,6 +63,7 @@ export type CardScope =
   | { kind: 'person'; user?: string }
   | { kind: 'repo'; repo: string }
   | { kind: 'hosts'; owner?: string }
+  | { kind: 'delivered' }
 
 export interface StageNumbers {
   open: number
@@ -88,6 +91,8 @@ export interface CardData {
   jobs?: WorkerJob[]
   // notes name what was not read.
   notes: string[]
+  // delivered is set on the delivered-trend card only.
+  delivered?: DeliveredData
 }
 
 // maxRows is the most Issues or jobs a status card lists (Proposal R14.19).
@@ -264,5 +269,6 @@ function hostsCard(result: Rec, args: Rec): CardData {
 export function cardData(tool: CardTool, result: Rec, args: Rec): CardData {
   if (tool === 'view_repo') return repoCard(result, args)
   if (tool === 'view_hosts') return hostsCard(result, args)
+  if (tool === 'view_delivered') return { scope: { kind: 'delivered' }, issues: [], needs: [], ...deliveredCard(result, args) }
   return personCard(result)
 }

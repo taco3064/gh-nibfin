@@ -24,6 +24,7 @@ describe('cardCall', () => {
   it('keeps a view tool with its arguments and reads yourself otherwise', () => {
     expect(cardCall({ tool: 'view_repo', args: { repo: 'o/r' } })).toEqual({ tool: 'view_repo', args: { repo: 'o/r' } })
     expect(cardCall({ tool: 'view_hosts', args: {} })).toEqual({ tool: 'view_hosts', args: {} })
+    expect(cardCall({ tool: 'view_delivered', args: { from: '2026-12-01' } })).toEqual({ tool: 'view_delivered', args: { from: '2026-12-01' } })
     expect(cardCall({ tool: 'init', args: { repo: 'o/r' } })).toEqual({ tool: 'view_person', args: {} })
     expect(cardCall(undefined)).toEqual({ tool: 'view_person', args: {} })
   })
