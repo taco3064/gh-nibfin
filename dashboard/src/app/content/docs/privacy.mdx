@@ -93,6 +93,8 @@ repository, station, user or Issue is named.
 - The token is stored on your machine in a file with mode 0600.
 - The Worker uses it for the request that carries it and does not store it.
 - Your `gh` login token is never sent to the Worker.
+- Nibfin MCP's `/mcp` also accepts this token as a Bearer, for scripts. The Worker
+  checks it with GitHub, uses it for that request only and does not store it.
 - Nibfin MCP tools act with the GitHub user token of your sign-in (see
   [Nibfin MCP sign-ins](#nibfin-mcp-sign-ins)), so they can do no more than you may do
   on GitHub.

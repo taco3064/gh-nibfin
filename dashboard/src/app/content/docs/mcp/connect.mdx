@@ -18,6 +18,19 @@ The first use opens Nibfin's consent page and then GitHub's authorization of the
 - The Nibfin App must be installed first: see [Quick start](../../quick-start/).
 - Never paste a token into a chat.
 
+<details>
+<summary>Calling `/mcp` from a script or test</summary>
+
+A script or test can call the same `/mcp` URL with the Nibfin App user token that `gh nibfin` signs in with, sent as a Bearer token. That authorization happens [only on your own machine](#only-on-your-own-machine).
+
+- The Worker checks the token with GitHub and uses it only for that request.
+- It does not store the token, and no sign-in is created.
+- The tools can do what they do when you sign in.
+- An invalid or expired token gets `401`.
+- This is for scripts, never for a chat.
+
+</details>
+
 ## Add the connector in Claude
 
 Add a custom connector with this URL, exactly as written, with `/mcp`. The sign-in method is OAuth, and Claude connects from Anthropic's cloud.
