@@ -1,6 +1,6 @@
 ---
 title: The stages
-description: "The five stages an Issue passes through, how many tokens a Job uses and what changes in traditional mode."
+description: "The five stages an Issue passes through, how many tokens a Job uses, how to save them and what changes in traditional mode."
 ---
 
 import { StageLanes } from '@/app/components/StageLanes'
@@ -72,6 +72,35 @@ Repair) and a **Total** row.
 Nibfin shows no money amount.
 
 </details>
+
+## Saving tokens
+
+Find the stages and Issues that use the most tokens, then choose a smaller model for that kind of work.
+
+### Where to look
+
+| Look at | Shows |
+| --- | --- |
+| An Issue's [token-usage comment](#token-usage) | Each stage's runs, tokens and retry tokens on that Issue |
+| Claude, through Nibfin MCP: see [what to say](../../mcp/plan-work/#say-usage) | A repository's usage over up to 7 days by stage and role, the Issues that used the most or had the highest retry share, and one Issue's usage |
+
+### What to change
+
+| When | Change |
+| --- | --- |
+| One kind of work uses the most, for example Deliver or Review | Its model in [`models`](../../setup/repository-settings/#models) |
+| A station should use one model for all its work | Its [`NIBFIN_MODEL`](../../setup/stations/#choosing-a-stations-model), which goes before `models` |
+| An Issue retries a lot | The model of the stage that shows the retry tokens |
+
+You make the change; Claude only suggests it. `.nibfin/settings.json` is a [protected path](../../setup/repository-settings/#protected-paths).
+
+### What Nibfin cannot show
+
+| Not shown | What you get |
+| --- | --- |
+| A money amount | Token counts only |
+| The subscription quota left | The tokens Nibfin's runs used |
+| Tokens for each model | One sum for each stage, listing every model it used |
 
 ## Traditional mode
 

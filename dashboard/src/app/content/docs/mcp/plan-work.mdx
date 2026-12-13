@@ -74,6 +74,8 @@ Type a sentence like these to Claude, in any language; Claude picks the tools.
 | Issues | "File a request: …" | `request` | yes |
 | <span id="say-planning">Planning</span> | "Plan adding X to OWNER/REPO" (you discuss and decide, then confirm before anything is written: see [how planning runs](#plan-and-publish-work-in-a-chat)) | `scope_guide`, `repo_tree`, `repo_read`, `code_search`, `issue_search`, `publish_plan`, `publish_apply` | yes, before anything is written |
 | <span id="say-docs">Docs</span> | "How do I add a station?" / "What does the pause label do?" (answered from these docs, with links to the pages used) | `docs_search`, `docs_read` | no |
+| <span id="say-usage">Usage</span> | "How many tokens did OWNER/REPO use this week? Which stage used the most?" (a period of up to 7 days; to act on the answer, see [Saving tokens](../../how-it-works/stages/#saving-tokens)) | `usage_summary` | no |
+| Usage | "How many tokens did #123 use, and what did it deliver?" | `issue_usage` | no |
 | <span id="say-proposals">Proposals</span> | "Which projects do I have?" | `projects` | no |
 | Proposals | "Create a project for OWNER/REPO" / "Add OWNER/OTHER to the project" / "Rename the project" / "Remove OWNER/OTHER from the project" | `project_create`, `project_attach`, `project_rename`, `project_detach` | yes |
 | Proposals | "What does R5.21 say?" / "Find the rules about sign-in" | `proposal_read`, `proposal_search` | no |
@@ -105,6 +107,7 @@ Each group name leads to the sentences for it in [What to say](#what-to-say).
 | [Proposals](#say-proposals) | `projects`, `project_create`, `project_rename`, `project_attach`, `project_detach`, `proposal_read`, `proposal_search`, `proposal_edit`, `proposal_versions`, `proposal_diff`, `proposal_export`, `import_proposal` |
 | [Planning](#say-planning) | `scope_guide`, `repo_tree`, `repo_read`, `code_search`, `issue_search`, `publish_plan`, `publish_apply`: see [how planning runs](#plan-and-publish-work-in-a-chat) and [Code stays in the chat](#code-stays-in-the-chat) |
 | [Docs](#say-docs) | `docs_search`, `docs_read`: search these docs and read a page as text; Claude answers from them with links. They read only the public docs and use none of your GitHub permissions |
+| [Usage](#say-usage) | `usage_summary`, `issue_usage`: a repository's token usage over up to 7 days by stage and role, with the Issues that used the most or had the highest retry share, and one Issue's usage and delivered results. Token counts only, read with your GitHub permissions |
 | [Stations](#say-stations) | `host_upgrade`, `host_jobs`, `host_remove_provider`, `host_serve_installation`, `host_command`: see [Station commands from MCP](../connect/#station-commands-from-mcp) |
 
 ## Notifications to your repositories

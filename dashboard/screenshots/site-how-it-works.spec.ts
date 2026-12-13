@@ -59,7 +59,7 @@ test('how-it-works architecture diagram sits under its heading', async ({ page }
 // "Read as text" disclosures (#477), one on each child page that has a diagram;
 // the headings stay outside them, so every section anchor still exists.
 const textDisclosurePages = [
-  { key: 'stages', path: 'how-it-works/stages/', anchors: ['the-stages', 'token-usage', 'traditional-mode'], hidden: 'Approved requirements are split into ordered Issues', list: 'ol > li', items: 5 },
+  { key: 'stages', path: 'how-it-works/stages/', anchors: ['the-stages', 'token-usage', 'saving-tokens', 'traditional-mode'], hidden: 'Approved requirements are split into ordered Issues', list: 'ol > li', items: 5 },
   { key: 'labels', path: 'how-it-works/issues-and-labels/', anchors: ['labels-and-states', 'pending-and-pause', 'automatic-and-manual-issues', 'working-with-several-people', 'who-gets-the-job', 'consent-before-work-starts'], hidden: undefined, list: 'ul > li', items: undefined },
   { key: 'architecture', path: 'how-it-works/security/', anchors: ['architecture', 'security', 'the-claude-login-and-connectors', 'what-a-job-loads', 'pointing-the-agent-at-your-specification', 'limiting-connectors', 'what-keeps-or-removes-these-settings'], hidden: undefined, list: 'ul > li', items: 7 },
 ]
