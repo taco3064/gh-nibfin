@@ -1,11 +1,14 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
 import { describe, expect, it } from 'vitest'
 
 import { issueOfTitle } from './build'
 import { createGitHub } from './github'
 import { check, minInterval, missingWorkflowInterval } from './poller'
-import { createdQuery, deliveredQuery, failureTotalQuery, formerAppTotals, initialState, loadedState, repos, type State } from './state'
+import { createdQuery, deliveredQuery, failureTotalQuery, formerAppTotals, initialState, loadedState, readApps, repos, specCandidatesQuery, websiteCandidatesQuery, type Apps, type State } from './state'
 import type { OwnerReader } from './owner'
-import { FakeGitHub, failuresPath, issueJSON, issuesPath, requestJSON, runJSON, runsPath, searchPathOf, specPath, stuckPath, token, trendDateOf, websitePath, quick } from './testing'
+import { FakeGitHub, apps, failuresPath, issueJSON, issuesPath, requestJSON, runJSON, runsPath, searchPathOf, specPath, stuckPath, token, trendDateOf, websitePath, quick } from './testing'
 
 const core = 'taco3064/nibfin-core'
 const cli = 'taco3064/gh-nibfin'
@@ -20,9 +23,9 @@ const ownerOK: OwnerReader = async () => ({
   runners: { online: 1, total: 2, slots: [{ provider: 'claude', total: 2, busy: 1 }], queued: 3, running: 1 },
 })
 
-async function run(fake: FakeGitHub, state: State, now: number, budget?: number, owner: OwnerReader = ownerOK) {
+async function run(fake: FakeGitHub, state: State, now: number, budget?: number, owner: OwnerReader = ownerOK, names: Apps | null = apps) {
   fake.reset()
-  return check(state, createGitHub({ token, fetch: fake.fetch, budget, ...quick }), now, owner)
+  return check(state, createGitHub({ token, fetch: fake.fetch, budget, ...quick }), now, owner, names)
 }
 
 async function first(fake: FakeGitHub) {
@@ -287,7 +290,7 @@ describe('check', () => {
 
   it('makes no request and reports auth_unavailable without a token', async () => {
     const fake = new FakeGitHub()
-    const res = await check(initialState(), createGitHub({ token: '', fetch: fake.fetch, ...quick }), t0, ownerOK)
+    const res = await check(initialState(), createGitHub({ token: '', fetch: fake.fetch, ...quick }), t0, ownerOK, apps)
     expect(fake.requests).toHaveLength(0)
     expect(res.errors).toEqual([{ code: 'auth_unavailable', message: 'the Worker has no GITHUB_TOKEN secret' }])
     // The Owner's Worker needs no token: its counts are still read.
@@ -583,11 +586,53 @@ describe('self-found failures and stuck', () => {
   }
 
   it('asks the exact queries over the four repositories and the start date', () => {
-    const q = failureTotalQuery('completed')
+    const q = failureTotalQuery(apps, 'completed')
     for (const repo of repos) expect(q).toContain(`repo:${repo}`)
     expect(q.match(/author:\S+/g)).toEqual(['author:app/nibfin', 'author:app/nibfin-plus'])
     expect(q).toContain('author:app/nibfin author:app/nibfin-plus label:request is:closed reason:completed closed:>=2026-11-21T00:00:00+08:00')
-    expect(failureTotalQuery('not-planned')).toContain('reason:not-planned')
+    expect(failureTotalQuery(apps, 'not-planned')).toContain('reason:not-planned')
+  })
+
+  it('asks for and matches the configured App names', async () => {
+    const other: Apps = { nibfin: 'other', plus: 'other-plus' }
+    expect(failureTotalQuery(other, 'completed').match(/author:\S+/g)).toEqual(['author:app/other', 'author:app/other-plus'])
+    for (const q of [specCandidatesQuery(other), websiteCandidatesQuery(other)]) expect(q.match(/author:\S+/g)).toEqual(['author:app/other-plus'])
+
+    const fake = new FakeGitHub()
+    const total = { total_count: 10, items: [] }
+    fake.set(searchPathOf(failureTotalQuery(other, 'completed')), total, null)
+    fake.set(searchPathOf(failureTotalQuery(other, 'not-planned')), total, null)
+    fake.set(searchPathOf(specCandidatesQuery(other), 100, 1), { total_count: 2, items: [requestJSON('other-plus[bot]', 'Spec updated', 'completed'), requestJSON(plus, 'Spec updated', 'completed')] }, null)
+    fake.set(searchPathOf(websiteCandidatesQuery(other), 100, 1), { total_count: 0, items: [] }, null)
+    const { state, errors } = await run(fake, initialState(), t0, undefined, ownerOK, other)
+    expect(errors).toEqual([])
+    expect(summary(state)).toMatchObject(withFormer(9, 10))
+  })
+
+  it('fails the read and keeps the stored counts when the App names are missing', async () => {
+    const fake = new FakeGitHub()
+    setCounts(fake, 8, 3)
+    const one = await first(fake)
+    const two = await run(fake, one.state, t0 + slow, undefined, ownerOK, null)
+    expect(two.errors).toEqual([{ code: 'github_api_failed', message: 'read the self-found failures: the App names are not configured' }])
+    expect(two.state.search.selfFound.result).toEqual(one.state.search.selfFound.result)
+    expect(summary(two.state)).toMatchObject(withFormer(8, 3))
+    expect(fake.gets()).not.toContain(failuresPath('completed'))
+    expect(fake.gets()).toContain(stuckPath)
+  })
+
+  it('reads only two App slugs', () => {
+    expect(readApps('nibfin', 'nibfin-plus')).toEqual(apps)
+    for (const bad of [undefined, '', '-a', 'A', 'a b', 'a repo:o/r', 'a/b', 'a'.repeat(65)]) {
+      expect(readApps(bad, 'nibfin-plus')).toBeNull()
+      expect(readApps('nibfin', bad)).toBeNull()
+    }
+  })
+
+  it('has the App names configured in wrangler.jsonc', () => {
+    const text = readFileSync(fileURLToPath(new URL('wrangler.jsonc', import.meta.url).href), 'utf8')
+    const config = JSON.parse(text.replace(/^\s*\/\/.*$/gm, '')) as { vars: Record<string, string> }
+    expect(readApps(config.vars.NIBFIN_APP, config.vars.PLUS_APP)).toEqual(apps)
   })
 
   it('takes the Spec, Proposal and Website error requests off the counts', async () => {

@@ -2,9 +2,12 @@
 // import this module.
 
 import type { Blocker } from './messages'
-import { createdQuery, deliveredQuery, failureTotalQuery, repos, specCandidatesQuery, stuckQuery, websiteCandidatesQuery, workflows } from './state'
+import { createdQuery, deliveredQuery, failureTotalQuery, repos, specCandidatesQuery, stuckQuery, websiteCandidatesQuery, workflows, type Apps } from './state'
 
 export const token = 'github_pat_TEST_SECRET_0123456789'
+
+// apps are the App slugs wrangler.jsonc configures.
+export const apps: Apps = { nibfin: 'nibfin', plus: 'nibfin-plus' }
 
 export interface Answer {
   status?: number
@@ -47,9 +50,9 @@ export function runJSON(title: string, createdAt: string, extra: Record<string, 
 export const issuesPath = (repo: string, page = 1) => `repos/${repo}/issues?state=open&per_page=100&page=${page}`
 export const runsPath = (repo: string, wf: string) => `repos/${repo}/actions/workflows/${wf}/runs?per_page=100`
 export const searchPathOf = (q: string, perPage = 1, page?: number) => `search/issues?${new URLSearchParams({ per_page: String(perPage), ...(page ? { page: String(page) } : {}), q }).toString()}`
-export const failuresPath = (reason: 'completed' | 'not-planned') => searchPathOf(failureTotalQuery(reason))
-export const specPath = (page = 1) => searchPathOf(specCandidatesQuery, 100, page)
-export const websitePath = (page = 1) => searchPathOf(websiteCandidatesQuery, 100, page)
+export const failuresPath = (reason: 'completed' | 'not-planned') => searchPathOf(failureTotalQuery(apps, reason))
+export const specPath = (page = 1) => searchPathOf(specCandidatesQuery(apps), 100, page)
+export const websitePath = (page = 1) => searchPathOf(websiteCandidatesQuery(apps), 100, page)
 export const stuckPath = searchPathOf(stuckQuery)
 
 // requestJSON is a search item of a closed request: its author's login, its

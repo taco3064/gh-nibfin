@@ -5,7 +5,7 @@ import { createHub, type Socket, type Store } from './hub'
 import type { LiveEvent } from './messages'
 import { minInterval } from './poller'
 import { createdQuery, deliveredQuery, type State } from './state'
-import { FakeGitHub, issueJSON, issuesPath, searchPathOf, token, quick } from './testing'
+import { FakeGitHub, apps, issueJSON, issuesPath, searchPathOf, token, quick } from './testing'
 
 const t0 = Date.parse('2026-11-25T00:00:00Z')
 const cli = 'taco3064/gh-nibfin'
@@ -71,6 +71,7 @@ function setup(opts: { token?: string } = {}) {
   let now = t0
   const fetches: number[] = []
   const hub = createHub({
+    apps,
     store,
     now: () => now,
     owner: ownerOK,
@@ -176,6 +177,7 @@ describe('hub', () => {
     const s = new FakeSocket()
     store.clients.push(s)
     const hub = createHub({
+      apps,
       store,
       now: () => t0,
       owner: ownerOK,
