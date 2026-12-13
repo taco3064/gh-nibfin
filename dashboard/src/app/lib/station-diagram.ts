@@ -23,3 +23,9 @@ export const stationDiagram: DiagramSpec = {
     { from: 'host', to: 'verification', label: 'runs' },
   ],
 }
+
+// The figure's title and description, shared with the site's text version.
+export const stationCaption = {
+  title: 'A station',
+  description: 'nibfin-host on your machine runs the concurrent jobs and the verification jobs within one resource budget, and only connects out to the Nibfin Worker, which holds the queue.',
+}

@@ -1,4 +1,4 @@
-import { stationDiagram } from '@/app/lib/station-diagram'
+import { stationCaption, stationDiagram } from '@/app/lib/station-diagram'
 
 import { Diagram } from './diagram'
 
@@ -8,8 +8,7 @@ export function StationDiagram() {
     <Diagram
       spec={stationDiagram}
       name="station"
-      title="A station"
-      description="nibfin-host on your machine runs the concurrent jobs and the verification jobs within one resource budget, and only connects out to the Nibfin Worker, which holds the queue."
+      {...stationCaption}
     />
   )
 }

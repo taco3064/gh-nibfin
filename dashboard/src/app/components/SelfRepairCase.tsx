@@ -1,8 +1,6 @@
 import { ExternalLink } from 'lucide-react'
 
-import { repairSpan, selfRepairCase } from '@/app/lib/self-repair-case'
-
-const time = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Taipei' })
+import { caseSummary, caseTime, selfRepairCase } from '@/app/lib/self-repair-case'
 
 /**
  * A real case from Nibfin's own repository: a change failed verification
@@ -13,7 +11,7 @@ export function SelfRepairCase() {
   return (
     <figure className="not-content m-0 flex flex-col gap-3" data-slot="self-repair-case-figure">
       <figcaption className="text-sm text-muted-foreground">
-        A real case: from the failed verification to the green one took {repairSpan()}. Times are Asia/Taipei.
+        {caseSummary()}
       </figcaption>
       <ol className="m-0 flex list-none flex-col gap-0 p-0" data-slot="self-repair-case">
         {selfRepairCase.map((step, i) => (
@@ -25,7 +23,7 @@ export function SelfRepairCase() {
             <div className="flex min-w-0 flex-col gap-1">
               <p className="m-0 flex flex-wrap items-baseline gap-x-2 text-sm">
                 <time dateTime={step.at} className="tabular-nums text-muted-foreground">
-                  {time.format(new Date(step.at))}
+                  {caseTime(step.at)}
                 </time>
                 <span className="font-medium text-foreground">{step.title}</span>
               </p>

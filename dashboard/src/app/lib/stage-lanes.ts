@@ -40,3 +40,9 @@ export const stageLanes: DiagramSpec = {
     { from: 'merge', to: 'closed', label: 'merged, delivered comment' },
   ],
 }
+
+// The figure's title and description, shared with the site's text version.
+export const stageLanesCaption = {
+  title: 'The stages, by role',
+  description: 'Arrows down hand the work on; arrows back show where it returns. The list below describes the same stages.',
+}

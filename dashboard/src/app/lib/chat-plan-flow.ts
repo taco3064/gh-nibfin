@@ -25,3 +25,9 @@ export const chatPlanFlow: DiagramSpec = {
   kindsTitle: 'Who acts',
   wrap: 3,
 }
+
+// The figure's title and description, shared with the site's text version.
+export const chatPlanCaption = {
+  title: 'Plan and publish in a chat',
+  description: 'Six steps from the first discussion to the published Issues.',
+}

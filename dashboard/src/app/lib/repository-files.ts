@@ -76,3 +76,9 @@ export const repositoryFiles: DiagramSpec = {
   kinds,
   kindsTitle: 'What it is',
 }
+
+// The figure's title and description, shared with the site's text version.
+export const repositoryFilesCaption = {
+  title: 'What Nibfin reads in a repository',
+  description: 'Four places in the repository and two rules on GitHub.',
+}

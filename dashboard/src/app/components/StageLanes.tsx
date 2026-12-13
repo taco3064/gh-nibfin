@@ -1,4 +1,4 @@
-import { stageLanes } from '@/app/lib/stage-lanes'
+import { stageLanesCaption, stageLanes } from '@/app/lib/stage-lanes'
 
 import { Diagram } from './diagram'
 
@@ -13,8 +13,7 @@ export function StageLanes() {
       spec={stageLanes}
       layout="vertical"
       name="stages"
-      title="The stages, by role"
-      description="Arrows down hand the work on; arrows back show where it returns. The list below describes the same stages."
+      {...stageLanesCaption}
     />
   )
 }

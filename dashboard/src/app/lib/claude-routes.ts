@@ -39,3 +39,9 @@ export const claudeRoutes: DiagramSpec = {
   kinds,
   kindsTitle: 'Where it runs',
 }
+
+// The figure's title and description, shared with the site's text version.
+export const claudeRoutesCaption = {
+  title: 'How Claude reaches Nibfin',
+  description: 'The connector and the plugin both reach Nibfin MCP. Only the plugin runs commands on your machine.',
+}
