@@ -7,6 +7,6 @@
     "accept": { "mode": "extend", "path": ".nibfin/dashboard-ui-accept.md" }
   },
   "models": {
-    "claude": { "deliver": "sonnet" }
+    "claude": { "deliver": "sonnet", "accept": "sonnet" }
   }
 }
