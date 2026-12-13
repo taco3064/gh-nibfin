@@ -141,3 +141,9 @@ export const labelStates: LabelState[] = [
     meaning: 'Nibfin comments the delivery record, adds delivered, closes the Issue and wakes the Issues it blocked.',
   },
 ]
+
+// The figure's title and description, shared with the site's text version.
+export const labelStatesCaption = {
+  title: 'Label states, checked in order',
+  description: 'Core checks from the top and stops at the first match: yes goes to the outcome, no goes to the next check.',
+}

@@ -42,3 +42,15 @@ export const organizationFlow: DiagramSpec = {
   ],
   kindsTitle: 'Who acts',
 }
+
+// The figure's title and description, shared with the site's text version.
+export const getStartedCaption = {
+  title: 'The seven steps',
+  description: 'Seven steps from installing gh nibfin to the first Issue, in order.',
+}
+
+// The figure's title and description, shared with the site's text version.
+export const organizationCaption = {
+  title: 'Installing in an organization',
+  description: 'An admin installs the App once, then each member adds a station and runs init.',
+}

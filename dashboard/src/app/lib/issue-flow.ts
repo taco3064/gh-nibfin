@@ -101,3 +101,9 @@ export const issueFlow: DiagramSpec = {
   kindsTitle: 'Who acts',
   wrap: 3,
 }
+
+// The figure's title and description, shared with the site's text version.
+export const issueFlowCaption = {
+  title: 'Who acts at each step',
+  description: 'Six steps, each marked with who acts. A person can stop any step with pause, and Nibfin waits for a person whenever it adds pending.',
+}

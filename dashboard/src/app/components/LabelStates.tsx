@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 
 import { DiagramText, describeDiagram, toneClasses, type KindTone } from './diagram'
 import { checkId, labelStateDiagram } from '@/app/lib/label-flow'
-import { labelStates, outcomeText, type Outcome } from '@/app/lib/labels'
+import { labelStates, labelStatesCaption, outcomeText, type Outcome } from '@/app/lib/labels'
 
 // Each outcome has a fixed tone and icon; its text is always shown beside
 // them, so the meaning never rests on color alone.
@@ -36,10 +36,8 @@ export function LabelStates() {
   return (
     <figure className="not-content m-0 mt-6 flex min-w-0 flex-col gap-3 p-0" data-diagram="labels" data-slot="diagram">
       <figcaption className="m-0 flex flex-col gap-1">
-        <span className="font-heading text-base font-semibold text-foreground">Label states, checked in order</span>
-        <span className="text-sm text-muted-foreground">
-          Core checks from the top and stops at the first match: yes goes to the outcome, no goes to the next check.
-        </span>
+        <span className="font-heading text-base font-semibold text-foreground">{labelStatesCaption.title}</span>
+        <span className="text-sm text-muted-foreground">{labelStatesCaption.description}</span>
       </figcaption>
       <div aria-hidden="true" className="@container min-w-0" data-slot="diagram-rows">
         <div className="flex flex-col">

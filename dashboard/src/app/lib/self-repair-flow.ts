@@ -53,3 +53,9 @@ export const selfRepairFlow: DiagramSpec = {
   kindsTitle: 'Who acts',
   wrap: 3,
 }
+
+// The figure's title and description, shared with the site's text version.
+export const selfRepairFlowCaption = {
+  title: 'Illustration: an error fixes itself',
+  description: 'Six steps from the error to its fix. This is not a record of a real run.',
+}

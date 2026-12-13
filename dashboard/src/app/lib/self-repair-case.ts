@@ -74,3 +74,11 @@ export function repairSpan(steps: CaseStep[] = selfRepairCase): string {
   const h = Math.floor(total / 60)
   return h > 0 ? `${h} h ${total % 60} min` : `${total} min`
 }
+
+const time = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Taipei' })
+
+/** A step's time as the site shows it, in Asia/Taipei. */
+export const caseTime = (at: string) => time.format(new Date(at))
+
+/** The line that opens the case. */
+export const caseSummary = () => `A real case: from the failed verification to the green one took ${repairSpan()}. Times are Asia/Taipei.`

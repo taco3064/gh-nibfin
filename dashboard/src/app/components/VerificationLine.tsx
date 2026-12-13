@@ -35,6 +35,12 @@ export const verificationLine: DiagramSpec = {
   ],
 }
 
+// The figure's title and description, shared with the site's text version.
+export const verificationCaption = {
+  title: 'The verification line',
+  description: 'After a merge, test, deploy and e2e run in order. A pass sets the commit status; a failure opens a request that Scope routes to a fix.',
+}
+
 /** The verification line after a merge, and how a failure reaches a fix. */
 export function VerificationLine() {
   return (
@@ -42,8 +48,7 @@ export function VerificationLine() {
       flow
       name="verification-line"
       spec={verificationLine}
-      title="The verification line"
-      description="After a merge, test, deploy and e2e run in order. A pass sets the commit status; a failure opens a request that Scope routes to a fix."
+      {...verificationCaption}
     />
   )
 }
