@@ -13,11 +13,11 @@ const usageOf = (c: Command) => usagePartsOf(c).join(' ')
 
 describe('usagePartsOf', () => {
   it('writes required, optional, repeatable and allowed-value arguments', () => {
-    expect(usageOf(command({ path: 'a', args: [{ name: 'provider', required: true, repeatable: false, allowed: ['claude', 'codex'] }] }))).toBe(
-      'gh nibfin a <claude|codex>',
+    expect(usageOf(command({ path: 'a', args: [{ name: 'provider', required: true, repeatable: false, allowed: ['claude'] }] }))).toBe(
+      'gh nibfin a <claude>',
     )
-    expect(usageOf(command({ path: 'b', args: [{ name: 'provider', required: false, repeatable: false, allowed: ['claude', 'codex'] }] }))).toBe(
-      'gh nibfin b [claude|codex]',
+    expect(usageOf(command({ path: 'b', args: [{ name: 'provider', required: false, repeatable: false, allowed: ['claude'] }] }))).toBe(
+      'gh nibfin b [claude]',
     )
     expect(usageOf(command({ path: 'c', args: [{ name: 'issue', required: true, repeatable: true }] }))).toBe('gh nibfin c <issue>...')
     expect(usageOf(command({ path: 'd', args: [{ name: 'issue', required: false, repeatable: true, allowed: null }] }))).toBe('gh nibfin d [issue]...')
@@ -72,7 +72,7 @@ describe('referenceOf', () => {
     expect(new Set(entries.map((e) => e.slug)).size).toBe(entries.length)
     for (const e of entries) expect(e.usage.join(' ')).toMatch(new RegExp(`^gh nibfin ${e.path}\\b`))
     const add = entries.find((e) => e.path === 'station add')
-    expect(add?.usage).toContain('<claude|codex>')
+    expect(add?.usage).toContain('<claude>')
     expect(add?.usage).toContain('[--jobs COUNT]')
     expect(add?.flags.map((f) => f.name)).toContain('--jobs')
   })

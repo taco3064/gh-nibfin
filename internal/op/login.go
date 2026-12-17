@@ -30,7 +30,6 @@ type provider struct {
 // providerTable lists the providers in login order.
 var providerTable = []provider{
 	{"claude", "CLAUDE_CONFIG_DIR", []string{"claude", "auth", "login"}, []string{"claude", "auth", "status"}},
-	{"codex", "CODEX_HOME", []string{"codex", "login", "--device-auth"}, []string{"codex", "login", "status"}},
 }
 
 func lookupProvider(name string) (provider, bool) {
@@ -202,7 +201,7 @@ func (l *login) targets() ([]provider, error) {
 	}
 	p, ok := lookupProvider(l.p.Provider)
 	if !ok {
-		return nil, Errorf(CodeInvalidArgument, "unknown provider %q; use claude or codex", l.p.Provider)
+		return nil, Errorf(CodeInvalidArgument, "unknown provider %q; use claude", l.p.Provider)
 	}
 	return []provider{p}, nil
 }
@@ -779,18 +778,16 @@ func (l *login) structured(parent context.Context, p provider, ref string) error
 }
 
 var (
-	ansiRE       = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]`)
-	urlRE        = regexp.MustCompile(`https://[^\s"'<>]+`)
-	deviceCodeRE = regexp.MustCompile(`^[A-Z0-9]{4}-[A-Z0-9]{4,}$`)
+	ansiRE = regexp.MustCompile(`\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]`)
+	urlRE  = regexp.MustCompile(`https://[^\s"'<>]+`)
 )
 
 const (
 	pastePrompt = "Paste code here"
-	oneTimeCode = "one-time code"
 	maxTail     = 64 << 10
 )
 
-// loginScanner extracts the URL, the device code and the paste prompt from
+// loginScanner extracts the URL and the paste prompt from
 // the CLI's output. It reads chunks, so a prompt with no trailing newline is
 // seen in the unterminated tail.
 type loginScanner struct {
@@ -798,7 +795,7 @@ type loginScanner struct {
 	emit     func(LoginStep)
 	tail     []byte
 
-	sawURL, sawCode, afterOneTime, requested bool
+	sawURL, requested bool
 
 	// lines is the cleaned output since the last relayed event; sent is the
 	// pasted code, which is masked when the lines are quoted.
@@ -876,13 +873,6 @@ func (s *loginScanner) line(l string) bool {
 			s.sawURL = true
 			s.fire(LoginStep{Provider: s.provider, Kind: StepOpenURL, URL: u, Message: "open this URL in a browser and sign in"})
 		}
-	}
-	if t := strings.TrimSpace(l); s.afterOneTime && !s.sawCode && deviceCodeRE.MatchString(t) {
-		s.sawCode = true
-		s.fire(LoginStep{Provider: s.provider, Kind: StepDeviceCode, Code: t, Message: "enter this one-time code at the URL"})
-	}
-	if strings.Contains(strings.ToLower(l), oneTimeCode) {
-		s.afterOneTime = true
 	}
 	return s.prompt(l)
 }

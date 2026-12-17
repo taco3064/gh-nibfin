@@ -10,12 +10,12 @@ previous implementation remains in the Git history at commit `5aad9ea`.
 
 ```
 gh nibfin setup [--org ORG] [--yes]
-gh nibfin station add <claude|codex> [--jobs N|auto] [--memory SIZE|auto | --dedicated] [--verification-jobs N] [--code CODE] [--no-prompt] [--json] [--yes]
-gh nibfin station remove <claude|codex> [--delete-login] [--json] [--yes]
+gh nibfin station add claude [--jobs N|auto] [--memory SIZE|auto | --dedicated] [--verification-jobs N] [--code CODE] [--no-prompt] [--json] [--yes]
+gh nibfin station remove claude [--delete-login] [--json] [--yes]
 gh nibfin station code [--org ORG] [--yes]
 gh nibfin station list [--org ORG] [--json]
 gh nibfin station revoke <user id>:<name> [--org ORG] [--yes]
-gh nibfin login [claude|codex]
+gh nibfin login [claude]
 gh nibfin init [-R OWNER/REPO] [--yes]
 gh nibfin upgrade [-R OWNER/REPO] [--json] [--yes]
 gh nibfin status [-R OWNER/REPO] [--json]
@@ -344,7 +344,7 @@ Without a station of the gh user on this machine, or with one `station remove`
 took to 0 jobs (its last provider removed), it changes nothing: it says that there is nothing to update
 here and shows the permissions below. A station registered with a Worker from
 before the shared one stops it with `invalid_argument`, before any write: run
-`gh nibfin station add <claude|codex>`, which registers it again with the
+`gh nibfin station add claude`, which registers it again with the
 latest image.
 
 The plan reads the latest image and aligns nibfin-host with the current form:
@@ -375,7 +375,7 @@ nibfin-host's settings, unit, service and running image.
 ## Station
 
 Your station is the nibfin-host of your gh user on this machine.
-`gh nibfin station add <claude|codex>` adds the provider to it and sets the
+`gh nibfin station add claude` adds the provider to it and sets the
 station's concurrent jobs and the machine's resource budget; the station lives
 on the Linux host, or in the default `podman machine` VM on Windows and macOS.
 A provider is added after the ones the station already has; adding one it has
@@ -383,6 +383,15 @@ changes nothing unless an option is given. `station add`, `station remove` and
 `login` act only on your station and the Nibfin Worker. `station add`,
 `station remove`, `station code`, `station list` and `station revoke` replace
 the commands of earlier releases, which are unknown commands now.
+
+Codex is no longer supported (Proposal R5.107). When `station add` or `upgrade`
+aligns the station's settings and finds a `codex` entry in `settings.json`, or the
+`nibfin-home-codex` login volume, it removes them and lists both in the preview
+(`remove provider codex`, `delete volume nibfin-home-codex`); nothing is listed
+for a station that has neither. A codex entry of the older form adds nothing to the
+station's jobs. The volume is deleted once no codex job runs, without
+`--force`: if a container still uses it, the command ends with `podman_failed`
+at that last item and the next `station add` or `upgrade` deletes it.
 
 On a Linux host `station add` also installs the [MCP command relay](#commands-from-mcp-linux), which runs the commands MCP starts, and `station remove` of the last provider removes it.
 
@@ -535,7 +544,7 @@ the login; the result has `jobs`, `jobsAuto`, `providers` (in order), `budget`
 count, 1 when absent; left out for an invalid stored value), the Worker URL,
 the host name and the Worker link state from `nibfin host status`.
 
-`gh nibfin station remove <claude|codex> [--delete-login]` removes the provider
+`gh nibfin station remove claude [--delete-login]` removes the provider
 and restarts nibfin-host at once: the Worker sends no new job of it, and
 running job containers keep running and finish. The station keeps its count for
 the other providers. With the last provider (`scripted` included) it waits
@@ -632,10 +641,10 @@ each with `--json` and as a plan, and with `--yes` only for `apply`:
 | --- | --- | --- |
 | upgrade | `gh extension upgrade nibfin --dry-run`, then `gh nibfin upgrade` | `gh extension upgrade nibfin`, then `gh nibfin upgrade --yes` |
 | jobs (1 to 64 or `auto`) | `gh nibfin station add <provider> --jobs <N\|auto> --no-prompt` | the same with `--yes` |
-| remove a provider (`claude` or `codex`) | `gh nibfin station remove <provider>` | the same with `--yes` |
+| remove a provider (`claude`) | `gh nibfin station remove <provider>` | the same with `--yes` |
 | serve an installation | `gh nibfin station add <provider> --no-prompt`, which must plan the installation's registration | that plan, then the same with `--yes` |
 
-`<provider>` is the station's first `claude` or `codex` provider; the count of
+`<provider>` is the station's `claude` provider; the count of
 jobs belongs to the station, so one run sets it. No command takes an installation
 id: `station add` serves the installations where you registered a repository
 with `gh nibfin init`. When the installation is not among them the result is
@@ -655,7 +664,7 @@ deletes both files. A result has `state`, and optionally `command`, `output` (th
 | `done` | The command ran. Also a plan's preview (`confirmation_required`), and a `remove_provider` whose provider is already gone (`code` `no_stations` with its message, as after a rerun of a removal that was applied). |
 | `auth_needed` | The Nibfin App authorization is needed (`auth_unavailable`), or gh has no login that GitHub accepts (a missing token or a 401), with `command` `gh nibfin setup` or `gh auth login`. |
 | `login_needed` | A provider login is needed (`login_needed`), with `command` set to the `gh nibfin station add …` line to run in your own terminal. |
-| `refused` | Nothing ran: `not_station_owner` (another gh account), `invalid_argument` (an unknown command or value, a provider other than `claude` or `codex`, an id that is not the file's, a file over 64 KiB), `expired` (a request older than 24 hours, as long as the Nibfin Worker keeps a command), `installation_not_served`, or `no_stations` (no `claude` or `codex` provider). |
+| `refused` | Nothing ran: `not_station_owner` (another gh account), `invalid_argument` (an unknown command or value, a provider other than `claude`, an id that is not the file's, a file over 64 KiB), `expired` (a request older than 24 hours, as long as the Nibfin Worker keeps a command), `installation_not_served`, or `no_stations` (no `claude` provider). |
 | `failed` | The command ended with another `code`, with `message`, `command` when you must run something yourself (such as linger) and `output`. Also `github_api_failed` or `cancelled` when GitHub failed while the account was checked (nothing ran; issue the command again), `extension_upgrade_failed` (with the end of gh's output; `gh nibfin upgrade` does not run) and `relay_failed` (no JSON object). |
 
 When the last provider is removed, by any route, `station remove` also removes the
@@ -692,7 +701,7 @@ admin (`NOT_ADMIN` otherwise). Without the App installed there they stop with
 
 ### Hosting an installation
 
-`gh nibfin station add <claude|codex> --code CODE` makes sure the provider is on
+`gh nibfin station add claude --code CODE` makes sure the provider is on
 your station and then connects the station to the installation that issued the
 code. The add part follows the same rules and options as without `--code`: it
 installs the station when there is none, adds the provider when it is missing,
@@ -730,18 +739,17 @@ hosting connections; connecting again takes a new code.
 
 ## Login
 
-`gh nibfin login [claude|codex]` logs a provider CLI in where the station runs.
+`gh nibfin login [claude]` logs a provider CLI in where the station runs.
 It offers only the providers on the gh user's nibfin-host on
 this host, and runs that nibfin-host's image. Without a nibfin-host, without
 any provider, or without the named one, it stops with `no_stations`
 before it creates a volume or runs a container (add jobs first with
 `station add`).
 It creates the `nibfin-home-<provider>` Podman volume when it is missing and
-runs the CLI's own login (`claude auth login`, or `codex login --device-auth`)
+runs the CLI's own login (`claude auth login`)
 in the image the jobs run, with the jobs' user namespace and config home. It
-then reads the state back with the CLI's own check (`claude auth status`,
-`codex login status`). Without a provider it logs in every provider with
-jobs on the host that is not logged in. `station add` logs its provider in the
+then reads the state back with the CLI's own check (`claude auth status`). Without a provider it logs
+in claude when it is not logged in. `station add` logs its provider in the
 same way, before the jobs exist.
 
 The image is the `image` of nibfin-host's `settings.json`, pinned by digest,
@@ -933,7 +941,7 @@ Worker does not report it; nothing is then shown, never 0. Verification jobs
 are never counted with the providers' jobs.
 
 The text output shows nibfin-host (service, image, link, `station: N concurrent
-jobs (automatic|fixed), B busy (claude b1, codex b2)` and jobs; for
+jobs (automatic|fixed), B busy (claude b1)` and jobs; for
 an unknown host `nibfin-host: unknown: <code>: <message>`), each Worker with
 its queue, the queue's jobs, its diagnostics and registrations, the note,
 each Issue's jobs and, in the repository view, the registration and the last
@@ -1100,8 +1108,7 @@ What the views show comes from `status` (see
 The Station view opens its commands in the operation dialog, built from
 `/api/commands` and the plan and apply routes below, and reads the status
 again after the dialog closes. A login, also one `station add` runs, shows the
-CLI's URL and either a field for the pasted code (Claude) or the one-time code
-to copy (Codex), then Waiting for authorization, Verifying and Done once the
+CLI's URL and a field for the pasted code, then Waiting for authorization, Verifying and Done once the
 read-back confirms it. Closing the dialog while a login waits, or 15 minutes
 without authorization, ends the request; the server then cancels the apply and
 removes the login container.

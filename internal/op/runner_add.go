@@ -72,10 +72,10 @@ type runnerAdd struct {
 func (a *runnerAdd) validate() error {
 	p, ok := lookupProvider(a.p.Provider)
 	if a.p.Provider == "" {
-		return Errorf(CodeInvalidArgument, "station add needs a provider (claude or codex)")
+		return Errorf(CodeInvalidArgument, "station add needs a provider (claude)")
 	}
 	if !ok {
-		return Errorf(CodeInvalidArgument, "unknown provider %q; use claude or codex", a.p.Provider)
+		return Errorf(CodeInvalidArgument, "unknown provider %q; use claude", a.p.Provider)
 	}
 	if err := CheckStationAdd(a.p); err != nil {
 		return err

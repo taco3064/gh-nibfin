@@ -44,7 +44,7 @@ func TestHostBaseStoppedMachine(t *testing.T) {
 	for _, p := range rep.Providers {
 		errs = append(errs, p.Error)
 	}
-	if len(errs) != 3 {
+	if len(errs) != 2 {
 		t.Fatalf("providers = %+v", rep.Providers)
 	}
 	for _, e := range errs {
@@ -65,7 +65,7 @@ func TestHostBaseDetectErrors(t *testing.T) {
 		{host.ErrPodman, CodePodmanFailed},
 	} {
 		rep, running := hostBase(context.Background(), nil, hostError(tc.err))
-		if running || Code(rep.Host.Error) != tc.code || Code(rep.Memory.Error) != tc.code || Code(rep.Autostart.Error) != tc.code || len(rep.Providers) != 2 || Code(rep.Providers[1].Error) != tc.code {
+		if running || Code(rep.Host.Error) != tc.code || Code(rep.Memory.Error) != tc.code || Code(rep.Autostart.Error) != tc.code || len(rep.Providers) != 1 || Code(rep.Providers[0].Error) != tc.code {
 			t.Errorf("%v: report = %+v", tc.err, rep)
 		}
 	}
@@ -81,7 +81,7 @@ func TestReadProvider(t *testing.T) {
 	for _, p := range providerTable {
 		got = append(got, readProvider(context.Background(), f, p, image))
 	}
-	if want := []ProviderReport{{Provider: "claude", LoggedIn: true}, {Provider: "codex"}}; !reflect.DeepEqual(got, want) {
+	if want := []ProviderReport{{Provider: "claude", LoggedIn: true}}; !reflect.DeepEqual(got, want) {
 		t.Errorf("providers = %+v", got)
 	}
 	var runs [][]string

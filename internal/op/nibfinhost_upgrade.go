@@ -12,9 +12,10 @@ import (
 // HostUpgradeNibfin is upgrade's nibfin-host part (Proposal R5.38, R5.40,
 // R5.55): it moves the gh user's nibfin-host on this host to the latest
 // image and the current unit and aligns its settings and resource budget:
-// settings of the older form get one count of concurrent jobs, every provider,
-// model and the scripted provider are kept (R5.105, R6.26, R8.26), an
-// automatic count follows the budget and the user's choices stay. It restarts
+// settings of the older form get one count of concurrent jobs, every provider
+// but codex, every model and the scripted provider are kept (R5.105, R6.26,
+// R8.26); a codex entry and the nibfin-home-codex login volume are removed
+// (R5.107). An automatic count follows the budget and the user's choices stay. It restarts
 // nibfin-host only once no job is running. Running jobs keep their image.
 type HostUpgradeNibfin struct {
 	host runnerHost
@@ -81,6 +82,7 @@ func (u *HostUpgradeNibfin) Plan(ctx context.Context, ref string) ([]Step, error
 	u.next = u.cur.Clone()
 	u.next.Image = ref
 	u.next.SelectInstance()
+	dropCodex(u.next)
 	u.budget = budgetPlan{}
 	// A station that station remove took off the machine has no budget to
 	// align.
@@ -120,7 +122,7 @@ func (u *HostUpgradeNibfin) Plan(ctx context.Context, ref string) ([]Step, error
 		current = "unset"
 	}
 	u.steps = []Step{
-		{ID: idSettings, Action: "align settings", Target: n.dir() + "/settings.json", Detail: "providers, models, verification jobs and your choices are kept", Current: current, Next: ref, NoChange: setOK},
+		{ID: idSettings, Action: "align settings", Target: n.dir() + "/settings.json", Detail: "providers other than codex, models, verification jobs and your choices are kept", Current: current, Next: ref, NoChange: setOK},
 		{ID: idUnit, Action: "update unit", Target: n.unitPath(), Current: map[bool]string{true: "current", false: "outdated"}[unitOK], Next: "current", NoChange: unitOK},
 		{ID: idService, Action: "restart", Target: n.service(), Detail: "waits until no job is running; running jobs keep their image", Current: orUnknown(in.Active) + ", image " + orUnknown(in.Image), Next: "active, image " + ref, NoChange: !u.restart},
 	}
@@ -132,6 +134,17 @@ func (u *HostUpgradeNibfin) Plan(ctx context.Context, ref string) ([]Step, error
 	}
 	if !u.cur.InstanceSelected() {
 		u.steps[0].Detail += "; sets the instance " + profile.Name()
+	}
+	left, err := codexSteps(ctx, u.host, u.cur, n.dir())
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range left {
+		if s.ID == idCodexSettings {
+			u.steps = append(u.steps[:2:2], append([]Step{s}, u.steps[2:]...)...)
+			continue
+		}
+		u.steps = append(u.steps, s)
 	}
 	if item, ok := u.budget.step(); ok {
 		u.steps = append([]Step{item}, u.steps...)
@@ -176,7 +189,18 @@ func (u *HostUpgradeNibfin) Apply(ctx context.Context, steps []Step) error {
 		case idBudget:
 			fn = func() error { return u.budget.writeSlice(ctx, n) }
 		case idSettings:
-			fn = func() error { return n.write(ctx, CodeStationInstallFailed, "settings.json", u.next.Encode(), "") }
+			fn = func() error {
+				write := func() error { return n.write(ctx, CodeStationInstallFailed, "settings.json", u.next.Encode(), "") }
+				if cs, ok := findID(steps, idCodexSettings); ok {
+					return Track(ctx, cs, write)
+				}
+				return write()
+			}
+		case idCodexSettings:
+			// Written with the settings item above.
+			continue
+		case idCodexVolume:
+			fn = func() error { return deleteCodexVolume(ctx, n, u.host, s) }
 		case idUnit:
 			fn = func() error {
 				_, err := n.script(ctx, CodeStationInstallFailed, "update "+n.unitPath(), nfUnitScript, strings.NewReader(u.unit), "")
@@ -239,6 +263,9 @@ func (u *HostUpgradeNibfin) ReadBack(ctx context.Context, checks *Checks, r Resu
 		countOK, why = false, "settings.json does not have "+countState(u.next.Count(), u.next.JobsAuto)+" concurrent jobs"
 	}
 	checks.Set(step(idSettings), img == u.ref && instanceOK && countOK, orUnknown(img), why)
+	if err := readBackCodex(ctx, u.host, checks, u.steps, in.Settings); err != nil {
+		return err
+	}
 	relayOK := true
 	if _, planned := findID(u.steps, idRelay); planned {
 		if relayOK, err = u.relay.readBack(ctx, n, checks); err != nil {

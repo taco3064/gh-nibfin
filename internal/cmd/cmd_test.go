@@ -54,6 +54,9 @@ func TestBadInvocationsFail(t *testing.T) {
 		{"station", "add"},
 		{"station", "add", "gemini"},
 		{"station", "add", "claude", "codex"},
+		{"station", "add", "codex"},
+		{"station", "remove", "codex"},
+		{"login", "codex"},
 		{"station", "add", "claude", "--jobs", "0"},
 		{"station", "add", "claude", "--jobs", "x"},
 		{"station", "add", "claude", "--verification-jobs", "x"},
@@ -199,11 +202,11 @@ func TestHandlersPassArguments(t *testing.T) {
 	}
 
 	for _, args := range [][]string{
-		{"station", "add", "codex", "--jobs", "3"},
+		{"station", "add", "claude", "--jobs", "3"},
 		{"station", "add", "claude", "--yes"},
 		{"station", "add", "claude", "--verification-jobs", "0"},
 		{"station", "remove", "claude", "--delete-login"},
-		{"station", "remove", "codex", "--yes"},
+		{"station", "remove", "claude", "--yes"},
 		{"login", "claude"},
 		{"login"},
 		{"init", "-R", "o/r"},
@@ -222,11 +225,11 @@ func TestHandlersPassArguments(t *testing.T) {
 		}
 	}
 	want := []any{
-		op.StationAddParams{Provider: "codex", Jobs: "3"},
+		op.StationAddParams{Provider: "claude", Jobs: "3"},
 		op.StationAddParams{Provider: "claude"},
 		op.StationAddParams{Provider: "claude", VerificationJobs: new(int)},
 		op.StationRemoveParams{Provider: "claude", DeleteLogin: true},
-		op.StationRemoveParams{Provider: "codex"},
+		op.StationRemoveParams{Provider: "claude"},
 		op.LoginParams{Provider: "claude"},
 		op.LoginParams{},
 		"init:github.com/o/r",

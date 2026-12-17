@@ -39,7 +39,7 @@ func newFixture(t *testing.T) *fixture {
 	if err := os.MkdirAll(filepath.Join(dir, "commands"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"user":42,"providers":{"scripted":{"slots":1},"codex":{"slots":2},"claude":{"slots":2}}}`), 0o600)
+	os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"user":42,"providers":{"scripted":{"slots":1},"claude":{"slots":2}}}`), 0o600)
 	f := &fixture{t: t, dir: dir, answers: map[string]Run{}, now: time.Now()}
 	f.owner = func(context.Context) (string, int64, error) { return "octo", user, nil }
 	f.r = &Relay{User: user, Dir: dir, GH: gh,
@@ -108,10 +108,10 @@ func TestCommandLines(t *testing.T) {
 		command, value, mode string
 		want                 []string
 	}{
-		{"jobs", `3`, "plan", []string{"nibfin station add codex --jobs 3 --no-prompt --json"}},
-		{"jobs", `"auto"`, "apply", []string{"nibfin station add codex --jobs auto --no-prompt --json --yes"}},
+		{"jobs", `3`, "plan", []string{"nibfin station add claude --jobs 3 --no-prompt --json"}},
+		{"jobs", `"auto"`, "apply", []string{"nibfin station add claude --jobs auto --no-prompt --json --yes"}},
 		{"remove_provider", `"claude"`, "plan", []string{"nibfin station remove claude --json"}},
-		{"remove_provider", `"codex"`, "apply", []string{"nibfin station remove codex --json --yes"}},
+		{"remove_provider", `"claude"`, "apply", []string{"nibfin station remove claude --json --yes"}},
 	} {
 		f := newFixture(t)
 		for _, w := range tc.want {
@@ -165,7 +165,7 @@ func TestUpgrade(t *testing.T) {
 }
 
 func TestMapping(t *testing.T) {
-	jobs := "nibfin station add codex --jobs 2 --no-prompt --json"
+	jobs := "nibfin station add claude --jobs 2 --no-prompt --json"
 	for _, tc := range []struct {
 		name, command, value, mode, line, printed string
 		exit                                      int
@@ -173,9 +173,9 @@ func TestMapping(t *testing.T) {
 	}{
 		{"preview", "jobs", `2`, "plan", jobs, `{"code":"confirmation_required","message":"m","plan":{"steps":[]}}`, 1, StateDone, "", ""},
 		{"confirmation on apply", "jobs", `2`, "apply", jobs + " --yes", `{"code":"confirmation_required","message":"m"}`, 1, StateFailed, "confirmation_required", ""},
-		{"authorization", "jobs", `2`, "plan", jobs, `{"code":"auth_unavailable","message":"authorize","command":"gh nibfin station add codex"}`, 1, StateAuthNeeded, "auth_unavailable", "gh nibfin station add codex"},
+		{"authorization", "jobs", `2`, "plan", jobs, `{"code":"auth_unavailable","message":"authorize","command":"gh nibfin station add claude"}`, 1, StateAuthNeeded, "auth_unavailable", "gh nibfin station add claude"},
 		{"authorization without a command", "jobs", `2`, "plan", jobs, `{"code":"auth_unavailable","message":"authorize"}`, 1, StateAuthNeeded, "auth_unavailable", "gh nibfin setup"},
-		{"login", "jobs", `2`, "plan", jobs, `{"code":"login_needed","message":"log in","command":"gh nibfin station add codex"}`, 1, StateLoginNeeded, "login_needed", "gh nibfin station add codex"},
+		{"login", "jobs", `2`, "plan", jobs, `{"code":"login_needed","message":"log in","command":"gh nibfin station add claude"}`, 1, StateLoginNeeded, "login_needed", "gh nibfin station add claude"},
 		{"another code", "jobs", `2`, "apply", jobs + " --yes", `{"code":"station_install_failed","message":"linger","command":"sudo loginctl enable-linger $USER"}`, 1, StateFailed, "station_install_failed", "sudo loginctl enable-linger $USER"},
 		{"no object", "jobs", `2`, "apply", jobs + " --yes", `not json`, 2, StateFailed, CodeRelayFailed, ""},
 		{"nothing printed", "jobs", `2`, "apply", jobs + " --yes", ``, 0, StateFailed, CodeRelayFailed, ""},
@@ -311,13 +311,13 @@ func TestSkipsAndOrder(t *testing.T) {
 	// Oldest first; nothing is read from GitHub when nothing is left.
 	g := newFixture(t)
 	g.answers["nibfin station remove claude --json"] = out(planDone)
-	g.answers["nibfin station remove codex --json"] = out(planDone)
+	g.answers["nibfin station remove claude --json --yes"] = out(planDone)
 	g.ask(id2, "remove_provider", `"claude"`, "plan")
-	g.ask(id1, "remove_provider", `"codex"`, "plan")
+	g.ask(id1, "remove_provider", `"claude"`, "apply")
 	old := time.Now().Add(-time.Hour)
 	os.Chtimes(filepath.Join(g.dir, "commands", id2+".json"), old, old)
 	g.serve()
-	if strings.Join(g.calls, "|") != "nibfin station remove claude --json|nibfin station remove codex --json" {
+	if strings.Join(g.calls, "|") != "nibfin station remove claude --json|nibfin station remove claude --json --yes" {
 		t.Errorf("order %v", g.calls)
 	}
 	g.calls = nil
@@ -345,12 +345,12 @@ func TestSkipsAndOrder(t *testing.T) {
 func TestRescan(t *testing.T) {
 	f := newFixture(t)
 	f.answers["nibfin station remove claude --json"] = out(planDone)
-	f.answers["nibfin station remove codex --json"] = out(planDone)
+	f.answers["nibfin station remove claude --json --yes"] = out(planDone)
 	f.ask(id1, "remove_provider", `"claude"`, "plan")
 	inner := f.r.Exec
 	f.r.Exec = func(ctx context.Context, argv []string) (Run, error) {
 		if len(f.calls) == 0 {
-			f.ask(id2, "remove_provider", `"codex"`, "plan")
+			f.ask(id2, "remove_provider", `"claude"`, "apply")
 		}
 		return inner(ctx, argv)
 	}
@@ -386,7 +386,7 @@ func TestServeInstallation(t *testing.T) {
 		return `{"operation":"station add","steps":[` + strings.Join(steps, ",") + `]}`
 	}
 	served := func(ids string) string { return `{"installations":[` + ids + `]}` }
-	add := "nibfin station add codex --no-prompt --json"
+	add := "nibfin station add claude --no-prompt --json"
 	for _, tc := range []struct {
 		name, mode string
 		answers    map[string]string
@@ -397,7 +397,7 @@ func TestServeInstallation(t *testing.T) {
 		{"planned", "plan", map[string]string{add: `{"code":"confirmation_required","message":"m","plan":` + plan(step("host-key", d10), step("host-key:11", d11)) + `}`}, StateDone, "", 1},
 		{"absent", "plan", map[string]string{add: `{"plan":` + plan(step("host-key", d10)) + `,"result":` + served("10") + `}`}, StateRefused, CodeNotServed, 1},
 		{"hosting only", "plan", map[string]string{add: `{"plan":` + plan(step("host-key", d10)) + `,"result":` + served("10,11") + `}`}, StateRefused, CodeNotServed, 1},
-		{"needs authorization", "plan", map[string]string{add: `{"code":"auth_unavailable","message":"m","command":"gh nibfin station add codex"}`}, StateAuthNeeded, "auth_unavailable", 1},
+		{"needs authorization", "plan", map[string]string{add: `{"code":"auth_unavailable","message":"m","command":"gh nibfin station add claude"}`}, StateAuthNeeded, "auth_unavailable", 1},
 		{"applied", "apply", map[string]string{
 			add:            `{"code":"confirmation_required","message":"m","plan":` + plan(step("host-key:11", d11)) + `}`,
 			add + " --yes": `{"plan":` + plan(step("host-key:11", d11)) + `,"result":` + served("10,11") + `}`}, StateDone, "", 2},
@@ -511,5 +511,22 @@ func TestExecChildAndHostDir(t *testing.T) {
 	}
 	if trimEnd("héllo", 2) != "h" {
 		t.Error("trimEnd")
+	}
+}
+
+// Codex is no longer a provider: its removal is refused before any command
+// runs, and a station that has only a codex provider has no station add to run.
+func TestCodexIsRefused(t *testing.T) {
+	f := newFixture(t)
+	f.ask(id1, "remove_provider", `"codex"`, "apply")
+	f.serve()
+	if r := f.result(id1); r.State != StateRefused || r.Code != "invalid_argument" || len(f.calls) != 0 {
+		t.Errorf("result %+v, calls %v", r, f.calls)
+	}
+	os.WriteFile(filepath.Join(f.dir, "settings.json"), []byte(`{"user":42,"providers":{"codex":{"slots":2}}}`), 0o600)
+	f.ask(id2, "jobs", `3`, "plan")
+	f.serve()
+	if r := f.result(id2); r.State != StateRefused || r.Code != "no_stations" || len(f.calls) != 0 {
+		t.Errorf("result %+v, calls %v", r, f.calls)
 	}
 }

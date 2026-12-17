@@ -125,10 +125,10 @@ func TestPullNewerFallsBackToTheLocalImage(t *testing.T) {
 // retried.
 func TestRunFailureAfterPullIsNotRetried(t *testing.T) {
 	log, _ := stubPullRetry(t)
-	codex, _ := lookupProvider("codex")
+	claude, _ := lookupProvider("claude")
 	for exit, want := range map[int]string{125: CodePodmanFailed, 7: CodeLoginCheckFailed} {
 		f := &fakeHost{checkExit: exit, imageExit: 1}
-		if _, err := (&login{host: f, ref: testImage}).check(context.Background(), codex); Code(err) != want || !reflect.DeepEqual(podmanVerbs(f.calls), []string{"image exists", "pull " + testImage, "run --rm"}) {
+		if _, err := (&login{host: f, ref: testImage}).check(context.Background(), claude); Code(err) != want || !reflect.DeepEqual(podmanVerbs(f.calls), []string{"image exists", "pull " + testImage, "run --rm"}) {
 			t.Errorf("check exit %d: %v, calls %q", exit, err, f.calls)
 		}
 	}
@@ -136,7 +136,7 @@ func TestRunFailureAfterPullIsNotRetried(t *testing.T) {
 		f := &fakeHost{loginExit: exit, imageExit: 1}
 		useHost(t, f)
 		in := &recInteract{}
-		if err := (&login{host: f, ref: testImage, p: LoginParams{Interact: in}}).runLogin(context.Background(), codex); Code(err) != want || !reflect.DeepEqual(podmanVerbs(f.calls), []string{"image exists", "pull " + testImage, "run --rm"}) {
+		if err := (&login{host: f, ref: testImage, p: LoginParams{Interact: in}}).runLogin(context.Background(), claude); Code(err) != want || !reflect.DeepEqual(podmanVerbs(f.calls), []string{"image exists", "pull " + testImage, "run --rm"}) {
 			t.Errorf("login exit %d: %v, calls %q", exit, err, f.calls)
 		}
 	}
@@ -147,11 +147,11 @@ func TestRunFailureAfterPullIsNotRetried(t *testing.T) {
 
 func TestLoginPullFailureEndsTheLogin(t *testing.T) {
 	stubPullRetry(t)
-	codex, _ := lookupProvider("codex")
+	claude, _ := lookupProvider("claude")
 	f := &fakeHost{pullExits: []int{1, 1, 1, 1}, pullErr: "Error: denied\n", imageExit: 1}
 	in := &recInteract{}
-	err := (&login{host: f, ref: testImage, p: LoginParams{Interact: in}}).runLogin(context.Background(), codex)
-	if Code(err) != CodePodmanFailed || !strings.Contains(err.Error(), "for the codex login after 4 tries: Error: denied") {
+	err := (&login{host: f, ref: testImage, p: LoginParams{Interact: in}}).runLogin(context.Background(), claude)
+	if Code(err) != CodePodmanFailed || !strings.Contains(err.Error(), "for the claude login after 4 tries: Error: denied") {
 		t.Fatalf("err = %v", err)
 	}
 	if !reflect.DeepEqual(kinds(in.steps), []string{StepFailed}) || in.steps[0].Message != err.Error() {

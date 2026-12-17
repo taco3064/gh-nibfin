@@ -125,7 +125,7 @@ func StationAdd(p StationAddParams) Operation {
 func StationRemove(p StationRemoveParams) Operation {
 	return &router{name: "station remove", choose: func(ctx context.Context) (Operation, error) {
 		if _, ok := lookupProvider(p.Provider); !ok {
-			return nil, Errorf(CodeInvalidArgument, "unknown provider %q; use claude or codex", p.Provider)
+			return nil, Errorf(CodeInvalidArgument, "unknown provider %q; use claude", p.Provider)
 		}
 		if Nibfin == nil {
 			return nil, errNoLookup()
@@ -185,7 +185,7 @@ func (l *login) hostLogin(ctx context.Context) (map[string]bool, error) {
 		}
 	}
 	if len(have) == 0 || l.p.Provider != "" && !have[l.p.Provider] {
-		what, add := "jobs", "<claude|codex>"
+		what, add := "jobs", "claude"
 		if l.p.Provider != "" {
 			what, add = l.p.Provider+" jobs", l.p.Provider
 		}

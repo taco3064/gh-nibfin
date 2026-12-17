@@ -54,7 +54,7 @@ func init() {
 	op.Exclusions = setup.HostSide{}
 }
 
-var providers = []string{"claude", "codex"}
+var providers = []string{"claude"}
 
 // providerArg declares the provider positional of station add, station
 // remove and login.
@@ -173,11 +173,11 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	var addNoPrompt bool
 	var addVerification optionalInt
 	stationAdd := &cobra.Command{
-		Use:   "add <claude|codex>",
+		Use:   "add claude",
 		Short: "Add a provider to your station and set its concurrent jobs and resource budget",
 		Long: "Add a provider to your station on this host (the Linux host, or the podman machine VM) and\n" +
 			"set the station's concurrent jobs and the machine's resource budget:\n\n" +
-			"  station add <claude|codex> [--jobs N|auto] [--memory SIZE|auto | --dedicated]\n" +
+			"  station add claude [--jobs N|auto] [--memory SIZE|auto | --dedicated]\n" +
 			"                             [--verification-jobs N] [--code CODE] [--no-prompt] [--json]\n\n" +
 			"The station is the nibfin-host of your gh user, which belongs to you and not to a\n" +
 			"repository. A provider is added after the ones the station already has. station add\n" +
@@ -360,7 +360,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 
 	var removeYes, deleteLogin bool
 	stationRemove := &cobra.Command{
-		Use:   "remove <claude|codex>",
+		Use:   "remove claude",
 		Short: "Remove a provider from your station",
 		Long: "Remove a provider from your station on this host (the Linux host, or the podman machine\n" +
 			"VM).\n\n" +

@@ -303,13 +303,26 @@ func (a *hostAdd) planRunning(ctx context.Context) ([]Step, []string, error) {
 	if item, ok := a.budget.step(); ok {
 		steps = append(steps, item)
 	}
-	steps = append(append(append(steps, set), verify...), unit)
+	left, err := codexSteps(ctx, a.host, a.cur, n.dir())
+	if err != nil {
+		return nil, nil, err
+	}
+	var leftSettings, leftVolume []Step
+	for _, s := range left {
+		if s.ID == idCodexSettings {
+			leftSettings = append(leftSettings, s)
+		} else {
+			leftVolume = append(leftVolume, s)
+		}
+	}
+	steps = append(append(append(append(steps, set), leftSettings...), verify...), unit)
 	steps = append(steps, relay.steps()...)
 	// Without a connection of its own the station is started by the code's
 	// connection, which follows.
 	if !a.ensure || a.needAuth || next.Connected() {
 		steps = append(steps, svc)
 	}
+	steps = append(steps, leftVolume...)
 	others, err := a.planOthers(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -364,6 +377,7 @@ func (a *hostAdd) planCount(ctx context.Context, pr hostProbe) error {
 	cur := &runners.HostSettings{}
 	if a.cur != nil {
 		cur = a.cur.Clone()
+		dropCodex(cur)
 		cur.Convert()
 	}
 	switch {
@@ -517,6 +531,7 @@ func (a *hostAdd) change(set *runners.HostSettings) error {
 	}
 	set.User, set.Name, set.Image = a.caller.ID, a.name, a.ref
 	set.SelectInstance()
+	dropCodex(set)
 	set.Convert()
 	set.AddProvider(a.prov.name)
 	set.Jobs, set.JobsAuto = a.count, a.auto
@@ -820,6 +835,10 @@ func (a *hostAdd) Apply(ctx context.Context, plan Plan) error {
 				}
 				return a.dropKeys(ctx, next, dropped)
 			}
+			if s, ok := byID[idCodexSettings]; ok {
+				drop := write
+				write = func() error { return Track(ctx, s, drop) }
+			}
 			// The one write also sets the verification jobs, so its item
 			// progresses with it.
 			if s, ok := byID[idVerify]; ok {
@@ -833,6 +852,7 @@ func (a *hostAdd) Apply(ctx context.Context, plan Plan) error {
 		}},
 		{idRelay, func() error { return a.relay.apply(ctx, n) }},
 		{idService, func() error { return n.systemctl(ctx, CodeStationInstallFailed, byID[idService].Action) }},
+		{idCodexVolume, func() error { return deleteCodexVolume(ctx, n, a.host, byID[idCodexVolume]) }},
 	} {
 		if err := do(x.id, x.fn); err != nil {
 			return err
@@ -925,6 +945,9 @@ func (a *hostAdd) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 	}
 	jobsOK := has2 && count == a.count && auto == a.auto && fields
 	checks.Set(setStep, jobsOK && in.Settings.Worker == a.next.Worker && in.Settings.Installation == a.next.Installation && instanceOK, countState(count, auto), why)
+	if err := readBackCodex(ctx, a.host, &checks, plan.Steps, in.Settings); err != nil {
+		return fail(err)
+	}
 	othersOK := true
 	for _, o := range a.others {
 		h, found := runners.HostInstance{}, false

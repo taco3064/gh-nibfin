@@ -131,7 +131,7 @@ type hosted struct {
 
 const idImage = "image"
 
-const noStation = "this machine has no station, so there is nothing to update here; add one with gh nibfin station add <claude|codex>"
+const noStation = "this machine has no station, so there is nothing to update here; add one with gh nibfin station add claude"
 
 // find reads this host's nibfin-host of the gh user and returns the pending
 // permissions' notes. A station that cannot be run on the latest image stops
@@ -158,7 +158,7 @@ func (u *hosted) find(ctx context.Context) ([]string, error) {
 			return nil, err
 		}
 		if stale {
-			return nil, op.Errorf(op.CodeInvalidArgument, "this station is registered with a Worker gh nibfin no longer uses; run gh nibfin station add <claude|codex>")
+			return nil, op.Errorf(op.CodeInvalidArgument, "this station is registered with a Worker gh nibfin no longer uses; run gh nibfin station add claude")
 		}
 		u.run = h
 	}

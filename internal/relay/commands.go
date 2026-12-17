@@ -22,7 +22,7 @@ const (
 )
 
 // command is a validated request: the only values that reach an argument are
-// an integer, auto, claude, codex and an installation id.
+// an integer, auto, claude and an installation id.
 type command struct {
 	name string
 	// jobs is N or auto; provider is the provider to remove; installation
@@ -55,8 +55,8 @@ func (r *Relay) command(q request) (command, error) {
 		}
 	case cmdRemove:
 		var s string
-		if json.Unmarshal(v, &s) != nil || (s != "claude" && s != "codex") {
-			return c, fmt.Errorf("the value of remove_provider is claude or codex")
+		if json.Unmarshal(v, &s) != nil || s != "claude" {
+			return c, fmt.Errorf("the value of remove_provider is claude")
 		}
 		c.provider = s
 	case cmdServe:
@@ -106,8 +106,8 @@ func (r *Relay) nibfin(ctx context.Context, args ...string) (child, error) {
 	return c, nil
 }
 
-// providerFirst is the station's first provider that is claude or codex,
-// which carries the station's job count.
+// providerFirst returns claude when the station has it; that provider carries
+// the station's job count.
 func (r *Relay) providerFirst() (string, bool) {
 	b, err := readSettings(r.Dir)
 	if err != nil {
@@ -118,7 +118,7 @@ func (r *Relay) providerFirst() (string, bool) {
 		return "", false
 	}
 	for _, p := range set.ProviderNames() {
-		if p == "claude" || p == "codex" {
+		if p == "claude" {
 			return p, true
 		}
 	}
@@ -135,7 +135,7 @@ func (c command) run(ctx context.Context, r *Relay, apply bool) Result {
 	}
 	p, ok := r.providerFirst()
 	if !ok {
-		return refused(CodeNoStations, "this station has no claude or codex provider, so there is no station add to run")
+		return refused(CodeNoStations, "this station has no claude provider, so there is no station add to run")
 	}
 	add := []string{"station", "add", p}
 	if c.name == cmdJobs {
