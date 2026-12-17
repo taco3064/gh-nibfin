@@ -762,7 +762,7 @@ a terminal the login reports this as a `failed` step. The image is pulled only
 when it is not in local storage, retried as described above.
 
 On a terminal the CLI is attached to it. Otherwise the command prints the URL
-to open and the one-time code, and reads a pasted code from stdin. A
+to open, and reads a pasted code from stdin. A
 cancelled login without a terminal removes its `nibfin-login-<provider>`
 container.
 
