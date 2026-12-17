@@ -12,7 +12,7 @@ export const stationDiagram: DiagramSpec = {
   ],
   nodes: [
     { id: 'host', group: 'machine', title: 'nibfin-host', detail: 'The station; Jobs run in Podman containers', badges: ['no inbound port'] },
-    { id: 'jobs', group: 'machine', title: 'Concurrent jobs', detail: 'Agent Jobs, shared by Claude and Codex' },
+    { id: 'jobs', group: 'machine', title: 'Concurrent jobs', detail: "Agent Jobs, shared by the station's providers" },
     { id: 'verification', group: 'machine', title: 'Verification jobs', detail: 'Apart from the concurrent jobs; no agent' },
     { id: 'worker', group: 'cloud', title: 'Nibfin Worker', detail: 'Holds the queue of Jobs' },
   ],

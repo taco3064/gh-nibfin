@@ -13,12 +13,12 @@ describe('gib', () => {
 describe('providerPreset', () => {
   const cmd = (args: Command['args'], flags: Command['flags'] = []): Command => ({ path: 'p', api: 'p', short: '', long: '', args, flags })
   it('fills the first field allowing the provider', () => {
-    const c = cmd([{ name: 'provider', required: true, repeatable: false, allowed: ['claude', 'codex'], param: 'provider' }])
-    expect(providerPreset(c, 'codex')).toEqual({ provider: 'codex' })
+    const c = cmd([{ name: 'provider', required: true, repeatable: false, allowed: ['claude', 'other'], param: 'provider' }])
+    expect(providerPreset(c, 'other')).toEqual({ provider: 'other' })
   })
   it('is empty without a matching field', () => {
-    expect(providerPreset(cmd([{ name: 'name', required: true, repeatable: false, param: 'name' }]), 'codex')).toEqual({})
-    expect(providerPreset(cmd([{ name: 'provider', required: true, repeatable: false, allowed: ['claude'], param: 'provider' }]), 'codex')).toEqual({})
+    expect(providerPreset(cmd([{ name: 'name', required: true, repeatable: false, param: 'name' }]), 'other')).toEqual({})
+    expect(providerPreset(cmd([{ name: 'provider', required: true, repeatable: false, allowed: ['claude'], param: 'provider' }]), 'other')).toEqual({})
   })
 })
 

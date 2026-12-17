@@ -23,7 +23,7 @@ export interface LoginState {
   // note is the message of the latest open_url step. Only setup's GitHub
   // pages show it: it says what to do there.
   note?: string
-  // deviceCode is the one-time code the person enters at the URL (Codex).
+  // deviceCode is the one-time code the person enters at the URL (the Nibfin App authorization, provider nibfin).
   deviceCode?: string
   // codeRequested is set when the CLI asks for the pasted code (Claude).
   codeRequested: boolean

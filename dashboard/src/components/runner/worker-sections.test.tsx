@@ -77,9 +77,9 @@ describe('WorkerSections', () => {
   it('counts the jobs two providers share once', () => {
     const slots = [
       { provider: 'claude', total: 5, busy: 1 },
-      { provider: 'codex', total: 5, busy: 1 },
+      { provider: 'other', total: 5, busy: 1 },
     ]
-    const jobs = [nh.jobs![0]!, { ...nh.jobs![0]!, id: '1c9f7d2f-5d2b-4a7f-8b4a-3a2c7a1dae22', provider: 'codex' }]
+    const jobs = [nh.jobs![0]!, { ...nh.jobs![0]!, id: '1c9f7d2f-5d2b-4a7f-8b4a-3a2c7a1dae22', provider: 'other' }]
     const html = render(view(hostWorker, { ...nh, shared: { total: 5, busy: 2 }, jobsAuto: false, slots, jobs }))
     expect(html).toContain('2 busy of 5')
     expect(html).toContain('Fixed')

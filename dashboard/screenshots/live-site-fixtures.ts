@@ -107,7 +107,7 @@ export const longTitle =
 const jobs: NonNullable<LiveData['runners']['jobs']> = [
   { provider: 'claude', repo: longRepo, issue: 12345, title: longTitle, stage: 'deliver' },
   { provider: 'claude', repo: full('gh-nibfin'), issue: 7, stage: 'scope' },
-  { provider: 'codex', repo: full('nibfin-core'), issue: 23, title: 'Show the queue on the Live page', stage: 'shape' },
+  { provider: 'claude', repo: full('nibfin-core'), issue: 23, title: 'Show the queue on the Live page', stage: 'shape' },
 ]
 
 // withoutJobs is the data of a Worker that reports no job details.
@@ -135,8 +135,7 @@ export function liveData(created = 128, delivered = 57, second = false): LiveDat
       online: 2,
       total: 3,
       slots: [
-        { provider: 'claude', total: 4, busy: second ? 3 : 2 },
-        { provider: 'codex', total: 4, busy: 1 },
+        { provider: 'claude', total: 4, busy: second ? 4 : 3 },
       ],
       shared: { total: 4, busy: second ? 4 : 3 },
       queued: 5,

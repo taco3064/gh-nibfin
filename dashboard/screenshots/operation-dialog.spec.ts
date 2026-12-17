@@ -126,7 +126,7 @@ const loginStep = (provider: string, kind: string, extra: Record<string, unknown
 
 const claudeURL =
   'https://claude.ai/oauth/authorize?code=true&client_id=00000000-fict-ional-0000-000000000000&response_type=code&redirect_uri=https%3A%2F%2Fconsole.example%2Foauth%2Fcode%2Fcallback&state=FICTIONALSTATEVALUE'
-const codexURL = 'https://auth.openai.com/codex/device'
+const nibfinURL = 'https://github.com/login/device'
 const deviceCode = 'WXYZ-7K3Q9'
 
 const loginPlan = (provider: string, extra: Record<string, unknown> = {}) => ({
@@ -161,53 +161,68 @@ const loginLines: Record<string, string[]> = {
     progress('login:claude', 'log in', 'claude', 'done'),
     JSON.stringify({ event: 'result', result: { host: 'podman machine nibfin-dev', providers: { claude: { loggedIn: true } }, items: loginItems('claude', true) } }),
   ],
-  // Held at 3: the one-time code is shown; 4 is the CLI's success.
-  PLANLOGINCODEX: [
-    progress('login:codex', 'log in', 'codex', 'started'),
-    loginStep('codex', 'open_url', { url: codexURL, message: 'open this URL in a browser and sign in' }),
-    loginStep('codex', 'device_code', { code: deviceCode, message: 'enter this one-time code at the URL' }),
-    loginStep('codex', 'succeeded', { message: 'codex login finished' }),
-    progress('login:codex', 'log in', 'codex', 'done'),
-    JSON.stringify({ event: 'result', result: { host: 'podman machine nibfin-dev', providers: { codex: { loggedIn: true } }, items: loginItems('codex', true) } }),
+  // station add authorizes the Nibfin App (Proposal R5.104). Held at 3: the GitHub
+  // page and the one-time code are shown; 4 is the CLI's success.
+  PLANADDNIBFIN: [
+    progress('login:nibfin', 'authorize', 'Nibfin App', 'started'),
+    loginStep('nibfin', 'open_url', { url: nibfinURL, message: 'open this GitHub page' }),
+    loginStep('nibfin', 'device_code', { code: deviceCode, message: 'enter this one-time code at the URL' }),
+    loginStep('nibfin', 'succeeded', { message: 'the Nibfin App is authorized' }),
+    progress('login:nibfin', 'authorize', 'Nibfin App', 'done'),
+    JSON.stringify({ event: 'result', result: { items: [check('login:nibfin', 'authorize', 'Nibfin App', true, 'authorized')] } }),
   ],
-  // station add logs codex in, and the CLI fails.
-  PLANADDCODEX: [
-    progress('login:codex', 'log in', 'codex', 'started'),
-    loginStep('codex', 'open_url', { url: codexURL, message: 'open this URL in a browser and sign in' }),
-    loginStep('codex', 'device_code', { code: deviceCode, message: 'enter this one-time code at the URL' }),
-    loginStep('codex', 'failed', { message: 'codex login exited with status 1' }),
-    progress('login:codex', 'log in', 'codex', 'failed', { code: 'login_failed', message: 'codex login exited with status 1' }),
+  // station add logs claude in, and the CLI fails.
+  PLANADDFAIL: [
+    progress('login:claude', 'log in', 'claude', 'started'),
+    loginStep('claude', 'open_url', { url: claudeURL, message: 'open this URL in a browser and sign in' }),
+    loginStep('claude', 'failed', { message: 'claude login exited with status 1' }),
+    progress('login:claude', 'log in', 'claude', 'failed', { code: 'login_failed', message: 'claude login exited with status 1' }),
     JSON.stringify({
       event: 'error',
-      error: { code: 'login_failed', message: 'codex login exited with status 1' },
-      result: { login: { codex: { loggedIn: false } }, items: [check('login:codex', 'log in', 'codex', false, 'not logged in', 'codex is not logged in')] },
+      error: { code: 'login_failed', message: 'claude login exited with status 1' },
+      result: { login: { claude: { loggedIn: false } }, items: [check('login:claude', 'log in', 'claude', false, 'not logged in', 'claude is not logged in')] },
     }),
   ],
   // A busy job: its item stays in progress until its Job ends (held at 1).
   PLANREMOVEBUSY: [
-    progress('slot:codex-1', 'remove job', 'codex-1', 'started'),
-    progress('slot:codex-1', 'remove job', 'codex-1', 'done'),
-    JSON.stringify({ event: 'result', result: { removed: 1, items: [check('slot:codex-1', 'remove job', 'codex-1', true, 'absent')] } }),
+    progress('slot:claude-1', 'remove job', 'claude-1', 'started'),
+    progress('slot:claude-1', 'remove job', 'claude-1', 'done'),
+    JSON.stringify({ event: 'result', result: { removed: 1, items: [check('slot:claude-1', 'remove job', 'claude-1', true, 'absent')] } }),
   ],
 }
 
 const providerPlans: Record<string, { id: string; plan: unknown }> = {
   'login:claude': { id: 'PLANLOGINCLAUDE', plan: loginPlan('claude') },
-  'login:codex': { id: 'PLANLOGINCODEX', plan: loginPlan('codex') },
-  'station-add:codex': {
-    id: 'PLANADDCODEX',
+}
+
+// overridePlans are the plans a test serves in place of the default station
+// add and station remove ones, keyed by the command's api name.
+const overridePlans: Record<string, { id: string; plan: unknown }> = {
+  // station add authorizes the Nibfin App with a one-time code.
+  'station-add:nibfin': {
+    id: 'PLANADDNIBFIN',
     plan: {
       operation: 'station add',
-      steps: [step('login:codex', 'log in', 'codex', { current: 'not logged in', next: 'logged in' }), step('slots', 'start jobs', '1 new job', { next: 'running' })],
+      steps: [step('login:nibfin', 'authorize', 'Nibfin App', { current: 'not authorized', next: 'authorized' }), step('slots', 'start jobs', '1 new job', { next: 'running' })],
       confirm: true,
       readOnly: false,
     },
   },
-  'station-remove:codex': {
+  // station add logs claude in, and the CLI fails.
+  'station-add:fail': {
+    id: 'PLANADDFAIL',
+    plan: {
+      operation: 'station add',
+      steps: [step('login:claude', 'log in', 'claude', { current: 'not logged in', next: 'logged in' }), step('slots', 'start jobs', '1 new job', { next: 'running' })],
+      confirm: true,
+      readOnly: false,
+    },
+  },
+  'station-remove:busy': {
     id: 'PLANREMOVEBUSY',
     plan: {
       operation: 'station remove',
-      steps: [step('slot:codex-1', 'remove job', 'codex-1', { detail: 'nibfin-codex-1, busy: waits for its Job to end', current: 'busy', next: 'absent' })],
+      steps: [step('slot:claude-1', 'remove job', 'claude-1', { detail: 'nibfin-claude-1, busy: waits for its Job to end', current: 'busy', next: 'absent' })],
       confirm: true,
       readOnly: false,
     },
@@ -223,6 +238,9 @@ interface Api {
   codes: { id: string; body: unknown }[]
   // codeStatus answers the code route; 204 by default.
   codeStatus?: number
+  // override, when set, is the plan that command api serves
+  // instead of the default one (a key of overridePlans).
+  override?: string
 }
 
 async function mockOps(page: Page): Promise<Api> {
@@ -237,6 +255,8 @@ async function mockOps(page: Page): Promise<Api> {
     expect(route.request().headers()['x-nibfin-session']).toBe('SCREENSHOTSESSION')
     const body = route.request().postDataJSON() as Record<string, unknown>
     api.plans.push({ api: name, body })
+    const ov = api.override?.startsWith(`${name}:`) ? overridePlans[api.override] : undefined
+    if (ov) return fulfillPlanStream(route, ov as { id: string; plan: { steps: [] } })
     const pp = typeof body.provider === 'string' ? providerPlans[`${name}:${body.provider}`] : undefined
     if (pp) return fulfillPlanStream(route, pp as { id: string; plan: { steps: [] } })
     if (name === 'login') {
@@ -717,28 +737,31 @@ for (const width of widths) {
       await footer(dialog).getByRole('button', { name: 'Close' }).click()
       await expect(dialog).toBeHidden()
 
-      // Codex: the URL and the one-time code with Copy, and no input.
-      dialog = await startLogin(page, 'login', 'codex', 3)
-      const codex = panel(dialog, 'codex')
-      await expect(codex.locator('[data-slot=device-code]')).toHaveText('WXYZ-7K3Q9')
-      await expect(codex.getByRole('link', { name: 'Open sign-in page' })).toHaveAttribute('href', 'https://auth.openai.com/codex/device')
-      await expect(codex.getByRole('textbox')).toHaveCount(0)
-      await codex.getByRole('button', { name: /Copy code/ }).click()
-      await expect(codex.locator('[data-action=copy-code], [data-slot=copy-state]').filter({ hasText: /Copied|Copy failed: select the code/ })).toHaveCount(1)
+      // station add authorizes the Nibfin App: the GitHub page and the one-time code with Copy, and no input.
+      api.override = 'station-add:nibfin'
+      dialog = await startLogin(page, 'station add', 'claude', 3)
+      const nibfin = panel(dialog, 'nibfin')
+      await expect(nibfin.getByRole('heading', { name: 'Authorize the Nibfin App' })).toBeVisible()
+      await expect(nibfin.locator('[data-slot=device-code]')).toHaveText('WXYZ-7K3Q9')
+      await expect(nibfin.getByRole('link').first()).toHaveAttribute('href', 'https://github.com/login/device')
+      await expect(nibfin.getByRole('textbox')).toHaveCount(0)
+      await nibfin.getByRole('button', { name: /Copy code/ }).click()
+      await expect(nibfin.locator('[data-action=copy-code], [data-slot=copy-state]').filter({ hasText: /Copied|Copy failed: select the code/ })).toHaveCount(1)
       await expectNoPageScroll(page)
-      await shot(page, `login-codex-waiting-${sfx}`, false)
+      await shot(page, `login-device-code-waiting-${sfx}`, false)
       await hold(page, 4)
-      await expect(currentStep(dialog, 'codex')).toContainText('Verifying')
-      await expect(codex.locator('[data-slot=device-code]')).toHaveCount(0)
+      await expect(currentStep(dialog, 'nibfin')).toContainText('Verifying')
+      await expect(nibfin.locator('[data-slot=device-code]')).toHaveCount(0)
       await release(page)
-      await expect(codex).toHaveAttribute('data-stage', 'done')
-      await shot(page, `login-codex-done-${sfx}`, false)
+      await expect(nibfin).toHaveAttribute('data-stage', 'done')
+      await shot(page, `login-device-code-done-${sfx}`, false)
       await footer(dialog).getByRole('button', { name: 'Close' }).click()
 
-      // station add logs codex in with the same panel; the CLI fails.
-      dialog = await startLogin(page, 'station add', 'codex')
-      await expect(panel(dialog, 'codex')).toHaveAttribute('data-stage', 'failed')
-      await expect(panel(dialog, 'codex').locator('[data-slot=login-message]')).toHaveText('Failed: codex login exited with status 1')
+      // station add logs claude in with the same panel; the CLI fails.
+      api.override = 'station-add:fail'
+      dialog = await startLogin(page, 'station add', 'claude')
+      await expect(panel(dialog, 'claude')).toHaveAttribute('data-stage', 'failed')
+      await expect(panel(dialog, 'claude').locator('[data-slot=login-message]')).toHaveText('Failed: claude login exited with status 1')
       await expect(dialog.locator('[data-summary]')).toHaveAttribute('data-summary', 'notConfirmed')
       await expect(dialog.getByText('Confirmed', { exact: true })).toHaveCount(0)
       await expectNoPageScroll(page)
@@ -746,14 +769,15 @@ for (const width of widths) {
       await footer(dialog).getByRole('button', { name: 'Close' }).click()
 
       // A busy job's removal waits for its Job: the item stays in progress.
+      api.override = 'station-remove:busy'
       dialog = await openDialog(page, 'station remove')
-      await dialog.getByRole('radio', { name: 'codex' }).click()
+      await dialog.getByRole('radio', { name: 'claude' }).click()
       await dialog.getByRole('button', { name: 'Preview' }).click()
-      await expect(item(dialog, 'slot:codex-1')).toContainText('busy: waits for its Job to end')
+      await expect(item(dialog, 'slot:claude-1')).toContainText('busy: waits for its Job to end')
       await hold(page, 1)
       await dialog.getByRole('button', { name: 'Apply' }).click()
-      await expect(item(dialog, 'slot:codex-1').locator('[data-badge=progress]')).toHaveText('In progress')
-      await expect(item(dialog, 'slot:codex-1')).toContainText('busy: waits for its Job to end')
+      await expect(item(dialog, 'slot:claude-1').locator('[data-badge=progress]')).toHaveText('In progress')
+      await expect(item(dialog, 'slot:claude-1')).toContainText('busy: waits for its Job to end')
       await expect(page.getByRole('button', { name: 'Close' })).toHaveCount(0)
       await expectNoPageScroll(page)
       await shot(page, `remove-busy-${sfx}`, false)
@@ -774,7 +798,7 @@ for (const width of widths) {
       await shot(page, `login-ended-${sfx}`, false)
       await footer(dialog).getByRole('button', { name: 'Close' }).click()
 
-      expect(api.applies.map((a) => a.id)).toEqual(['PLANLOGINCLAUDE', 'PLANLOGINCODEX', 'PLANADDCODEX', 'PLANREMOVEBUSY', 'PLANLOGINCLAUDE'])
+      expect(api.applies.map((a) => a.id)).toEqual(['PLANLOGINCLAUDE', 'PLANADDNIBFIN', 'PLANADDFAIL', 'PLANREMOVEBUSY', 'PLANLOGINCLAUDE'])
       await expectClean(w, ['Failed to load resource: the server responded with a status of 409'])
     })
   }
@@ -782,8 +806,8 @@ for (const width of widths) {
 
 test('Escape during a login wait ends the request and closes the dialog', async ({ page }) => {
   const { w, api } = await open(page, 375)
-  const dialog = await startLogin(page, 'login', 'codex', 3)
-  await expect(panel(dialog, 'codex').locator('[data-slot=device-code]')).toBeVisible()
+  const dialog = await startLogin(page, 'login', 'claude', 3)
+  await expect(panel(dialog, 'claude').getByLabel('Authorization code')).toBeVisible()
   // An outside click stays blocked.
   await page.mouse.click(2, 2)
   await expect(dialog).toBeVisible()
@@ -791,7 +815,7 @@ test('Escape during a login wait ends the request and closes the dialog', async 
   await expect(dialog).toBeHidden()
   await expect.poll(() => aborts(page)).toBe(1)
   await expect(page.locator('[data-finished="1"]')).toHaveCount(1)
-  expect(api.applies.map((a) => a.id)).toEqual(['PLANLOGINCODEX'])
+  expect(api.applies.map((a) => a.id)).toEqual(['PLANLOGINCLAUDE'])
   expect(api.codes).toEqual([])
   await expectClean(w)
 })

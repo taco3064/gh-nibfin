@@ -112,11 +112,11 @@ function SetupCard({ open }: { open?: Opener }) {
 }
 
 // NoStationGuide guides setup, station add and init when this machine has no
-// station yet (Proposal R9.18); Set up… opens setup and Add Claude… and Add
-// Codex… open station add for that provider.
+// station yet (Proposal R9.18); Set up… opens setup and Add Claude… opens
+// station add for that provider.
 function NoStationGuide({ host, open, setup }: { host: HostReport; open?: Opener; setup?: Opener }) {
   const providers = (host.providers ?? []).map((p) => p.provider)
-  const list = providers.length > 0 ? providers : ['claude', 'codex']
+  const list = providers.length > 0 ? providers : ['claude']
   return (
     <Card className="border-border-subtle" data-guide="no-station">
       <CardHeader>
@@ -146,7 +146,7 @@ function NoStationGuide({ host, open, setup }: { host: HostReport; open?: Opener
           </Step>
           <Step n={2}>
             <p>
-              Run <code className={code}>gh nibfin station add &lt;claude|codex&gt;</code> to add a provider to this
+              Run <code className={code}>gh nibfin station add claude</code> to add a provider to this
               machine&apos;s station.
             </p>
             <p className="text-sm text-muted-foreground">The first run installs nibfin-host and registers this station with the Nibfin Worker.</p>

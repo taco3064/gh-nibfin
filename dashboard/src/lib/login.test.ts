@@ -42,15 +42,15 @@ describe('loginReducer', () => {
     expect(s[0].stage).toBe('done')
   })
 
-  it('follows the Codex sequence to Done', () => {
+  it('follows the Nibfin App authorization sequence to Done', () => {
     let s = run([
-      { type: 'step', step: step('codex', 'open_url', { url: 'https://auth.openai.com/codex/device' }), at: 5 },
-      { type: 'step', step: step('codex', 'device_code', { code: 'ABCD-EFGH1' }), at: 6 },
+      { type: 'step', step: step('nibfin', 'open_url', { url: 'https://github.com/login/device' }), at: 5 },
+      { type: 'step', step: step('nibfin', 'device_code', { code: 'ABCD-EFGH1' }), at: 6 },
     ])
     expect(s[0]).toMatchObject({ deviceCode: 'ABCD-EFGH1', codeRequested: false, stage: 'authorizing', startedAt: 5 })
-    s = loginReducer(s, { type: 'step', step: step('codex', 'succeeded'), at: 7 })
+    s = loginReducer(s, { type: 'step', step: step('nibfin', 'succeeded'), at: 7 })
     expect(s[0].stage).toBe('verifying')
-    s = loginReducer(s, { type: 'outcome', outcome: ok([item('codex', true)]) })
+    s = loginReducer(s, { type: 'outcome', outcome: ok([item('nibfin', true)]) })
     expect(s[0].stage).toBe('done')
   })
 
@@ -66,18 +66,18 @@ describe('loginReducer', () => {
 
   it('fails a login the read-back does not confirm', () => {
     const s = run([
-      { type: 'step', step: step('codex', 'device_code', { code: 'A' }), at: 1 },
-      { type: 'step', step: step('codex', 'succeeded'), at: 2 },
+      { type: 'step', step: step('nibfin', 'device_code', { code: 'A' }), at: 1 },
+      { type: 'step', step: step('nibfin', 'succeeded'), at: 2 },
       {
         type: 'outcome',
-        outcome: { ok: false, error: { code: 'not_logged_in', message: 'codex is not logged in after login' }, result: { items: [item('codex', false, 'codex is not logged in')] } },
+        outcome: { ok: false, error: { code: 'not_logged_in', message: 'nibfin is not logged in after login' }, result: { items: [item('nibfin', false, 'nibfin is not logged in')] } },
       },
     ])
-    expect(s[0]).toMatchObject({ stage: 'failed', message: 'codex is not logged in' })
+    expect(s[0]).toMatchObject({ stage: 'failed', message: 'nibfin is not logged in' })
   })
 
   it('fails with the error when there is no result, and without a read-back item', () => {
-    const base: Parameters<typeof loginReducer>[1][] = [{ type: 'step', step: step('codex', 'succeeded'), at: 1 }]
+    const base: Parameters<typeof loginReducer>[1][] = [{ type: 'step', step: step('nibfin', 'succeeded'), at: 1 }]
     expect(run([...base, { type: 'outcome', outcome: { ok: false, error: { code: 'network_error', message: 'm' }, unknown: true } }])[0]).toMatchObject({
       stage: 'failed',
       message: 'network_error: m',
@@ -111,13 +111,13 @@ describe('loginReducer', () => {
   it('ends the running logins and keeps the settled ones', () => {
     const s = run([
       { type: 'step', step: step('claude', 'failed', { message: 'x' }), at: 1 },
-      { type: 'step', step: step('codex', 'device_code', { code: 'A' }), at: 2 },
+      { type: 'step', step: step('nibfin', 'device_code', { code: 'A' }), at: 2 },
       { type: 'ended', reason: 'timed out after 15 minutes' },
       { type: 'outcome', outcome: { ok: false, error: { code: 'network_error', message: 'aborted' }, unknown: true } },
     ])
     expect(s.map((x) => [x.provider, x.stage, x.message])).toEqual([
       ['claude', 'failed', 'x'],
-      ['codex', 'ended', 'timed out after 15 minutes'],
+      ['nibfin', 'ended', 'timed out after 15 minutes'],
     ])
     expect(waiting(s)).toBe(false)
   })
@@ -137,7 +137,7 @@ describe('safeUrl', () => {
 })
 
 describe('providerTitle', () => {
-  it('capitalizes', () => expect(providerTitle('codex')).toBe('Codex'))
+  it('capitalizes', () => expect(providerTitle('nibfin')).toBe('Nibfin'))
   it('spells GitHub', () => expect(providerTitle('github')).toBe('GitHub'))
 })
 

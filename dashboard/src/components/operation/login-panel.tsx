@@ -182,7 +182,7 @@ function CodeForm({
 }
 
 // LoginPanel shows one provider's login of the CLI's own flow: the URL,
-// then the pasted code field (Claude) or the one-time code to copy (Codex),
+// then the pasted code field (Claude) or the one-time code to copy (the Nibfin App authorization),
 // and its steps to the read-back.
 export function LoginPanel({
   state,
