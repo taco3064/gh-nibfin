@@ -458,7 +458,7 @@ machine. The station belongs to the user, not to a repository.
 
 `station remove` needs nibfin-host settings for the gh user on this host;
 without them it stops with `no_stations` (add a station first:
-`gh nibfin station add <provider>`), and on a stopped podman machine with
+`gh nibfin station add claude`), and on a stopped podman machine with
 `machine_stopped`. A failed install, a station that is not running as asked and
 a failed removal are `station_install_failed`, `station_missing` and
 `station_remove_failed`.
@@ -640,9 +640,9 @@ each with `--json` and as a plan, and with `--yes` only for `apply`:
 | Command | Plan | Apply |
 | --- | --- | --- |
 | upgrade | `gh extension upgrade nibfin --dry-run`, then `gh nibfin upgrade` | `gh extension upgrade nibfin`, then `gh nibfin upgrade --yes` |
-| jobs (1 to 64 or `auto`) | `gh nibfin station add <provider> --jobs <N\|auto> --no-prompt` | the same with `--yes` |
+| jobs (1 to 64 or `auto`) | `gh nibfin station add claude --jobs <N\|auto> --no-prompt` | the same with `--yes` |
 | remove a provider (`claude`) | `gh nibfin station remove <provider>` | the same with `--yes` |
-| serve an installation | `gh nibfin station add <provider> --no-prompt`, which must plan the installation's registration | that plan, then the same with `--yes` |
+| serve an installation | `gh nibfin station add claude --no-prompt`, which must plan the installation's registration | that plan, then the same with `--yes` |
 
 `<provider>` is the station's `claude` provider; the count of
 jobs belongs to the station, so one run sets it. No command takes an installation
