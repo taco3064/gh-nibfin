@@ -139,14 +139,12 @@ for (const theme of themes) {
       // setup, then station add, then init (Proposal R9.18).
       await expect(steps).toHaveCount(3)
       await expect(steps.nth(0)).toContainText('gh nibfin setup')
-      await expect(steps.nth(1)).toContainText('gh nibfin station add <claude|codex>')
+      await expect(steps.nth(1)).toContainText('gh nibfin station add claude')
       await expect(steps.nth(2)).toContainText('gh nibfin init')
       await expect(guide.locator('[data-slot=note]')).toHaveCount(0)
       // The host and the providers still show below the guide.
       await expect(page.locator('[data-card=host] [data-badge=machine]')).toHaveText('Running')
       await expect(page.locator('[data-provider=claude]')).toContainText('Not on this station.')
-      await expect(page.locator('[data-provider=codex] [data-badge=login]')).toHaveText('Not logged in')
-      await expect(page.locator('[data-provider=codex]').getByRole('button', { name: 'Log in…' })).toBeEnabled()
       await expectNoPageScroll(page)
       await shot(page, `shell-runner-guide-${theme}-${width}`)
       await expectClean(w)
@@ -409,7 +407,7 @@ for (const theme of themes) {
       await expect(host.locator('[data-slot=memory]')).toHaveText('10.3 GiB used of 15.5 GiB · Podman machine')
       await expect(host.getByRole('meter', { name: 'Memory budget' })).toHaveAttribute('aria-valuenow', '67')
       await expect(host.getByRole('meter', { name: 'Memory budget' })).toHaveAttribute('aria-valuetext', '67% used, 10.3 GiB used of 15.5 GiB · Podman machine')
-      for (const p of ['claude', 'codex']) {
+      for (const p of ['claude']) {
         for (const name of ['Log in…', 'Station options…', 'Remove from station…']) {
           await expect(provider(page, p).getByRole('button', { name })).toBeEnabled()
         }
@@ -423,11 +421,10 @@ for (const theme of themes) {
         ['Station options…', 'station add'],
         ['Remove from station…', 'station remove'],
       ] as const) {
-        await provider(page, 'codex').getByRole('button', { name }).click()
+        await provider(page, 'claude').getByRole('button', { name }).click()
         const dialog = page.getByRole('dialog')
         await expect(dialog.getByRole('heading', { level: 2 })).toHaveText(path)
-        await expect(dialog.getByRole('radio', { name: 'codex' })).toBeChecked()
-        await expect(dialog.getByRole('radio', { name: 'claude' })).not.toBeChecked()
+        await expect(dialog.getByRole('radio', { name: 'claude' })).toBeChecked()
         await expectNoPageScroll(page)
         await shot(page, `shell-runner-dialog-${path.replace(' ', '-')}-${theme}-${width}`, false)
         await dialog.getByRole('button', { name: 'Cancel' }).click()
@@ -442,13 +439,13 @@ for (const theme of themes) {
   }
 }
 
-test('the no-station guide opens station add per provider', async ({ page }) => {
+test('the no-station guide opens station add for claude', async ({ page }) => {
   const { w } = await open(page, 375, 'dark', { result: personView({ host: hosts.noSlots }) })
   const guide = page.locator('[data-guide=no-station]')
-  await guide.getByRole('button', { name: 'Add Codex…' }).click()
+  await guide.getByRole('button', { name: 'Add Claude…' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('heading', { level: 2 })).toHaveText('station add')
-  await expect(dialog.getByRole('radio', { name: 'codex' })).toBeChecked()
+  await expect(dialog.getByRole('radio', { name: 'claude' })).toBeChecked()
   await shot(page, 'shell-runner-guide-dialog-dark-375', false)
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await expectClean(w)

@@ -8,7 +8,7 @@ const runners: LiveRunners = {
   total: 3,
   slots: [
     { provider: 'claude', total: 3, busy: 1 },
-    { provider: 'codex', total: 1, busy: 1 },
+    { provider: 'second', total: 1, busy: 1 },
   ],
   queued: 4,
   running: 2,
@@ -19,7 +19,7 @@ describe('runnerCards', () => {
     const cards = runnerCards(runners)
     expect(cards.map((c) => [c.label, c.state, c.provider])).toEqual([
       ['Job 1', 'busy', 'claude'],
-      ['Job 2', 'busy', 'codex'],
+      ['Job 2', 'busy', 'second'],
       ['Job 3', 'idle', 'claude'],
       ['Job 4', 'idle', 'claude'],
     ])
@@ -33,13 +33,13 @@ describe('runnerCards', () => {
 
   it("gives each provider's jobs, in order, to its busy cards only", () => {
     const job = (provider: string, issue: number) => ({ provider, repo: 'acme/core', issue, stage: 'deliver' })
-    const jobs = [job('codex', 1), job('claude', 2), job('claude', 3), job('other', 4)]
-    const withJobs = { ...runners, slots: [{ provider: 'claude', total: 3, busy: 1 }, { provider: 'codex', total: 2, busy: 2 }], jobs }
+    const jobs = [job('second', 1), job('claude', 2), job('claude', 3), job('other', 4)]
+    const withJobs = { ...runners, slots: [{ provider: 'claude', total: 3, busy: 1 }, { provider: 'second', total: 2, busy: 2 }], jobs }
     const cards = runnerCards(withJobs)
     expect(cards.map((c) => [c.provider, c.state, c.job?.issue])).toEqual([
       ['claude', 'busy', 2],
-      ['codex', 'busy', 1],
-      ['codex', 'busy', undefined],
+      ['second', 'busy', 1],
+      ['second', 'busy', undefined],
       ['claude', 'idle', undefined],
       ['claude', 'idle', undefined],
     ])
@@ -52,12 +52,12 @@ describe('runnerCards', () => {
     const job = (provider: string, issue: number) => ({ provider, repo: 'acme/core', issue, stage: 'deliver' })
     const slots = [
       { provider: 'claude', total: 5, busy: 1 },
-      { provider: 'codex', total: 5, busy: 1 },
+      { provider: 'second', total: 5, busy: 1 },
     ]
-    const shared = { ...runners, slots, shared: { total: 5, busy: 3 }, jobs: [job('codex', 1), job('claude', 2)] }
+    const shared = { ...runners, slots, shared: { total: 5, busy: 3 }, jobs: [job('second', 1), job('claude', 2)] }
     const cards = runnerCards(shared)
     expect(cards.map((c) => [c.label, c.state, c.provider, c.job?.issue])).toEqual([
-      ['Job 1', 'busy', 'codex', 1],
+      ['Job 1', 'busy', 'second', 1],
       ['Job 2', 'busy', 'claude', 2],
       ['Job 3', 'busy', undefined, undefined],
       ['Job 4', 'idle', undefined, undefined],

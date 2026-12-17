@@ -84,7 +84,7 @@ describe('stationJobs', () => {
   it('counts the shared jobs once, however many providers share them', () => {
     const slots = [
       { provider: 'claude', total: 5, busy: 1 },
-      { provider: 'codex', total: 5, busy: 1 },
+      { provider: 'other', total: 5, busy: 1 },
     ]
     expect(stationJobs(nibfinHost({ shared: { total: 5, busy: 2 }, slots }))).toMatchObject({ total: 5, busy: 2, auto: true, online: true })
     expect(stationJobs(nibfinHost({ jobsAuto: undefined })).auto).toBe(false)

@@ -33,7 +33,6 @@ const memory = { ...hostMemory, budget: { kind: 'machine', ...used } }
 const localMemory = { ...hostMemory, budget: { kind: 'slice', slice: 'nibfin.slice', limitKB: 12_227_352, usedKB: 3_145_728 } }
 const loggedIn = [
   { provider: 'claude', loggedIn: true },
-  { provider: 'codex', loggedIn: false },
 ]
 const hostOK = { describe: 'local podman', running: true }
 const stoppedErr = error('machine_stopped', 'podman machine nibfin-dev is stopped; status does not start it')
@@ -67,7 +66,6 @@ export const hosts = {
     memory: { totalKB: 0, availableKB: 0, error: stoppedErr },
     providers: [
       { provider: 'claude', loggedIn: false, error: stoppedErr },
-      { provider: 'codex', loggedIn: false, error: stoppedErr },
     ],
     nibfinHost: { installed: null, slots: [], jobs: [], error: stoppedErr },
   },

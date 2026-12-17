@@ -2,7 +2,7 @@
 // shape: each command with its flags and positional arguments, and the request
 // field each one fills (the argument schema of #347).
 
-const providerArg = { name: 'provider', required: true, repeatable: false, allowed: ['claude', 'codex'], param: 'provider' }
+const providerArg = { name: 'provider', required: true, repeatable: false, allowed: ['claude'], param: 'provider' }
 const yes = { name: 'yes', shorthand: 'y', type: 'bool', default: 'false', usage: 'apply without asking for confirmation', required: false }
 const json = { name: 'json', shorthand: '', type: 'bool', default: 'false', usage: 'print the result as JSON', required: false }
 const repo = {
