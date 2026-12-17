@@ -214,3 +214,24 @@ func TestDeleteCodexVolumeExitStatus(t *testing.T) {
 		}
 	}
 }
+
+// A volume that is back after the upgrade fails the read-back.
+func TestUpgradeReadBackFailsWhileTheCodexVolumeStays(t *testing.T) {
+	ctx := context.Background()
+	_, f := codexFixtureHost(t, newFormCodex, true)
+	u, found, err := FindNibfinHost(ctx, nfUser)
+	if err != nil || !found {
+		t.Fatalf("find %v %v", found, err)
+	}
+	steps, err := u.Plan(ctx, nfImage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := u.Apply(ctx, Changes(steps)); err != nil {
+		t.Fatal(err)
+	}
+	f.volumes["codex"] = true
+	if err := u.ReadBack(ctx, &Checks{}, Result{}); err == nil {
+		t.Fatal("read-back passed with the volume present")
+	}
+}
