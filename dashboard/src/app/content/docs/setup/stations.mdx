@@ -48,7 +48,7 @@ An option you do not give keeps its last value; the first run uses the defaults.
 
 ## Concurrent jobs and the resource budget
 
-A station's **concurrent jobs** is the number of agent Jobs it runs at once, shared by its providers. By default it is automatic: the memory budget divided by 2 GiB, less the verification jobs, at least 1 and at most 64.
+A station's **concurrent jobs** is the number of agent Jobs it runs at once, used by Claude. By default it is automatic: the memory budget divided by 2 GiB, less the verification jobs, at least 1 and at most 64.
 
 An automatic count is recomputed when the budget changes. `--jobs N` fixes it and `--jobs auto` makes it automatic again.
 
@@ -140,11 +140,10 @@ When the last station on the machine goes, the resource budget slice
 
 ## Removing a provider
 
-[`gh nibfin station remove claude [--delete-login]`](../../cli/#station-remove) removes a provider from your station.
+[`gh nibfin station remove claude [--delete-login]`](../../cli/#station-remove) removes Claude from your station.
 
-- nibfin-host restarts at once: no new Job of the provider starts, and running Jobs keep running and finish. The station keeps its concurrent jobs for the other providers.
-- With the last provider, the command waits until no Job runs, then stops nibfin-host and revokes the station's key.
-- `--delete-login` also deletes the provider's login, once no Job of it remains.
+- The command waits until no Job runs, then stops nibfin-host and revokes the station's key. Running Jobs keep running and finish.
+- `--delete-login` also deletes the Claude login, once no Job of it remains.
 
 ## Offline stations
 
