@@ -55,7 +55,7 @@ test('the CLI sections open with a summary and fold the code tables', async ({ p
 test('the CLI page shows its usage and links to anchors that exist', async ({ page }) => {
   const errors = await open(page, 'cli/', 'dark', 1280)
   const cliIds = await page.locator('[id]').evaluateAll((els) => els.map((e) => e.id))
-  await expect(page.locator('[data-command="station add"] [data-slot=usage]')).toContainText('gh nibfin station add <claude|codex>')
+  await expect(page.locator('[data-command="station add"] [data-slot=usage]')).toContainText('gh nibfin station add <claude>')
   const cliLocal = await page.locator('.sl-markdown-content a[href^="#"]').evaluateAll((as) => as.map((a) => a.getAttribute('href')!.slice(1)))
   expect(cliLocal.length).toBeGreaterThan(0)
   for (const id of cliLocal) expect(cliIds).toContain(id)

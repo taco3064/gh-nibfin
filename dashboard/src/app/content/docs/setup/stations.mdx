@@ -14,11 +14,11 @@ On Linux nibfin-host is a systemd user service on the host. On Windows and macOS
 
 ## Adding a station
 
-Run [`gh nibfin station add <claude|codex>`](../../cli/#station-add) to add a provider to your station on this machine. Install the Nibfin App with [`gh nibfin setup`](../../quick-start/#2-install-the-nibfin-app) first.
+Run [`gh nibfin station add claude`](../../cli/#station-add) to add a provider to your station on this machine. Install the Nibfin App with [`gh nibfin setup`](../../quick-start/#2-install-the-nibfin-app) first.
 
 <Steps>
 
-1. **Run `gh nibfin station add <claude|codex>`** on the machine where the agents
+1. **Run `gh nibfin station add claude`** on the machine where the agents
    should run, from any directory.
 
 2. **Log in when asked.** When the provider is not logged in yet, `station add`
@@ -39,7 +39,7 @@ An option you do not give keeps its last value; the first run uses the defaults.
 <summary>One station per machine, and what the first run does</summary>
 
 - A GitHub account has **one station per machine**. Each GitHub user on a machine has their own, and they never replace each other.
-- A station's providers share **one number of concurrent jobs**. To use both providers, run `station add` for each.
+- A station has **one number of concurrent jobs**.
 - The first run installs nibfin-host and registers the station with the Nibfin Worker. The station gets its own key, which stays on the machine.
 - The station works on Issues whose first Assignee is you, in every repository you registered with [`init`](../../cli/#init). With no registered repository yet, it is installed but not started, and connects when `init` runs.
 - No Issue or repository setting chooses the provider.
@@ -74,7 +74,7 @@ More concurrent jobs get more done only until your plan or your machine runs out
     Concurrent jobs is the main lever for how much Nibfin gets done in a day, as long as enough Issues are ready. Issues waiting on `Blocked by` don't run sooner.
   </Card>
   <Card title="Your subscription runs out sooner">
-    Every agent Job runs on the station owner's own Claude or Codex subscription. Route, finish and verification jobs run no agent. With both providers logged in, the station's concurrent jobs are shared between them and usage is spread across the two subscriptions.
+    Every agent Job runs on the station owner's own Claude subscription. Route, finish and verification jobs run no agent.
 
     More agent Jobs at once reach your plan's usage limits sooner. At the limit the Job stops and the Issue gets `pending` with [`AGENT_USAGE_LIMIT`](../../cli/#common-failure-codes). It resumes after the reset time the provider reported, or advice is left for a person, for example when there is no reset time or it is past the Job time limit. A higher count gets nothing more done past the limit.
   </Card>
@@ -90,7 +90,7 @@ More concurrent jobs get more done only until your plan or your machine runs out
 
 A verification job runs a [`verify`](../repository-settings/#verify) stage declared with `run`, apart from the concurrent jobs and never counted with them.
 
-- A new station runs one at a time. Set the number with `gh nibfin station add <claude|codex> --verification-jobs N`, from 0 to 64. With 0 the station takes no verification work.
+- A new station runs one at a time. Set the number with `gh nibfin station add claude --verification-jobs N`, from 0 to 64. With 0 the station takes no verification work.
 - They share the machine's resource budget.
 - No agent runs in a verification job, and no AI provider login is used or mounted.
 - A repository has one verification round at a time. Different repositories can run in parallel.
@@ -140,7 +140,7 @@ When the last station on the machine goes, the resource budget slice
 
 ## Removing a provider
 
-[`gh nibfin station remove <claude|codex> [--delete-login]`](../../cli/#station-remove) removes a provider from your station.
+[`gh nibfin station remove claude [--delete-login]`](../../cli/#station-remove) removes a provider from your station.
 
 - nibfin-host restarts at once: no new Job of the provider starts, and running Jobs keep running and finish. The station keeps its concurrent jobs for the other providers.
 - With the last provider, the command waits until no Job runs, then stops nibfin-host and revokes the station's key.
@@ -165,7 +165,7 @@ The first of these that is set applies:
 
 1. The station's own model for the provider, `NIBFIN_MODEL`. It applies to every kind of work of that provider's Jobs.
 2. The repository's [`models`](../repository-settings/#models) entry in `.nibfin/settings.json` for the provider and that kind of work.
-3. Nibfin's default for the provider (Claude: Opus; Codex: the Codex CLI's own default).
+3. Nibfin's default for the provider (Opus).
 
 On nibfin-host, the provider's `model` in its settings is this `NIBFIN_MODEL` setting, and nibfin-host must be restarted after a change. No repository variable chooses the model.
 
@@ -188,8 +188,7 @@ Edit nibfin-host's settings on the Linux host or inside the `podman machine`. `<
    ```json
    "slots": 4,
    "providers": {
-     "claude": { "slots": 4, "model": "<model>" },
-     "codex": { "slots": 0 }
+     "claude": { "slots": 4, "model": "<model>" }
    }
    ```
 

@@ -62,7 +62,7 @@ Repair) and a **Total** row.
 | Case | What shows |
 | --- | --- |
 | Retries | Every run of a role after its first, counted for each role within a stage: fix rounds, reruns after a failure or `pending`, a retry in the same session, a Job sent again or taken back. Deliver's Writer and Acceptor each have their own first run. Retries are part of the totals. |
-| A count the provider does not report | `—`, for example Codex's cache write |
+| A count the provider does not report | `—` |
 | A run that ended without a final report | The stage is marked `(incomplete)` and only what the provider CLI reported is counted. A run lost with its whole Job is not counted. |
 | Which runs | The first agent run creates the comment. Every later run updates it, including a failed run, a usage-limit stop and a retry. Review runs count on the pull request's Issue. |
 | Closing comments | The `delivered` comment ends with this summary. A request that Scope closes gets it too. |
