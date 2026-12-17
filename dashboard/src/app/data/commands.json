@@ -53,7 +53,7 @@
     "path": "login",
     "api": "login",
     "short": "Log in to a provider for your station",
-    "long": "Log in to a provider for your station on this host, in the Nibfin image.\n\nOnly the providers of your gh user's station on this host are offered, and the login runs\nthat nibfin-host's image. Without such a provider it stops with no_stations: add it first\nwith gh nibfin station add <provider>.",
+    "long": "Log in to a provider for your station on this host, in the Nibfin image.\n\nOnly the providers of your gh user's station on this host are offered, and the login runs\nthat nibfin-host's image. Without such a provider it stops with no_stations: add it first\nwith gh nibfin station add claude.",
     "flags": [],
     "args": [
       {

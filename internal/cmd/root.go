@@ -392,12 +392,12 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	station.AddCommand(stationAdd, stationRemove, hostCode, hostList, hostRevoke)
 
 	login := &cobra.Command{
-		Use:   "login [claude|codex]",
+		Use:   "login [claude]",
 		Short: "Log in to a provider for your station",
 		Long: "Log in to a provider for your station on this host, in the Nibfin image.\n\n" +
 			"Only the providers of your gh user's station on this host are offered, and the login runs\n" +
 			"that nibfin-host's image. Without such a provider it stops with no_stations: add it first\n" +
-			"with gh nibfin station add <provider>.",
+			"with gh nibfin station add claude.",
 		RunE: func(c *cobra.Command, args []string) error {
 			p := op.LoginParams{}
 			if len(args) == 1 {
