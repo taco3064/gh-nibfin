@@ -275,7 +275,7 @@ func (p *NibfinHostProbe) Keys(ctx context.Context) ([]ConnectionKey, error) {
 		return nil, Errorf(CodeInvalidArgument, "%s/settings.json: %v", p.n.dir(), err)
 	}
 	if stale {
-		return nil, Errorf(CodeWorkerMissing, "this station is registered with a Worker gh nibfin no longer uses; run gh nibfin station add <claude|codex>")
+		return nil, Errorf(CodeWorkerMissing, "this station is registered with a Worker gh nibfin no longer uses; run gh nibfin station add claude")
 	}
 	var out []ConnectionKey
 	if in, _ := p.n.inst(); set.Worker != "" && in.Key {

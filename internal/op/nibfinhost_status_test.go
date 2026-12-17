@@ -59,7 +59,7 @@ func TestProbeNibfinHostPresent(t *testing.T) {
 		t.Errorf("error = %v", nh.Error)
 	}
 	// The login check runs the settings' image.
-	if len(rep.Providers) != 2 || !rep.Providers[0].LoggedIn || rep.Providers[1].Error != nil {
+	if len(rep.Providers) != 1 || !rep.Providers[0].LoggedIn || rep.Providers[0].Error != nil {
 		t.Errorf("providers = %+v", rep.Providers)
 	}
 	for _, c := range n.calls {
@@ -151,7 +151,7 @@ func TestProbeNibfinHostUnreadable(t *testing.T) {
 		p := ProbeNibfinHost(context.Background(), nfUser)
 		rep := p.Report(context.Background())
 		if p.State != HostUnknown || Code(p.Error) != CodePodmanMissing || Code(rep.Host.Error) != CodePodmanMissing ||
-			Code(rep.NibfinHost.Error) != CodePodmanMissing || rep.NibfinHost.Installed != nil || Code(rep.Providers[1].Error) != CodePodmanMissing {
+			Code(rep.NibfinHost.Error) != CodePodmanMissing || rep.NibfinHost.Installed != nil || Code(rep.Providers[0].Error) != CodePodmanMissing {
 			t.Errorf("probe = %+v, report = %+v", p, rep)
 		}
 		if _, _, err := JobLog(context.Background(), nfUser, jobA); Code(err) != CodePodmanMissing {

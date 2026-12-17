@@ -107,7 +107,7 @@ func TestHostCodeOperation(t *testing.T) {
 		t.Errorf("result %v", r)
 	}
 	notes := strings.Join(r[op.ResultNotes].([]string), "\n")
-	for _, want := range []string{code, expires, "gh nibfin station add <claude|codex> --code " + code} {
+	for _, want := range []string{code, expires, "gh nibfin station add claude --code " + code} {
 		if !strings.Contains(notes, want) {
 			t.Errorf("notes lack %q: %s", want, notes)
 		}

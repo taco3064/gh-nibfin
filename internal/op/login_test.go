@@ -21,13 +21,6 @@ import (
 // trailing newline.
 const claudeFixture = "Opening browser to sign in…\nIf the browser didn't open, visit:\nhttps://claude.ai/oauth/authorize?code=true&client_id=abc&state=xyz\nPaste code here if prompted > "
 
-const codexFixture = "\n\x1b[94mWelcome to Codex\x1b[0m\n\n" +
-	"1. Open this link in your browser and sign in to your account\n" +
-	"   \x1b[94mhttps://auth.openai.com/codex/device\x1b[0m\n\n" +
-	"2. Enter this one-time code \x1b[90m(expires in 15 minutes)\x1b[0m\n" +
-	"   \x1b[94mABCD-EFGH1\x1b[0m\n\n" +
-	"\x1b[90mDevice codes are a common phishing target. Never share this code.\x1b[0m\n"
-
 // TestLoginHelper is the fake podman child. HELPER_MODE picks what it does.
 func TestLoginHelper(t *testing.T) {
 	if os.Getenv("GO_WANT_LOGIN_HELPER") != "1" {
@@ -49,8 +42,6 @@ func TestLoginHelper(t *testing.T) {
 		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 		fmt.Fprintf(os.Stderr, "That doesn't look like the full code (%s). Copy all of it.\n", strings.TrimSpace(line))
 		time.Sleep(time.Minute)
-	case "codex":
-		fmt.Fprint(os.Stderr, codexFixture)
 	case "shell":
 		shellHelper()
 	case "terminal":
@@ -251,7 +242,6 @@ func kinds(steps []LoginStep) []string {
 
 func TestRunArgs(t *testing.T) {
 	claude, _ := lookupProvider("claude")
-	codex, _ := lookupProvider("codex")
 	base := func(p, name, env string) []string {
 		return []string{"run", "--rm", "--pull=never", "--userns=keep-id:uid=1000,gid=1000", "--name", name, "--replace",
 			"--volume", "nibfin-home-" + p + ":/nibfin/home", "--env", env + "=/nibfin/home"}
@@ -260,9 +250,7 @@ func TestRunArgs(t *testing.T) {
 		got, want []string
 	}{
 		{loginArgs(claude, testImage, true), append(base("claude", "nibfin-login-claude", "CLAUDE_CONFIG_DIR"), "-i", "-t", testImage, "claude", "auth", "login")},
-		{loginArgs(codex, testImage, false), append(base("codex", "nibfin-login-codex", "CODEX_HOME"), "-i", testImage, "codex", "login", "--device-auth")},
 		{checkArgs(claude, testImage), append(base("claude", "nibfin-check-claude", "CLAUDE_CONFIG_DIR"), testImage, "claude", "auth", "status")},
-		{checkArgs(codex, testImage), append(base("codex", "nibfin-check-codex", "CODEX_HOME"), testImage, "codex", "login", "status")},
 	} {
 		if !reflect.DeepEqual(tc.got, tc.want) {
 			t.Errorf("argv = %q\nwant %q", tc.got, tc.want)
@@ -285,7 +273,7 @@ func TestPlanStoppedMachine(t *testing.T) {
 	f := &fakeHost{stopped: true}
 	useLoginHost(t, f)
 	p, err := Login(LoginParams{}).Plan(context.Background())
-	want := []string{"start fake", "create volume nibfin-home-claude", "log in claude", "create volume nibfin-home-codex", "log in codex"}
+	want := []string{"start fake", "create volume nibfin-home-claude", "log in claude"}
 	if err != nil || !reflect.DeepEqual(steps(p), want) || p.Confirm || p.ReadOnly {
 		t.Fatalf("plan = %v, %+v, %v", steps(p), p, err)
 	}
@@ -295,12 +283,15 @@ func TestPlanStoppedMachine(t *testing.T) {
 }
 
 func TestPlanSelectsNotLoggedIn(t *testing.T) {
-	f := &fakeHost{volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true}}
+	f := &fakeHost{volumes: map[string]bool{"claude": true}}
 	useLoginHost(t, f)
 	p, err := Login(LoginParams{}).Plan(context.Background())
-	want := []string{"create volume nibfin-home-codex", "log in codex"}
-	if err != nil || !reflect.DeepEqual(steps(p), want) {
+	if err != nil || !reflect.DeepEqual(steps(p), []string{"log in claude"}) {
 		t.Fatalf("plan = %v, %v", steps(p), err)
+	}
+	f.loggedIn = map[string]bool{"claude": true}
+	if p, err = Login(LoginParams{}).Plan(context.Background()); err != nil || len(steps(p)) != 0 {
+		t.Fatalf("plan of a logged-in provider = %v, %v", steps(p), err)
 	}
 	// A named provider always logs in, even when logged in.
 	p, err = Login(LoginParams{Provider: "claude"}).Plan(context.Background())
@@ -310,13 +301,13 @@ func TestPlanSelectsNotLoggedIn(t *testing.T) {
 }
 
 func TestLoginAllLoggedIn(t *testing.T) {
-	f := &fakeHost{volumes: map[string]bool{"claude": true, "codex": true}, loggedIn: map[string]bool{"claude": true, "codex": true}}
+	f := &fakeHost{volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true}}
 	useLoginHost(t, f)
 	p, r, err := Run(context.Background(), Login(LoginParams{}), nil)
 	if err != nil || !p.ReadOnly || len(p.Changes()) != 0 {
 		t.Fatalf("Run = %+v, %v", p, err)
 	}
-	want := map[string]any{"claude": map[string]bool{"loggedIn": true}, "codex": map[string]bool{"loggedIn": true}}
+	want := map[string]any{"claude": map[string]bool{"loggedIn": true}}
 	if !reflect.DeepEqual(r["providers"], want) || r["host"] != "fake" {
 		t.Errorf("result = %v", r)
 	}
@@ -349,20 +340,16 @@ func TestLoginStructuredClaude(t *testing.T) {
 	}
 }
 
-func TestLoginStructuredCodex(t *testing.T) {
+func TestLoginRejectsCodex(t *testing.T) {
 	f := &fakeHost{loginWorks: true}
 	useLoginHost(t, f)
 	in := &recInteract{}
-	if _, _, err := Run(context.Background(), Login(LoginParams{Provider: "codex", Interact: in}), nil); err != nil {
-		t.Fatal(err)
+	_, _, err := Run(context.Background(), Login(LoginParams{Provider: "codex", Interact: in}), nil)
+	if Code(err) != CodeInvalidArgument || !strings.Contains(err.Error(), `unknown provider "codex"; use claude`) {
+		t.Errorf("err = %v", err)
 	}
-	want := []LoginStep{
-		{Provider: "codex", Kind: StepOpenURL, URL: "https://auth.openai.com/codex/device", Message: "open this URL in a browser and sign in"},
-		{Provider: "codex", Kind: StepDeviceCode, Code: "ABCD-EFGH1", Message: "enter this one-time code at the URL"},
-		{Provider: "codex", Kind: StepSucceeded, Message: "codex login finished"},
-	}
-	if !reflect.DeepEqual(in.steps, want) {
-		t.Errorf("steps = %+v", in.steps)
+	if len(in.steps) != 0 || len(f.calls) != 0 {
+		t.Errorf("steps %v, calls %q", in.steps, f.calls)
 	}
 }
 
@@ -461,35 +448,35 @@ func TestLoginExitQuotesAnswer(t *testing.T) {
 func TestLoginExitMapping(t *testing.T) {
 	for exit, code := range map[int]string{1: CodeLoginFailed, 125: CodePodmanFailed} {
 		useLoginHost(t, &fakeHost{loginExit: exit})
-		_, _, err := Run(context.Background(), Login(LoginParams{Provider: "codex", Interact: &recInteract{}}), nil)
+		_, _, err := Run(context.Background(), Login(LoginParams{Provider: "claude", Interact: &recInteract{}}), nil)
 		if Code(err) != code {
 			t.Errorf("exit %d: %v", exit, err)
 		}
 	}
 	// The CLI exits 0 but the check still says not logged in.
 	useLoginHost(t, &fakeHost{})
-	_, r, err := Run(context.Background(), Login(LoginParams{Provider: "codex", Interact: &recInteract{}}), nil)
+	_, r, err := Run(context.Background(), Login(LoginParams{Provider: "claude", Interact: &recInteract{}}), nil)
 	if Code(err) != CodeNotLoggedIn || r == nil {
 		t.Errorf("not logged in: %v, %v", r, err)
 	}
 }
 
 func TestCheckExitMapping(t *testing.T) {
-	codex, _ := lookupProvider("codex")
+	claude, _ := lookupProvider("claude")
 	for exit, want := range map[int]string{125: CodePodmanFailed, 7: CodeLoginCheckFailed} {
 		f := &fakeHost{checkExit: exit}
 		l := &login{host: f, ref: testImage}
-		if _, err := l.check(context.Background(), codex); Code(err) != want {
+		if _, err := l.check(context.Background(), claude); Code(err) != want {
 			t.Errorf("exit %d: %v", exit, err)
 		}
 	}
-	f := &fakeHost{loggedIn: map[string]bool{"codex": true}}
+	f := &fakeHost{loggedIn: map[string]bool{"claude": true}}
 	l := &login{host: f, ref: testImage}
-	if in, err := l.check(context.Background(), codex); !in || err != nil {
+	if in, err := l.check(context.Background(), claude); !in || err != nil {
 		t.Errorf("exit 0: %v, %v", in, err)
 	}
 	f.loggedIn = map[string]bool{}
-	if in, err := l.check(context.Background(), codex); in || err != nil {
+	if in, err := l.check(context.Background(), claude); in || err != nil {
 		t.Errorf("exit 1: %v, %v", in, err)
 	}
 }
@@ -503,11 +490,9 @@ func TestLoginStoppedMachineRechecks(t *testing.T) {
 		t.Fatalf("Run: %v, starts %d", err, f.starts)
 	}
 	for _, s := range in.steps {
-		if s.Provider != "codex" {
-			t.Errorf("logged in %s again", s.Provider)
-		}
+		t.Errorf("logged in %s again", s.Provider)
 	}
-	want := map[string]any{"claude": map[string]bool{"loggedIn": true}, "codex": map[string]bool{"loggedIn": true}}
+	want := map[string]any{"claude": map[string]bool{"loggedIn": true}}
 	if !reflect.DeepEqual(r["providers"], want) {
 		t.Errorf("result = %v", r)
 	}
@@ -588,16 +573,13 @@ func TestScannerPromptSplitAcrossReads(t *testing.T) {
 	}
 }
 
-func TestScannerCodexANSI(t *testing.T) {
+// Output that names a one-time code is not scanned for one: only Claude's URL
+// and paste prompt are steps.
+func TestScannerIgnoresDeviceCodes(t *testing.T) {
 	var got []LoginStep
-	s := &loginScanner{provider: "codex", emit: func(l LoginStep) { got = append(got, l) }}
-	for i := 0; i < len(codexFixture); i += 7 {
-		end := min(i+7, len(codexFixture))
-		if s.feed([]byte(codexFixture[i:end])) {
-			t.Error("codex asked for a code")
-		}
-	}
-	if !reflect.DeepEqual(kinds(got), []string{StepOpenURL, StepDeviceCode}) || got[0].URL != "https://auth.openai.com/codex/device" || got[1].Code != "ABCD-EFGH1" {
+	s := &loginScanner{provider: "claude", emit: func(l LoginStep) { got = append(got, l) }}
+	s.feed([]byte("Enter this one-time code\n   ABCD-EFGH1\n"))
+	if len(got) != 0 {
 		t.Errorf("steps = %+v", got)
 	}
 }
@@ -620,11 +602,11 @@ func slotSettings(providers ...string) string {
 }
 
 // useLoginHost installs f with the gh user's nibfin-host on it, which has
-// slots of the named providers, of both without a name.
+// slots of the named providers, of claude without a name.
 func useLoginHost(t *testing.T, f *fakeHost, providers ...string) {
 	t.Helper()
 	if providers == nil {
-		providers = []string{"claude", "codex"}
+		providers = []string{"claude"}
 	}
 	f.hostLines = []string{profileLine("42", slotSettings(providers...))}
 	useHost(t, f)
@@ -642,13 +624,15 @@ func podmanWrites(t *testing.T, f *fakeHost) {
 }
 
 func TestLoginNeedsRunners(t *testing.T) {
-	f := &fakeHost{}
-	useLoginHost(t, f, "claude")
-	_, _, err := Run(context.Background(), Login(LoginParams{Provider: "codex", Interact: &recInteract{}}), nil)
-	if Code(err) != CodeNoStations || !strings.Contains(err.Error(), "gh nibfin station add codex") {
+	g := &fakeHost{}
+	useLoginHost(t, g, "codex")
+	_, _, err := Run(context.Background(), Login(LoginParams{Provider: "claude", Interact: &recInteract{}}), nil)
+	if Code(err) != CodeNoStations || !strings.Contains(err.Error(), "gh nibfin station add claude") {
 		t.Errorf("provider without slots: %v", err)
 	}
-	podmanWrites(t, f)
+	podmanWrites(t, g)
+	f := &fakeHost{}
+	useLoginHost(t, f, "claude")
 	// Without a provider only the providers with slots here are logged in.
 	p, err := Login(LoginParams{}).Plan(context.Background())
 	want := []string{"create volume nibfin-home-claude", "log in claude"}
@@ -662,7 +646,7 @@ func TestLoginNeedsRunners(t *testing.T) {
 	} {
 		f.hostLines, f.calls = lines, nil
 		_, _, err := Run(context.Background(), Login(LoginParams{}), nil)
-		if Code(err) != CodeNoStations || !strings.Contains(err.Error(), "gh nibfin station add <claude|codex>") {
+		if Code(err) != CodeNoStations || !strings.Contains(err.Error(), "gh nibfin station add claude") {
 			t.Errorf("%s: %v", name, err)
 		}
 		podmanWrites(t, f)
@@ -680,9 +664,9 @@ func TestLoginStoppedMachineNeedsRunners(t *testing.T) {
 	f := &fakeHost{stopped: true, loginWorks: true}
 	useLoginHost(t, f, "claude")
 	in := &recInteract{}
-	_, _, err := Run(context.Background(), Login(LoginParams{Provider: "codex", Interact: in}), nil)
-	if Code(err) != CodeNoStations || f.starts != 1 || len(f.events) != 0 {
-		t.Errorf("named: %v, starts %d, events %v", err, f.starts, f.events)
+	_, _, err := Run(context.Background(), Login(LoginParams{Provider: "gemini", Interact: in}), nil)
+	if Code(err) != CodeInvalidArgument || len(f.events) != 0 {
+		t.Errorf("named: %v, events %v", err, f.events)
 	}
 	// Without a provider the steps of providers without slots are skipped.
 	f.stopped = true

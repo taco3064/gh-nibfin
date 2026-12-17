@@ -340,7 +340,7 @@ func TestHostAddFirstInstall(t *testing.T) {
 		}
 	}
 
-	// Adding again keeps everything else and restarts.
+	// Adding again keeps everything else but codex, which is removed (R5.107), and restarts.
 	n.put(filepath.Join(n.hostDir(), "settings.json"), `{"worker":"`+nfWorker+`","installation":10,"user":42,"name":"`+name+`","image":"`+nfImage+`","providers":{"scripted":{"slots":1},"claude":{"slots":2,"model":"opus"},"codex":{"slots":1}},"limits":{"cpus":2}}`)
 	side.names = nil
 	_, r, err = Run(context.Background(), StationAdd(StationAddParams{Provider: "claude", Jobs: "1"}), &yes{})
@@ -348,7 +348,7 @@ func TestHostAddFirstInstall(t *testing.T) {
 		t.Fatalf("again: %v", err)
 	}
 	s = n.settings(t)
-	if s.Count() != 1 || strings.Join(s.ProviderNames(), ",") != "scripted,claude,codex" || s.Providers[1].Model() != "opus" || !s.Has("limits") || len(side.names) != 0 {
+	if s.Count() != 1 || strings.Join(s.ProviderNames(), ",") != "scripted,claude" || s.Providers[1].Model() != "opus" || !s.Has("limits") || len(side.names) != 0 {
 		t.Errorf("again: %s, registrations %v", n.read(t, filepath.Join(n.hostDir(), "settings.json")), side.names)
 	}
 	if !strings.Contains(n.log(t, "systemctl.log"), "--user restart nibfin-host-42.service") {
@@ -673,7 +673,7 @@ func TestHostLogin(t *testing.T) {
 	if !ran {
 		t.Error("no login check")
 	}
-	if _, err := Login(LoginParams{Provider: "codex"}).Plan(context.Background()); Code(err) != CodeNoStations {
+	if _, err := Login(LoginParams{Provider: "codex"}).Plan(context.Background()); Code(err) != CodeInvalidArgument {
 		t.Errorf("codex: %v", err)
 	}
 	n.put(filepath.Join(n.hostDir(), "settings.json"), `{"providers":{"scripted":{"slots":1}}}`)
@@ -788,9 +788,9 @@ func TestHostRemoveFeedEndsEarly(t *testing.T) {
 	if len(side.revoked) != 0 || strings.Contains(n.log(t, "systemctl.log"), "stop") || strings.Contains(n.log(t, "podman.log"), "rm -f") {
 		t.Errorf("went on after the wait: revoked %v", side.revoked)
 	}
-	// The rerun, for any provider, finishes the removal.
+	// The rerun finishes the removal.
 	n.put(filepath.Join(n.stub, "feed"), `{"jobs":[]}`)
-	if _, r, err := Run(context.Background(), StationRemove(StationRemoveParams{Provider: "codex"}), &yes{}); err != nil {
+	if _, r, err := Run(context.Background(), StationRemove(StationRemoveParams{Provider: "claude"}), &yes{}); err != nil {
 		t.Fatalf("rerun: %v %v", err, r)
 	}
 	if _, err := os.Stat(n.unitFile()); err == nil || len(side.revoked) != 1 {

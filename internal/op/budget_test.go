@@ -75,7 +75,7 @@ var bigProbe = strings.Replace(defaultProbe, "memkb 16000000", "memkb "+strconv.
 
 func budgetFixture(t *testing.T, probe string) (*nfFake, *fakeHost, *fakeSide) {
 	t.Helper()
-	f := &fakeHost{volumes: map[string]bool{"claude": true, "codex": true}, loggedIn: map[string]bool{"claude": true, "codex": true}, probe: probe,
+	f := &fakeHost{volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true}, probe: probe,
 		entry: host.Autostart{Kind: host.KindTask, Name: "Nibfin", Present: true, Current: true}}
 	n := newNFFake(t, f)
 	return n, f, useSide(t)
@@ -141,10 +141,10 @@ func TestHostAddBudgetOptions(t *testing.T) {
 	add(t, StationAddParams{Memory: "auto"})
 	n.wantStation(t, 11, true, 24*gib)
 
-	// The second provider follows the first and shares the count.
-	add(t, StationAddParams{Provider: "codex"})
+	// Adding the provider again keeps the count.
+	add(t, StationAddParams{Provider: "claude"})
 	s = n.settings(t)
-	if got := strings.Join(s.ProviderNames(), ","); got != "claude,codex" || s.Count() != 11 || strings.Contains(string(s.Encode()), `"slots": 0`) || strings.Count(string(s.Encode()), `"slots"`) != 1 {
+	if got := strings.Join(s.ProviderNames(), ","); got != "claude" || s.Count() != 11 || strings.Contains(string(s.Encode()), `"slots": 0`) || strings.Count(string(s.Encode()), `"slots"`) != 1 {
 		t.Errorf("providers %s", s.Encode())
 	}
 	if _, err := StationAdd(StationAddParams{Provider: "claude", Memory: "64G"}).Plan(context.Background()); Code(err) != CodeInvalidArgument {
@@ -374,7 +374,6 @@ func TestHostUpgradeConvertsTheOldForm(t *testing.T) {
 func TestStationReportShared(t *testing.T) {
 	n, _, _ := budgetFixture(t, bigProbe)
 	add(t, StationAddParams{})
-	add(t, StationAddParams{Provider: "codex"})
 	h, err := loadHost(context.Background(), n, nfUser)
 	if err != nil {
 		t.Fatal(err)
@@ -392,7 +391,11 @@ func TestStationReportShared(t *testing.T) {
 			t.Fatal(err)
 		}
 		r := base.withStatus(st)
+		// A status that still names codex, as an older station reports, is read.
 		want := []HostSlot{{Provider: "claude", Total: 11, Busy: 2}, {Provider: "codex", Total: 11, Busy: 1}}
+		if strings.Contains(feed, `"total":0`) {
+			want[1].Total = 0
+		}
 		if r.Shared.Busy != busy || !slices.Equal(r.Slots, want) || base.Shared.Busy != 0 {
 			t.Errorf("%s: %+v %+v", feed, r.Shared, r.Slots)
 		}

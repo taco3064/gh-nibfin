@@ -78,7 +78,7 @@ func TestConnectRefusedInputs(t *testing.T) {
 func TestConnectNeedsAnInstalledHost(t *testing.T) {
 	ctx := context.Background()
 	n, side := connectFixture(t)
-	if _, err := connect().Plan(ctx); Code(err) != CodeNoStations || !strings.Contains(err.Error(), "gh nibfin station add <claude|codex>") {
+	if _, err := connect().Plan(ctx); Code(err) != CodeNoStations || !strings.Contains(err.Error(), "gh nibfin station add claude") {
 		t.Errorf("no nibfin-host: %v", err)
 	}
 	// Settings without a unit, as station remove leaves them.

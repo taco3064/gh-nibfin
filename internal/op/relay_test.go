@@ -277,7 +277,7 @@ func TestStationRemoveTakesTheRelayAway(t *testing.T) {
 	f := &fakeHost{volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{}}
 	n := newNFFake(t, f)
 	useSide(t)
-	n.installed(t, `{"worker":"`+nfWorker+`","installation":10,"user":42,"name":"box","image":"`+nfImage+`","providers":{"claude":{"slots":3},"codex":{"slots":1}}}`, nfImage)
+	n.installed(t, `{"worker":"`+nfWorker+`","installation":10,"user":42,"name":"box","image":"`+nfImage+`","providers":{"claude":{"slots":3}}}`, nfImage)
 	n.put(filepath.Join(n.stub, "feed"), `{"jobs":[]}`)
 	n.put(filepath.Join(n.stub, "status"), `{"jobs":[]}`)
 	ctx := context.Background()
@@ -297,17 +297,9 @@ func TestStationRemoveTakesTheRelayAway(t *testing.T) {
 		}
 	}
 
-	// A provider that is not the last keeps the relay.
-	if _, r, err := Run(ctx, StationRemove(StationRemoveParams{Provider: "claude"}), &yes{}); err != nil {
-		t.Fatalf("remove one: %v %v", err, r)
-	}
-	if _, err := os.Stat(pathUnit); err != nil {
-		t.Error("the relay went with a provider that was not the last")
-	}
-
-	// The last provider removes it, without stopping its service.
+	// Removing the only provider removes it, without stopping its service.
 	n.put(filepath.Join(n.stub, "active", "nibfin-relay-42.service"), "")
-	p, r, err := Run(ctx, StationRemove(StationRemoveParams{Provider: "codex"}), &yes{})
+	p, r, err := Run(ctx, StationRemove(StationRemoveParams{Provider: "claude"}), &yes{})
 	if err != nil {
 		t.Fatalf("remove last: %v %v", err, r)
 	}
@@ -329,7 +321,7 @@ func TestStationRemoveTakesTheRelayAway(t *testing.T) {
 
 	// A rerun removes a relay left behind at 0 providers.
 	n.put(pathUnit, "[Path]\n")
-	p, r, err = Run(ctx, StationRemove(StationRemoveParams{Provider: "codex"}), &yes{})
+	p, r, err = Run(ctx, StationRemove(StationRemoveParams{Provider: "claude"}), &yes{})
 	if err != nil {
 		t.Fatalf("rerun: %v %v", err, r)
 	}
@@ -340,7 +332,7 @@ func TestStationRemoveTakesTheRelayAway(t *testing.T) {
 		t.Error("the rerun left the unit")
 	}
 	// A read-back that still finds the relay is not applied.
-	h := &hostRemove{host: n, caller: Caller{ID: nfUser}, n: &nfHost{h: n, user: nfUser, inv: &runners.HostInventory{}}, prov: provider{name: "codex"}, next: &runners.HostSettings{}}
+	h := &hostRemove{host: n, caller: Caller{ID: nfUser}, n: &nfHost{h: n, user: nfUser, inv: &runners.HostInventory{}}, prov: provider{name: "claude"}, next: &runners.HostSettings{}}
 	n.put(pathUnit, "[Path]\n")
 	if _, err := h.ReadBack(ctx, Plan{Steps: []Step{{ID: idRelay, Action: "remove MCP command relay", Target: "x"}}}); Code(err) != CodeNotApplied {
 		t.Errorf("a relay left: %v", err)

@@ -198,7 +198,7 @@ func TestCommandSchemaOfTheCLI(t *testing.T) {
 	if add.API != "station-add" || !reflect.DeepEqual(add.Flags, wantFlags) {
 		t.Errorf("station add = %+v", add)
 	}
-	if want := []dashboard.Arg{{Name: "provider", Required: true, Allowed: []string{"claude", "codex"}, Param: "provider"}}; !reflect.DeepEqual(add.Args, want) {
+	if want := []dashboard.Arg{{Name: "provider", Required: true, Allowed: []string{"claude"}, Param: "provider"}}; !reflect.DeepEqual(add.Args, want) {
 		t.Errorf("station add args = %+v", add.Args)
 	}
 	if !strings.HasPrefix(add.Long, "Add a provider to your station") || add.Short == "" {

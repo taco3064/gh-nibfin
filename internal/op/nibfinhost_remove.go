@@ -94,7 +94,7 @@ func (r *hostRemove) Plan(ctx context.Context) (Plan, error) {
 	plan := Plan{Operation: "station remove", Steps: []Step{}, Confirm: true}
 	p, ok := lookupProvider(r.p.Provider)
 	if !ok {
-		return plan, Errorf(CodeInvalidArgument, "unknown provider %q; use claude or codex", r.p.Provider)
+		return plan, Errorf(CodeInvalidArgument, "unknown provider %q; use claude", r.p.Provider)
 	}
 	r.prov = p
 	where := r.host.Describe()

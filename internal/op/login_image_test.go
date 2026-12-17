@@ -58,11 +58,11 @@ func TestLoginRunsTheNibfinHostImage(t *testing.T) {
 // Settings without an image end the login before any podman image call or
 // container; nothing falls back to a tag.
 func TestLoginStopsWhenTheImageIsUnresolved(t *testing.T) {
-	f := &fakeHost{volumes: map[string]bool{"codex": true}}
+	f := &fakeHost{volumes: map[string]bool{"claude": true}}
 	useLoginHost(t, f)
-	f.hostLines = []string{profileLine("42", `{"user":42,"providers":{"codex":{"slots":1}}}`)}
+	f.hostLines = []string{profileLine("42", `{"user":42,"providers":{"claude":{"slots":1}}}`)}
 	in := &recInteract{}
-	_, _, err := Run(context.Background(), Login(LoginParams{Provider: "codex", Interact: in}), nil)
+	_, _, err := Run(context.Background(), Login(LoginParams{Provider: "claude", Interact: in}), nil)
 	if Code(err) != CodeImageUnresolved || !strings.Contains(err.Error(), "name no image; run gh nibfin station add") {
 		t.Fatalf("err = %v", err)
 	}

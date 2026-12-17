@@ -256,7 +256,7 @@ func (c *hostCode) ReadBack(context.Context, op.Plan) (op.Result, error) {
 	r := op.Result{"worker": c.w.base, "code": code, "expiresAt": c.expires}
 	return checks.Fill(r, []string{
 		"Registration code (one-time, expires " + c.expires + "): " + code,
-		"On the hosting operator's machine: gh nibfin station add <claude|codex> --code " + code,
+		"On the hosting operator's machine: gh nibfin station add claude --code " + code,
 	}, nil), nil
 }
 

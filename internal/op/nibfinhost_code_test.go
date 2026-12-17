@@ -10,7 +10,7 @@ import (
 // codeFixture is a host with both providers logged in.
 func codeFixture(t *testing.T) (*nfFake, *fakeSide) {
 	t.Helper()
-	n := newNFFake(t, &fakeHost{volumes: map[string]bool{"claude": true, "codex": true}, loggedIn: map[string]bool{"claude": true, "codex": true}})
+	n := newNFFake(t, &fakeHost{volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true}})
 	side := useSide(t)
 	return n, side
 }
@@ -75,13 +75,13 @@ func TestAddWithCodeWithoutRepositories(t *testing.T) {
 
 func TestAddWithCodeAddsAMissingProvider(t *testing.T) {
 	n, _ := codeFixture(t)
-	n.installed(t, station, nfImage)
-	_, r, err := Run(context.Background(), addWithCode("codex"), &yes{})
+	n.installed(t, strings.Replace(station, `"claude":{"slots":3}`, `"scripted":{"slots":1}`, 1), nfImage)
+	_, r, err := Run(context.Background(), addWithCode("claude"), &yes{})
 	if err != nil {
 		t.Fatalf("%v\n%+v", err, r)
 	}
 	confirmedAll(t, r)
-	if count, p, hosting := jobsOf(t, n); count != 3 || p != "claude,codex" || !hosting {
+	if count, p, hosting := jobsOf(t, n); p != "scripted,claude" || !hosting {
 		t.Errorf("%d jobs of %s, hosting %v", count, p, hosting)
 	}
 }

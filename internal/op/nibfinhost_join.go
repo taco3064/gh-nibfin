@@ -208,7 +208,7 @@ func (n *nfHost) reload(ctx context.Context) (*runners.HostSettings, error) {
 	n.inv = next.inv
 	set, err := n.settings()
 	if err == nil && set == nil {
-		err = Errorf(CodeNoStations, "%s/settings.json is gone; add a station first: gh nibfin station add <claude|codex>", n.dir())
+		err = Errorf(CodeNoStations, "%s/settings.json is gone; add a station first: gh nibfin station add claude", n.dir())
 	}
 	return set, err
 }
@@ -271,7 +271,7 @@ func (j *StationJoin) none(note string) ([]Step, error) {
 // no station of the user.
 func (j *StationJoin) Plan(ctx context.Context) ([]Step, error) {
 	*j = StationJoin{user: j.user, installation: j.installation, io: j.io, state: StationNone}
-	const noStation = "this machine has no station yet; add one with gh nibfin station add <claude|codex>"
+	const noStation = "this machine has no station yet; add one with gh nibfin station add claude"
 	if Nibfin == nil {
 		return nil, errNoLookup()
 	}
@@ -300,7 +300,7 @@ func (j *StationJoin) Plan(ctx context.Context) ([]Step, error) {
 		return nil, Errorf(CodeInvalidArgument, "%s/settings.json: %v; fix or delete it, then run the command again", n.dir(), err)
 	}
 	if stale {
-		return j.none("this machine's station is registered with a Worker gh nibfin no longer uses; run gh nibfin station add <claude|codex>")
+		return j.none("this machine's station is registered with a Worker gh nibfin no longer uses; run gh nibfin station add claude")
 	}
 	j.n, j.name = n, set.Name
 	if j.installation == 0 {

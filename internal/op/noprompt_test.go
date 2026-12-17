@@ -46,7 +46,7 @@ func TestStationAddCommand(t *testing.T) {
 	if want := `gh nibfin station add claude --jobs auto --memory 12G --verification-jobs 0 --code '7.a b'\''c'`; got != want {
 		t.Errorf("command = %s", got)
 	}
-	if got := StationAddCommand(StationAddParams{Provider: "codex", Dedicated: true}); got != "gh nibfin station add codex --dedicated" {
+	if got := StationAddCommand(StationAddParams{Provider: "claude", Dedicated: true}); got != "gh nibfin station add claude --dedicated" {
 		t.Errorf("command = %s", got)
 	}
 }

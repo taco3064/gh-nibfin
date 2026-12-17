@@ -129,14 +129,14 @@ func (c *hostConnect) Plan(ctx context.Context) (Plan, error) {
 	}
 	in, _ := c.n.inst()
 	if !in.HasUnit || set == nil || set.Name == "" {
-		return plan, Errorf(CodeNoStations, "no nibfin-host%s for %s on %s; add a station first: gh nibfin station add <claude|codex>", ofProfile(), c.caller.Login, h.Describe())
+		return plan, Errorf(CodeNoStations, "no nibfin-host%s for %s on %s; add a station first: gh nibfin station add claude", ofProfile(), c.caller.Login, h.Describe())
 	}
 	stale, err := staleSettings(set)
 	if err != nil {
 		return plan, Errorf(CodeInvalidArgument, "%s/settings.json: %v; fix or delete it, then run the command again", c.n.dir(), err)
 	}
 	if stale {
-		return plan, Errorf(CodeInvalidArgument, "this station is registered with a Worker gh nibfin no longer uses; run gh nibfin station add <claude|codex> first")
+		return plan, Errorf(CodeInvalidArgument, "this station is registered with a Worker gh nibfin no longer uses; run gh nibfin station add claude first")
 	}
 	url := Nibfin.WorkerURL()
 	c.name = set.Name
@@ -211,7 +211,7 @@ func (c *hostConnect) Plan(ctx context.Context) (Plan, error) {
 // a hosting connection.
 func connectNotes(set *runners.HostSettings) []string {
 	if n, has, ok := set.VerificationSlots(); has && ok && n == 0 {
-		return []string{"this host has 0 verification jobs, so the connection gets no work; set them with gh nibfin station add <claude|codex> --verification-jobs N"}
+		return []string{"this host has 0 verification jobs, so the connection gets no work; set them with gh nibfin station add claude --verification-jobs N"}
 	}
 	return nil
 }
@@ -265,7 +265,7 @@ func (c *hostConnect) addConnection(ctx context.Context) error {
 		return err
 	}
 	if set == nil {
-		return Errorf(CodeNoStations, "%s/settings.json is gone; add a station first: gh nibfin station add <claude|codex>", n.dir())
+		return Errorf(CodeNoStations, "%s/settings.json is gone; add a station first: gh nibfin station add claude", n.dir())
 	}
 	if x, ok := connectionTo(conns, c.conn.Worker, c.installation); ok && x.ID == c.conn.ID {
 		return nil

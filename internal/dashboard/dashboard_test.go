@@ -525,11 +525,11 @@ func TestEveryCommandReachesItsEntry(t *testing.T) {
 	h := start(t)
 	h.open()
 	for _, c := range []struct{ command, body string }{
-		{"station-add", `{"provider":"codex","jobs":"3"}`},
+		{"station-add", `{"provider":"claude","jobs":"3"}`},
 		{"station-add", `{"provider":"claude"}`},
 		{"station-add", `{"provider":"claude","verificationJobs":0}`},
 		{"station-remove", `{"provider":"claude","deleteLogin":true}`},
-		{"station-remove", `{"provider":"codex"}`},
+		{"station-remove", `{"provider":"claude"}`},
 		{"login", `{"provider":"claude"}`},
 		{"login", ``},
 		{"init", `{"repo":"o/r"}`},
@@ -550,11 +550,11 @@ func TestEveryCommandReachesItsEntry(t *testing.T) {
 		}
 	}
 	want := []any{
-		op.StationAddParams{Provider: "codex", Jobs: "3"},
+		op.StationAddParams{Provider: "claude", Jobs: "3"},
 		op.StationAddParams{Provider: "claude"},
 		op.StationAddParams{Provider: "claude", VerificationJobs: new(int)},
 		op.StationRemoveParams{Provider: "claude", DeleteLogin: true},
-		op.StationRemoveParams{Provider: "codex"},
+		op.StationRemoveParams{Provider: "claude"},
 		op.LoginParams{Provider: "claude"},
 		op.LoginParams{},
 		"init:github.com/o/r",
@@ -944,7 +944,7 @@ func TestCommandsServesTheSchema(t *testing.T) {
 		API:   "station-add",
 		Short: "Add Runners",
 		Flags: []Flag{{Name: "jobs", Type: "int", Default: "2", Usage: "number of jobs", Param: "jobs"}},
-		Args:  []Arg{{Name: "provider", Required: true, Allowed: []string{"claude", "codex"}, Param: "provider"}},
+		Args:  []Arg{{Name: "provider", Required: true, Allowed: []string{"claude"}, Param: "provider"}},
 	}}
 	h := startWith(t, want)
 

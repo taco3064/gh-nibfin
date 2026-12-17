@@ -211,7 +211,7 @@ func TestProfileStopsNameTheProfile(t *testing.T) {
 	useProfileSide(t)
 	checkStop(t, "remove", claudeRemove(), CodeNoStations, "profile e2e", "gh nibfin station add claude")
 	checkStop(t, "login", login(), CodeNoStations, "profile e2e", "gh nibfin station add claude")
-	checkStop(t, "login of any provider", Login(LoginParams{}), CodeNoStations, "gh nibfin station add <claude|codex>")
+	checkStop(t, "login of any provider", Login(LoginParams{}), CodeNoStations, "gh nibfin station add claude")
 	rt := StationAdd(StationAddParams{Provider: "claude", Jobs: "1"}).(*router)
 	if o, err := rt.pick(ctx); err != nil {
 		t.Errorf("add: %v", err)

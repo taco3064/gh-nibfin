@@ -32,14 +32,14 @@ func uniqueIDs(t *testing.T, p Plan) {
 }
 
 func TestLoginItems(t *testing.T) {
-	f := &fakeHost{volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true}}
+	f := &fakeHost{}
 	useLoginHost(t, f)
 	p, err := Login(LoginParams{}).Plan(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
 	uniqueIDs(t, p)
-	// claude is in place; codex needs its volume and a login.
+	// claude needs its volume and a login.
 	var noChange, change []string
 	for _, s := range p.Steps {
 		if s.NoChange {
@@ -48,12 +48,12 @@ func TestLoginItems(t *testing.T) {
 			change = append(change, s.Action+" "+s.Target)
 		}
 	}
-	if !reflect.DeepEqual(change, []string{"create volume nibfin-home-codex", "log in codex"}) || len(noChange) < 2 {
+	if !reflect.DeepEqual(change, []string{"create volume nibfin-home-claude", "log in claude"}) || len(noChange) < 1 {
 		t.Errorf("no change %q, change %q", noChange, change)
 	}
 
 	// Every item in place: a read-only plan whose items are confirmed.
-	f = &fakeHost{volumes: map[string]bool{"claude": true, "codex": true}, loggedIn: map[string]bool{"claude": true, "codex": true}}
+	f = &fakeHost{volumes: map[string]bool{"claude": true}, loggedIn: map[string]bool{"claude": true}}
 	useLoginHost(t, f)
 	p, r, err := Run(context.Background(), Login(LoginParams{}), nil)
 	if err != nil || !p.ReadOnly {
