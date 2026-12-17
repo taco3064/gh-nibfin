@@ -5,6 +5,14 @@ description: "Connect Claude to Nibfin to run commands, plan work and edit a Pro
 
 import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components'
 
+import { InChatCards } from '@/app/components/InChatCards'
+import statusDark from '../../assets/mcp-app/status-dark.png'
+import statusLight from '../../assets/mcp-app/status-light.png'
+import issueDark from '../../assets/mcp-app/issue-dark.png'
+import issueLight from '../../assets/mcp-app/issue-light.png'
+import deliveredDark from '../../assets/mcp-app/delivered-dark.png'
+import deliveredLight from '../../assets/mcp-app/delivered-light.png'
+
 Nibfin MCP lets Claude do what `gh nibfin` and the Dashboard do, and draft, edit and import a **Proposal**, the text of your product's rules. It is a remote [MCP](https://modelcontextprotocol.io/) server on the Nibfin Worker, first offered to engineers with a GitHub account.
 
 Claude also answers questions about how to use Nibfin from these docs and links the pages it used: see [what to say](plan-work/#say-docs).
@@ -46,6 +54,16 @@ Once connected, type "Show my Nibfin status"; see [what to say](plan-work/#what-
 | `station add`, `station remove`, `upgrade` and `status` on this machine | gives the command to run | not offered | runs them (`/nibfin:station`) |
 | Station commands on another station | relay | not offered | relay |
 | Job logs and local-only data (memory, image, provider logins) | no | no | `gh nibfin status` locally |
+
+## The in-chat view
+
+Claude on the web, desktop and phone shows your status as three cards in the conversation.
+
+<InChatCards
+  status={{ dark: statusDark, light: statusLight }}
+  issue={{ dark: issueDark, light: issueLight }}
+  delivered={{ dark: deliveredDark, light: deliveredLight }}
+/>
 
 <details>
 <summary>How the in-chat view works</summary>
