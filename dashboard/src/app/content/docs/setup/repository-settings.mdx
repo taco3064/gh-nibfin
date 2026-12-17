@@ -43,8 +43,7 @@ The file cannot choose who works on an Issue, the provider or credentials. It is
     "deliver": { "mode": "override", "path": ".nibfin/skills/deliver/SKILL.md" }
   },
   "models": {
-    "claude": { "scope": "sonnet", "deliver": "sonnet" },
-    "codex": { "scope": "gpt-6.2-sol" }
+    "claude": { "scope": "sonnet", "deliver": "sonnet" }
   }
 }
 ```
@@ -73,7 +72,7 @@ Any other skill name is refused. The `path` must be a Markdown file inside the r
 
 ### `models`
 
-`models` chooses the model for each kind of work, separately for the providers `claude` and `codex`. The names in the example above are only examples.
+`models` chooses the model for each kind of work of the provider `claude`. The names in the example above are only examples.
 
 - Every provider and every key is optional. An unknown provider or key makes the file invalid.
 - The station's `NIBFIN_MODEL` goes before the entry here; see [Choosing a station's model](../stations/#choosing-a-stations-model).
@@ -240,7 +239,7 @@ No `COPY` or `ADD`, other images, multi-stage builds, heredocs or parser directi
 
 The build must leave these as the official image has them, or it fails:
 
-- Nibfin Core, the Claude and Codex CLIs, rulesync, `node` and the entrypoint;
+- Nibfin Core, the Claude CLI, rulesync, `node` and the entrypoint;
 - the environment, apart from the `ENV` names above;
 - the type, owner and mode of the system directories on `PATH`, of the paths Nibfin mounts and of the working directory, and of their parent directories.
 

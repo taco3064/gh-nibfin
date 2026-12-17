@@ -124,7 +124,7 @@ Type a sentence like these to Claude, in any language; Claude picks the tools.
 | Account | "Which stations do I have?" | `stations` | no |
 | Account | "Set up Nibfin in OWNER/REPO" (needs the [App permissions for init](../connect/#permissions-for-init); your first station is added [only on your own machine](../connect/#only-on-your-own-machine)) | `init` | yes |
 | Account | "Give me a station code" (installation admins) / "Revoke the station NAME" (your own; admins, any) | `station_code`, `station_revoke` | yes |
-| <span id="say-stations">Stations</span> | "Upgrade my station" / "Set my station to 4 jobs" / "Remove codex from my station" / "Make my station serve ORG" (see [which stations take a command](../connect/#station-commands-from-mcp)) | `host_upgrade`, `host_jobs`, `host_remove_provider`, `host_serve_installation` | yes |
+| <span id="say-stations">Stations</span> | "Upgrade my station" / "Set my station to 4 jobs" / "Remove claude from my station" / "Make my station serve ORG" (see [which stations take a command](../connect/#station-commands-from-mcp)) | `host_upgrade`, `host_jobs`, `host_remove_provider`, `host_serve_installation` | yes |
 | Stations | "What did that station command return?" | `host_command` | no |
 | <span id="say-plugin">Claude Code plugin only</span> | "Draft a Proposal from this code" / "Draft a Proposal for a new project" / "Import my Notion Proposal" (needs the [plugin](../connect/#install-the-claude-code-plugin)) | `/nibfin:draft-from-code`, `/nibfin:draft-new-project`, `/nibfin:import-proposal` | yes |
 | Claude Code plugin only | "Add a station on this machine" (the first one is added [in your own terminal](../connect/#only-on-your-own-machine)) | `/nibfin:station` | yes |
