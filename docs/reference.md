@@ -348,11 +348,14 @@ before the shared one stops it with `invalid_argument`, before any write: run
 latest image.
 
 The plan reads the latest image and aligns nibfin-host with the current form:
-`settings.json` gets the new `image`, keeping every provider, `model`, the
+`settings.json` gets the new `image`, keeping every provider except `codex`, `model`, the
 `scripted` provider, the verification job count (`verificationSlots`) and your
-choices (a fixed job count, the memory budget). Settings of the earlier form,
+choices (a fixed job count, the memory budget). A `codex` entry and the
+`nibfin-home-codex` login volume are removed and listed in the preview
+(`remove provider codex`, `delete volume nibfin-home-codex`), as described under
+[Station](#station) (Proposal R5.107). Settings of the earlier form,
 where each provider had its own job count, get one count: the sum, at most 64,
-fixed; providers with 0 jobs are left out and the order stays. An automatic
+fixed, leaving out codex's jobs; providers with 0 jobs are left out and the order stays. An automatic
 count follows the [resource budget](#concurrent-jobs-and-the-resource-budget),
 and on Linux the slice is written and started when it is missing or differs.
 The quadlet unit is rewritten when it differs, and the service is restarted when
