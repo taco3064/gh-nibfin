@@ -140,7 +140,7 @@ func TestSetupProfile(t *testing.T) {
 		t.Errorf("opened %v", w.opened)
 	}
 	if !slices.ContainsFunc(w.requests, func(s string) bool {
-		return strings.HasPrefix(s, "GET https://nibfin-worker-staging.june-shoal.workers.dev/installed?account=Octo Bearer ghu_")
+		return strings.HasPrefix(s, "GET https://nibfin-worker-staging.tabacotaco.workers.dev/installed?account=Octo Bearer ghu_")
 	}) {
 		t.Errorf("requests %v", w.requests)
 	}

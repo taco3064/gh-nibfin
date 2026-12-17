@@ -28,7 +28,7 @@ var (
 		ClientID:  "Iv23liF4sfxzuBJwtGru",
 	}
 	staging = Values{
-		WorkerURL: "https://nibfin-worker-staging.june-shoal.workers.dev",
+		WorkerURL: "https://nibfin-worker-staging.tabacotaco.workers.dev",
 		AppSlug:   "nibfin-staging",
 		ClientID:  "Iv23likNwY8F0czSQXUJ",
 	}

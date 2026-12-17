@@ -19,7 +19,7 @@ func TestValues(t *testing.T) {
 		t.Errorf("production %+v %s", got, InstallURL())
 	}
 	t.Setenv(profile.Env, "e2e")
-	if got := Current(); got != (Values{"https://nibfin-worker-staging.june-shoal.workers.dev", "nibfin-staging", "Iv23likNwY8F0czSQXUJ"}) ||
+	if got := Current(); got != (Values{"https://nibfin-worker-staging.tabacotaco.workers.dev", "nibfin-staging", "Iv23likNwY8F0czSQXUJ"}) ||
 		InstallURL() != "https://github.com/apps/nibfin-staging/installations/new" {
 		t.Errorf("staging %+v %s", got, InstallURL())
 	}
