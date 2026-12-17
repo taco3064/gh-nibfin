@@ -18,6 +18,9 @@ const mcpSpec = /mcp-app\.spec\.ts$/
 // docs.spec.ts writes the website's tracked Dashboard images; only npm run
 // docs-screenshots runs it.
 const docsSpec = /docs\.spec\.ts$/
+// docs-cards.spec.ts writes the website's tracked card images from the MCP App
+// harness; only npm run docs-screenshots runs it, against the MCP preview.
+const cardsSpec = /docs-cards\.spec\.ts$/
 
 export default defineConfig({
   testDir: './screenshots',
@@ -32,9 +35,10 @@ export default defineConfig({
     colorScheme: 'light',
   },
   projects: [
-    { name: 'chromium', testIgnore: [siteSpec, docsSpec, mcpSpec] },
+    { name: 'chromium', testIgnore: [siteSpec, docsSpec, mcpSpec, cardsSpec] },
     { name: 'mcp-app', testMatch: mcpSpec, use: { baseURL: `http://127.0.0.1:${mcpPort}` } },
     { name: 'docs', testMatch: docsSpec },
+    { name: 'docs-cards', testMatch: cardsSpec, use: { baseURL: `http://127.0.0.1:${mcpPort}` } },
     { name: 'site', testMatch: siteSpec, use: { baseURL: `http://127.0.0.1:${sitePort}${siteBase}` } },
   ],
   webServer: [
