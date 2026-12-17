@@ -376,7 +376,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			"other nibfin-host on this host needs them; .wslconfig is kept. With the last provider the MCP\n" +
 			"command relay of a Linux host is removed too.\n\n" +
 			"Without a station of yours on this host it stops with no_stations; add one first with\n" +
-			"gh nibfin station add <provider>. On a stopped podman machine it stops with machine_stopped.\n\n" +
+			"gh nibfin station add claude. On a stopped podman machine it stops with machine_stopped.\n\n" +
 			"--json prints one JSON object on stdout: {plan, result} on success, {code, message, plan} on\n" +
 			"failure.",
 		RunE: func(c *cobra.Command, args []string) error {
