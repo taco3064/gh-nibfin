@@ -263,7 +263,8 @@ func (u *HostUpgradeNibfin) ReadBack(ctx context.Context, checks *Checks, r Resu
 		countOK, why = false, "settings.json does not have "+countState(u.next.Count(), u.next.JobsAuto)+" concurrent jobs"
 	}
 	checks.Set(step(idSettings), img == u.ref && instanceOK && countOK, orUnknown(img), why)
-	if err := readBackCodex(ctx, u.host, checks, u.steps, in.Settings); err != nil {
+	codexOK, err := readBackCodex(ctx, u.host, checks, u.steps, in.Settings)
+	if err != nil {
 		return err
 	}
 	relayOK := true
@@ -280,6 +281,9 @@ func (u *HostUpgradeNibfin) ReadBack(ctx context.Context, checks *Checks, r Resu
 		state = "not started: no connection yet"
 	}
 	checks.Set(step(idService), ok, state, n.service()+" does not run "+u.ref)
+	if !codexOK {
+		return Errorf(CodeNotApplied, "the Codex leftovers (the codex entry in settings.json or the nibfin-home-codex volume) are still in place after upgrade")
+	}
 	if !sliceOK || !countOK {
 		return Errorf(CodeNotApplied, "the settings or %s are not in place after upgrade", sliceName)
 	}

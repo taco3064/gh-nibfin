@@ -90,17 +90,20 @@ func codexRemoved(set *runners.HostSettings) bool {
 
 // readBackCodex sets the planned codex items from the read-back settings and
 // the volume.
-func readBackCodex(ctx context.Context, h runnerHost, checks *Checks, steps []Step, set *runners.HostSettings) error {
+func readBackCodex(ctx context.Context, h runnerHost, checks *Checks, steps []Step, set *runners.HostSettings) (bool, error) {
+	confirmed := true
 	if s, ok := findID(steps, idCodexSettings); ok {
 		gone := codexRemoved(set)
+		confirmed = confirmed && gone
 		checks.Set(s, gone, map[bool]string{true: "absent", false: "present"}[gone], "settings.json still names codex")
 	}
 	if s, ok := findID(steps, idCodexVolume); ok {
 		has, err := volumeExists(ctx, h, codexVolume)
 		if err != nil {
-			return err
+			return false, err
 		}
+		confirmed = confirmed && !has
 		checks.Set(s, !has, presence(has), "the volume still exists")
 	}
-	return nil
+	return confirmed, nil
 }

@@ -945,7 +945,8 @@ func (a *hostAdd) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 	}
 	jobsOK := has2 && count == a.count && auto == a.auto && fields
 	checks.Set(setStep, jobsOK && in.Settings.Worker == a.next.Worker && in.Settings.Installation == a.next.Installation && instanceOK, countState(count, auto), why)
-	if err := readBackCodex(ctx, a.host, &checks, plan.Steps, in.Settings); err != nil {
+	codexOK, err := readBackCodex(ctx, a.host, &checks, plan.Steps, in.Settings)
+	if err != nil {
 		return fail(err)
 	}
 	othersOK := true
@@ -1058,6 +1059,8 @@ func (a *hostAdd) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 		return r, Errorf(CodeStationMissing, "another station of this user does not have its new job count after station add")
 	case !verifyOK:
 		return r, Errorf(CodeStationMissing, "settings.json does not have %d verification jobs after station add", *a.p.VerificationJobs)
+	case !codexOK:
+		return r, Errorf(CodeStationMissing, "the Codex leftovers (the codex entry in settings.json or the nibfin-home-codex volume) are still in place after station add")
 	}
 	return r, nil
 }
