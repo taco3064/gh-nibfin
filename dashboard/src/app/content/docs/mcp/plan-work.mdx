@@ -127,7 +127,7 @@ Type a sentence like these to Claude, in any language; Claude picks the tools.
 | <span id="say-stations">Stations</span> | "Upgrade my station" / "Set my station to 4 jobs" / "Remove claude from my station" / "Make my station serve ORG" (see [which stations take a command](../connect/#station-commands-from-mcp)) | `host_upgrade`, `host_jobs`, `host_remove_provider`, `host_serve_installation` | yes |
 | Stations | "What did that station command return?" | `host_command` | no |
 | <span id="say-plugin">Claude Code plugin only</span> | "Draft a Proposal from this code" / "Draft a Proposal for a new project" / "Import my Notion Proposal" (needs the [plugin](../connect/#install-the-claude-code-plugin)) | `/nibfin:draft-from-code`, `/nibfin:draft-new-project`, `/nibfin:import-proposal` | yes |
-| Claude Code plugin only | "Add a station on this machine" (the first one is added [in your own terminal](../connect/#only-on-your-own-machine)) | `/nibfin:station` | yes |
+| Station plugin only | "Add a station on this machine" (needs the [station plugin](../connect/#install-the-station-plugin); the first one is added [in your own terminal](../connect/#only-on-your-own-machine)) | `/nibfin-station:station` | yes |
 
 - Put your own names in place of OWNER/REPO, OWNER/OTHER, ORG, NAME and #123. Name the repository when the chat has not yet.
 - Anything that changes something shows a preview first. `pause` and `resume` act at once.

@@ -24,11 +24,11 @@ Claude also answers questions about how to use Nibfin from these docs and links 
     Claude on the web, desktop or mobile. Nothing to install. For steps on your machine, it gives you the command to run.
   </Card>
   <Card title="Claude Code plugin" icon="laptop">
-    Adds six skills and runs station commands on this machine, each behind a permission prompt.
+    Adds five skills for Proposals and planning. A separate station plugin runs station commands on this machine, each behind a permission prompt.
   </Card>
 </CardGrid>
 
-Use the connector to plan and edit from any Claude app. Add the plugin when you work in Claude Code and want Nibfin to run commands on your machine.
+Use the connector to plan and edit from any Claude app. Add the plugin when you work in Claude Code. To run commands on your machine, add the [station plugin](connect/#install-the-station-plugin).
 
 Once connected, type "Show my Nibfin status"; see [what to say](plan-work/#what-to-say) for more.
 
@@ -51,9 +51,9 @@ Once connected, type "Show my Nibfin status"; see [what to say](plan-work/#what-
 | `pause` and `resume` | yes | in the conversation | yes |
 | Filing a `request` and answering `pending` | yes | text tools only | yes |
 | Proposal and planning tools | yes | text tools only | yes, plus the skills |
-| `station add`, `station remove`, `upgrade` and `status` on this machine | gives the command to run | not offered | runs them (`/nibfin:station`) |
+| `station add`, `station remove`, `upgrade` and `status` on this machine | gives the command to run | not offered | the separate [station plugin](connect/#install-the-station-plugin) runs them |
 | Station commands on another station | relay | not offered | relay |
-| Job logs and local-only data (memory, image, provider logins) | no | no | `gh nibfin status` locally |
+| Job logs and local-only data (memory, image, provider logins) | no | no | `gh nibfin status` locally, through the station plugin |
 
 ## The in-chat view
 
