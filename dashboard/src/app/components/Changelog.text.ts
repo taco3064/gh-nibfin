@@ -40,14 +40,16 @@ export function changelogReleasesText({ changelog }: Props): string {
 }
 
 export function changelogDeliveredText({ changelog }: Props, { pageUrl }: TextContext): string {
-  const page = paragraph(link('Every delivered Issue is listed on the Changelog page.', pageUrl))
-  if (changelog.source === 'unavailable') return serialize([paragraph(deliveredUnavailable), page])
+  // A failed read lists no Issue anywhere, so its link only names the page.
+  if (changelog.source === 'unavailable') {
+    return serialize([paragraph(deliveredUnavailable), paragraph(link('Changelog page', pageUrl))])
+  }
   return serialize([
     paragraph(deliveredNote),
     table(
       ['Week', ...repos.map(shortRepo)],
       changelog.weeks.map((w) => [`${w.start} to ${w.end}`, ...w.repos.map((r) => String(r.issues.length))]),
     ),
-    page,
+    paragraph(link('Every delivered Issue is listed on the Changelog page.', pageUrl)),
   ])
 }
