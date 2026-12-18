@@ -1536,9 +1536,9 @@ the harness never reaches `internal/dashboard/dist/` or a product binary.
 The site's script-driven animations are captured on one fixed frame: the specs
 make the reduced-motion query of `matchMedia` report a match, which leaves CSS
 media queries as they are. Only the animations' own tests
-(`site-home-animation.spec.ts` and `site-plan-chat-animation.spec.ts`) leave
-motion on, and they pause at a set step before a capture that shows the pause
-button.
+(`site-home-animation.spec.ts`, `site-plan-chat-animation.spec.ts` and
+`site-verification-animation.spec.ts`) leave motion on, and they pause at a set
+step before a capture that shows the pause button.
 It fails on a console error or a Content-Security-Policy violation. Install its
 browser first with `npx playwright install --only-shell chromium`; the
 lockfile's Playwright version decides the build.
