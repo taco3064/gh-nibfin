@@ -1525,9 +1525,9 @@ every site page on a 390x844 phone screen, with collapsible blocks open: no
 sideways scroll, tables of three or more columns shown as one card per row, and
 diagrams without crossing lines or overlapping labels. It checks that the
 Home page is at most six screens tall on that phone screen with its collapsible
-blocks closed, and that the Plan work in a chat, Tools and FAQ pages are each at
-most ten screens tall there. It also checks that every other page is at most ten;
-the CLI page, the privacy policy and the listed exceptions in
+blocks closed, and that the Plan work in a chat, Stations, Tools and FAQ pages
+are each at most ten screens tall there. It also checks that every other page is
+at most ten; the CLI page, the privacy policy and the listed exceptions in
 `site-length.spec.ts` are left out. A page with live data is measured
 once that data has loaded; on a phone the Live page keeps its dependency graph in
 a closed block for this, and a failed read is still marked while it is closed.
@@ -1535,10 +1535,11 @@ No other build has the tag, so
 the harness never reaches `internal/dashboard/dist/` or a product binary.
 The site's script-driven animations are captured on one fixed frame: the specs
 make the reduced-motion query of `matchMedia` report a match, which leaves CSS
-media queries as they are. Only the animations' own tests
-(`site-home-animation.spec.ts`, `site-plan-chat-animation.spec.ts` and
-`site-verification-animation.spec.ts`) leave motion on, and they pause at a set
-step before a capture that shows the pause button.
+media queries as they are. Only each animation's own tests
+(`site-home-animation.spec.ts`, `site-plan-chat-animation.spec.ts`,
+`site-verification-animation.spec.ts` and `site-station-animation.spec.ts`)
+leave motion on, and they pause at a set step before a capture that shows the
+pause button.
 It fails on a console error or a Content-Security-Policy violation. Install its
 browser first with `npx playwright install --only-shell chromium`; the
 lockfile's Playwright version decides the build.

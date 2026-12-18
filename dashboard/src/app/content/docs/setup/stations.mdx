@@ -8,7 +8,7 @@ import { StationDiagram } from '@/app/components/StationDiagram';
 
 A **station** is **nibfin-host** on your own computer or any machine you manage: it runs your Issues' Jobs in Podman containers and only connects out to the Nibfin Worker. Read this before your first `station add`, or when a station goes offline.
 
-<StationDiagram />
+<StationDiagram client:visible />
 
 On Linux nibfin-host is a systemd user service on the host. On Windows and macOS it runs inside the `podman machine` Linux VM. It opens no inbound port.
 
