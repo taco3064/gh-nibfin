@@ -41,6 +41,8 @@ jobs:
         working-directory: dashboard
         env:
           WEBSITE_SENTRY_DSN: ${{ vars.WEBSITE_SENTRY_DSN }}
+          # The Search Console verification code is public by design; empty adds no tag (R9.80).
+          WEBSITE_GOOGLE_SITE_VERIFICATION: ${{ vars.WEBSITE_GOOGLE_SITE_VERIFICATION }}
         run: npm run build
       # Uploads Debug-ID source maps for this commit to Sentry (#481). Only this step sees
       # the token; without the token or the DSN the step is skipped and the run stays green.
