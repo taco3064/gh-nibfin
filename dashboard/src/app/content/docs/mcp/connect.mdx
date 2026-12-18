@@ -10,6 +10,8 @@ Sign in once, then add the connector in Claude or install the plugin in Claude C
 
 <ClaudeRoutes />
 
+"Claude Code plugin" in the figure stands for two plugins: `nibfin` reaches Nibfin MCP, and the separate [`nibfin-station`](#install-the-station-plugin) runs `gh nibfin` on your machine.
+
 ## Sign in
 
 The first use opens Nibfin's consent page and then GitHub's authorization of the Nibfin App. After that, each tool acts as you, with your GitHub permissions, within the installations of the Nibfin App.
@@ -62,7 +64,7 @@ These steps follow Claude's [custom connector guide](https://support.claude.com/
 
 </Steps>
 
-The plugin adds six skills. Each shows its draft or change first and writes only after you confirm.
+The `nibfin` plugin adds five skills. Each shows its draft or change first and writes only after you confirm.
 
 | Skill | What it does |
 | --- | --- |
@@ -71,22 +73,35 @@ The plugin adds six skills. Each shows its draft or change first and writes only
 | `/nibfin:import-proposal` | Imports an existing Proposal |
 | `/nibfin:edit-proposal` | Edits a Proposal, and exports it |
 | `/nibfin:plan-work` | Plans work in a chat: see [Plan and publish work in a chat](../plan-work/#plan-and-publish-work-in-a-chat) |
-| `/nibfin:station` | Manages the station on your own machine |
 
-`/nibfin:station` needs `gh` and the `gh nibfin` extension, and gives the install steps when they are missing.
+### Install the station plugin
 
+Install `nibfin-station` to let Claude Code manage the station on this machine. It is a separate plugin in the same marketplace:
+
+```text
+/plugin marketplace add taco3064/nibfin-core
+/plugin install nibfin-station@nibfin
+```
+
+Skip the first line if you already added the marketplace. Then run:
+
+```text
+/nibfin-station:station
+```
+
+- It needs `gh` and the `gh nibfin` extension, and gives the install steps when they are missing.
 - It runs `gh nibfin status`, `station add`, `station remove` and `upgrade` through Claude Code's Bash tool, each behind its permission prompt.
 - Every change is previewed first and runs only after you confirm.
 - Before `upgrade`, it checks for a newer gh extension and asks before updating it.
 - The commands and their output stay in your Claude Code conversation. Nothing from them is sent to Nibfin MCP.
-- For another station of yours, it uses the station command tools (see [Station commands from MCP](#station-commands-from-mcp)).
 - Logins and authorization stay in your own terminal: see [Only on your own machine](#only-on-your-own-machine).
+- Steps for another station of yours need the Nibfin MCP server, from the connector or the `nibfin` plugin: see [Station commands from MCP](#station-commands-from-mcp). Steps on this machine do not need it.
 
 ## Only on your own machine
 
 Three steps happen only in your own terminal: the first `gh nibfin station add`, the Nibfin App authorization of `gh nibfin` (the device code), and provider logins.
 
-The connector and the view answer with the command to run. The plugin runs the parts that need no input and never runs a login, an authorization or `sudo`. Logins and authorization codes never pass through Nibfin MCP or the Worker.
+The connector and the view answer with the command to run. The station plugin runs the parts that need no input and never runs a login, an authorization or `sudo`. Logins and authorization codes never pass through Nibfin MCP or the Worker.
 
 ## Station commands from MCP
 
