@@ -14,14 +14,17 @@ export const WAITING = 3
 // The stages of a Job that runs an agent.
 const stages = ['Deliver', 'Review', 'Shape'] as const
 
-const SPACING = 2
-// A Job runs, then shows as done, then leaves its place free until the next
-// Job in turn starts there, CONCURRENT_JOBS * SPACING steps after it did.
-const RUN_STEPS = 3
-const DONE_STEPS = 2
-// Step 0 is this far into the timeline, so the first frame already has a
-// running Job, a done Job and a free place.
-const START = 3 * SPACING + 1
+const SPACING = 3
+// A Job holds its place for HOLD_STEPS, running and then done. The place is
+// then free for one step, until the next Job in turn starts there.
+const HOLD_STEPS = CONCURRENT_JOBS * SPACING - 1
+// Jobs run for a long or a short time in turn. A long run lets every place be
+// running at once for part of the loop. A short one is still done while another
+// place is free.
+const RUN_STEPS = [7, 5] as const
+// Step 0 is this far into the timeline, so the first frame has a running Job, a
+// done Job and a free place.
+const START = 8
 const FIRST_NUMBER = 121
 
 /** The step shown under reduced motion and before the script runs. */
@@ -53,8 +56,8 @@ export function stationSceneAt(step: number): StationScene {
   // Only the last Jobs, one for each place, can still hold one.
   for (let k = Math.max(0, latest - CONCURRENT_JOBS + 1); k <= latest; k++) {
     const age = now - k * SPACING
-    if (age < RUN_STEPS + DONE_STEPS) {
-      places[k % CONCURRENT_JOBS] = { ...job(k), state: age < RUN_STEPS ? 'running' : 'done' }
+    if (age < HOLD_STEPS) {
+      places[k % CONCURRENT_JOBS] = { ...job(k), state: age < RUN_STEPS[k % RUN_STEPS.length] ? 'running' : 'done' }
     }
   }
   const waiting = Array.from({ length: WAITING }, (_, i) => job(latest + 1 + i))

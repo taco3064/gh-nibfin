@@ -6,8 +6,18 @@ const scenes = Array.from({ length: 60 }, (_, step) => stationSceneAt(step))
 const numbers = (jobs: readonly ({ number: number } | null)[]) => jobs.flatMap((j) => (j ? [j.number] : []))
 
 describe('stationSceneAt', () => {
-  it('never has more Jobs in places than the concurrent job count', () => {
+  it('runs up to the concurrent job count, and reaches it', () => {
     for (const { places } of scenes) expect(places).toHaveLength(CONCURRENT_JOBS)
+    const running = scenes.map(({ places }) => places.filter((p) => p?.state === 'running').length)
+    expect(Math.max(...running)).toBe(CONCURRENT_JOBS)
+  })
+
+  it('leaves a finished place free for one step', () => {
+    for (let row = 0; row < CONCURRENT_JOBS; row++) {
+      const states = scenes.map(({ places }) => places[row]?.state ?? 'free').join(' ')
+      expect(states).toContain('done free running')
+      expect(states).not.toMatch(/free free|running free/)
+    }
   })
 
   it('gives a free place to the first waiting Job', () => {
