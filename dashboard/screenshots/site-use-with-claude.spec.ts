@@ -5,31 +5,66 @@ import { diagramTests, expectNoPageScroll, open, outDir, themes } from './site-s
 
 // The Use with Claude group of the website: its two diagrams, the parent page's
 // cards and capability table, the collapsed relay details on Connect, the
-// sentences to type on Plan work, and the Proposals privacy link to the Privacy
-// page. site.spec.ts already screenshots
-// and link-checks each page at every width and theme.
+// sentences to type and the tool list on Tools, the sidebar order, the phone
+// height of Plan work and Tools, and the Proposals privacy link to the Privacy
+// page. site.spec.ts already screenshots and link-checks each page at every
+// width and theme.
+const phone = { width: 390, height: 844 }
+
 diagramTests('mcp/connect/', [{ name: 'claude-routes', caption: 'How Claude reaches Nibfin', items: 6, first: 'Claude Code plugin', shown: ['LR', 'TB', 'stacked'] }])
 diagramTests('mcp/plan-work/', [{ name: 'chat-plan', caption: 'Plan and publish in a chat', items: 6, first: 'Discuss', shown: ['LR', 'TB', 'stacked'] }])
 
-test('what to say covers every listed tool and each tool group links to its rows', async ({ page }) => {
-  const errors = await open(page, 'mcp/plan-work/', 'dark', 1280)
-  // The table that follows a section heading, before the next section.
-  const rows = (id: string) => page.locator(`main .sl-heading-wrapper:has(> #${id}) ~ table`).first().locator('tbody tr')
-  const said = await rows('what-to-say').locator('td:nth-child(3) code').allTextContents()
-  const listed = await rows('tools').locator('td:nth-child(2) > code').allTextContents()
+test('what to say covers every listed tool and each tool group links to its block', async ({ page }) => {
+  const errors = await open(page, 'mcp/tools/', 'dark', 1280)
+  const said = await page.locator('main details.fold tbody td:nth-child(2) code').allTextContents()
+  // The table that follows the All tools heading.
+  const rows = page.locator('main .sl-heading-wrapper:has(> #all-tools) ~ table tbody tr')
+  const listed = await rows.locator('td:nth-child(2) > code').allTextContents()
   expect(listed.length).toBeGreaterThan(0)
   expect(listed.filter((tool) => !said.includes(tool))).toEqual([])
-  const groups = await rows('tools').locator('td:first-child').all()
+  const groups = await rows.locator('td:first-child').all()
   expect(groups.length).toBeGreaterThan(0)
   for (const cell of groups) {
     const group = (await cell.innerText()).trim()
     await expect(cell.getByRole('link')).toHaveAttribute('href', `#say-${group.toLowerCase()}`)
-    await expect(rows('what-to-say').locator(`td:first-child:has(#say-${group.toLowerCase()})`)).toHaveText(group)
+    await expect(page.locator(`main details.fold#say-${group.toLowerCase()} > summary`)).toHaveText(group)
   }
   expect(errors).toEqual([])
 })
 
+test('the sidebar lists the four subpages in order', async ({ page }) => {
+  const errors = await open(page, 'mcp/tools/', 'dark', 1280)
+  const group = page.locator('nav.sidebar details', { has: page.locator('> summary', { hasText: 'Use with Claude' }) })
+  await expect(group.locator('a')).toHaveText(['Use with Claude', 'Connect', 'Plan work in a chat', 'Tools', 'Proposals'])
+  expect(errors).toEqual([])
+})
+
 for (const theme of themes) {
+  test(`plan work and tools fit ten phone screens ${theme}`, async ({ page }) => {
+    for (const name of ['plan-work', 'tools']) {
+      const errors = await open(page, `mcp/${name}/`, theme, phone.width)
+      await page.setViewportSize(phone)
+      await expect(page.locator('main details[open]')).toHaveCount(0)
+      const height = await page.evaluate(() => document.documentElement.scrollHeight)
+      expect(height, name).toBeLessThanOrEqual(10 * phone.height)
+      await expectNoPageScroll(page)
+      await page.screenshot({ path: `${outDir}site-mcp-${name}-phone-${theme}.png`, fullPage: true })
+      expect(errors).toEqual([])
+    }
+  })
+
+  test(`a tools block opens by keyboard ${theme}`, async ({ page }) => {
+    const errors = await open(page, 'mcp/tools/', theme, phone.width)
+    const block = page.locator('main details#say-views')
+    await expect(block).not.toHaveAttribute('open')
+    await block.locator('> summary').focus()
+    await page.keyboard.press('Enter')
+    await expect(block).toHaveAttribute('open', '')
+    await expect(block.getByText('Anything waiting for me?')).toBeVisible()
+    await expectNoPageScroll(page)
+    expect(errors).toEqual([])
+  })
+
   test(`parent page shows the clients, the table and the child links ${theme}`, async ({ page }) => {
     for (const width of [375, 1280]) {
       const errors = await open(page, 'mcp/', theme, width)
@@ -37,8 +72,8 @@ for (const theme of themes) {
       await expect(main.getByText('Claude connector', { exact: true })).toBeVisible()
       await expect(main.getByText('Claude Code plugin', { exact: true }).first()).toBeVisible()
       await expect(main.locator('#what-each-client-can-do')).toHaveCount(1)
-      for (const href of ['connect/', 'plan-work/', 'proposals/']) await expect(main.locator(`a[href$="${href}"]`).first()).toBeVisible()
-      await expect(main.locator('a[href$="plan-work/#what-to-say"]')).toBeVisible()
+      for (const href of ['connect/', 'plan-work/', 'tools/', 'proposals/']) await expect(main.locator(`a[href$="${href}"]`).first()).toBeVisible()
+      await expect(main.locator('a[href$="tools/#what-to-say"]')).toBeVisible()
       await expectNoPageScroll(page)
       expect(errors).toEqual([])
     }

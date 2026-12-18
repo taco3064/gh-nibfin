@@ -1,0 +1,150 @@
+---
+title: Tools
+description: "Every tool of Nibfin MCP by group, and sentences to type to Claude for each."
+---
+
+Type a sentence to Claude, in any language, and Claude picks the tools. For how planning runs, see [Plan work in a chat](../plan-work/).
+
+## What to say
+
+Open a group for sentences like these.
+
+<details class="fold" id="say-views">
+<summary>Views</summary>
+
+| Say | Tools | Preview first |
+| --- | --- | --- |
+| "Show my Nibfin status" (opens the in-chat status card on Claude web, desktop and phone; text elsewhere) | `view_person` | no |
+| "Anything waiting for me?" | `view_person` | no |
+| "What is Nibfin doing in OWNER/REPO?" (the card of that repository) / "Where is #123 stuck?" | `view_repo` | no |
+| "How busy are my stations? What ran in the last day?" (the card shows running and queued jobs) | `view_hosts` | no |
+| "Which jobs failed in OWNER/REPO in the last day?" / "Only the failed Deliver jobs" (counts the last 24 hours' succeeded, failed and stopped jobs, stopped meaning the Issue was closed, and shows the newest; unfiltered, the full list holds those that did not succeed; Nibfin's comment on each job's linked Issue gives the reason) | `view_hosts` | no |
+| "Show the next page" (of that job list, 50 jobs a page) | `view_hosts` | no |
+| "How many Issues were delivered each day since Thursday?" (opens the delivered-trend card on Claude web, desktop and phone; text elsewhere; up to 14 days) | `view_delivered` | no |
+
+</details>
+
+<details class="fold" id="say-issues">
+<summary>Issues</summary>
+
+| Say | Tools | Preview first |
+| --- | --- | --- |
+| "Pause #123" / "Resume #123" | `pause`, `resume` | no (acts at once) |
+| "Answer the pending on #123: rebase and continue" (your own words are posted as the answer) | `answer` | yes |
+| "Why did #123 stop?" / "Answer it with option 2" (an Issue with an exclusion record) | `exclusion` | reading: no; answering: yes |
+| "File a request: …" | `request` | yes |
+
+</details>
+
+<details class="fold" id="say-planning">
+<summary>Planning</summary>
+
+| Say | Tools | Preview first |
+| --- | --- | --- |
+| "Plan adding X to OWNER/REPO" (you discuss and decide, then confirm before anything is written: see [how planning runs](../plan-work/#plan-and-publish-work-in-a-chat)) | `scope_guide`, `repo_tree`, `repo_read`, `code_search`, `issue_search`, `publish_plan`, `publish_apply` | yes, before anything is written |
+
+</details>
+
+<details class="fold" id="say-docs">
+<summary>Docs</summary>
+
+| Say | Tools | Preview first |
+| --- | --- | --- |
+| "How do I add a station?" / "What does the pause label do?" (answered from these docs, with links to the pages used) | `docs_search`, `docs_read` | no |
+
+</details>
+
+<details class="fold" id="say-usage">
+<summary>Usage</summary>
+
+| Say | Tools | Preview first |
+| --- | --- | --- |
+| "How many tokens did OWNER/REPO use this week? Which stage used the most?" (a period of up to 7 days; to act on the answer, see [Saving tokens](../../how-it-works/stages/#saving-tokens)) | `usage_summary` | no |
+| "How many tokens did #123 use, and what did it deliver?" | `issue_usage` | no |
+
+</details>
+
+<details class="fold" id="say-quality">
+<summary>Quality</summary>
+
+| Say | Tools | Preview first |
+| --- | --- | --- |
+| "Review how Nibfin did this week in OWNER/REPO" (a report in a fixed format: see [Review quality in a chat](../plan-work/#review-quality-in-a-chat)) | `quality_guide`, `quality_metrics`, `issue_read` | no |
+| "How long did Issues take to deliver this week?" / "How often was `pending` used, and how many Issues were reopened?" (a period of up to 7 days, against the previous period) | `quality_metrics` | no |
+| "Read #123 and its comments" | `issue_read` | no |
+
+</details>
+
+<details class="fold" id="say-proposals">
+<summary>Proposals</summary>
+
+| Say | Tools | Preview first |
+| --- | --- | --- |
+| "Which projects do I have?" | `projects` | no |
+| "Create a project for OWNER/REPO" / "Add OWNER/OTHER to the project" / "Rename the project" / "Remove OWNER/OTHER from the project" | `project_create`, `project_attach`, `project_rename`, `project_detach` | yes |
+| "What does R5.21 say?" / "Find the rules about sign-in" | `proposal_read`, `proposal_search` | no |
+| "What changed in the Proposal this week?" / "Compare version 3 and 5" | `proposal_versions`, `proposal_diff` | no |
+| "Change R14.6 to …" / "Add a rule to section 9: …" | `proposal_edit` | yes |
+| "Export the whole Proposal" | `proposal_export` | no |
+| "Import my Proposal" (into an empty project; a long one is sent in parts, and you see the whole preview before anything is written) | `import_proposal` | yes |
+
+</details>
+
+<details class="fold" id="say-account">
+<summary>Account</summary>
+
+| Say | Tools | Preview first |
+| --- | --- | --- |
+| "Who am I signed in as?" / "Is the Nibfin App installed on ORG, and what is left to accept?" | `whoami`, `setup` | no |
+| "Which stations do I have?" | `stations` | no |
+| "Set up Nibfin in OWNER/REPO" (needs the [App permissions for init](../connect/#permissions-for-init); your first station is added [only on your own machine](../connect/#only-on-your-own-machine)) | `init` | yes |
+| "Give me a station code" (installation admins) / "Revoke the station NAME" (your own; admins, any) | `station_code`, `station_revoke` | yes |
+
+</details>
+
+<details class="fold" id="say-stations">
+<summary>Stations</summary>
+
+| Say | Tools | Preview first |
+| --- | --- | --- |
+| "Upgrade my station" / "Set my station to 4 jobs" / "Remove claude from my station" / "Make my station serve ORG" (see [which stations take a command](../connect/#station-commands-from-mcp)) | `host_upgrade`, `host_jobs`, `host_remove_provider`, `host_serve_installation` | yes |
+| "What did that station command return?" | `host_command` | no |
+
+</details>
+
+<details class="fold" id="say-plugin">
+<summary>Claude Code plugin only</summary>
+
+| Say | Tools | Preview first |
+| --- | --- | --- |
+| "Draft a Proposal from this code" / "Draft a Proposal for a new project" / "Import my Notion Proposal" (needs the [plugin](../connect/#install-the-claude-code-plugin)) | `/nibfin:draft-from-code`, `/nibfin:draft-new-project`, `/nibfin:import-proposal` | yes |
+
+</details>
+
+<details class="fold">
+<summary>Station plugin only</summary>
+
+| Say | Tools | Preview first |
+| --- | --- | --- |
+| "Add a station on this machine" (needs the [station plugin](../connect/#install-the-station-plugin); the first one is added [in your own terminal](../connect/#only-on-your-own-machine)) | `/nibfin-station:station` | yes |
+
+</details>
+
+- Put your own names in place of OWNER/REPO, OWNER/OTHER, ORG, NAME and #123. Name the repository when the chat has not yet.
+- Anything that changes something shows a preview first. `pause` and `resume` act at once.
+
+## All tools
+
+Each group name leads to the sentences for it in [What to say](#what-to-say).
+
+| Group | Tools |
+| --- | --- |
+| [Account](#say-account) | `whoami`, `setup`, `stations`, `station_code`, `station_revoke`, `init`: see [Only on your own machine](../connect/#only-on-your-own-machine) |
+| [Issues](#say-issues) | `request`, `answer`, `exclusion`, `pause`, `resume` |
+| [Views](#say-views) | `view_person`, `view_repo`, `view_hosts`: your status, a repository and your stations, with a status card where Claude can show it. `view_hosts` also gives the last 24 hours' job counts by result, the newest jobs, and the jobs that did not succeed (or those you filter by repository, stage and result), 50 a page, each Issue job with its Issue's link. `view_delivered`: Issues delivered per day over up to 14 days, with a trend card where Claude can show it |
+| [Proposals](#say-proposals) | `projects`, `project_create`, `project_rename`, `project_attach`, `project_detach`, `proposal_read`, `proposal_search`, `proposal_edit`, `proposal_versions`, `proposal_diff`, `proposal_export`, `import_proposal`: list and manage projects; read, search, edit, compare, export and import a Proposal. A long Proposal is imported in ordered parts (up to 64 of up to 32 KiB each, at most 1 MiB in all), and the whole preview, with the file's SHA-256, is shown before anything is written |
+| [Planning](#say-planning) | `scope_guide`, `repo_tree`, `repo_read`, `code_search`, `issue_search`, `publish_plan`, `publish_apply`: see [how planning runs](../plan-work/#plan-and-publish-work-in-a-chat) and [Code stays in the chat](../plan-work/#code-stays-in-the-chat) |
+| [Docs](#say-docs) | `docs_search`, `docs_read`: search these docs and read a page as text; Claude answers from them with links. They read only the public docs and use none of your GitHub permissions |
+| [Usage](#say-usage) | `usage_summary`, `issue_usage`: a repository's token usage over up to 7 days by stage and role, with the Issues that used the most or had the highest retry share, and one Issue's usage and delivered results. Token counts only, read with your GitHub permissions |
+| [Quality](#say-quality) | `quality_guide`, `quality_metrics`, `issue_read`: the review method and report format, a repository's or project's numbers over up to 7 days against the previous period, and one Issue's text and comments. Read with your GitHub permissions; Nibfin stores nothing |
+| [Stations](#say-stations) | `host_upgrade`, `host_jobs`, `host_remove_provider`, `host_serve_installation`, `host_command`: see [Station commands from MCP](../connect/#station-commands-from-mcp) |
