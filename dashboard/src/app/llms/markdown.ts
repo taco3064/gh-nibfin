@@ -144,8 +144,9 @@ const divHandler: Handle = (state, node: Element) => {
 /** htmlToMarkdown converts a page's rendered content, with links made absolute against pageUrl. */
 export function htmlToMarkdown(html: string, pageUrl: string): string {
   const tree = fromHtml(html, { fragment: true })
+  // Parsed HTML holds no MDX nodes, which Sätteri's types add to hast's content.
   const context: Context = { tabs: new Map() }
-  const root: Root = { type: 'root', children: tree.children.flatMap((c: HastContent) => (c.type === 'doctype' ? [] : plain(c, context))) }
+  const root: Root = { type: 'root', children: tree.children.flatMap((c: HastContent) => (c.type === 'doctype' ? [] : plain(c as ElementContent, context))) }
   absolute(root, pageUrl)
   const mdast = toMdast(root, {
     handlers: { h2: headingHandler, h3: headingHandler, h4: headingHandler, h5: headingHandler, h6: headingHandler, div: divHandler },

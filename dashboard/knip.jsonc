@@ -26,6 +26,8 @@
     "src/app/lib/sentry-integration.ts!",
     // The share image and verification tags, also imported only by astro.config.mjs.
     "src/app/lib/search-head.ts!",
+    // The Markdown table plugin, also imported only by astro.config.mjs.
+    "src/app/lib/table-cards.ts!",
     // Loaded by sentry-integration.ts's injectScript as a string, not an import.
     "src/app/lib/sentry.ts!",
     // Live Worker: "main" of src/worker/wrangler.jsonc.

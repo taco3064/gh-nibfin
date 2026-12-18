@@ -4,6 +4,7 @@
 // public/ with the Dashboard, which vite.config.ts builds separately.
 import { fileURLToPath } from 'node:url'
 
+import { satteri } from '@astrojs/markdown-satteri'
 import react from '@astrojs/react'
 import starlight from '@astrojs/starlight'
 import tailwindcss from '@tailwindcss/vite'
@@ -11,6 +12,7 @@ import { defineConfig, envField } from 'astro/config'
 
 import { searchHead } from './src/app/lib/search-head.ts'
 import { sentryIntegration } from './src/app/lib/sentry-integration.ts'
+import { tableCards } from './src/app/lib/table-cards.ts'
 import { siteDescription, siteTitle } from './src/app/llms/site.ts'
 
 const site = process.env.WEBSITE_SITE || 'https://taco3064.github.io'
@@ -43,6 +45,8 @@ export default defineConfig({
   outDir: './dist-site',
   output: 'static',
   trailingSlash: 'always',
+  // Marks wide Markdown tables so the site can show them as cards on a phone.
+  markdown: { processor: satteri({ hastPlugins: [tableCards] }) },
   env: {
     schema: {
       WEBSITE_LIVE_URL: envField.string({ context: 'client', access: 'public', default: liveUrl }),

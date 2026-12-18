@@ -1,0 +1,50 @@
+/* On a phone, a table of three or more columns shows one card per row, each
+   value under its column's name. The build marks such a Markdown table with
+   data-cards and its body cells with data-label (lib/table-cards.ts); a
+   component's table of that size sets the same two attributes. Two-column
+   tables and wider screens keep the table. Unlayered, so these rules win over
+   Starlight's table styles; the class makes them outrank site.css's cell rules. */
+@media (width < 40rem) {
+  .sl-markdown-content table[data-cards],
+  .sl-markdown-content table[data-cards] :is(tbody, tr, th, td) {
+    display: block;
+  }
+  .sl-markdown-content table[data-cards] {
+    overflow: visible;
+  }
+  .sl-markdown-content table[data-cards] thead {
+    display: none;
+  }
+  .sl-markdown-content table[data-cards] :is(tbody, tr) {
+    margin: 0;
+  }
+  .sl-markdown-content table[data-cards] tbody tr {
+    border: 1px solid var(--nf-border);
+    border-radius: 0.5rem;
+    padding: 0.75rem 1rem;
+    background: var(--nf-surface);
+  }
+  .sl-markdown-content table[data-cards] tbody tr + tr {
+    margin-top: 0.75rem;
+  }
+  .sl-markdown-content table[data-cards] :is(th, td) {
+    margin: 0;
+    border: 0;
+    padding: 0;
+    text-align: start;
+  }
+  .sl-markdown-content table[data-cards] :is(th, td) + :is(th, td) {
+    margin-top: 0.5rem;
+  }
+  .sl-markdown-content table[data-cards] :is(th, td),
+  .sl-markdown-content table[data-cards] :is(th, td) :is(code, a, span, strong, em) {
+    overflow-wrap: break-word;
+  }
+  .sl-markdown-content table[data-cards] [data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--nf-secondary);
+    font-size: var(--sl-text-xs);
+    font-weight: 600;
+  }
+}

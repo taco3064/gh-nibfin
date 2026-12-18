@@ -1,8 +1,9 @@
 import type { Page } from '@playwright/test'
 
 // Shared scan for a table cell that breaks a word across lines. A cell must
-// not shrink below its longest word: a table wider than the screen scrolls in
-// its own box instead.
+// not shrink below its longest word: a table wider than its box scrolls in
+// that box instead. On a phone, the website shows a table of three or more
+// columns as cards, one per row, so it needs no sideways scroll there.
 
 export interface BrokenWord {
   table: number
