@@ -116,6 +116,7 @@ export default defineConfig({
             { label: 'Use with Claude', slug: 'mcp' },
             { label: 'Connect', slug: 'mcp/connect' },
             { label: 'Plan work in a chat', slug: 'mcp/plan-work' },
+            { label: 'Tools', slug: 'mcp/tools' },
             { label: 'Proposals', slug: 'mcp/proposals' },
           ],
         },
