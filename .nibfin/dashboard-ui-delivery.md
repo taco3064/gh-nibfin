@@ -107,6 +107,36 @@ rules on the website follow the Proposal; a rewrite changes wording only.
   reaches its section: keep the old anchor (an explicit id) or add it to the
   site's old-anchor forwarding.
 
+## Phone width and page length
+
+Check these at a 390x844 viewport with every collapsible block closed.
+
+- Tables with three or more columns, Markdown and component tables alike (the
+  CLI page included), become one card per row on a phone, each cell labelled
+  with its column name. No column is cut off and the page never scrolls
+  sideways. Two-column tables stay tables. Code blocks are exempt.
+- Diagrams switch to a vertical layout on a phone: no crossing lines, no
+  overlapping labels. Prove it with the `diagram-fit` and `border-scan`
+  screenshot checks; a new diagram is added to them.
+- A page is at most 10 screens tall; the Home page at most 6. The CLI commands
+  page and the privacy policy are exempt. When a page runs over, split it or
+  move detail into a collapsible block; Home keeps every item the Proposal
+  requires there (it may be collapsed, never removed). This does not loosen
+  the one-screen rule for parent pages.
+- The plain-text version for AI readers (`llms`, the components' `.text.ts`)
+  keeps its full content whatever the layout does.
+
+## Animations
+
+- Write animations in CSS or SVG inside the site's own components. Add no
+  animation library.
+- Play only while the animation is in view and stop when it leaves. A looping
+  animation has a visible pause button with a text label.
+- With reduced motion, show one static frame carrying the same content.
+- The screenshot script freezes each animation on one fixed frame, so
+  screenshots are stable.
+- An animation never changes the component's plain-text version.
+
 ## Graphics first
 
 - Anything a diagram, table, flow or set of cards can show is not written as
