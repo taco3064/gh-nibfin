@@ -58,5 +58,7 @@ describe('Changelog', () => {
     }
     expect(html).not.toContain('<details')
     expect(text).not.toContain('| Week')
+    expect(text).toContain(`[Changelog page](${context.pageUrl})`)
+    expect(text).not.toContain('Every delivered Issue is listed')
   })
 })
