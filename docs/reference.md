@@ -1518,7 +1518,9 @@ sideways scroll, tables of three or more columns shown as one card per row, and
 diagrams without crossing lines or overlapping labels. It checks that the
 Home page is at most six screens tall on that phone screen with its collapsible
 blocks closed, and that the Plan work in a chat, Tools and FAQ pages are each at
-most ten screens tall there. No other build has the tag, so
+most ten screens tall there. It also checks that every other page is at most ten;
+the CLI page, the privacy policy and the listed exceptions in
+`site-length.spec.ts` are left out. No other build has the tag, so
 the harness never reaches `internal/dashboard/dist/` or a product binary.
 The site's script-driven animations are captured on one fixed frame: the specs
 make the reduced-motion query of `matchMedia` report a match, which leaves CSS
