@@ -3,8 +3,9 @@ title: Connect
 description: "Sign in, add the connector in Claude or install the Claude Code plugin, and run station commands and init from MCP."
 ---
 
-import { Steps } from '@astrojs/starlight/components'
+import { LinkCard, Steps } from '@astrojs/starlight/components'
 import { ClaudeRoutes } from '@/app/components/ClaudeRoutes'
+import { marketplaceUrl, pluginDirectoryUrl } from '@/app/lib/store-links'
 
 Sign in once, then add the connector in Claude or install the plugin in Claude Code.
 
@@ -17,7 +18,7 @@ Sign in once, then add the connector in Claude or install the plugin in Claude C
 The first use opens Nibfin's consent page and then GitHub's authorization of the Nibfin App. After that, each tool acts as you, with your GitHub permissions, within the installations of the Nibfin App.
 
 - There is no API key, and your station's Claude login is never involved.
-- The Nibfin App must be installed first: see [Quick start](../../quick-start/).
+- The Nibfin App must be installed first: see [Quick start](../../quick-start/), or its <a href={marketplaceUrl}>GitHub Marketplace listing</a>.
 - Never paste a token into a chat.
 
 <details>
@@ -49,20 +50,33 @@ These steps follow Claude's [custom connector guide](https://support.claude.com/
 
 ## Install the Claude Code plugin
 
+Install the `nibfin` plugin from the Claude plugin directory.
+
+<LinkCard title="Nibfin in the Claude plugin directory" description="Add the nibfin plugin to your Claude account." href={pluginDirectoryUrl} />
+
 <Steps>
 
-1. Add the marketplace and install the plugin in Claude Code:
-
-   ```text
-   /plugin marketplace add taco3064/nibfin-core
-   /plugin install nibfin@nibfin
-   ```
-
-   Or in one line: `claude plugin install nibfin --marketplace taco3064/nibfin-core`.
-
-2. Run `/mcp`, choose `nibfin` and sign in.
+1. Add the plugin to your Claude account from that page.
+2. Start Claude Code signed in with the same account. Plugins from your account appear there on Claude Code v2.1.273 or later: see [Discover plugins](https://code.claude.com/docs/en/discover-plugins).
+3. Run `/mcp`, choose `nibfin` and sign in.
 
 </Steps>
+
+<details>
+<summary>Fallback: install from the nibfin-core plugin marketplace</summary>
+
+Use this when the plugin does not appear from your account. Add the marketplace and install the plugin in Claude Code:
+
+```text
+/plugin marketplace add taco3064/nibfin-core
+/plugin install nibfin@nibfin
+```
+
+Or in one line: `claude plugin install nibfin --marketplace taco3064/nibfin-core`.
+
+Then run `/mcp`, choose `nibfin` and sign in.
+
+</details>
 
 The `nibfin` plugin adds five skills. Each shows its draft or change first and writes only after you confirm.
 

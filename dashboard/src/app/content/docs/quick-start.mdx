@@ -3,11 +3,21 @@ title: Get started
 description: Seven short steps from nothing to the first Issue running on your own machine.
 ---
 
+import { CardGrid, LinkCard } from '@astrojs/starlight/components'
+
 import { GetStartedFlow } from '@/app/components/GetStartedFlow'
+import { marketplaceUrl, pluginDirectoryUrl } from '@/app/lib/store-links'
 
 These seven steps take one repository from nothing to its first Issue running on your own machine.
 
 <GetStartedFlow />
+
+Nibfin is also listed in these two places. You still set it up with the seven steps.
+
+<CardGrid>
+  <LinkCard title="Claude plugin directory" description="The Nibfin MCP plugin, to use Nibfin from Claude." href={pluginDirectoryUrl} />
+  <LinkCard title="GitHub Marketplace" description="The Nibfin App, listed on the free plan." href={marketplaceUrl} />
+</CardGrid>
 
 Installing in an organization? See [Organizations](../organization/).
 

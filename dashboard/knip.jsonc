@@ -18,6 +18,8 @@
     "src/app/old-anchors.ts!",
     // The Home page's JSON-LD middleware, the third routeMiddleware entry.
     "src/app/structured-data.ts!",
+    // The Home hero's listing links, the fourth routeMiddleware entry.
+    "src/app/hero-links.ts!",
     // The site's prerendered endpoints: llms.txt and llms-full.txt.
     "src/app/pages/**/*.ts!",
     // Imported only by astro.config.mjs, which production mode skips.
