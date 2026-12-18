@@ -5,8 +5,11 @@ description: "Start work from a request or a chat plan, plan and publish work in
 
 import { Steps } from '@astrojs/starlight/components'
 import { ChatPlanFlow } from '@/app/components/ChatPlanFlow'
+import { PlanChatAnimation } from '@/app/components/PlanChatAnimation'
 
 File a `request` and let Nibfin plan it, or plan in the chat with Claude and publish the Issues yourself. [Tools](../tools/) lists what to say and every tool Claude calls.
+
+<PlanChatAnimation client:visible />
 
 ## Start work: a request or a chat plan
 

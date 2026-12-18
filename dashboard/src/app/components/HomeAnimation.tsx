@@ -2,32 +2,14 @@ import { useRef } from 'react'
 
 import { cn } from '@/lib/utils'
 import { AnimationFrame } from '@/app/components/animation/AnimationFrame'
+import { ChatBubble } from '@/app/components/animation/ChatBubble'
 import { useAnimationSteps } from '@/app/components/animation/use-animation-steps'
 import { RollingNumber } from '@/app/components/live/RollingNumber'
-import { caption, description, ROWS, sceneAt, stages, STATIC_STEP, type Message, type SceneIssue } from '@/app/lib/home-animation'
+import { caption, description, ROWS, sceneAt, stages, STATIC_STEP, type SceneIssue } from '@/app/lib/home-animation'
 
 const STEP_MS = 1600
 
 const panel = 'min-w-0 rounded-lg border border-border-subtle bg-card p-2 text-card-foreground'
-
-function Bubble({ message, earlier }: { message: Message; earlier: boolean }) {
-  const you = message.from === 'you'
-  return (
-    <p
-      className={cn(
-        'm-0 max-w-[95%] rounded-lg border px-2 py-1 text-xs leading-snug text-foreground',
-        you ? 'self-end border-border-subtle bg-muted' : 'self-start border-primary bg-background',
-        // A narrow screen has room for the current exchange only.
-        earlier && 'hidden @lg:block',
-      )}
-      data-slot="chat-message"
-      data-from={message.from}
-    >
-      <span className="font-semibold">{you ? 'You' : 'Claude'}: </span>
-      {message.text}
-    </p>
-  )
-}
 
 function IssueRow({ issue }: { issue: SceneIssue }) {
   const delivered = issue.stage === stages.length - 1
@@ -67,8 +49,9 @@ export function HomeAnimation() {
     <AnimationFrame ref={figure} name="home" caption={caption} description={description} state={state} step={step} onToggle={toggle}>
       <div className="grid grid-cols-1 gap-2 @lg:grid-cols-[2fr_3fr]">
         <div className={cn('flex h-24 flex-col justify-end gap-1.5 overflow-hidden @lg:h-auto', panel)} data-slot="chat">
+          {/* A narrow screen has room for the current exchange only. */}
           {messages.map((m) => (
-            <Bubble key={m.id} message={m} earlier={m.exchange !== current} />
+            <ChatBubble key={m.id} from={m.from} text={m.text} className={m.exchange !== current ? 'hidden @lg:block' : undefined} />
           ))}
         </div>
         <div className={panel} data-slot="board">
