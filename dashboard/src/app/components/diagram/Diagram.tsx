@@ -76,6 +76,16 @@ function floorOf(width: number): Step | 'any' | undefined {
   return steps.find((s) => s.px <= at) ?? 'any'
 }
 
+// branchingFloor is the narrowest box for a drawing that is not a single
+// chain. In a phone's box, lines that fork or meet crowd each other and their
+// labels, so such a diagram shows its stacked layout there instead.
+const branchingFloor = steps.find((s) => s.px === 448)!
+
+// branches reports whether some node has more than one edge in, or out.
+function branches({ edges }: DiagramSpec): boolean {
+  return new Set(edges.map((e) => e.from)).size < edges.length || new Set(edges.map((e) => e.to)).size < edges.length
+}
+
 // Candidate is a drawing to try, with the classes that show it.
 interface Candidate {
   placement: Placement
@@ -85,13 +95,15 @@ interface Candidate {
 // choose keeps, in order of preference, the drawings that can show, and
 // gives each the classes that show it only where its box is at least its
 // floor and no earlier drawing fits. stacked is the classes of the stacked
-// layout, shown where no drawing fits, or undefined when one always does.
-function choose(placements: Placement[]): { drawings: Candidate[]; stacked?: string } {
+// layout, shown where no drawing fits, or undefined when one always does. A
+// branching diagram's floor is at least branchingFloor.
+function choose(placements: Placement[], branching: boolean): { drawings: Candidate[]; stacked?: string } {
   const drawings: Candidate[] = []
   // earlier is the smallest floor of the drawings kept so far.
   let earlier: Step | 'any' | undefined
   for (const placement of placements) {
-    const floor = floorOf(placement.width)
+    let floor = floorOf(placement.width)
+    if (branching && floor && (floor === 'any' || floor.px < branchingFloor.px)) floor = branchingFloor
     if (floor === undefined || earlier === 'any') continue
     if (earlier && floor !== 'any' && floor.px >= earlier.px) continue
     const show = floor === 'any' ? 'block' : `hidden ${floor.show}`
@@ -128,7 +140,7 @@ export function Diagram({
   const items = describeDiagram(spec, readingOrder === 'spec' ? { order: spec.nodes.map((n) => n.id) } : (wide ?? narrow))
   const lanes = (spec.groupStyle ?? 'frames') === 'lanes'
   const kindsTitle = spec.kindsTitle ?? 'Kinds'
-  const { drawings, stacked } = choose(wide ? [wide, narrow] : [narrow])
+  const { drawings, stacked } = choose(wide ? [wide, narrow] : [narrow], branches(spec))
   return (
     <figure className={cn('not-content m-0 flex min-w-0 flex-col gap-3 p-0', className)} data-diagram={name} data-slot="diagram">
       <figcaption className="m-0 flex flex-col gap-1">
@@ -246,6 +258,7 @@ function Drawing({ spec, flow, placement: p, marker }: { spec: DiagramSpec; flow
       {p.edges.map((e, i) => (
         <path
           key={`e${i}`}
+          data-edge={i}
           d={path(e.points)}
           fill="none"
           strokeWidth={1.5}
@@ -283,7 +296,7 @@ function Drawing({ spec, flow, placement: p, marker }: { spec: DiagramSpec; flow
       {p.edges.map(
         (e, i) =>
           e.label && (
-            <g key={`l${i}`}>
+            <g key={`l${i}`} data-edge-label={i}>
               <rect
                 x={e.label.x}
                 y={e.label.y}

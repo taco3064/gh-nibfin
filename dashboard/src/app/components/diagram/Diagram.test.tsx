@@ -32,12 +32,13 @@ describe('Diagram', () => {
     expect(svgs[1]).toContain('data-direction="TB"')
     // The figure is a size container; each presentation shows only where its
     // box fits it and no earlier one fits: left to right from 896 px (80% of
-    // 1159), top to bottom from 384 px (80% of 500), the stacked layout below.
+    // 1159), top to bottom from 448 px (80% of 500 is 384 px, raised because
+    // the diagram branches), the stacked layout below.
     expect(html).toContain('<div class="@container min-w-0" data-slot="diagram-box">')
     expect(presentations(html)).toEqual([
       { slot: 'diagram-drawing', classes: 'min-w-0 hidden @min-[896px]:block' },
-      { slot: 'diagram-drawing', classes: 'min-w-0 hidden @min-[384px]:block @min-[896px]:hidden' },
-      { slot: 'diagram-stacked', classes: 'block @min-[384px]:hidden' },
+      { slot: 'diagram-drawing', classes: 'min-w-0 hidden @min-[448px]:block @min-[896px]:hidden' },
+      { slot: 'diagram-stacked', classes: 'block @min-[448px]:hidden' },
     ])
     // Nothing scrolls sideways.
     expect(html).not.toContain('overflow-x-auto')
@@ -170,6 +171,19 @@ describe('Diagram text list', () => {
 })
 
 describe('Diagram presentations', () => {
+  it('keeps a branching drawing off narrow boxes, and not a single chain', () => {
+    const nodes = ['a', 'b', 'c'].map((id) => ({ id, title: id }))
+    const shown = (edges: DiagramSpec['edges']) =>
+      presentations(renderToStaticMarkup(<Diagram spec={{ nodes, edges }} title="x" layout="vertical" />)).map((p) => p.classes)
+    expect(shown([{ from: 'a', to: 'b' }, { from: 'b', to: 'c' }])).toEqual(['min-w-0 block'])
+    for (const edges of [
+      [{ from: 'a', to: 'b' }, { from: 'a', to: 'c' }],
+      [{ from: 'a', to: 'c' }, { from: 'b', to: 'c' }],
+    ]) {
+      expect(shown(edges)).toEqual(['min-w-0 hidden @min-[448px]:block', 'block @min-[448px]:hidden'])
+    }
+  })
+
   it('never renders a drawing too wide to fit at 80% of its size, nor one an earlier drawing always beats', () => {
     // stageLanes is 3483 wide left to right: past the largest step.
     const html = renderToStaticMarkup(<Diagram spec={stageLanes} title="Stages" />)
