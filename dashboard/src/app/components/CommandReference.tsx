@@ -9,6 +9,9 @@ const cell = 'border-b border-border-subtle px-3 py-2 text-left align-top'
 const head = `${cell} font-heading text-xs font-semibold uppercase tracking-wide text-muted-foreground`
 
 // Table keeps a wide table scrolling inside its own box, so the page does not.
+// Its tables have two columns, so they stay tables on a phone, where a long
+// flag wraps to fit. A table of three or more columns here would also need the
+// data-cards and data-label attributes that styles/table-cards.css reads.
 function Table({ label, columns, children }: { label: string; columns: string[]; children: ReactNode }) {
   return (
     <div className="not-content my-3 overflow-x-auto rounded-lg border border-border-subtle" role="region" aria-label={label} tabIndex={0}>
@@ -52,7 +55,7 @@ function FlagTable({ path, flags }: { path: string; flags: FlagRow[] }) {
       {flags.map((f) => (
         <tr key={f.name}>
           <td className={`${cell} w-2/5`}>
-            <code className="whitespace-nowrap">
+            <code className="sm:whitespace-nowrap">
               {f.name}
               {f.value ? ` ${f.value}` : ''}
             </code>

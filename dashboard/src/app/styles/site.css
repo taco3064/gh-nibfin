@@ -10,6 +10,7 @@
 @import '@fontsource-variable/space-grotesk/wght.css';
 @import '../../styles/tokens.css';
 @import '../../styles/bindings.css';
+@import './table-cards.css';
 
 /* Generate the classes of the site and of the shared components only. */
 @source '..';
@@ -119,7 +120,8 @@ h6 {
   overflow-wrap: anywhere;
 }
 /* A table cell never shrinks below its longest word, so a wide table scrolls
-   in its own box instead of breaking words letter by letter. */
+   in its own box instead of breaking words letter by letter. On a phone, a
+   table of three or more columns shows as cards instead (table-cards.css). */
 .sl-markdown-content :is(th, td),
 .sl-markdown-content :is(th, td) :is(code, a, span, strong, em) {
   overflow-wrap: normal;
