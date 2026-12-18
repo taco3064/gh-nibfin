@@ -61,8 +61,12 @@ export default defineConfig({
       title: siteTitle,
       description: siteDescription,
       logo: { src: './src/assets/nibfin-logo.png', alt: 'Nibfin', replacesTitle: true },
-      favicon: '/favicon.png',
+      // Search engines want a square icon with a side that is a multiple of
+      // 48 px (R9.80). favicon.png stays for the Dashboard, which shares public/.
+      favicon: '/favicon-144.png',
       head: [
+        // Starlight writes the favicon above as rel="shortcut icon".
+        { tag: 'link', attrs: { rel: 'icon', type: 'image/png', sizes: '144x144', href: `${base}favicon-144.png` } },
         { tag: 'link', attrs: { rel: 'apple-touch-icon', href: `${base}apple-touch-icon.png` } },
         ...searchHead({ site, base, googleSiteVerification }),
       ],
