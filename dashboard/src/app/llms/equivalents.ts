@@ -26,6 +26,8 @@ import { LivePage } from '@/app/components/live/LivePage'
 import { livePageText } from '@/app/components/live/LivePage.text'
 import { LiveSummary } from '@/app/components/LiveSummary'
 import { liveSummaryText } from '@/app/components/LiveSummary.text'
+import { PlanChatAnimation } from '@/app/components/PlanChatAnimation'
+import { planChatAnimationText } from '@/app/components/PlanChatAnimation.text'
 import { PracticeResults } from '@/app/components/PracticeResults'
 import { practiceResultsText } from '@/app/components/PracticeResults.text'
 import { RepositoryFiles } from '@/app/components/RepositoryFiles'
@@ -65,6 +67,7 @@ export const equivalents: Record<string, Equivalent> = {
   LivePage: { component: LivePage, text: livePageText },
   LiveSummary: { component: LiveSummary, text: liveSummaryText },
   OrganizationFlow: { component: OrganizationFlow, text: organizationFlowText },
+  PlanChatAnimation: { component: PlanChatAnimation, text: planChatAnimationText },
   PracticeResults: { component: PracticeResults, text: practiceResultsText },
   RepositoryFiles: { component: RepositoryFiles, text: repositoryFilesText },
   SelfRepairCase: { component: SelfRepairCase, text: selfRepairCaseText },
