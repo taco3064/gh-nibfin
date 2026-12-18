@@ -1,0 +1,19 @@
+---
+title: Changelog
+description: The releases of gh-nibfin and nibfin-core, and the Issues the Nibfin repositories delivered in each of the last 8 weeks.
+---
+
+import { changelog } from '@/app/lib/changelog-data'
+import { ChangelogDelivered, ChangelogReleases } from '@/app/components/Changelog'
+
+This page lists the releases of gh-nibfin and nibfin-core, and what the Nibfin repositories delivered in the last 8 weeks.
+
+{changelog.source !== 'unavailable' && <p>Data as of {changelog.date}, Taipei time.{changelog.source === 'sample' && ' Sample data.'}</p>}
+
+## Releases
+
+<ChangelogReleases changelog={changelog} />
+
+## Delivered Issues
+
+<ChangelogDelivered changelog={changelog} />

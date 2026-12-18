@@ -1447,6 +1447,14 @@ For search engines and link previews, every page has a title, description,
 canonical URL and Open Graph and Twitter tags, the Home page carries JSON-LD
 that describes Nibfin, and the build writes `sitemap-index.xml`.
 
+- `WEBSITE_GITHUB_TOKEN` lets the build read the Changelog page's data from
+  `https://api.github.com`: the releases of gh-nibfin and nibfin-core, and the
+  Issues the four Nibfin repositories closed with `delivered` in the last 8
+  weeks. The deploy workflow passes its `github.token` to the build step only.
+  The token is sent only to the GitHub API and is never written to the site.
+  Unset or blank (CI, screenshots, local builds) shows fixed sample data,
+  labelled as such. When the read fails or takes more than about a minute, the
+  build warns and passes, and the page links to GitHub Releases instead.
 - `WEBSITE_GOOGLE_SITE_VERIFICATION` is the public Google Search Console
   verification code (the tag's `content` value, not the whole tag). When the
   build's environment sets it, every page has the `google-site-verification`

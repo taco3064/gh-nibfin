@@ -3,9 +3,12 @@
 // build, so a new figure needs a text module beside it and one line below.
 
 import type { Command } from '@/lib/operation'
+import type { Changelog } from '@/app/lib/changelog'
 
 import { ArchitectureDiagram } from '@/app/components/ArchitectureDiagram'
 import { architectureDiagramText } from '@/app/components/ArchitectureDiagram.text'
+import { ChangelogDelivered, ChangelogReleases } from '@/app/components/Changelog'
+import { changelogDeliveredText, changelogReleasesText } from '@/app/components/Changelog.text'
 import { ChatPlanFlow } from '@/app/components/ChatPlanFlow'
 import { chatPlanFlowText } from '@/app/components/ChatPlanFlow.text'
 import { ClaudeRoutes } from '@/app/components/ClaudeRoutes'
@@ -50,11 +53,13 @@ export interface TextContext {
 
 export interface Equivalent {
   component: unknown
-  text: (props: { commands: readonly Command[] }, context: TextContext) => string
+  text: (props: { commands: readonly Command[]; changelog: Changelog }, context: TextContext) => string
 }
 
 export const equivalents: Record<string, Equivalent> = {
   ArchitectureDiagram: { component: ArchitectureDiagram, text: architectureDiagramText },
+  ChangelogDelivered: { component: ChangelogDelivered, text: changelogDeliveredText },
+  ChangelogReleases: { component: ChangelogReleases, text: changelogReleasesText },
   ChatPlanFlow: { component: ChatPlanFlow, text: chatPlanFlowText },
   ClaudeRoutes: { component: ClaudeRoutes, text: claudeRoutesText },
   CommandIndex: { component: CommandIndex, text: commandIndexText },
