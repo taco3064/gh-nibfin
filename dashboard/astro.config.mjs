@@ -69,7 +69,7 @@ export default defineConfig({
       locales: { root: { label: 'English', lang: 'en' } },
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/taco3064/gh-nibfin' }],
       customCss: ['./src/app/styles/site.css'],
-      routeMiddleware: ['./src/app/route-data.ts', './src/app/old-anchors.ts', './src/app/structured-data.ts'],
+      routeMiddleware: ['./src/app/route-data.ts', './src/app/old-anchors.ts', './src/app/structured-data.ts', './src/app/hero-links.ts'],
       // R9.38 and R9.66: Overview, five collapsed groups that each open on their
       // parent page, then the reference group.
       sidebar: [

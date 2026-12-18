@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
+import { marketplaceUrl, pluginDirectoryUrl } from '../src/app/lib/store-links'
 import { event, liveData, longRepo, longTitle, runnerNames, trendCounts, withoutDays, withoutIssues, withoutJobs, withoutPracticeCounts } from './live-site-fixtures'
 import { diagramTests, expectNoPageScroll, mockWorker, open, outDir, themes, widths } from './site-support'
 
@@ -283,6 +284,22 @@ test('home shows the Issue flow as a pipeline', async ({ page }) => {
       await expect(figure.locator('ol.sr-only > li')).toHaveCount(6)
       await expect(figure.locator('ol.sr-only > li').last()).toContainText('Who acts: Nibfin, no agent.')
       await expectNoPageScroll(page)
+      expect(errors).toEqual([])
+    }
+  }
+})
+
+test('home hero links both public listings after its own buttons', async ({ page }) => {
+  for (const theme of themes) {
+    for (const width of widths) {
+      const errors = await open(page, './', theme, width)
+      const actions = page.locator('.hero .actions a')
+      await expect(actions).toHaveCount(4)
+      await expect(actions.nth(2)).toHaveAttribute('href', pluginDirectoryUrl)
+      await expect(actions.nth(3)).toHaveAttribute('href', marketplaceUrl)
+      for (const action of await actions.all()) await expect(action).toBeVisible()
+      await expectNoPageScroll(page)
+      await page.locator('.hero').screenshot({ path: `${outDir}site-home-hero-${theme}-${width}.png` })
       expect(errors).toEqual([])
     }
   }

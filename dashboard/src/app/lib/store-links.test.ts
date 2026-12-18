@@ -1,0 +1,67 @@
+// The built Home, Get started and Connect pages, and their blocks of
+// llms-full.txt, link to both public listings of Nibfin. CI builds before it
+// tests, so the build must be there; a local run without a build skips.
+
+import { existsSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
+import type { Element, Nodes } from 'hast'
+import { fromHtml } from 'hast-util-from-html'
+import { describe, expect, it } from 'vitest'
+
+import { base, site } from '@/app/llms/testing'
+import { pageUrl } from '@/app/llms/url'
+
+import { marketplaceUrl, pluginDirectoryUrl } from './store-links'
+
+const dist = fileURLToPath(new URL('../../../dist-site', import.meta.url))
+const full = `${dist}/llms-full.txt`
+const listings = [pluginDirectoryUrl, marketplaceUrl]
+const pages = ['index', 'quick-start', 'mcp/connect']
+
+const builtPage = (id: string) => readFileSync(`${dist}/${id === 'index' ? '' : `${id}/`}index.html`, 'utf8')
+
+function hrefs(node: Nodes): string[] {
+  const own = node.type === 'element' && node.tagName === 'a' ? [String((node as Element).properties.href)] : []
+  return 'children' in node ? [...own, ...node.children.flatMap(hrefs)] : own
+}
+
+// The text of one page in llms-full.txt: from its page line to the next one.
+function textBlock(id: string): string {
+  const text = readFileSync(full, 'utf8')
+  const start = text.indexOf(`<!-- page: ${pageUrl(id, base, site)} -->\n`)
+  expect(start, `llms-full.txt holds ${id}`).toBeGreaterThanOrEqual(0)
+  const end = text.indexOf('\n<!-- page: ', start + 1)
+  return text.slice(start, end < 0 ? undefined : end)
+}
+
+const built = existsSync(full)
+if (!built && !process.env.CI) console.warn('Store links output test skipped: run "npm run build" first.')
+
+describe.skipIf(!built && !process.env.CI)('links to the public listings', () => {
+  it.each(pages)('are on the %s page and in its text version', (id) => {
+    const links = hrefs(fromHtml(builtPage(id)))
+    const text = textBlock(id)
+    for (const url of listings) {
+      expect(links).toContain(url)
+      expect(text).toContain(url)
+    }
+  })
+
+  it('leads the plugin install on Connect with the directory', () => {
+    const text = textBlock('mcp/connect')
+    const directory = text.indexOf(pluginDirectoryUrl)
+    const command = text.indexOf('/plugin install nibfin@nibfin')
+    expect(directory).toBeGreaterThanOrEqual(0)
+    expect(command).toBeGreaterThan(directory)
+  })
+
+  it('keeps the station plugin on the nibfin-core marketplace', () => {
+    const text = textBlock('mcp/connect')
+    const start = text.indexOf('# Install the station plugin')
+    const section = text.slice(start, text.indexOf('# Only on your own machine', start))
+    expect(start).toBeGreaterThanOrEqual(0)
+    expect(section).toContain('/plugin marketplace add taco3064/nibfin-core\n/plugin install nibfin-station@nibfin')
+    expect(section).not.toContain(pluginDirectoryUrl)
+  })
+})

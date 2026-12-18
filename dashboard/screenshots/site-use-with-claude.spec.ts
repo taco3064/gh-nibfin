@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
-import { diagramTests, expectNoPageScroll, open, themes } from './site-support'
+import { marketplaceUrl, pluginDirectoryUrl } from '../src/app/lib/store-links'
+import { diagramTests, expectNoPageScroll, open, outDir, themes } from './site-support'
 
 // The Use with Claude group of the website: its two diagrams, the parent page's
 // cards and capability table, the collapsed relay details on Connect, the
@@ -55,6 +56,19 @@ for (const theme of themes) {
     await expect(details).toHaveAttribute('open', '')
     await expect(details.getByText('runs only the fixed')).toBeVisible()
     expect(errors).toEqual([])
+  })
+
+  test(`connect links both listings and starts the install fallback closed ${theme}`, async ({ page }) => {
+    for (const width of [375, 1280]) {
+      const errors = await open(page, 'mcp/connect/', theme, width)
+      for (const url of [pluginDirectoryUrl, marketplaceUrl]) await expect(page.locator(`main a[href="${url}"]`)).toBeVisible()
+      const fallback = page.locator('main details', { hasText: '/plugin install nibfin@nibfin' })
+      await expect(fallback).toHaveCount(1)
+      await expect(fallback).not.toHaveAttribute('open', '')
+      await expectNoPageScroll(page)
+      await page.screenshot({ path: `${outDir}site-connect-listings-${theme}-${width}.png`, fullPage: true })
+      expect(errors).toEqual([])
+    }
   })
 
   test(`proposals privacy links to the Privacy page ${theme}`, async ({ page }) => {

@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test'
 
+import { marketplaceUrl, pluginDirectoryUrl } from '../src/app/lib/store-links'
 import { borderScanExceptions, unevenRoundedBorders } from './border-scan'
-import { open } from './site-support'
+import { expectNoPageScroll, open, outDir, themes } from './site-support'
 
 // The Get started group of the website: Quick start and Organization.
 
@@ -28,3 +29,15 @@ for (const [path, diagram] of [
     expect(errors).toEqual([])
   })
 }
+
+test('quick-start/ links both public listings', async ({ page }) => {
+  for (const theme of themes) {
+    for (const width of [375, 768, 1280, 1920]) {
+      const errors = await open(page, 'quick-start/', theme, width)
+      for (const url of [pluginDirectoryUrl, marketplaceUrl]) await expect(page.locator(`main a[href="${url}"]`)).toBeVisible()
+      await expectNoPageScroll(page)
+      await page.screenshot({ path: `${outDir}site-quick-start-listings-${theme}-${width}.png`, fullPage: true })
+      expect(errors).toEqual([])
+    }
+  }
+})
