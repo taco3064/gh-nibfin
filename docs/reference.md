@@ -1443,6 +1443,23 @@ Dashboard's repository view with its operations removed. `npm run build` and
 `tsc` checks the site with. `.github/workflows/website.yml` builds and deploys
 it to GitHub Pages.
 
+For search engines and link previews, every page has a title, description,
+canonical URL and Open Graph and Twitter tags, the Home page carries JSON-LD
+that describes Nibfin, and the build writes `sitemap-index.xml`.
+
+- `WEBSITE_GOOGLE_SITE_VERIFICATION` is the public Google Search Console
+  verification code (the tag's `content` value, not the whole tag). When the
+  build's environment sets it, every page has the `google-site-verification`
+  meta tag; unset or blank adds none. The deploy workflow must pass the
+  repository variable of that name to the build step, otherwise setting the
+  variable changes nothing on the published site.
+- The default share image is `dashboard/public/share-image.png` (1200×630). A
+  page with its own image sets both `og:image` and `twitter:image`, as absolute
+  URLs, in its frontmatter `head`.
+- `dashboard/src/app/search-output.test.ts` checks the built pages and sitemap
+  against the docs content folder, so a page cannot silently drop out. To test
+  a build made with a verification code, set the same value for `npm test`.
+
 The site build also writes the site's text version for AI agents from the
 endpoints in `dashboard/src/app/pages/`, and publishes it at the site root:
 
