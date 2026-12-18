@@ -4,7 +4,8 @@ import { expectNoPageScroll, open, outDir, themes } from './site-support'
 
 // The Changelog page of the website's reference group, built without a GitHub
 // token, so it shows the sample data. The site-wide checks already screenshot
-// it at every width with its blocks closed.
+// it at every width with its blocks closed, and the length check keeps it
+// within ten phone screens.
 
 test('the changelog opens a week and links its releases and Issues', async ({ page }) => {
   for (const theme of themes) {
@@ -21,17 +22,6 @@ test('the changelog opens a week and links its releases and Issues', async ({ pa
     await content.locator('details', { hasText: 'Older releases' }).locator('summary').click()
     await expectNoPageScroll(page)
     await page.screenshot({ path: `${outDir}site-changelog-open-${theme}-1280.png`, fullPage: true })
-    expect(errors).toEqual([])
-  }
-})
-
-test('the changelog fits ten phone screens without sideways scroll', async ({ page }) => {
-  for (const theme of themes) {
-    const errors = await open(page, 'changelog/', theme, 390)
-    await page.setViewportSize({ width: 390, height: 844 })
-    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(10 * 844)
-    await expectNoPageScroll(page)
-    await page.screenshot({ path: `${outDir}site-changelog-closed-${theme}-390.png`, fullPage: true })
     expect(errors).toEqual([])
   }
 })
