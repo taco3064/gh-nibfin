@@ -1453,6 +1453,9 @@ that describes Nibfin, and the build writes `sitemap-index.xml`.
   meta tag; unset or blank adds none. The deploy workflow must pass the
   repository variable of that name to the build step, otherwise setting the
   variable changes nothing on the published site.
+- The website's favicon is `dashboard/public/favicon-144.png`. Search engines
+  need it square, with a side that is a multiple of 48 px.
+  `dashboard/public/favicon.png` (32×32) is the Dashboard's.
 - The default share image is `dashboard/public/share-image.png` (1200×630). A
   page with its own image sets both `og:image` and `twitter:image`, as absolute
   URLs, in its frontmatter `head`.

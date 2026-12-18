@@ -32,11 +32,22 @@ function elements(node: Nodes, tagName: string): Element[] {
 
 const text = (element: Element) => element.children.map((c) => (c.type === 'text' ? c.value : '')).join('')
 
-function readPage(url: string) {
-  const document = fromHtml(readFileSync(`${builtFile(url)}index.html`, 'utf8'))
+// A PNG's IHDR chunk holds the width and height at bytes 16 and 20.
+function pngSize(url: string) {
+  const png = readFileSync(builtFile(url))
+  expect(png.toString('latin1', 1, 4), `${url} is a PNG`).toBe('PNG')
+  return [png.readUInt32BE(16), png.readUInt32BE(20)]
+}
+
+function readPage(url: string, file = `${builtFile(url)}index.html`) {
+  const document = fromHtml(readFileSync(file, 'utf8'))
   const [head] = elements(document, 'head')
   const metas = elements(head, 'meta')
   return {
+    // rel is a list of tokens; apple-touch-icon is a token of its own.
+    icons: elements(head, 'link')
+      .map((l) => ({ rel: (l.properties.rel ?? []) as string[], href: String(l.properties.href) }))
+      .filter((l) => l.rel.includes('icon')),
     titles: elements(head, 'title').map(text),
     canonicals: elements(head, 'link')
       .filter((l) => String(l.properties.rel) === 'canonical')
@@ -46,6 +57,18 @@ function readPage(url: string) {
     jsonLd: elements(document, 'script')
       .filter((s) => s.properties.type === 'application/ld+json')
       .map(text),
+  }
+}
+
+// Every icon a page declares must meet Google Search's site icon rules: an
+// existing square PNG whose side is a multiple of 48 px.
+function expectSearchIcons(icons: { rel: string[]; href: string }[]) {
+  expect(icons.map((i) => i.rel.join(' '))).toContain('icon')
+  for (const { href } of icons) {
+    const url = new URL(href, root).href
+    const [width, height] = pngSize(url)
+    expect(height, `${url} is square`).toBe(width)
+    expect(width % 48, `${url} side ${width}`).toBe(0)
   }
 }
 
@@ -81,12 +104,15 @@ describe.skipIf(!built && !process.env.CI)('built site for search engines', () =
 
     expect(page.meta('google-site-verification')).toEqual(verification ? [verification] : [])
     expect(page.jsonLd).toHaveLength(url === root ? 1 : 0)
+    expectSearchIcons(page.icons)
+  })
+
+  it('gives the 404 page a search-sized icon', () => {
+    expectSearchIcons(readPage(root, `${dist}/404.html`).icons)
   })
 
   it('has a 1200×630 default share image', () => {
-    const png = readFileSync(builtFile(shareImage))
-    // A PNG's IHDR chunk holds the width and height at bytes 16 and 20.
-    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630])
+    expect(pngSize(shareImage)).toEqual([1200, 630])
   })
 
   it('describes Nibfin in JSON-LD on the Home page', () => {
