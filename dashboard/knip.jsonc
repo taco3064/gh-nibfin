@@ -16,10 +16,14 @@
     "src/app/route-data.ts!",
     // The old-anchor forwarding middleware, the second routeMiddleware entry.
     "src/app/old-anchors.ts!",
+    // The Home page's JSON-LD middleware, the third routeMiddleware entry.
+    "src/app/structured-data.ts!",
     // The site's prerendered endpoints: llms.txt and llms-full.txt.
     "src/app/pages/**/*.ts!",
     // Imported only by astro.config.mjs, which production mode skips.
     "src/app/lib/sentry-integration.ts!",
+    // The share image and verification tags, also imported only by astro.config.mjs.
+    "src/app/lib/search-head.ts!",
     // Loaded by sentry-integration.ts's injectScript as a string, not an import.
     "src/app/lib/sentry.ts!",
     // Live Worker: "main" of src/worker/wrangler.jsonc.

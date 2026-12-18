@@ -9,6 +9,7 @@ import starlight from '@astrojs/starlight'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig, envField } from 'astro/config'
 
+import { searchHead } from './src/app/lib/search-head.ts'
 import { sentryIntegration } from './src/app/lib/sentry-integration.ts'
 import { siteDescription, siteTitle } from './src/app/llms/site.ts'
 
@@ -19,6 +20,9 @@ const liveUrl = process.env.WEBSITE_LIVE_URL || 'wss://nibfin-live.tabacotaco.wo
 // The public Sentry DSN for browser errors (#481). Empty adds no Sentry code
 // and no source maps; GITHUB_SHA names the release when it is set.
 const sentryDsn = process.env.WEBSITE_SENTRY_DSN || ''
+// The public Google Search Console verification code. Empty adds no
+// verification tag.
+const googleSiteVerification = process.env.WEBSITE_GOOGLE_SITE_VERIFICATION || ''
 
 const origin = new URL(site)
 if (!/^https?:$/.test(origin.protocol) || origin.origin !== site.replace(/\/$/, '')) {
@@ -58,11 +62,14 @@ export default defineConfig({
       description: siteDescription,
       logo: { src: './src/assets/nibfin-logo.png', alt: 'Nibfin', replacesTitle: true },
       favicon: '/favicon.png',
-      head: [{ tag: 'link', attrs: { rel: 'apple-touch-icon', href: `${base}apple-touch-icon.png` } }],
+      head: [
+        { tag: 'link', attrs: { rel: 'apple-touch-icon', href: `${base}apple-touch-icon.png` } },
+        ...searchHead({ site, base, googleSiteVerification }),
+      ],
       locales: { root: { label: 'English', lang: 'en' } },
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/taco3064/gh-nibfin' }],
       customCss: ['./src/app/styles/site.css'],
-      routeMiddleware: ['./src/app/route-data.ts', './src/app/old-anchors.ts'],
+      routeMiddleware: ['./src/app/route-data.ts', './src/app/old-anchors.ts', './src/app/structured-data.ts'],
       // R9.38 and R9.66: Overview, five collapsed groups that each open on their
       // parent page, then the reference group.
       sidebar: [
