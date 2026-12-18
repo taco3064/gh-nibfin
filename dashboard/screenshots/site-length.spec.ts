@@ -13,7 +13,7 @@ const exceptions: Record<string, string> = {
   home: 'has a shorter limit of its own, checked with its live summary loaded',
   cli: 'the generated command reference is exempt',
   privacy: 'the privacy policy is exempt',
-  mcp: 'just over the limit: the Use with Claude pages are shortened by separate work',
+  mcp: 'over the limit since the Tools page added its card to this Use with Claude page, which is shortened separately',
 }
 
 for (const { name, path } of sitePages()) {
