@@ -1515,7 +1515,9 @@ serves `dist-site/` with `vite preview` on port 4791 under `/gh-nibfin/`, and
 captures its pages, its mobile menu and its search the same way. It also checks
 every site page on a 390x844 phone screen, with collapsible blocks open: no
 sideways scroll, tables of three or more columns shown as one card per row, and
-diagrams without crossing lines or overlapping labels. No other build has the tag, so
+diagrams without crossing lines or overlapping labels. It checks that the
+Home page is at most six screens tall on that phone screen with its collapsible
+blocks closed. No other build has the tag, so
 the harness never reaches `internal/dashboard/dist/` or a product binary.
 It fails on a console error or a Content-Security-Policy violation. Install its
 browser first with `npx playwright install --only-shell chromium`; the

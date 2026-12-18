@@ -11,6 +11,7 @@
 @import '../../styles/tokens.css';
 @import '../../styles/bindings.css';
 @import './table-cards.css';
+@import './collapsible.css';
 
 /* Generate the classes of the site and of the shared components only. */
 @source '..';
@@ -138,6 +139,34 @@ a[aria-current='page']:hover {
 }
 .hero a {
   text-decoration: none;
+}
+/* From the width where the hero sets its text beside the image, the button row
+   spans both columns, so the store buttons sit in the same row as Quick start.
+   The buttons keep their phone size to fit that row. */
+@media (min-width: 50rem) {
+  .hero {
+    row-gap: 2rem;
+  }
+  .hero > .stack {
+    display: contents;
+  }
+  .hero .copy {
+    grid-area: 1 / 1;
+  }
+  .hero > img {
+    grid-area: 1 / 2;
+  }
+  .hero .actions {
+    grid-area: 2 / 1 / auto / -1;
+    gap: 0.75rem;
+  }
+  .hero .actions .sl-link-button {
+    font-size: var(--sl-text-sm);
+    padding-block: 0.4375rem;
+  }
+  .hero .actions .sl-link-button:not(.minimal) {
+    padding-inline: 1.125rem;
+  }
 }
 /* The header wordmark and the home hero "b" mark are near-white artwork with
    dark edges, drawn for a dark background. In the light theme only, invert

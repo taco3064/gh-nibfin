@@ -9,8 +9,8 @@ export const pluginDirectoryUrl =
 export const marketplaceUrl = 'https://github.com/marketplace/nibfin'
 
 // Both listings as Home hero buttons, in the parsed form of Starlight's hero
-// actions. They are not filled, so Quick start stays the one primary button.
+// actions. They are outline buttons, so Quick start stays the one filled button.
 export const storeHeroActions = [
   ['Claude plugin directory', pluginDirectoryUrl],
   ['GitHub Marketplace', marketplaceUrl],
-].map(([text, link]) => ({ text, link, variant: 'minimal' as const, icon: { type: 'icon' as const, name: 'external' as const } }))
+].map(([text, link]) => ({ text, link, variant: 'secondary' as const, icon: { type: 'icon' as const, name: 'external' as const } }))

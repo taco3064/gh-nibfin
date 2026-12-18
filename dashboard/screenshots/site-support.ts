@@ -114,12 +114,14 @@ export interface DiagramExpectation {
 // one of the allowed ones. Each figure shows exactly one presentation that fits
 // the box it has: the left-to-right drawing, the top-to-bottom one or the
 // stacked layout, whichever comes first among those that fit. The fit itself
-// and the screenshots are the site-wide check's.
-export function diagramTests(path: string, expected: DiagramExpectation[]) {
+// and the screenshots are the site-wide check's. prepare runs on each opened
+// page before the checks, such as to open the block that holds a diagram.
+export function diagramTests(path: string, expected: DiagramExpectation[], prepare?: (page: Page) => Promise<void>) {
   for (const theme of themes) {
     test(`${expected.map((d) => d.name).join(', ')} diagram presentation ${theme}`, async ({ page }) => {
       for (const width of widths) {
         const errors = await open(page, path, theme, width)
+        await prepare?.(page)
         await expect(page.locator('main figure[data-slot=diagram]')).toHaveCount(expected.length)
         for (const d of expected) {
           const figure = page.locator(`main figure[data-slot=diagram][data-diagram="${d.name}"]`)
