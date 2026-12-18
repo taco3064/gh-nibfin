@@ -1517,8 +1517,8 @@ every site page on a 390x844 phone screen, with collapsible blocks open: no
 sideways scroll, tables of three or more columns shown as one card per row, and
 diagrams without crossing lines or overlapping labels. It checks that the
 Home page is at most six screens tall on that phone screen with its collapsible
-blocks closed, and that the Plan work in a chat and Tools pages are each at most
-ten screens tall there. No other build has the tag, so
+blocks closed, and that the Plan work in a chat, Tools and FAQ pages are each at
+most ten screens tall there. No other build has the tag, so
 the harness never reaches `internal/dashboard/dist/` or a product binary.
 It fails on a console error or a Content-Security-Policy violation. Install its
 browser first with `npx playwright install --only-shell chromium`; the
