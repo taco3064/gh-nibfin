@@ -139,7 +139,7 @@ It is a whole number of minutes, 1 or more. For what happens to the Job, see [Of
 
 ### `verify`
 
-`verify` declares the [verification line](../../how-it-works/verification/) that runs after merges, with three optional keys: `test`, `deploy` and `e2e`.
+`verify` declares the [verification line](../../how-it-works/verification/) that runs after merges, with three optional keys: `test`, `deploy` and `e2e`. Each stage also takes an optional `timeoutMinutes`: how long it may run, 15 minutes by default.
 
 ```json wrap
 {
@@ -157,7 +157,7 @@ It is a whole number of minutes, 1 or more. For what happens to the Job, see [Of
 - `{ "workflow": "<file>" }` starts that workflow through `workflow_dispatch` and waits for its result. It runs on GitHub's runners. This is the default form for `test` and `e2e`.
 - `{ "run": "<command>" }` runs the command on a station in a [verification job](../stations/#verification-jobs), with the [`tools`](#tools) versions.
 - `deploy` accepts only `workflow`, so the deployment credentials stay in GitHub.
-- A failing stage opens a `request` Issue; see [Who gets the fix](../../how-it-works/verification/#who-gets-the-fix).
+- A stage that fails is run once more, and a second failure opens a `request` Issue; see [How the line runs](../../how-it-works/verification/#how-the-line-runs) and [Who gets the fix](../../how-it-works/verification/#who-gets-the-fix).
 - With [`"waitForCi": true`](#waitforci), `verify` has no effect.
 
 A command for `test`:
@@ -174,6 +174,20 @@ A command for `test`:
 - A `run` stage goes only to a station with a free verification job of a user who registered that repository, or to a [hosting operator's](../teams-and-hosting/#hosting) station registered with the installation admin's code.
 - A workflow named here must have a `workflow_dispatch` trigger.
 - A workflow that also has a `push` trigger still runs on its own at every merge, outside the line's order and interruption. If you do not want that, remove `push`.
+
+A longer time limit for `deploy`:
+
+```json wrap
+{
+  "verify": {
+    "deploy": { "workflow": "deploy.yml", "timeoutMinutes": 30 }
+  }
+}
+```
+
+- `timeoutMinutes` is a whole number of minutes, 1 or more. Anything else makes the file invalid (`CONFIG_INVALID`).
+- For a `workflow` stage the limit includes waiting for a GitHub runner. For a `run` stage it starts when the job starts.
+- It needs a newer image; see [Upgrading](#settings-that-need-a-newer-image).
 
 </details>
 
@@ -297,7 +311,7 @@ The Issue gets `pending` with `STAGE_IMAGE_BUILD_FAILED` and the end of the buil
 
 - The log shows the last 50 lines, at most 8,000 characters. The full output is in the [Job's log](../../cli/#reading-a-jobs-log).
 - Nothing retries on its own.
-- A `run` stage that cannot build fails, and the [verification line](../../how-it-works/verification/) opens a `request`.
+- A `run` stage that cannot build fails, and the [verification line](../../how-it-works/verification/) opens a `request` when the second run fails too.
 
 </details>
 
@@ -408,9 +422,11 @@ From the first release after `v0.1.0`, Nibfin reads `.nibfin/settings.json`. Sta
 </details>
 
 <details class="fold" id="settings-that-need-a-newer-image">
-<summary><code>checks</code> and <code>waitForCi</code></summary>
+<summary><code>checks</code>, <code>waitForCi</code> and <code>timeoutMinutes</code></summary>
 
-Both need the first release after `v0.1.0`; upgrade before you add or change them.
+`checks` and `waitForCi` need the first release after `v0.1.0`; upgrade before you add or change them.
+
+`timeoutMinutes` needs the first release after `v1.0.0`. Older stations reject a file that has it, so upgrade every station that works on the repository first.
 
 </details>
 

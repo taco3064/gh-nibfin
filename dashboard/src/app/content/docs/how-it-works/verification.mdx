@@ -6,7 +6,7 @@ description: "The verification line: the full tests, deployment and end-to-end t
 import { VerificationAnimation } from '@/app/components/VerificationAnimation'
 import { VerificationLine } from '@/app/components/VerificationLine'
 
-The full tests, deployment and end-to-end tests run after the merge on a verification line; a failure becomes a fix Issue for the person whose change likely caused it.
+The full tests, deployment and end-to-end tests run after the merge on a verification line; a stage that fails twice becomes a fix Issue for the person whose change likely caused it.
 
 <VerificationLine />
 
@@ -46,16 +46,26 @@ The trade-off: the default branch can be broken for a while between a bad merge 
 | A stage is not declared | It is skipped |
 | A new merge during `test` or `e2e` | The stage is interrupted at once, and a new round starts on the newest commit |
 | A new merge during `deploy` | The deployment finishes first, `e2e` is skipped, and a new round starts on the newest commit |
-| A stage fails, or cannot start | A `request` Issue for Scope opens |
+| A stage fails, cannot start or runs past its time limit | Nibfin runs it once more by itself |
+| The second run passes | The line goes on, and no `request` opens |
+| The second run fails too | A `request` Issue for Scope opens |
 | Every stage passes | Nibfin sets the commit status `Nibfin · verify` to success on that commit |
+
+A temporary outside failure, such as a registry that is down for a moment, does not open a `request` by itself.
+
+Each stage may run 15 minutes by default. A stage still running after that is cancelled and counts as failed. [`timeoutMinutes`](../../setup/repository-settings/#verify) changes the limit.
 
 <details class="fold">
 <summary>Rounds, where stages run and what a failure records</summary>
 
 - A `workflow` stage runs on GitHub's runners; a `run` stage runs in a [verification job](../../setup/stations/#verification-jobs) of a station.
 - A round runs on the newest default-branch commit when it starts, so it covers every merge since the last verified commit. The line runs no agent and uses no provider login.
-- A deployment is never cut in half. An interruption is not a failure, and no merge is left out.
-- The `request` holds the stage, the run link, the commit range and the Issues and pull requests merged in it. While a `request` with the same title is open, Nibfin comments the new result there.
+- The second run of a `workflow` stage repeats the failed jobs of the same workflow run. A `run` stage runs its command again in a new verification job.
+- The second run has its own full time limit.
+- The limit covers `deploy` too. A cancelled deployment can be left partly done, so set a limit that fits it.
+- Nibfin checks the limit when it handles another event, so in a quiet repository a stage can run somewhat longer.
+- A new merge never cuts a deployment in half, but the time limit can. An interruption by a new merge is not a failure and is not run again, and no merge is left out.
+- The `request` holds the stage, both runs (or why one could not start), the commit range and the Issues and pull requests merged in it. While a `request` with the same title is open, Nibfin comments the new result there.
 - Delivered Issues stay delivered: a failure adds no `pending` to them and does not reopen them.
 
 </details>
