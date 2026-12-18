@@ -227,9 +227,10 @@ test('the rounded-border scan catches a one-sided card border', async ({ page })
 })
 
 // The table-word scan catches table cells that may shrink below their longest
-// word again (overflow-wrap: anywhere on a cell).
+// word again (overflow-wrap: anywhere on a cell). A two-column table stays a
+// table on a phone, where this page's prose columns squeeze the other one.
 test('the table-word scan catches a table that breaks words', async ({ page }) => {
-  const errors = await open(page, 'mcp/', 'dark', 375)
+  const errors = await open(page, 'setup/repository-settings/', 'dark', 375)
   expect(await brokenTableWords(page), 'before the fixture').toEqual([])
   const style = await page.addStyleTag({ content: '.sl-markdown-content :is(th, td) { overflow-wrap: anywhere; }' })
   expect((await brokenTableWords(page)).length, 'the broken words are reported').toBeGreaterThan(0)
