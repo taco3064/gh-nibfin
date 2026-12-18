@@ -1,4 +1,5 @@
 import { LoaderCircle } from 'lucide-react'
+import { Fragment, type ComponentType, type ReactNode } from 'react'
 
 import { Note } from '@/components/shell/note'
 import { LoadingContext } from '@/lib/loading-context'
@@ -17,12 +18,14 @@ export interface RepoViewProps {
   // readOnly removes every operation: pause, resume, init, upgrade,
   // selection and manual entry. Run-history dialogs and links stay.
   readOnly?: boolean
+  // graphFrame, when set, wraps the dependency graph.
+  graphFrame?: ComponentType<{ children: ReactNode }>
 }
 
 // RepoView is the repository view: the picker, then the open repository's
 // summary and its dependency graph. Until the first read is complete, each
 // section shows as it arrives, with its own loading state until then.
-export function RepoView({ status, source, listReading, readOnly = false }: RepoViewProps) {
+export function RepoView({ status, source, listReading, readOnly = false, graphFrame: GraphFrame = Fragment }: RepoViewProps) {
   const { data, readError, reading, loading } = status
   const current = data?.repo ?? status.repo
   const partial = data !== undefined && loading.size > 0
@@ -44,7 +47,9 @@ export function RepoView({ status, source, listReading, readOnly = false }: Repo
         {data && (
           <LoadingContext value={loading}>
             <RepoSummary data={data} onFinished={status.refresh} />
-            <DependencyGraph data={data} onChanged={status.onChanged} />
+            <GraphFrame>
+              <DependencyGraph data={data} onChanged={status.onChanged} />
+            </GraphFrame>
           </LoadingContext>
         )}
       </section>

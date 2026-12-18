@@ -22,6 +22,14 @@ for (const { name, path } of sitePages()) {
     test(`${name} fits ten phone screens ${theme}`, async ({ page }) => {
       const errors = await open(page, path, theme, phone.width)
       await page.setViewportSize(phone)
+      // Live data adds to a page's height once it arrives, and a block further
+      // down loads it only once it is in view.
+      for (const status of await page.locator('[data-slot=live-connection]').all()) {
+        await status.scrollIntoViewIfNeeded()
+        await expect(status).toHaveText('Live')
+      }
+      if (name === 'live') await expect(page.locator('[data-slot=graph-fold]')).toBeVisible()
+      await page.evaluate(() => window.scrollTo(0, 0))
       await expect(page.locator('.sl-markdown-content details[open]')).toHaveCount(0)
       const height = await page.evaluate(() => document.documentElement.scrollHeight)
       console.log(`${name} ${theme}: ${height} px`)

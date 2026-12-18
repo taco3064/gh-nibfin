@@ -6,6 +6,7 @@ import { useLiveFeed } from '@/app/lib/live-feed'
 import { useLiveRepoSource } from '@/app/lib/live-repo-source'
 import { liveUrl } from '@/app/lib/live-url'
 import { Capacity } from './Capacity'
+import { GraphFold } from './GraphFold'
 import { LiveStatus } from './LiveStatus'
 import { SummaryPanel } from './SummaryPanel'
 
@@ -35,7 +36,7 @@ export function LivePage() {
         <Capacity runners={feed.data?.runners} />
       </Section>
       <Section id="live-repos" title="Repositories">
-        <RepoView status={status} source={source} listReading={feed.connection !== 'closed' && !feed.data} readOnly />
+        <RepoView status={status} source={source} listReading={feed.connection !== 'closed' && !feed.data} readOnly graphFrame={GraphFold} />
       </Section>
     </div>
   )
