@@ -3,6 +3,7 @@ title: Verification
 description: "The verification line: the full tests, deployment and end-to-end tests that run after the merge, why, how the line runs and who gets the fix."
 ---
 
+import { VerificationAnimation } from '@/app/components/VerificationAnimation'
 import { VerificationLine } from '@/app/components/VerificationLine'
 
 The full tests, deployment and end-to-end tests run after the merge on a verification line; a failure becomes a fix Issue for the person whose change likely caused it.
@@ -36,6 +37,8 @@ The trade-off: the default branch can be broken for a while between a bad merge 
 ## How the line runs
 
 `test`, then `deploy`, then `e2e`: each starts only after the one before it passes.
+
+<VerificationAnimation client:visible />
 
 | Event | Result |
 | --- | --- |
