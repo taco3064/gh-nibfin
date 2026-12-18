@@ -1,0 +1,46 @@
+/* The website's collapsible block: a closed section that looks like a summary
+   card and opens in place, without a script. To use it on a page, write
+
+   <details class="fold">
+   <summary>Title</summary>
+
+   Markdown or a component.
+
+   </details>
+
+   with the blank lines, so the content is read as Markdown. A <details>
+   without the class keeps Starlight's look. Unlayered, so these rules win
+   over Starlight's <details> styles. */
+.sl-markdown-content details.fold {
+  /* In a CardGrid, a closed block stays short beside an open one. */
+  align-self: start;
+  border: 1px solid var(--nf-border-subtle);
+  border-radius: 0.5rem;
+  padding: 0;
+  background-color: var(--nf-surface);
+}
+/* The padding is on the title, so the whole row opens the block. */
+.sl-markdown-content details.fold > summary {
+  margin: 0;
+  border-radius: 0.5rem;
+  padding: 0.875rem 1.125rem;
+  font-family: var(--nf-font-heading);
+  font-size: var(--sl-text-xs);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--nf-accent);
+}
+/* The focus outline is drawn inside the title row, clear of the text below. */
+.sl-markdown-content details.fold > summary:focus-visible {
+  outline-offset: -3px;
+}
+.sl-markdown-content details.fold > :not(summary) {
+  margin-inline: 1.125rem;
+}
+.sl-markdown-content details.fold > summary + * {
+  margin-top: 0;
+}
+.sl-markdown-content details.fold > :last-child {
+  margin-bottom: 0.875rem;
+}

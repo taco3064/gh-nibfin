@@ -115,6 +115,14 @@ describe.skipIf(!built && !process.env.CI)('built site for search engines', () =
     expect(pngSize(shareImage)).toEqual([1200, 630])
   })
 
+  it('names the site once in the Home page titles', () => {
+    const page = readPage(root)
+    expect(page.titles).toEqual([siteTitle])
+    expect(page.meta('og:title')).toEqual([siteTitle])
+    expect(page.meta('twitter:title')).toEqual([siteTitle])
+    expect(JSON.parse(page.jsonLd[0]).name).toBe(siteTitle)
+  })
+
   it('describes Nibfin in JSON-LD on the Home page', () => {
     expect(JSON.parse(readPage(root).jsonLd[0])).toEqual({
       '@context': 'https://schema.org',

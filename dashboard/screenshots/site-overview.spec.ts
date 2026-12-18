@@ -270,6 +270,9 @@ for (const width of [375, 1280]) {
   })
 }
 
+// The Home flow sits in a closed block; open it by its title.
+const openFlow = (page: Page) => page.locator('.sl-markdown-content details.fold:has(figure[data-slot=diagram]) > summary').click()
+
 // The Home flow (#457): the pipeline diagram with its legend; which drawing
 // shows is checked at the end of this file, and the fit and screenshot by the
 // site-wide diagram check.
@@ -277,6 +280,7 @@ test('home shows the Issue flow as a pipeline', async ({ page }) => {
   for (const theme of themes) {
     for (const width of widths) {
       const errors = await open(page, './', theme, width)
+      await openFlow(page)
       const figure = page.locator('figure[data-slot=diagram]')
       await expect(figure).toHaveCount(1)
       await expect(figure.locator('[data-slot=diagram-legend]')).toBeVisible()
@@ -317,6 +321,7 @@ test('home flow respects reduced motion', async ({ page }) => {
   const overlayDisplay = () =>
     page.locator('svg[data-direction=LR] [data-slot=diagram-flow]').evaluateAll((ps) => [...new Set(ps.map((p) => getComputedStyle(p).display))])
   let errors = await open(page, './', 'dark', 1280)
+  await openFlow(page)
   // Without reduced motion a dash flows along every shown edge.
   expect(await flowing()).toBeGreaterThan(0)
   expect(await overlayDisplay()).toEqual(['inline'])
@@ -324,6 +329,7 @@ test('home flow respects reduced motion', async ({ page }) => {
 
   await page.emulateMedia({ reducedMotion: 'reduce' })
   errors = await open(page, './', 'dark', 1280)
+  await openFlow(page)
   expect(await flowing()).toBe(0)
   // Nothing in the figure moves, and the overlay is not shown.
   const moving = await page.evaluate(
@@ -405,15 +411,15 @@ test('home opens with the guarantees, then why it does not run away', async ({ p
   const content = page.locator('.sl-markdown-content')
   await expect(content.locator('h2').nth(0)).toHaveText('What Nibfin guarantees')
   await expect(content.locator('h2').nth(1)).toHaveText('Why it does not run away')
-  await expect(content.locator('article.card:has(blockquote)')).toHaveCount(5)
-  await expect(content.locator('article.card blockquote')).toHaveCount(5)
+  await expect(content.locator('details.fold:has(blockquote)')).toHaveCount(5)
+  await expect(content.locator('details.fold blockquote')).toHaveCount(5)
   await expect(content.getByRole('link', { name: 'AI Software Factories Were a Mistake: We’re Not There Yet' })).toHaveAttribute('href', article)
   await expect(content.getByRole('link', { name: 'Internet Archive copy' })).toHaveAttribute('href', `https://web.archive.org/web/20261208103633/${article}`)
   for (const repo of nibfinRepos) {
     await expect(content.getByRole('link', { name: repo, exact: true })).toHaveAttribute('href', `https://github.com/taco3064/${repo}/issues`)
   }
-  // Every internal link in a card reaches a page and, when it has one, an anchor that exists.
-  const anchors = await content.locator('article.card a:not([href^="http"]):not([href^="#"])').evaluateAll((as) => as.map((a) => a.getAttribute('href')!))
+  // Every internal link in a card or a collapsible block reaches a page and, when it has one, an anchor that exists.
+  const anchors = await content.locator(':is(article.card, details.fold) a:not([href^="http"]):not([href^="#"])').evaluateAll((as) => as.map((a) => a.getAttribute('href')!))
   expect(anchors.length).toBeGreaterThan(0)
   for (const href of new Set(anchors)) {
     const [path, id] = href.split('#')
@@ -430,7 +436,7 @@ test('home opens with the hand-over sentence and six guarantee cards', async ({ 
       const errors = await open(page, './', theme, width)
       await expect(page.getByText(/whole project/).first()).toBeVisible()
       await expect(page.locator('.sl-markdown-content h2#what-nibfin-guarantees')).toHaveCount(1)
-      const cards = page.locator('.sl-markdown-content .card-grid').first().locator('article.card')
+      const cards = page.locator('.sl-markdown-content .card-grid').first().locator('details.fold')
       await expect(cards).toHaveCount(6)
       for (let i = 0; i < 6; i++) expect(await cards.nth(i).locator('a').count()).toBeGreaterThan(0)
       await expect(cards.last().locator('a[href$="privacy/#what-the-worker-keeps"]')).toHaveCount(1)
@@ -499,4 +505,4 @@ test('measured results names its repositories and derived ratios', async ({ page
 })
 
 // Home's Issue flow diagram: its caption, reading list and shown presentation.
-diagramTests('./', [{ name: 'home-flow', caption: 'Who acts at each step', items: 6, first: 'Issue: scope or request label', shown: ['LR', 'TB'] }])
+diagramTests('./', [{ name: 'home-flow', caption: 'Who acts at each step', items: 6, first: 'Issue: scope or request label', shown: ['LR', 'TB'] }], openFlow)

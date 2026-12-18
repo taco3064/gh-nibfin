@@ -2,6 +2,14 @@
 title: Nibfin
 description: Hand Nibfin the running of the whole project and get time back, focus on what to build, and work that keeps going after hours.
 tableOfContents: false
+# Home's title is the site name alone; Starlight would append it a second time.
+head:
+  - tag: title
+    content: Nibfin
+  - tag: meta
+    attrs:
+      name: twitter:title
+      content: Nibfin
 hero:
   title: Issues in, delivered changes out
   tagline: You hand Nibfin the running of the whole project, from your spec to split and ordered Issues, delivery, verification after the merge and fixing its own failures, and you get time back, more focus on deciding what to build, and work that keeps going after hours.
@@ -27,24 +35,42 @@ import { LiveSummary } from '@/app/components/LiveSummary'
 Whatever the agents do, these six things hold.
 
 <CardGrid>
-  <Card title="The agent that writes the code never accepts it">
-    Another agent checks the work before it merges. [See the stages](how-it-works/stages/#the-stages).
-  </Card>
-  <Card title="Agents cannot change your rules">
-    They cannot change a Proposal kept in Nibfin, the workflows, Secrets or protected paths. [See protected paths](setup/repository-settings/#protected-paths) and [where a Proposal can live](mcp/proposals/#where-a-proposal-can-live).
-  </Card>
-  <Card title="State is what happened on GitHub">
-    Status comes only from labels, branches, pull requests and run results. [See labels and states](how-it-works/issues-and-labels/#labels-and-states).
-  </Card>
-  <Card title="Outsiders cannot start work">
-    When Issue creation is set to collaborators only, an outsider's Issue starts no work until a collaborator labels or assigns it. [See who can start work](how-it-works/security/#who-can-start-work).
-  </Card>
-  <Card title="Code runs only on your stations">
-    Work runs only on stations you or your team register. [See stations](setup/stations/) and [teams](setup/teams-and-hosting/#collaborators).
-  </Card>
-  <Card title="Pause anytime, remove the App to stop everything">
-    You can pause at any point, and removing the App stops all work. [See pause](how-it-works/issues-and-labels/#pending-and-pause) and [what removal deletes](privacy/#what-the-worker-keeps).
-  </Card>
+<details class="fold">
+<summary>The agent that writes the code never accepts it</summary>
+
+Another agent checks the work before it merges. [See the stages](how-it-works/stages/#the-stages).
+
+</details>
+<details class="fold">
+<summary>Agents cannot change your rules</summary>
+
+They cannot change a Proposal kept in Nibfin, the workflows, Secrets or protected paths. [See protected paths](setup/repository-settings/#protected-paths) and [where a Proposal can live](mcp/proposals/#where-a-proposal-can-live).
+
+</details>
+<details class="fold">
+<summary>State is what happened on GitHub</summary>
+
+Status comes only from labels, branches, pull requests and run results. [See labels and states](how-it-works/issues-and-labels/#labels-and-states).
+
+</details>
+<details class="fold">
+<summary>Outsiders cannot start work</summary>
+
+When Issue creation is set to collaborators only, an outsider's Issue starts no work until a collaborator labels or assigns it. [See who can start work](how-it-works/security/#who-can-start-work).
+
+</details>
+<details class="fold">
+<summary>Code runs only on your stations</summary>
+
+Work runs only on stations you or your team register. [See stations](setup/stations/) and [teams](setup/teams-and-hosting/#collaborators).
+
+</details>
+<details class="fold">
+<summary>Pause anytime, remove the App to stop everything</summary>
+
+You can pause at any point, and removing the App stops all work. [See pause](how-it-works/issues-and-labels/#pending-and-pause) and [what removal deletes](privacy/#what-the-worker-keeps).
+
+</details>
 </CardGrid>
 
 ## Why it does not run away
@@ -54,7 +80,8 @@ Five problems of running many agents at once, each quoted from Tejas Kumar's
 ([Internet Archive copy](https://web.archive.org/web/20261208103633/https://tej.as/blog/ai-software-factories-were-a-mistake)),
 each followed by Nibfin's answer.
 
-<Card title="1. Status is what the agent says">
+<details class="fold">
+<summary>1. Status is what the agent says</summary>
 
 > “I honestly can't tell whether a thing is done, not done, half done or _full_ done.”
 >
@@ -62,9 +89,10 @@ each followed by Nibfin's answer.
 
 **Nibfin:** state is what really happened on GitHub: labels, branches, pull requests and run results. [See labels and states](how-it-works/issues-and-labels/#labels-and-states).
 
-</Card>
+</details>
 
-<Card title="2. Dispatch has no limit">
+<details class="fold">
+<summary>2. Dispatch has no limit</summary>
 
 > “My factory had no limit and reached 70.”
 >
@@ -72,9 +100,10 @@ each followed by Nibfin's answer.
 
 **Nibfin:** agents work only within the concurrent jobs of your stations, and an Issue waits while its `Blocked by` Issues are open. [See stations](setup/stations/#concurrent-jobs-and-the-resource-budget).
 
-</Card>
+</details>
 
-<Card title="3. Questions arrive without context">
+<details class="fold">
+<summary>3. Questions arrive without context</summary>
 
 > “And I have _absolutely no context_.”
 >
@@ -82,9 +111,10 @@ each followed by Nibfin's answer.
 
 **Nibfin:** the question stays on the Issue, with the background and numbered options to choose from. [See pending and pause](how-it-works/issues-and-labels/#pending-and-pause).
 
-</Card>
+</details>
 
-<Card title="4. Verification cannot keep up">
+<details class="fold">
+<summary>4. Verification cannot keep up</summary>
 
 > “A factory is a machine for producing work faster than I can validate it!!”
 >
@@ -92,9 +122,10 @@ each followed by Nibfin's answer.
 
 **Nibfin:** verification is independent and follows only the specification, and full verification runs after the merge. [See why verify after the merge](how-it-works/verification/#why-verify-after-the-merge).
 
-</Card>
+</details>
 
-<Card title="5. Features keep being added">
+<details class="fold">
+<summary>5. Features keep being added</summary>
 
 > “I once added many features just because I could and I wouldn't repeat it.”
 >
@@ -102,7 +133,7 @@ each followed by Nibfin's answer.
 
 **Nibfin:** every Issue traces to one specification source, and the work stays within the Issue and its approved plan. [See the stages](how-it-works/stages/#the-stages).
 
-</Card>
+</details>
 
 Check it on Nibfin's own work: open Issues in
 [nibfin-core](https://github.com/taco3064/nibfin-core/issues),
@@ -131,7 +162,12 @@ Nibfin takes a GitHub Issue to a merged change with AI agents that run on your o
 
 Assign an Issue with the `scope` label to one person, and it runs on their stations.
 
+<details class="fold">
+<summary>The six steps, and who acts at each</summary>
+
 <IssueFlow />
+
+</details>
 
 `pause` stops it at any point, and [verification](how-it-works/verification/) runs after the merge.
 
