@@ -1512,7 +1512,10 @@ that folder instead of the embedded UI, with a mocked API, captures the pages
 at 375, 768, 1280 and 1920 px in the dark and light themes into the ignored
 `dashboard/.screenshots/`, and stops the server. It also builds the site and
 serves `dist-site/` with `vite preview` on port 4791 under `/gh-nibfin/`, and
-captures its pages, its mobile menu and its search the same way. No other build has the tag, so
+captures its pages, its mobile menu and its search the same way. It also checks
+every site page on a 390x844 phone screen, with collapsible blocks open: no
+sideways scroll, tables of three or more columns shown as one card per row, and
+diagrams without crossing lines or overlapping labels. No other build has the tag, so
 the harness never reaches `internal/dashboard/dist/` or a product binary.
 It fails on a console error or a Content-Security-Policy violation. Install its
 browser first with `npx playwright install --only-shell chromium`; the
