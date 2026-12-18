@@ -1,10 +1,10 @@
 import { LoaderCircle } from 'lucide-react'
-import { Fragment, type ComponentType, type ReactNode } from 'react'
+import type { ComponentType, ReactNode } from 'react'
 
 import { Note } from '@/components/shell/note'
 import { LoadingContext } from '@/lib/loading-context'
 import type { PickerSource } from '@/lib/repo'
-import { ReadOnlyContext, type RepoSource } from '@/lib/repo-source'
+import { ReadOnlyContext, type RepoSource, type RepoViewData } from '@/lib/repo-source'
 
 import { DependencyGraph } from './dependency-graph'
 import { RepoPicker } from './repo-picker'
@@ -18,14 +18,22 @@ export interface RepoViewProps {
   // readOnly removes every operation: pause, resume, init, upgrade,
   // selection and manual entry. Run-history dialogs and links stay.
   readOnly?: boolean
-  // graphFrame, when set, wraps the dependency graph.
-  graphFrame?: ComponentType<{ children: ReactNode }>
+  // graphFrame, when set, wraps the dependency graph. It gets the graph's
+  // data, so that a frame which hides the graph can still report failed reads.
+  graphFrame?: ComponentType<GraphFrameProps>
 }
+
+export interface GraphFrameProps {
+  data: RepoViewData
+  children: ReactNode
+}
+
+const Unframed = ({ children }: GraphFrameProps) => children
 
 // RepoView is the repository view: the picker, then the open repository's
 // summary and its dependency graph. Until the first read is complete, each
 // section shows as it arrives, with its own loading state until then.
-export function RepoView({ status, source, listReading, readOnly = false, graphFrame: GraphFrame = Fragment }: RepoViewProps) {
+export function RepoView({ status, source, listReading, readOnly = false, graphFrame: GraphFrame = Unframed }: RepoViewProps) {
   const { data, readError, reading, loading } = status
   const current = data?.repo ?? status.repo
   const partial = data !== undefined && loading.size > 0
@@ -47,7 +55,7 @@ export function RepoView({ status, source, listReading, readOnly = false, graphF
         {data && (
           <LoadingContext value={loading}>
             <RepoSummary data={data} onFinished={status.refresh} />
-            <GraphFrame>
+            <GraphFrame data={data}>
               <DependencyGraph data={data} onChanged={status.onChanged} />
             </GraphFrame>
           </LoadingContext>

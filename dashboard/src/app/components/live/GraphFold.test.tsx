@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import type { RepoViewData } from '@/lib/repo-source'
+
 import { GraphFold } from './GraphFold'
 import { LivePage } from './LivePage'
 
@@ -8,7 +10,9 @@ import { LivePage } from './LivePage'
 vi.mock('@/app/lib/live-url', () => ({ liveUrl: 'wss://live.test/live' }))
 
 const screen = (phone: boolean) => vi.stubGlobal('window', { matchMedia: () => ({ matches: phone }) })
-const render = () => renderToStaticMarkup(<GraphFold>the graph</GraphFold>)
+const failed = { code: 'github_api_failed', message: 'HTTP 502' }
+const read: RepoViewData = { repo: 'github.com/o/r', issues: [] }
+const render = (data = read) => renderToStaticMarkup(<GraphFold data={data}>the graph</GraphFold>)
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -21,6 +25,20 @@ describe('GraphFold', () => {
     expect(html).toContain('<summary>Open Issues and dependency graph</summary>')
     expect(html).not.toContain('open=""')
     expect(html).not.toContain('the graph')
+    expect(html).not.toContain('could not be read')
+  })
+
+  it('does not fold away a failed Issue read on a phone', () => {
+    screen(true)
+    expect(render({ ...read, issues: null, issuesError: failed })).toBe('the graph')
+  })
+
+  it.each(['blockedByError', 'runsError'])('warns beside the closed block about a %s', (field) => {
+    screen(true)
+    const issue = { number: 1, title: 't', url: 'u', labels: [], pause: false, pending: false, createdAt: '', blockedBy: [], runs: [], [field]: failed }
+    const html = render({ ...read, issues: [issue] })
+    expect(html).toContain('<summary>Open Issues and dependency graph</summary>')
+    expect(html).toContain('Some blockers or runs could not be read')
   })
 
   it('shows the graph as it is on a wider screen', () => {

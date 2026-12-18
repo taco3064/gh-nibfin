@@ -1522,7 +1522,8 @@ most ten screens tall there. It also checks that every other page is at most ten
 the CLI page, the privacy policy and the listed exceptions in
 `site-length.spec.ts` are left out. A page with live data is measured
 once that data has loaded; on a phone the Live page keeps its dependency graph in
-a closed block for this. No other build has the tag, so
+a closed block for this, and a failed read is still marked while it is closed.
+No other build has the tag, so
 the harness never reaches `internal/dashboard/dist/` or a product binary.
 The site's script-driven animations are captured on one fixed frame: the specs
 make the reduced-motion query of `matchMedia` report a match, which leaves CSS
