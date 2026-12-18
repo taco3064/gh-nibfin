@@ -73,6 +73,9 @@ Only collaborators should be able to write Issues and pull requests, because an 
 | An App installed on the repository | Its Issue events and reviews wake an Issue |
 | A review from a fork | Nothing: it is ignored |
 
+Issue events and reviews wake an Issue only when they come from someone with write or admin
+permission, or from an App installed on the repository.
+
 `init` limits pull request creation to collaborators. You set Issue creation to collaborators only yourself, at the link `init` prints; GitHub offers it only in the web UI.
 
 <details class="fold">
