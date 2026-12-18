@@ -69,7 +69,9 @@ test('Support links to the repository Issues', async ({ page }) => {
 })
 
 // The Extended uses illustration: an error that fixes itself.
-diagramTests('extended-uses/', [{ name: 'self-repair', caption: 'Illustration: an error fixes itself', items: 6, first: 'Error in the website', shown: ['LR', 'TB'] }])
+diagramTests('extended-uses/', [{ name: 'self-repair', caption: 'Illustration: an error fixes itself', items: 6, first: 'Error in the website', shown: ['LR', 'TB'] }], async (page) => {
+  await page.locator('main details:has([data-diagram="self-repair"]) > summary').click()
+})
 
 // The CLI page opens with one paragraph and no heading, so the generated
 // reference follows it directly.

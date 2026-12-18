@@ -61,7 +61,7 @@ test('how-it-works architecture diagram sits under its heading', async ({ page }
 const textDisclosurePages = [
   { key: 'stages', path: 'how-it-works/stages/', anchors: ['the-stages', 'token-usage', 'saving-tokens', 'traditional-mode'], hidden: 'Approved requirements are split into ordered Issues', list: 'ol > li', items: 5 },
   { key: 'labels', path: 'how-it-works/issues-and-labels/', anchors: ['labels-and-states', 'pending-and-pause', 'automatic-and-manual-issues', 'working-with-several-people', 'who-gets-the-job', 'consent-before-work-starts'], hidden: undefined, list: 'ul > li', items: undefined },
-  { key: 'architecture', path: 'how-it-works/security/', anchors: ['architecture', 'security', 'the-claude-login-and-connectors', 'what-a-job-loads', 'pointing-the-agent-at-your-specification', 'limiting-connectors', 'what-keeps-or-removes-these-settings'], hidden: undefined, list: 'ul > li', items: 7 },
+  { key: 'architecture', path: 'how-it-works/security/', anchors: ['architecture', 'security', 'who-can-start-work', 'the-claude-login-and-connectors', 'what-a-job-loads', 'pointing-the-agent-at-your-specification', 'limiting-connectors', 'what-keeps-or-removes-these-settings'], hidden: undefined, list: 'ul > li', items: 7 },
 ]
 
 for (const theme of themes) {
@@ -107,17 +107,37 @@ test('keyboard opens a How it works text disclosure', async ({ page }) => {
   }
 })
 
-// The sections that moved here from the Setup page open with a summary card.
-test('the Issues and labels and Security sections about people and the Claude login open with a summary', async ({ page }) => {
-  for (const [path, id] of [
-    ['how-it-works/issues-and-labels/', 'working-with-several-people'],
-    ['how-it-works/security/', 'the-claude-login-and-connectors'],
-  ]) {
+// The section that moved here from the Setup page opens with a summary card.
+test('the Issues and labels section about people opens with a summary', async ({ page }) => {
+  const errors = await open(page, 'how-it-works/issues-and-labels/', 'dark', 1280)
+  const id = 'working-with-several-people'
+  const found = (await sectionsOpenWithSummary(page)).filter((s) => s.id === id)
+  expect(found, id).toEqual([{ id, summary: true }])
+  expect(errors).toEqual([])
+})
+
+// Verification and Security lead with their figure: no table, list or block
+// comes before it, and Verification keeps its section anchors.
+for (const [path, name] of [
+  ['how-it-works/verification/', 'verification-line'],
+  ['how-it-works/security/', 'architecture'],
+]) {
+  test(`${name} is the first graphic of its page`, async ({ page }) => {
     const errors = await open(page, path, 'dark', 1280)
-    const found = (await sectionsOpenWithSummary(page)).filter((s) => s.id === id)
-    expect(found, id).toEqual([{ id, summary: true }])
+    const first = await page.locator('.sl-markdown-content').evaluate((c) => c.querySelector('figure, table, ul, ol, details, .card')?.getAttribute('data-diagram'))
+    expect(first).toBe(name)
     expect(errors).toEqual([])
+  })
+}
+
+test('every Verification anchor exists once and is outside a disclosure', async ({ page }) => {
+  const errors = await open(page, 'how-it-works/verification/', 'dark', 1280)
+  for (const id of ['why-verify-after-the-merge', 'how-the-line-runs', 'who-gets-the-fix']) {
+    const target = page.locator(`main [id="${id}"]`)
+    await expect(target, id).toHaveCount(1)
+    await expect(target, id).toBeVisible()
   }
+  expect(errors).toEqual([])
 })
 
 // The Claude login section folds its examples in closed <details> that the
@@ -125,7 +145,7 @@ test('the Issues and labels and Security sections about people and the Claude lo
 test('the Claude login section folds advanced detail', async ({ page }) => {
   const errors = await open(page, 'how-it-works/security/', 'dark', 1280)
   const folded = page.locator('.sl-markdown-content details')
-  await expect(folded.locator('> summary')).toHaveText(['Read as text', 'Outsiders, spam and Discussions', 'Example rule in .rulesync/rules/', 'Example settings.json', 'How image updates, upgrade and station remove treat these settings'])
+  await expect(folded.locator('> summary')).toHaveText(['Read as text', 'Outsiders, spam and Discussions', 'Example rule in .rulesync/rules/', 'Example settings.json', 'Naming rules and caveats', 'A harmless warning in the Job log', 'How image updates, upgrade and station remove treat these settings'])
   for (const d of await folded.all()) await expect(d).not.toHaveAttribute('open')
   await expect(page.getByText('"deniedMcpServers": [')).toBeHidden()
   await folded.nth(3).locator('> summary').focus()

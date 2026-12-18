@@ -3,12 +3,14 @@ title: Repository settings
 description: "The optional .nibfin/settings.json, the Job environment, default branch protection, required reviews and what to do when upgrading."
 ---
 
-import { Card } from '@astrojs/starlight/components';
 import { RepositoryFiles } from '@/app/components/RepositoryFiles'
 
 A repository tells Nibfin what it needs through one optional file, `.nibfin/settings.json`, an optional `.nibfin/Containerfile`, and the rules on GitHub's default branch: `gh nibfin init` sets up the default branch protection, and required reviews are the repository's own rule that Nibfin follows.
 
 <RepositoryFiles />
+
+<details class="fold">
+<summary>All settings at a glance</summary>
 
 | Setting | What it sets | Default |
 | --- | --- | --- |
@@ -22,15 +24,16 @@ A repository tells Nibfin what it needs through one optional file, `.nibfin/sett
 | [Protected paths](#protected-paths) | Paths Nibfin's agents never change | Fixed list |
 | [`.nibfin/Containerfile`](#job-environment) | Extra system packages for Jobs | Node.js, Python and Go only |
 
+</details>
+
 ## .nibfin/settings.json
 
-<Card title="In this section">
+Everything in the file is optional, and a missing file means the defaults.
 
-The optional file that sets a repository's tool versions, role skills, models, offline limit, fast checks, verification line and delivery mode. Without it the defaults apply.
+<details class="fold">
+<summary>Invalid files, limits and an example</summary>
 
-</Card>
-
-Everything in the file is optional, and a missing file means the defaults. An invalid file stops the affected Jobs with a readable diagnostic; an invalid [`offlineRequeueMinutes`](#offlinerequeueminutes) alone stops none. A repository with only the root `.nibfin.json` is invalid (`CONFIG_INVALID`, with a hint to move it); with both files, the old one is ignored. For moving, see [Upgrading](#moving-from-nibfinjson).
+An invalid file stops the affected Jobs with a readable diagnostic; an invalid [`offlineRequeueMinutes`](#offlinerequeueminutes) alone stops none. A repository with only the root `.nibfin.json` is invalid (`CONFIG_INVALID`, with a hint to move it); with both files, the old one is ignored. For moving, see [Upgrading](#moving-from-nibfinjson).
 
 The file cannot choose who works on an Issue, the provider or credentials. It is no source of workflows or scripts, except those that [`verify`](#verify) and [`checks`](#checks) declare and the [Containerfile](#job-environment).
 
@@ -48,6 +51,8 @@ The file cannot choose who works on an Issue, the provider or credentials. It is
 }
 ```
 
+</details>
+
 ### `tools`
 
 `tools` sets the Node.js (`node`), Python (`python`) and Go (`go`) versions of the Job, from a fixed, trusted catalogue.
@@ -61,10 +66,10 @@ Anything outside the catalogue goes in the [Containerfile](#job-environment). Yo
 - `extend` appends your file to the built-in instructions.
 - `override` replaces them entirely and adds nothing back.
 
-Put your project's conventions and lessons in `extend`; see [What Nibfin owns and what your project owns](../../how-it-works/#what-nibfin-owns-and-what-your-project-owns).
+<details class="fold">
+<summary>Rules for names, paths and conventions</summary>
 
-<details>
-<summary>Rules for skill names and paths</summary>
+Put your project's conventions and lessons in `extend`; see [What Nibfin owns and what your project owns](../../how-it-works/#what-nibfin-owns-and-what-your-project-owns).
 
 Any other skill name is refused. The `path` must be a Markdown file inside the repository: unsafe paths, symbolic links that leave the workspace and missing files are refused. A skill cannot change the permissions or merge rules Core controls.
 
@@ -72,13 +77,14 @@ Any other skill name is refused. The `path` must be a Markdown file inside the r
 
 ### `models`
 
-`models` chooses the model for each kind of work of the provider `claude`. The names in the example above are only examples.
+`models` chooses the model for each kind of work of the provider `claude`. Without an entry here or the station's `NIBFIN_MODEL`, Nibfin's default for the provider applies.
+
+<details class="fold">
+<summary>The work keys and edge cases</summary>
 
 - Every provider and every key is optional. An unknown provider or key makes the file invalid.
 - The station's `NIBFIN_MODEL` goes before the entry here; see [Choosing a station's model](../stations/#choosing-a-stations-model).
-
-<details>
-<summary>The work keys and edge cases</summary>
+- Model names in this page's example file are only examples.
 
 | Key | Work |
 | --- | --- |
@@ -90,7 +96,6 @@ Any other skill name is refused. The `path` must be a Markdown file inside the r
 | `repair` | The repair stage, which looks at an Issue stopped with `pending` |
 
 - Only the entries of the provider that runs the Job are used. They do not choose the provider or the station.
-- Without `NIBFIN_MODEL` or an entry here, Nibfin's default for the provider applies.
 - A name goes to the provider's CLI unchanged; Nibfin keeps no list of models. The station owner's plan must offer the model. A name the CLI rejects fails the run, and no other model is tried.
 - The file takes effect from the default branch, so a pull request that changes it does not change the models of its own Jobs.
 
@@ -98,10 +103,12 @@ Any other skill name is refused. The `path` must be a Markdown file inside the r
 
 ### `offlineRequeueMinutes`
 
-`offlineRequeueMinutes` is how long a station may stay offline before the Nibfin Worker takes back a Job of this repository. It is a whole number of minutes, 1 or more, and 60 by default. For what happens to the Job, see [Offline stations](../stations/#offline-stations).
+`offlineRequeueMinutes` is how long a station may stay offline before the Nibfin Worker takes back a Job of this repository: 60 minutes by default.
 
-<details>
-<summary>Invalid values and timing</summary>
+<details class="fold">
+<summary>Values, invalid values and timing</summary>
+
+It is a whole number of minutes, 1 or more. For what happens to the Job, see [Offline stations](../stations/#offline-stations).
 
 - The Worker reads it from the default branch.
 - An invalid value, or a file that cannot be used, means 60 minutes, and [`gh nibfin status`](../../cli/#status) and the Dashboard show what to correct. An invalid value alone stops no Job.
@@ -118,13 +125,12 @@ Any other skill name is refused. The `path` must be a Markdown file inside the r
 { "checks": ["npm run lint", "npm run typecheck"] }
 ```
 
+<details class="fold">
+<summary>How and where the checks run</summary>
+
 - The commands run in order at the repository root, in the Job's [environment](#job-environment). A non-zero exit code fails the checks.
 - Nibfin runs exactly these as its lint and type checks, and never picks lint or type-check commands on its own.
 - Without `checks`, no lint or type check runs before the merge.
-
-<details>
-<summary>Where the checks run, and what the value must be</summary>
-
 - The Writer and Accept run them in their quick checks. In after-merge mode, Nibfin also runs them on the pull request rebased onto the newest default branch right before merging; see [Why verify after the merge](../../how-it-works/verification/#why-verify-after-the-merge).
 - That recheck starts from a fresh checkout. If your commands need installed dependencies, put the install command first, for example `["npm ci", "npm run lint", "npm run typecheck"]`.
 - The value must be a non-empty array of non-empty strings. Anything else makes the file invalid (`CONFIG_INVALID`).
@@ -145,14 +151,16 @@ Any other skill name is refused. The `path` must be a Markdown file inside the r
 }
 ```
 
+<details class="fold">
+<summary>Workflow or command stages, and edge cases</summary>
+
 - `{ "workflow": "<file>" }` starts that workflow through `workflow_dispatch` and waits for its result. It runs on GitHub's runners. This is the default form for `test` and `e2e`.
 - `{ "run": "<command>" }` runs the command on a station in a [verification job](../stations/#verification-jobs), with the [`tools`](#tools) versions.
 - `deploy` accepts only `workflow`, so the deployment credentials stay in GitHub.
 - A failing stage opens a `request` Issue; see [Who gets the fix](../../how-it-works/verification/#who-gets-the-fix).
 - With [`"waitForCi": true`](#waitforci), `verify` has no effect.
 
-<details>
-<summary>A command for <code>test</code>, and edge cases</summary>
+A command for `test`:
 
 ```json wrap
 {
@@ -171,13 +179,18 @@ Any other skill name is refused. The `path` must be a Markdown file inside the r
 
 ### `waitForCi`
 
-`waitForCi` is a boolean, `false` by default: an Issue is delivered when its pull request merges. `true` keeps the [traditional mode](../../how-it-works/stages/#traditional-mode). Changing the mode needs a newer image; see [Upgrading](#settings-that-need-a-newer-image).
+`waitForCi` is a boolean, `false` by default: an Issue is delivered when its pull request merges. `true` keeps the [traditional mode](../../how-it-works/stages/#traditional-mode).
+
+<details class="fold">
+<summary>Example and traditional mode</summary>
 
 ```json wrap
 { "waitForCi": true }
 ```
 
-In traditional mode, Nibfin waits for the pull request's CI before the review and for CD after the merge, and there is no verification line. [`gh nibfin init`](../../cli/#init) adds required status checks only in this mode; see [Default branch protection](#default-branch-protection).
+Changing the mode needs a newer image; see [Upgrading](#settings-that-need-a-newer-image). In traditional mode, Nibfin waits for the pull request's CI before the review and for CD after the merge, and there is no verification line. [`gh nibfin init`](../../cli/#init) adds required status checks only in this mode; see [Default branch protection](#default-branch-protection).
+
+</details>
 
 ### Protected paths
 
@@ -190,17 +203,16 @@ Nibfin's agents never change these paths. Change them yourself, outside Nibfin.
 - the CODEOWNERS files
 - the role skill files the base branch's `.nibfin/settings.json` names, wherever they are
 
+<details class="fold">
+<summary>What happens on a change</summary>
+
 Before it pushes, Deliver checks the branch. A change to a protected path stops it with `pending`, so the reviewed head always has the base branch's skills and agent instructions.
+
+</details>
 
 ## Job environment
 
-<Card title="In this section">
-
 Node.js, Python and Go are built into every Job; anything else, such as a C compiler, a JDK or Rust, goes in `.nibfin/Containerfile`.
-
-</Card>
-
-The Job environment needs a newer release than `v0.1.0`; see [Upgrading](#containerfile-support).
 
 ### What is built in
 
@@ -213,12 +225,12 @@ Every Job runs in the Nibfin image, or in a project environment built on it. The
 
 ### The Containerfile
 
-`.nibfin/Containerfile` is optional, UTF-8 and at most 64 KiB. It starts with `FROM nibfin`, the first and only `FROM`; `nibfin` stands for the station's current official image. An invalid file stops the Jobs that would use it with `CONFIG_INVALID`.
+`.nibfin/Containerfile` is optional. It starts with `FROM nibfin`: switch to `USER root`, install with `apt-get` (Debian bookworm), and end with `USER node`.
 
-To write one, switch to `USER root`, install with `apt-get` (Debian bookworm), and end with `USER node`.
+<details class="fold">
+<summary>Containerfile rules and writing tips</summary>
 
-<details>
-<summary>Allowed instructions</summary>
+The file is UTF-8 and at most 64 KiB. `FROM nibfin` is the first and only `FROM`; `nibfin` stands for the station's current official image. An invalid file stops the Jobs that would use it with `CONFIG_INVALID`.
 
 After `FROM nibfin`, only these instructions are allowed:
 
@@ -229,10 +241,7 @@ After `FROM nibfin`, only these instructions are allowed:
 
 No `COPY` or `ADD`, other images, multi-stage builds, heredocs or parser directives. The build gets no repository files.
 
-</details>
-
-<details>
-<summary>Writing tips and what the build must keep</summary>
+**Writing tips**
 
 - Install tools for all users, outside `/home/node`. For example, put Rust under `/opt` through `RUSTUP_HOME` and `CARGO_HOME`, and add its directory with `ENV PATH=$PATH:/opt/cargo/bin`.
 - Make it work on both amd64 and arm64.
@@ -251,7 +260,7 @@ A Job's user, working directory and entrypoint are always those of the official 
 
 Each station builds the image itself and reuses it, and it builds again when the official image or the file changes.
 
-<details>
+<details class="fold">
 <summary>Build rules</summary>
 
 - It builds again after a Nibfin upgrade brings a new official image, or when the file differs on the commit the Job uses. Only the newest image of a repository is kept.
@@ -266,6 +275,9 @@ Each station builds the image itself and reuses it, and it builds again when the
 
 Agent work and `run` stages use the project environment; Nibfin's own coordination uses the official image.
 
+<details class="fold">
+<summary>Which stage uses which image</summary>
+
 | Work | Image |
 | --- | --- |
 | Scope, Shape, Deliver (with Accept), Review | Project environment |
@@ -274,11 +286,13 @@ Agent work and `run` stages use the project environment; Nibfin's own coordinati
 
 Agent stages read the file from the checkout they work on. A `run` stage reads it from the commit it verifies.
 
+</details>
+
 ### When the build fails
 
 The Issue gets `pending` with `STAGE_IMAGE_BUILD_FAILED` and the end of the build log. Fix `.nibfin/Containerfile` on the default branch, then remove `pending`.
 
-<details>
+<details class="fold">
 <summary>What else happens</summary>
 
 - The log shows the last 50 lines, at most 8,000 characters. The full output is in the [Job's log](../../cli/#reading-a-jobs-log).
@@ -296,7 +310,7 @@ The Issue gets `pending` with `STAGE_IMAGE_BUILD_FAILED` and the end of the buil
 
 Each example is a complete `.nibfin/Containerfile`.
 
-<details>
+<details class="fold">
 <summary>A C compiler and <code>make</code>, with <code>build-essential</code></summary>
 
 ```dockerfile wrap
@@ -308,7 +322,7 @@ USER node
 
 </details>
 
-<details>
+<details class="fold">
 <summary>A JDK</summary>
 
 ```dockerfile wrap
@@ -321,7 +335,7 @@ USER node
 
 </details>
 
-<details>
+<details class="fold">
 <summary>Rust, installed with rustup under <code>/opt</code></summary>
 
 `build-essential` provides the linker, and the toolchain directories belong to `node`, so Cargo can write to them during a Job.
@@ -341,78 +355,68 @@ USER node
 
 ## Default branch protection
 
-<Card title="In this section">
-
-`gh nibfin init` makes sure a ruleset protects the default branch, and requires CI checks only in traditional mode.
-
-</Card>
-
-[`gh nibfin init`](../../cli/#init) makes sure a repository ruleset protects the default branch:
+[`gh nibfin init`](../../cli/#init) makes sure a repository ruleset protects the default branch, and requires CI checks only in traditional mode. The ruleset asks for:
 
 - a pull request before merging, with no approvals needed;
 - stale approvals dismissed on push, and every conversation resolved;
 - no force pushes and no deletion.
 
+<details class="fold">
+<summary>Existing rulesets, required checks and private repositories</summary>
+
 When a ruleset already applies, init adds only what is missing and keeps everything else; otherwise it creates the ruleset "Nibfin protected default branch". Running init again changes nothing once everything is in place.
 
 Init adds your CI jobs as required status checks only when `.nibfin/settings.json` on the default branch sets `"waitForCi": true` (traditional mode). In after-merge mode, the default, it adds none and keeps any the repository already requires.
 
-<details>
-<summary>Which settings count as after-merge mode</summary>
+**Which settings count as after-merge mode.** A `.nibfin/settings.json` that cannot be parsed, or a `waitForCi` that is not a boolean, counts as after-merge mode, and init reports it. So does a repository with only the old root `.nibfin.json`, and init notes that the file must move to `.nibfin/settings.json`.
 
-A `.nibfin/settings.json` that cannot be parsed, or a `waitForCi` that is not a boolean, counts as after-merge mode, and init reports it. So does a repository with only the old root `.nibfin.json`, and init notes that the file must move to `.nibfin/settings.json`.
-
-</details>
-
-<details>
-<summary>Required checks in traditional mode</summary>
-
-The required checks are the job names from the latest pull request run of each workflow that runs on every pull request. Init does not guess them:
+**Required checks in traditional mode.** The required checks are the job names from the latest pull request run of each workflow that runs on every pull request. Init does not guess them:
 
 - **No CI job found.** When your CI has not run on a pull request yet, the ruleset requires no status checks and init says so. Open a pull request, let CI run, then run `gh nibfin init` again, or add the checks in the ruleset's settings.
 - **A filtered workflow.** A workflow limited by paths or branches can be skipped, and a skipped required check blocks the merge, so init names it instead of requiring it.
 
-</details>
-
-<details>
-<summary>A private repository without rulesets</summary>
-
-In either mode, when your plan has no rulesets for private repositories, init writes no ruleset or branch protection and says so; everything else is set up. After-merge mode never waits for CI. In traditional mode, with no required checks, Nibfin instead waits before merging for the check runs and commit statuses on the pull request's head, apart from its own workflows; a failure counts as failed CI, and a head with none counts as having no CI.
+**A private repository without rulesets.** In either mode, when your plan has no rulesets for private repositories, init writes no ruleset or branch protection and says so; everything else is set up. After-merge mode never waits for CI. In traditional mode, with no required checks, Nibfin instead waits before merging for the check runs and commit statuses on the pull request's head, apart from its own workflows; a failure counts as failed CI, and a head with none counts as having no CI.
 
 </details>
 
 ## Required reviews
 
-<Card title="In this section">
+When a ruleset on the base branch requires approving reviews, Nibfin waits for them after its own review, then merges.
 
-When a ruleset requires approving reviews, Nibfin waits for them after its own review, then merges.
+<details class="fold">
+<summary>Waiting, who can approve, and approving yourself</summary>
 
-</Card>
-
-Nibfin follows the merge rules your repository actually sets. When a ruleset on the base branch requires approving reviews:
+Nibfin follows the merge rules your repository actually sets.
 
 - After its own review passes, Nibfin waits for the approvals instead of adding `pending`. It comments on the pull request with how many are required and who is requested.
 - A review from someone with write or admin access wakes the Issue. An approval that meets the requirement lets Nibfin merge; changes requested send the Issue back to Deliver.
 - The reviewer can review by hand, or first with their own agent on their own machine. Either way the approval is their own GitHub account.
 
-<details>
-<summary>Approving Nibfin's pull requests yourself</summary>
-
-Nibfin's pull requests are opened by the Nibfin App's bot, `<slug>[bot]`. GitHub does not let [authors approve their own pull requests](https://docs.github.com/en/pull-requests/how-tos/review-pull-requests/approving-a-pull-request-with-required-reviews), but the bot is the author, so you can approve them yourself, also when you are the only person in the repository.
+**Approving Nibfin's pull requests yourself.** Nibfin's pull requests are opened by the Nibfin App's bot, `<slug>[bot]`. GitHub does not let [authors approve their own pull requests](https://docs.github.com/en/pull-requests/how-tos/review-pull-requests/approving-a-pull-request-with-required-reviews), but the bot is the author, so you can approve them yourself, also when you are the only person in the repository.
 
 </details>
 
 ## Upgrading
 
 Run [`gh nibfin upgrade`](../../cli/#upgrade) before you use a setting a newer Nibfin release added, and so does everyone whose stations work on the repository.
-<ul>
-  <li id="moving-from-nibfinjson">
-    <strong>Settings location.</strong> From the first release after <code>v0.1.0</code>, Nibfin reads <code>.nibfin/settings.json</code>. Stations on <code>v0.1.0</code> read the root <code>.nibfin.json</code>, so keep both files with the same content until every station has upgraded, then remove the root file. Nibfin Plus already reads only the new file; a repository with only the root file gets the <a href="../../extended-uses/#verification-notice">verification notice</a>.
-  </li>
-  <li id="settings-that-need-a-newer-image">
-    <strong><code>checks</code> and <code>waitForCi</code>.</strong> Both need the first release after <code>v0.1.0</code>; upgrade before you add or change them.
-  </li>
-  <li id="containerfile-support">
-    <strong>Containerfile.</strong> From the first release after <code>v0.1.0</code>, Nibfin builds <code>.nibfin/Containerfile</code>; stations on <code>v0.1.0</code> ignore it.
-  </li>
-</ul>
+
+<details class="fold" id="moving-from-nibfinjson">
+<summary>Settings location</summary>
+
+From the first release after `v0.1.0`, Nibfin reads `.nibfin/settings.json`. Stations on `v0.1.0` read the root `.nibfin.json`, so keep both files with the same content until every station has upgraded, then remove the root file. Nibfin Plus already reads only the new file; a repository with only the root file gets the [verification notice](../../extended-uses/#verification-notice).
+
+</details>
+
+<details class="fold" id="settings-that-need-a-newer-image">
+<summary><code>checks</code> and <code>waitForCi</code></summary>
+
+Both need the first release after `v0.1.0`; upgrade before you add or change them.
+
+</details>
+
+<details class="fold" id="containerfile-support">
+<summary>Containerfile</summary>
+
+From the first release after `v0.1.0`, Nibfin builds `.nibfin/Containerfile`; stations on `v0.1.0` ignore it.
+
+</details>

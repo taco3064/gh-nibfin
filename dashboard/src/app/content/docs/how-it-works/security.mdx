@@ -3,16 +3,16 @@ title: Security
 description: "The key points of Nibfin's architecture and security, and what a Job can reach through the Claude login and its connectors."
 ---
 
-import { Card, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 import { ArchitectureDiagram } from '@/app/components/ArchitectureDiagram'
-
-## Architecture
 
 Your work runs only on your own station; the Nibfin Worker only wakes it, and the App key never leaves the Worker.
 
+## Architecture
+
 <ArchitectureDiagram />
 
-<details>
+<details class="fold">
 <summary>Read as text</summary>
 
 - **The App.** All users share one Nibfin App on GitHub, run by the Nibfin owner.
@@ -66,23 +66,21 @@ only connects out to the Worker and opens no inbound port.
 
 Only collaborators should be able to write Issues and pull requests, because an Issue's text is the agent's requirement.
 
-With collaborators only, what drives the agents is as trustworthy as you typing a prompt on your own machine.
-`init` limits pull request creation to collaborators and prints the link where you set Issue
-creation to collaborators only, which GitHub offers only in the web UI. Issue events and reviews
-wake an Issue only when they come from someone with write or admin permission, or from an App
-installed on the repository; reviews from forks are ignored.
+| Who acts | What it starts |
+| --- | --- |
+| A collaborator with write or admin permission | Their Issue events and reviews wake an Issue |
+| An outsider | Their Issue starts no work by itself; once a collaborator labels or assigns it, its text becomes the requirement |
+| An App installed on the repository | Its Issue events and reviews wake an Issue |
+| A review from a fork | Nothing: it is ignored |
 
-<details>
+`init` limits pull request creation to collaborators. You set Issue creation to collaborators only yourself, at the link `init` prints; GitHub offers it only in the web UI.
+
+<details class="fold">
 <summary>Outsiders, spam and Discussions</summary>
 
-An outsider's Issue starts no work by itself, but once a collaborator labels or assigns it, its
-text, including any instructions aimed at the agent, becomes the requirement. On a public
-repository open Issue creation also invites spam. If you relax the setting, Nibfin does not check
-it again, and this promise no longer holds: that is your choice and your responsibility. Projects
-that still want outside reports can take them in GitHub Discussions or another channel, and have a
-collaborator write the Issue in their own words, with a link to the report, without copying the
-outsider's text as instructions. Outside contributions to the code go through a collaborator in
-the same way.
+With collaborators only, what drives the agents is as trustworthy as you typing a prompt on your own machine.
+
+Once a collaborator labels or assigns an outsider's Issue, the requirement includes any instructions in its text aimed at the agent. On a public repository open Issue creation also invites spam. If you relax the setting, Nibfin does not check it again, and this promise no longer holds: that is your choice and your responsibility. Projects that still want outside reports can take them in GitHub Discussions or another channel, and have a collaborator write the Issue in their own words, with a link to the report, without copying the outsider's text as instructions. Outside contributions to the code go through a collaborator in the same way.
 
 </details>
 
@@ -95,27 +93,20 @@ and the [Nibfin Core stages](https://github.com/taco3064/nibfin-core/blob/main/s
 
 ## The Claude login and connectors
 
-<Card title="In this section">
+A Claude Job on your station can reach whatever its claude.ai login can reach, connectors included.
 
-What a Claude Job on your station can reach through its claude.ai login, and how to limit those connectors. For anyone running Claude with connectors on claude.ai.
-
-</Card>
-
-Claude Jobs on a station use the login stored in the `nibfin-home-claude` volume.
-What that login can reach, a Job can reach too.
+The login is stored in the `nibfin-home-claude` volume. If you run Claude with connectors on claude.ai, see [Limiting connectors](#limiting-connectors).
 
 ### What a Job loads
 
-- With a claude.ai subscription login (`claude auth login`, what
-  [`gh nibfin login`](../../cli/#login) runs), every Job loads all the connectors
-  you have connected on claude.ai.
-- Jobs run Claude in `bypassPermissions` mode, so a Job can call any connector
-  tool without a prompt.
-- A setup token or an API key login loads no claude.ai connectors (see
-  [Use MCP servers from claude.ai](https://code.claude.com/docs/en/mcp)).
+| Claude login | claude.ai connectors a Job loads |
+| --- | --- |
+| A claude.ai subscription (`claude auth login`, what [`gh nibfin login`](../../cli/#login) runs) | All the connectors you have connected on claude.ai |
+| A setup token or an API key | None (see [Use MCP servers from claude.ai](https://code.claude.com/docs/en/mcp)) |
 
-The Job log shows the agent's output unchanged. Its first `system` / `init`
-event lists the MCP servers the Job loaded, with their exact names.
+Jobs run Claude in `bypassPermissions` mode, so a Job can call any connector tool without a prompt.
+
+The Job log shows the agent's output unchanged. Its first `system` / `init` event lists the MCP servers the Job loaded, with their exact names.
 
 ### Pointing the agent at your specification
 
@@ -123,7 +114,7 @@ A rule under `.rulesync/rules/` can tell the agent where your repository's
 specification lives and which tool reads it. Connector tools load on demand, so
 the rule names the tool to look for:
 
-<details>
+<details class="fold">
 <summary>Example rule in `.rulesync/rules/`</summary>
 
 ```md
@@ -188,7 +179,7 @@ the `nibfin-home-claude` volume.
 3. **Add the deny settings.** Keep the file a JSON object and keep the
    `enableAllProjectMcpServers` line Nibfin added.
 
-   <details>
+   <details class="fold">
    <summary>Example `settings.json`</summary>
 
    ```json
@@ -213,30 +204,39 @@ the `nibfin-home-claude` volume.
 
 A file that is not a JSON object stops Jobs with `AGENT_CONFIG_INVALID`.
 
-- **`deniedMcpServers`** keeps whole connectors out of Jobs. A `serverName`
-  entry matches the connector's claude.ai display name exactly, and that name
-  can change, so also add a `serverUrl` entry (`*` wildcards allowed) for the
-  connector's server address.
-- **`permissions.deny`** blocks single tools of a connector the Jobs still
-  load, for example its write tools. `mcp__<server>__<tool>` names one tool and
-  `mcp__<server>__*` names all of a server's tools. In `<server>`, spaces and
-  dots become `_`, so `claude.ai Other` is written `claude_ai_Other`.
-- **Use a deny list.** In `allowedMcpServers`, a `serverName` may only contain
-  letters, numbers, hyphens and underscores, so connector names with spaces
-  cannot be listed there.
-- Both settings apply under `bypassPermissions`: deny rules block in every
-  mode.
-- After you connect a new connector on claude.ai, or one gains new write tools,
-  add it to the deny list.
+| Setting | What it keeps out of Jobs |
+| --- | --- |
+| `deniedMcpServers` | Whole connectors |
+| `permissions.deny` | Single tools of a connector the Jobs still load, for example its write tools |
+
+<details class="fold">
+<summary>Naming rules and caveats</summary>
+
+- **`deniedMcpServers`:** a `serverName` entry matches the connector's claude.ai display name exactly, and that name can change, so also add a `serverUrl` entry (`*` wildcards allowed) for the connector's server address.
+- **`permissions.deny`:** `mcp__<server>__<tool>` names one tool and `mcp__<server>__*` names all of a server's tools. In `<server>`, spaces and dots become `_`, so `claude.ai Other` is written `claude_ai_Other`.
+- **Use a deny list.** In `allowedMcpServers`, a `serverName` may only contain letters, numbers, hyphens and underscores, so connector names with spaces cannot be listed there.
+- Both settings apply under `bypassPermissions`: deny rules block in every mode.
+- After you connect a new connector on claude.ai, or one gains new write tools, add it to the deny list.
 
 See Claude Code's [settings](https://code.claude.com/docs/en/settings),
 [permissions](https://code.claude.com/docs/en/permissions) and
 [MCP server limits](https://code.claude.com/docs/en/managed-mcp)
 documentation.
 
+</details>
+
+<details class="fold">
+<summary>A harmless warning in the Job log</summary>
+
+With `deniedMcpServers` in your user settings, Claude prints a line saying a server is "blocked by enterprise policy" on stderr when it starts, so it shows in the Job log. It comes from your own settings, not from an organization policy, and does not affect the Job.
+
+</details>
+
 ### What keeps or removes these settings
 
-<details>
+Updates keep these settings; only `station remove claude --delete-login` deletes them.
+
+<details class="fold">
 <summary>How image updates, `upgrade` and `station remove` treat these settings</summary>
 
 - They live in the login volume, not in the image. Image updates and
@@ -246,10 +246,3 @@ documentation.
   deletes the whole volume, these settings included.
 
 </details>
-
-:::note[A harmless warning]
-With `deniedMcpServers` in your user settings, Claude prints a line saying a
-server is "blocked by enterprise policy" on stderr when it starts, so it shows
-in the Job log. It comes from your own settings, not from an organization
-policy, and does not affect the Job.
-:::

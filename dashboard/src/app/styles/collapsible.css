@@ -44,3 +44,8 @@
 .sl-markdown-content details.fold > :last-child {
   margin-bottom: 0.875rem;
 }
+/* File, setting and command names are case-sensitive: code in a title keeps
+   its own letters. */
+.sl-markdown-content details.fold > summary code {
+  text-transform: none;
+}

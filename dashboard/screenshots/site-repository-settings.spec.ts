@@ -1,12 +1,13 @@
 import { expect, test } from '@playwright/test'
 
-import { diagramTests, open, sectionsOpenWithSummary } from './site-support'
+import { diagramTests, open } from './site-support'
 
 // The Repository settings page of the website: branch protection, required
 // reviews, .nibfin/settings.json, the Job environment and Upgrading.
 
 // Every anchor other pages link to or forward to; each must stay on an element
-// that is visible without opening a disclosure.
+// that is visible without opening a disclosure: a heading, or the title of a
+// closed block.
 const anchors = [
   'nibfinsettingsjson', 'tools', 'skills', 'models', 'offlinerequeueminutes', 'checks', 'verify', 'waitforci',
   'protected-paths', 'job-environment', 'what-is-built-in', 'the-containerfile', 'building-and-caching',
@@ -14,23 +15,28 @@ const anchors = [
   'required-reviews', 'upgrading', 'moving-from-nibfinjson', 'settings-that-need-a-newer-image', 'containerfile-support',
 ]
 
-test('the repository settings sections open with a summary', async ({ page }) => {
+test('the figure leads the repository settings page and its sections keep their order', async ({ page }) => {
   const errors = await open(page, 'setup/repository-settings/', 'dark', 1280)
-  const setup = await sectionsOpenWithSummary(page)
-  const mine = ['nibfinsettingsjson', 'job-environment', 'default-branch-protection', 'required-reviews']
-  expect(setup.map((s) => s.id).filter((id) => mine.includes(id))).toEqual(mine)
-  for (const s of setup.filter((s) => mine.includes(s.id))) expect(s, s.id).toEqual({ id: s.id, summary: true })
-  const ids = setup.map((s) => s.id)
-  expect(ids[ids.length - 1], 'Upgrading is the last section').toBe('upgrading')
+  const content = page.locator('.sl-markdown-content')
+  const leads = await content.evaluate((c) => {
+    const figure = c.querySelector('figure')
+    const first = c.querySelector('h2, table, details, .card')
+    return figure?.getAttribute('data-diagram') === 'repository-files' && !!first && Boolean(figure.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+  expect(leads).toBe(true)
+  expect(await content.locator('h2').evaluateAll((hs) => hs.map((h) => h.id))).toEqual([
+    'nibfinsettingsjson', 'job-environment', 'default-branch-protection', 'required-reviews', 'upgrading',
+  ])
   expect(errors).toEqual([])
 })
 
-test('every anchor exists once and is outside a disclosure', async ({ page }) => {
+test('every anchor exists once and is inside no closed disclosure', async ({ page }) => {
   const errors = await open(page, 'setup/repository-settings/', 'dark', 1280)
   for (const id of anchors) {
     const target = page.locator(`main [id="${id}"]`)
     await expect(target, id).toHaveCount(1)
-    expect(await target.evaluate((el) => el.closest('details') === null), `${id} is outside a <details>`).toBe(true)
+    expect(await target.evaluate((el) => el.parentElement!.closest('details') === null), `${id} is inside no <details>`).toBe(true)
+    await expect(target, id).toBeVisible()
   }
   expect(errors).toEqual([])
 })

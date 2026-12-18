@@ -35,9 +35,14 @@ It does only two things: it opens or updates `request` Issues as its own bot, an
 
 Set it up on its [settings page](https://nibfin-plus.tabacotaco.workers.dev/settings): sign in with GitHub, open the installation and find your repository's sections.
 
+<details class="fold">
+<summary>Who can change settings, and when they are deleted</summary>
+
 - Only an admin of a repository can change its settings.
 - Settings belong to one installation. They are deleted when you uninstall the App or remove the repository from it.
 - Plus acts only between repositories that both have Plus and were set by the same admin.
+
+</details>
 
 ## Verification notice
 
@@ -50,7 +55,10 @@ Plus tells a second repository, for example your end-to-end tests, that the firs
 
 </Steps>
 
-The target gets a `repository_dispatch` with the event type `issue-delivered`. What triggers it depends on the `.nibfin/settings.json` on the source's default branch:
+The target gets a `repository_dispatch` with the event type `issue-delivered`. What triggers it depends on the `.nibfin/settings.json` on the source's default branch.
+
+<details class="fold">
+<summary>When it is sent, and an example workflow</summary>
 
 | The source | Sent when | `client_payload` |
 | --- | --- | --- |
@@ -75,10 +83,7 @@ jobs:
         run: echo "Delivered by $SOURCE (commit $SHA, Issue $ISSUE)"
 ```
 
-<details>
-<summary>One target, several sources</summary>
-
-A source has one target; saving another replaces it. Several sources can share a target. Deleting the mapping stops the notice.
+**One target, several sources.** A source has one target; saving another replaces it. Several sources can share a target. Deleting the mapping stops the notice.
 
 </details>
 
@@ -94,7 +99,7 @@ In the repository's **Run filing** section, fill in and save:
 - **Mode**: `log` writes nothing and only logs what would be filed; `write` files it.
 - **List version**: `2`, the format below, or the deprecated `1`. Each list carries its own version and is filed by it. This setting only decides what is filed for a run without a usable list.
 
-<details>
+<details class="fold">
 <summary>Forks and admins</summary>
 
 Runs from forks are never filed. If the admin who saved the setting is no longer an admin when a run completes, nothing is filed until an admin saves it again.
@@ -104,6 +109,9 @@ Runs from forks are never filed. If the admin who saved the setting is no longer
 ### The list format (version 2)
 
 Upload an artifact named `requests`, or `requests-<anything>` (for example one per matrix job), that holds a file `requests.json`:
+
+<details class="fold">
+<summary>An example <code>requests.json</code></summary>
 
 ```json
 {
@@ -116,7 +124,9 @@ Upload an artifact named `requests`, or `requests-<anything>` (for example one p
 }
 ```
 
-<details>
+</details>
+
+<details class="fold">
 <summary>All fields of version 2</summary>
 
 | Field | Value |
@@ -147,7 +157,7 @@ Version 1 is deprecated. It is kept until the next Nibfin release and then remov
 
 Each entry becomes one `request`. If an open `request` with the same title exists, the run is added to it as a comment instead.
 
-<details>
+<details class="fold">
 <summary>All rules for what is written</summary>
 
 - One `request` per entry. A redelivery of the same run files nothing twice.
@@ -161,7 +171,7 @@ Each entry becomes one `request`. If an open `request` with the same title exist
 
 A failed run with no usable list still gets one `request`; a successful run without a list files nothing.
 
-<details>
+<details class="fold">
 <summary>When a run has no usable list</summary>
 
 - A run with a job that did not succeed (a conclusion other than `success`, `skipped` or `neutral`) and no usable list gets one request, `Job failed: <workflow file name>`, which names those jobs and their steps.
@@ -187,7 +197,7 @@ When the Notion page or the Worker Proposal that specifies your product changes,
 
 When the page changes, Plus opens a `request` titled **Spec updated**, or comments on the open one, so there is only one. It lists the changed rule ids (`R<section>.<number>`), or the headings of the changed sections when the text has no rule ids.
 
-<details>
+<details class="fold">
 <summary>Assignee, revoke and delete</summary>
 
 A new request is assigned to you. If you are no longer an admin of the repository, nothing is filed for your mapping. Only you can **Revoke** your connection, which also deletes the mappings that use it. Any admin of the repository can **Delete page mapping**.
@@ -207,7 +217,7 @@ Every new version of a project's Proposal can ask the repository to follow it. O
 
 Each new version opens a `request` titled **Spec updated**, or comments on the open one, so there is only one. It lists the added, changed and deleted rule ids and the project, and points to the version diff of [Nibfin MCP](../mcp/plan-work/#notifications-to-your-repositories).
 
-<details>
+<details class="fold">
 <summary>Assignee and turning it off</summary>
 
 - The request is assigned to the admin who turned this on. Turning it on again makes you the assignee.
@@ -231,6 +241,9 @@ New and unresolved errors of your Sentry project are filed as `Website error` re
 4. Copy the integration's **Client Secret**, and its **token** if you want errors
    verified.
 5. Back in the repository's section, fill in the form and choose **Connect Sentry**:
+   <details class="fold">
+   <summary>The form fields</summary>
+
    - **Organization slug**, **Region** (`us` or `de`, where your Sentry data is hosted)
      and **Project slug**. Only this project's errors are filed.
    - **Client secret**.
@@ -239,6 +252,8 @@ New and unresolved errors of your Sentry project are filed as `Website error` re
      **Source directory** of the website in the repository (for example `src`), and
      **Site base**, the path segment the website is served under (leave it blank when it
      is served at the root).
+
+   </details>
 
 </Steps>
 
@@ -249,7 +264,7 @@ shows them again. Saving again replaces the whole connection, so enter both each
 
 A request that was not checked, or failed the check, gets the `pause` label, because anyone can send an event through your project's public DSN. Remove `pause` once you have read it.
 
-<details>
+<details class="fold">
 <summary>Titles, checks, limits and disconnecting</summary>
 
 - A request is titled `Website error: <Sentry short id>`. While one with that title is open, a new report is added to it as a comment.
@@ -261,9 +276,16 @@ A request that was not checked, or failed the check, gets the `pause` label, bec
 
 ### Sentry's own GitHub Issues
 
+Some Sentry plans can open the GitHub Issue themselves, without Plus.
+
+<details class="fold">
+<summary>Setting up the alert, and what it does not check</summary>
+
 Sentry Business and Enterprise plans can [open a GitHub Issue from an alert](https://docs.sentry.io/organization/integrations/source-code-mgmt/github/) without Plus. Create an alert and choose **GitHub** under **Ticket Creation**. In that action's settings, set the fields so that the Issue has the `request` label and one Assignee. If they are not offered, add them to the Issue yourself. Nibfin then starts on it as on any `request`.
 
 This route does not check the error against your build and adds no `pause`, although anyone can send an event through your project's public DSN.
+
+</details>
 
 ## Without Plus
 
@@ -275,4 +297,9 @@ When the Assignee does not own the repository, they [consent before work starts]
 
 No real error of the Nibfin website has gone through this path yet, so the flow below is drawn as an illustration, not quoted from an Issue and a pull request.
 
+<details class="fold">
+<summary>The six steps, from the error to the fix</summary>
+
 <SelfRepairFlow />
+
+</details>
