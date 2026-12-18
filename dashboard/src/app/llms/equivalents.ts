@@ -14,6 +14,8 @@ import { CommandIndex, CommandReference } from '@/app/components/CommandReferenc
 import { commandIndexText, commandReferenceText } from '@/app/components/CommandReference.text'
 import { GetStartedFlow, OrganizationFlow } from '@/app/components/GetStartedFlow'
 import { getStartedFlowText, organizationFlowText } from '@/app/components/GetStartedFlow.text'
+import { HomeAnimation } from '@/app/components/HomeAnimation'
+import { homeAnimationText } from '@/app/components/HomeAnimation.text'
 import { InChatCards } from '@/app/components/InChatCards'
 import { inChatCardsText } from '@/app/components/InChatCards.text'
 import { IssueFlow } from '@/app/components/IssueFlow'
@@ -57,6 +59,7 @@ export const equivalents: Record<string, Equivalent> = {
   CommandReference: { component: CommandReference, text: commandReferenceText },
   GetStartedFlow: { component: GetStartedFlow, text: getStartedFlowText },
   InChatCards: { component: InChatCards, text: inChatCardsText },
+  HomeAnimation: { component: HomeAnimation, text: homeAnimationText },
   IssueFlow: { component: IssueFlow, text: issueFlowText },
   LabelStates: { component: LabelStates, text: labelStatesText },
   LivePage: { component: LivePage, text: livePageText },

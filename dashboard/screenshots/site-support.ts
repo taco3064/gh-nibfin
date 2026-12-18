@@ -64,9 +64,24 @@ export async function mockWorker(page: Page): Promise<Worker> {
   return worker
 }
 
+// freezeAnimations makes scripts see a reduced-motion preference, so an
+// animation that moves by script shows its one static frame and every capture
+// has the same picture. CSS media queries and other matchMedia queries are
+// unchanged, so CSS motion still runs. A page opened again runs this once per
+// earlier open, so the property stays redefinable.
+function freezeAnimations() {
+  const match = window.matchMedia.bind(window)
+  window.matchMedia = (query) => {
+    const list = match(query)
+    if (query === '(prefers-reduced-motion: reduce)') Object.defineProperty(list, 'matches', { configurable: true, get: () => true })
+    return list
+  }
+}
+
 // open loads a page with Starlight's stored theme, the mocked Worker and
-// records console errors.
-export async function open(page: Page, path: string, theme: Theme, width: number, worker?: Worker): Promise<string[]> {
+// records console errors. Animations stay on their static frame unless motion
+// is set; that choice stays on the page for its later loads.
+export async function open(page: Page, path: string, theme: Theme, width: number, worker?: Worker, { motion = false } = {}): Promise<string[]> {
   if (!worker) await mockWorker(page)
   const errors: string[] = []
   page.on('console', (message) => {
@@ -74,6 +89,7 @@ export async function open(page: Page, path: string, theme: Theme, width: number
   })
   page.on('pageerror', (error) => errors.push(error.message))
   await page.addInitScript((value) => localStorage.setItem('starlight-theme', value), theme)
+  if (!motion) await page.addInitScript(freezeAnimations)
   await page.setViewportSize({ width, height: 900 })
   await page.goto(path)
   await page.evaluate(() => document.fonts.ready)
