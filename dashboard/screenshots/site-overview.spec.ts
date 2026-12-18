@@ -107,6 +107,25 @@ for (const theme of themes) {
   })
 }
 
+// The default repository has one unread blocker list, and gh-nibfin's Issues
+// cannot be read at all: a phone shows both without opening the block.
+test('live page marks failed reads on a phone with the graph closed', async ({ page }) => {
+  for (const theme of themes) {
+    const errors = await open(page, 'live/', theme, 375)
+    const view = repoView(page)
+    await expect(view.locator('[data-note=graph-partial]')).toBeVisible()
+    await expect(view.locator('[data-slot=graph-fold]')).not.toHaveAttribute('open')
+    await view.screenshot({ path: `${outDir}site-live-partial-${theme}-375.png` })
+    await view.locator('[data-action=change-repo]').click()
+    await view.locator('[data-repo-entry="taco3064/gh-nibfin"]').click()
+    await expect(view.locator('[data-note=issues-error]')).toBeVisible()
+    await expect(view.locator('[data-slot=graph-fold]')).toHaveCount(0)
+    await expectNoPageScroll(page)
+    await view.screenshot({ path: `${outDir}site-live-issues-error-${theme}-375.png` })
+    expect(errors).toEqual([])
+  }
+})
+
 test('live page without job details keeps the busy text', async ({ page }) => {
   const worker = await mockWorker(page)
   worker.greeting = [event({ event: 'snapshot', at: '2026-11-25T08:00:00Z', result: withoutJobs(liveData()) }), event({ event: 'checked', at: new Date().toISOString() })]
