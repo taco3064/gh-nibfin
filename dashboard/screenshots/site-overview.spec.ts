@@ -10,6 +10,13 @@ import { diagramTests, expectNoPageScroll, mockWorker, open, outDir, themes, wid
 
 const repoView = (page: Page) => page.locator('[data-view=repo]')
 
+// On a phone the graph starts in a closed block; open it by its title.
+async function openGraph(page: Page, width: number) {
+  if (width >= 768) return
+  await page.locator('[data-slot=graph-fold] > summary').click()
+  await expect(repoView(page).locator('[data-slot=dependency-graph]')).toBeVisible()
+}
+
 async function expectNoOperation(page: Page) {
   const view = repoView(page)
   for (const a of ['pause', 'resume', 'init', 'upgrade', 'open-repo']) await expect(view.locator(`[data-action=${a}]`)).toHaveCount(0)
@@ -47,6 +54,7 @@ for (const theme of themes) {
       expect(await jobs.evaluateAll((els) => els.flatMap((el) => [el, ...el.querySelectorAll('*')]).filter((el) => el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1).length)).toBe(0)
       await page.locator('[data-slot=capacity]').screenshot({ path: `${outDir}site-live-jobs-${theme}-${width}.png` })
       await expect(repoView(page).locator('[data-slot=repo-link]')).toHaveAttribute('href', 'https://github.com/taco3064/nibfin-core')
+      await openGraph(page, width)
       await expect(repoView(page).locator('[data-slot=dependency-graph]')).toContainText('Showing 54 of 54 open Issues')
       // The same node graph, read-only: closed blockers are markers and the
       // layout follows the width.
@@ -138,6 +146,7 @@ test('live page Issue lists have no list markers', async ({ page }) => {
   for (const theme of themes) {
     for (const width of [375, 1280]) {
       const errors = await open(page, 'live/', theme, width)
+      await openGraph(page, width)
       // The short list of Issues without dependencies shows its groups open
       // with full Issue items (#496).
       await expect(repoView(page).locator('[data-slot=unlinked] article[data-issue]')).toHaveCount(7)
@@ -170,6 +179,7 @@ test('live page: runs dialog, links and the repository picker', async ({ page })
   for (const theme of themes) {
     for (const width of [375, 1280]) {
       const errors = await open(page, 'live/', theme, width)
+      await openGraph(page, width)
       const view = repoView(page)
       const item = view.locator('[data-issue="https://github.com/taco3064/nibfin-core/issues/67"]').first()
       const bar = view.locator('[data-issue="https://github.com/taco3064/nibfin-core/issues/66"] [data-slot=run-strip]').getByRole('img')
@@ -244,6 +254,7 @@ for (const width of [375, 1280]) {
     const view = repoView(page)
     const graph = view.getByRole('region', { name: 'Dependency graph', exact: true })
     const node = (n: number) => graph.locator(`[data-issue="https://github.com/taco3064/nibfin-core/issues/${n}"]`)
+    await openGraph(page, width)
     await expect(view.locator('[data-slot=dependency-graph]')).toContainText('Showing 54 of 54 open Issues')
     await expect(node(15)).toHaveCount(1)
     const edges = await graph.locator('[data-slot=edges] path[data-edge]').count()
