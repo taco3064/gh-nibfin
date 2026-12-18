@@ -134,6 +134,7 @@ export default defineConfig({
           items: [
             { label: 'CLI commands', slug: 'cli' },
             { label: 'Extended uses', slug: 'extended-uses' },
+            { label: 'FAQ', slug: 'faq' },
             { label: 'Privacy policy', slug: 'privacy' },
             { label: 'Support', slug: 'support' },
           ],

@@ -79,7 +79,7 @@ const sidebarGroups = [
   { label: 'Use with Claude', parent: 'mcp/' },
   { label: 'In practice', parent: 'in-practice/' },
 ]
-const referencePages = ['cli/', 'extended-uses/', 'privacy/', 'support/']
+const referencePages = ['cli/', 'extended-uses/', 'faq/', 'privacy/', 'support/']
 
 // Every page has a link in the navigation (the links of a collapsed group are
 // in the DOM but hidden), and the top-level links and group labels are visible.

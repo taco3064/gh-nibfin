@@ -1,0 +1,41 @@
+---
+title: FAQ
+description: "Short answers on consent, Claude usage, pausing and stopping, programming languages, code and data, the AI used and price."
+---
+
+Seven common questions about Nibfin, each with a short answer and a link to the full explanation.
+
+## Consent: can Nibfin change my code on its own?
+
+Nibfin delivers only [Issues with the `scope` label, or Issues you published from a chat](../how-it-works/issues-and-labels/#automatic-and-manual-issues) after confirming them, and it plans a `request` into such Issues itself. The agent that writes the code [never accepts it](../how-it-works/stages/#the-stages), agents cannot change [protected paths](../setup/repository-settings/#protected-paths), and you can pause at any time.
+
+## Claude usage: how much does it take?
+
+Usage differs by Issue and counts against your own Claude subscription. Each delivery comment [lists the tokens used](../how-it-works/stages/#token-usage), you can [ask in a chat](../mcp/tools/#say-usage), and there are ways to [save tokens](../how-it-works/stages/#saving-tokens).
+
+## Pausing and stopping: how do I do it?
+
+Pick what you want to stop.
+
+| To | Do this |
+| --- | --- |
+| Pause or continue one Issue | `gh nibfin pause <issue>` and `gh nibfin resume <issue>`: see [pending and pause](../how-it-works/issues-and-labels/#pending-and-pause). |
+| Take Claude off your station | `gh nibfin station remove claude`. Running Jobs finish first: see [removing a provider](../setup/stations/#removing-a-provider). |
+| Stop everything and delete the data | Export your Proposals first, then remove the Nibfin App's installation. This deletes what the Worker keeps for it, Proposals included, except the daily counts: see [deleting your data](../privacy/#deleting-your-data). |
+| Remove the plugin from Claude | Turn it off on claude.ai, or use `/plugin uninstall` if you [installed it in Claude Code](https://code.claude.com/docs/en/discover-plugins#manage-installed-plugins). This does not stop Nibfin's work; see [which plugin is which](../mcp/connect/#install-the-claude-code-plugin). |
+
+## Languages: what can a Job build?
+
+Node.js, Python and Go are built in, and others, such as a JDK or Rust, go in [`.nibfin/Containerfile`](../setup/repository-settings/#job-environment). Containers inside a Job and real production data are [not supported](../setup/repository-settings/#not-supported).
+
+## Code and data: where do they run and stay?
+
+Jobs run only on [stations](../setup/stations/) you or your team register. The Nibfin Worker [keeps what it needs](../privacy/#what-the-worker-keeps) to dispatch Jobs and serve Nibfin MCP, including Proposals stored there, but [never your code, Issue bodies or Claude login](../privacy/#what-the-worker-does-not-keep).
+
+## AI: which one does it use?
+
+Nibfin uses Claude Code, the only supported provider, [with your own login](../setup/stations/#adding-a-station). You can [choose a station's model](../setup/stations/#choosing-a-stations-model).
+
+## Price: what does Nibfin cost?
+
+The [Nibfin App](../quick-start/#2-install-the-nibfin-app) is on GitHub Marketplace's free plan. Claude usage goes through [your own subscription](../setup/stations/#what-more-concurrent-jobs-cost).
