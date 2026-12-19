@@ -1,6 +1,6 @@
 ---
 title: Get started
-description: Seven short steps from nothing to the first Issue running on your own machine.
+description: Six short steps from nothing to the first Issue running on your own machine.
 ---
 
 import { CardGrid, LinkCard } from '@astrojs/starlight/components'
@@ -8,11 +8,11 @@ import { CardGrid, LinkCard } from '@astrojs/starlight/components'
 import { GetStartedFlow } from '@/app/components/GetStartedFlow'
 import { marketplaceUrl, pluginDirectoryUrl } from '@/app/lib/store-links'
 
-These seven steps take one repository from nothing to its first Issue running on your own machine.
+These six steps take one repository from nothing to its first Issue running on your own machine.
 
 <GetStartedFlow />
 
-Nibfin is also listed in these two places. You still set it up with the seven steps.
+Nibfin is also listed in these two places. You still set it up with the six steps.
 
 <CardGrid>
   <LinkCard title="Claude plugin directory" description="The Nibfin MCP plugin, to use Nibfin from Claude." href={pluginDirectoryUrl} />
@@ -86,19 +86,19 @@ gh nibfin station add claude
 
 The station is installed on the Linux host, or in the default `podman machine` on Windows and macOS, after it shows its plan and asks. It sets its concurrent jobs from the machine's memory (see [Concurrent jobs and the resource budget](../setup/stations/#concurrent-jobs-and-the-resource-budget)) and connects when `init` runs in a repository.
 
+`station add` also asks you to log in to Claude when you are not logged in yet. gh nibfin stores no provider token.
+
 Issues whose first Assignee is you run on your station. Collaborators add their own: see [Collaborators](../setup/teams-and-hosting/#collaborators).
 
-## 4. Log in
+<details>
+<summary>Unfinished or expired login</summary>
 
-Log the provider CLI in where the station runs:
+- If you did not complete the login, run `gh nibfin station add claude` again.
+- If the login expires later, run [`gh nibfin login claude`](../cli/#login).
 
-```sh
-gh nibfin login
-```
+</details>
 
-It does this for every provider on the station that is not logged in yet. gh nibfin stores no provider token.
-
-## 5. Prepare the repository
+## 4. Prepare the repository
 
 Register yourself for the repository:
 
@@ -115,13 +115,13 @@ The App's installation does not cover the repository. `init` prints the install 
 
 </details>
 
-## 6. Let only collaborators open Issues
+## 5. Let only collaborators open Issues
 
 Open the Settings link `init` prints and set Issues "Creation allowed by" to Collaborators only. GitHub offers this only in the web UI.
 
 An Issue's text is the agent's requirement, so only collaborators should write it. The rest is in [who can start work](../how-it-works/security/#security).
 
-## 7. Run the first Issue
+## 6. Run the first Issue
 
 Start work from an Issue:
 

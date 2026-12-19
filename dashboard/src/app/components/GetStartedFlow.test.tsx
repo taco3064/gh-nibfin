@@ -15,15 +15,14 @@ describe('GetStartedFlow', () => {
     expect(html).toContain('data-diagram="get-started"')
   })
 
-  it('lists the seven steps in order', () => {
+  it('lists the six steps in order', () => {
     expect(listOf(html)).toEqual([
       '1. Install gh nibfin',
       '2. Install the Nibfin App',
       '3. Add a station',
-      '4. Log in',
-      '5. Prepare the repository',
-      '6. Collaborators only',
-      '7. Run the first Issue',
+      '4. Prepare the repository',
+      '5. Collaborators only',
+      '6. Run the first Issue',
     ])
   })
 })

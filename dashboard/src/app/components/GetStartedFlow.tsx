@@ -1,7 +1,7 @@
 import { Diagram } from './diagram'
 import { getStartedCaption, getStartedFlow, organizationCaption, organizationFlow } from '@/app/lib/get-started-flow'
 
-/** The seven steps of Get started, marked by how often each one is done. */
+/** The six steps of Get started, marked by how often each one is done. */
 export function GetStartedFlow() {
   return (
     <Diagram
