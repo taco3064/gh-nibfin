@@ -33,7 +33,7 @@ Everything in the file is optional, and a missing file means the defaults.
 <details class="fold">
 <summary>Invalid files, limits and an example</summary>
 
-An invalid file stops the affected Jobs with a readable diagnostic; an invalid [`offlineRequeueMinutes`](#offlinerequeueminutes) alone stops none. A repository with only the root `.nibfin.json` is invalid (`CONFIG_INVALID`, with a hint to move it); with both files, the old one is ignored. For moving, see [Upgrading](#moving-from-nibfinjson).
+An invalid file stops the affected Jobs with a readable diagnostic; an invalid [`offlineRequeueMinutes`](#offlinerequeueminutes) alone stops none. A repository with only the root `.nibfin.json` is invalid (`CONFIG_INVALID`, with a hint to move it): move its content to `.nibfin/settings.json`. With both files, the old one is ignored.
 
 The file cannot choose who works on an Issue, the provider or credentials. It is no source of workflows or scripts, except those that [`verify`](#verify) and [`checks`](#checks) declare and the [Containerfile](#job-environment).
 
@@ -119,7 +119,7 @@ It is a whole number of minutes, 1 or more. For what happens to the Job, see [Of
 
 ### `checks`
 
-`checks` is an optional array of command strings that declares the repository's fast checks, such as lint and type check. We recommend declaring it. It needs a newer image; see [Upgrading](#settings-that-need-a-newer-image).
+`checks` is an optional array of command strings that declares the repository's fast checks, such as lint and type check. We recommend declaring it.
 
 ```json wrap
 { "checks": ["npm run lint", "npm run typecheck"] }
@@ -202,7 +202,7 @@ A longer time limit for `deploy`:
 { "waitForCi": true }
 ```
 
-Changing the mode needs a newer image; see [Upgrading](#settings-that-need-a-newer-image). In traditional mode, Nibfin waits for the pull request's CI before the review and for CD after the merge, and there is no verification line. [`gh nibfin init`](../../cli/#init) adds required status checks only in this mode; see [Default branch protection](#default-branch-protection).
+In traditional mode, Nibfin waits for the pull request's CI before the review and for CD after the merge, and there is no verification line. [`gh nibfin init`](../../cli/#init) adds required status checks only in this mode; see [Default branch protection](#default-branch-protection).
 
 </details>
 
@@ -414,25 +414,9 @@ Nibfin follows the merge rules your repository actually sets.
 
 Run [`gh nibfin upgrade`](../../cli/#upgrade) before you use a setting a newer Nibfin release added, and so does everyone whose stations work on the repository.
 
-<details class="fold" id="moving-from-nibfinjson">
-<summary>Settings location</summary>
-
-From the first release after `v0.1.0`, Nibfin reads `.nibfin/settings.json`. Stations on `v0.1.0` read the root `.nibfin.json`, so keep both files with the same content until every station has upgraded, then remove the root file. Nibfin Plus already reads only the new file; a repository with only the root file gets the [verification notice](../../extended-uses/#verification-notice).
-
-</details>
-
 <details class="fold" id="settings-that-need-a-newer-image">
-<summary><code>checks</code>, <code>waitForCi</code> and <code>timeoutMinutes</code></summary>
-
-`checks` and `waitForCi` need the first release after `v0.1.0`; upgrade before you add or change them.
+<summary><code>timeoutMinutes</code></summary>
 
 `timeoutMinutes` needs the first release after `v1.0.0`. Older stations reject a file that has it, so upgrade every station that works on the repository first.
-
-</details>
-
-<details class="fold" id="containerfile-support">
-<summary>Containerfile</summary>
-
-From the first release after `v0.1.0`, Nibfin builds `.nibfin/Containerfile`; stations on `v0.1.0` ignore it.
 
 </details>
