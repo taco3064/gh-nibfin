@@ -8,7 +8,8 @@
 // on the page is left alone. Only anchors that left their page are listed; a
 // later rewrite that puts one back makes the script skip it. The anchor of a
 // section that was removed from a page is listed the same way and forwards to
-// the fitting section, which can be on the same page.
+// the fitting section, which can be on the same page. A heading whose step
+// number changed is listed the same way.
 //
 // A value is the new page's slug, followed by #id when the section's heading
 // kept an id there. A section that became a whole page has no id.
@@ -18,6 +19,12 @@ export const oldAnchors: Record<string, Record<string, string>> = {
   'setup/repository-settings': {
     'moving-from-nibfinjson': 'setup/repository-settings#nibfinsettingsjson',
     'containerfile-support': 'setup/repository-settings#the-containerfile',
+  },
+  'quick-start': {
+    '4-log-in': 'quick-start#3-add-a-station',
+    '5-prepare-the-repository': 'quick-start#4-prepare-the-repository',
+    '6-let-only-collaborators-open-issues': 'quick-start#5-let-only-collaborators-open-issues',
+    '7-run-the-first-issue': 'quick-start#6-run-the-first-issue',
   },
   setup: {
     stations: 'setup/stations',

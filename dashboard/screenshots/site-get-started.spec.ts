@@ -16,7 +16,7 @@ test('the rounded-border scan exempts only the Expressive Code frame', async ({ 
   expect(errors).toEqual([])
 })
 
-// Get started shows its seven-step diagram, Organizations its three-step one,
+// Get started shows its six-step diagram, Organizations its three-step one,
 // and every collapsible block starts closed.
 for (const [path, diagram] of [
   ['quick-start/', 'get-started'],
