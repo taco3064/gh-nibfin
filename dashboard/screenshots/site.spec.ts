@@ -258,9 +258,10 @@ test('the sidebar group of the current page is open', async ({ page }) => {
   }
 })
 
-// An old section anchor of a page that was split opens the section's new page
-// and anchor (the forwarding script of src/app/old-anchors.ts), and the new
-// anchor exists once. An anchor that is still on its page stays there.
+// An old section anchor of a page that was split, or of a removed section,
+// opens the section's new page and anchor, which can be on the same page (the
+// forwarding script of src/app/old-anchors.ts), and the new anchor exists
+// once. An anchor that is still on its page stays there.
 test('old anchors forward to the new page and section', async ({ page }) => {
   test.slow()
   const errors = await open(page, './', 'dark', 1280)

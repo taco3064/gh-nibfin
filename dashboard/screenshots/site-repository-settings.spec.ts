@@ -12,7 +12,7 @@ const anchors = [
   'nibfinsettingsjson', 'tools', 'skills', 'models', 'offlinerequeueminutes', 'checks', 'verify', 'waitforci',
   'protected-paths', 'job-environment', 'what-is-built-in', 'the-containerfile', 'building-and-caching',
   'which-work-uses-it', 'when-the-build-fails', 'not-supported', 'examples', 'default-branch-protection',
-  'required-reviews', 'upgrading', 'moving-from-nibfinjson', 'settings-that-need-a-newer-image', 'containerfile-support',
+  'required-reviews', 'upgrading', 'settings-that-need-a-newer-image',
 ]
 
 test('the figure leads the repository settings page and its sections keep their order', async ({ page }) => {
