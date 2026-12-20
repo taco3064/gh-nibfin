@@ -10,9 +10,11 @@ import type { Element, Nodes } from 'hast'
 import { fromHtml } from 'hast-util-from-html'
 import { describe, expect, it } from 'vitest'
 
-import { siteDescription, siteTitle } from '@/app/llms/site'
+import { marketplaceUrl, pluginDirectoryUrl } from '@/app/lib/store-links'
+import { homeTitle, siteDescription, siteTitle } from '@/app/llms/site'
 import { base, docsSources, site } from '@/app/llms/testing'
 import { pageUrl } from '@/app/llms/url'
+import { repos } from '@/worker/state'
 
 const dist = fileURLToPath(new URL('../../dist-site', import.meta.url))
 const root = pageUrl('index', base, site)
@@ -52,6 +54,7 @@ function readPage(url: string, file = `${builtFile(url)}index.html`) {
     canonicals: elements(head, 'link')
       .filter((l) => String(l.properties.rel) === 'canonical')
       .map((l) => l.properties.href),
+    keys: metas.map((m) => String(m.properties.name ?? m.properties.property)),
     meta: (key: string) =>
       metas.filter((m) => m.properties.name === key || m.properties.property === key).map((m) => String(m.properties.content)),
     jsonLd: elements(document, 'script')
@@ -85,11 +88,17 @@ describe.skipIf(!built && !process.env.CI)('built site for search engines', () =
     expect(listed.sort()).toEqual(pages.map((p) => p.url).sort())
   })
 
-  it.each(pages)('gives $url its head tags', ({ url, source }) => {
+  it.each(pages)('gives $url its head tags', ({ url, source, title, description, searchTitle }) => {
     const page = readPage(url)
-    expect(page.titles).toEqual([expect.stringMatching(/\S/)])
+    const shared = url === root ? homeTitle : searchTitle || title
+    expect(page.titles).toEqual([url === root ? homeTitle : `${shared} | ${siteTitle}`])
+    expect(page.meta('og:title')).toEqual([shared])
+    expect(page.meta('twitter:title')).toEqual(url === root || searchTitle ? [shared] : [])
+    expect(page.meta('og:type')).toEqual([url === root ? 'website' : 'article'])
+    expect(page.meta('description')).toEqual([description])
+    expect(page.meta('og:description')).toEqual([description])
     expect(page.canonicals).toEqual([url])
-    for (const key of ['description', 'og:title', 'og:type', 'og:url', 'og:locale', 'og:description', 'og:site_name']) {
+    for (const key of ['og:url', 'og:locale', 'og:site_name']) {
       expect(page.meta(key), key).toEqual([expect.stringMatching(/\S/)])
     }
     expect(page.meta('twitter:card')).toEqual(['summary_large_image'])
@@ -102,8 +111,26 @@ describe.skipIf(!built && !process.env.CI)('built site for search engines', () =
       expect(existsSync(builtFile(images[0])), images[0]).toBe(true)
     }
 
+    // The default image's size and alternative text follow it directly.
+    if (!source.includes('og:image')) {
+      const at = page.keys.indexOf('og:image')
+      expect(page.keys.slice(at, at + 4)).toEqual(['og:image', 'og:image:width', 'og:image:height', 'og:image:alt'])
+      expect(page.meta('og:image:width')).toEqual(['1200'])
+      expect(page.meta('og:image:height')).toEqual(['630'])
+      expect(page.meta('og:image:alt')).toEqual([expect.stringMatching(/\S/)])
+    }
+
     expect(page.meta('google-site-verification')).toEqual(verification ? [verification] : [])
-    expect(page.jsonLd).toHaveLength(url === root ? 1 : 0)
+    expect(page.jsonLd).toHaveLength(1)
+    const data = JSON.parse(page.jsonLd[0])
+    expect(data['@type']).toBe(url === root ? 'SoftwareApplication' : 'BreadcrumbList')
+    if (url !== root) {
+      const items = data.itemListElement as { position: number; name: string; item: string }[]
+      expect([2, 3]).toContain(items.length)
+      expect(items.map((i) => i.position)).toEqual(items.map((_, i) => i + 1))
+      expect(items[0]).toMatchObject({ name: siteTitle, item: root })
+      expect(items.at(-1)).toMatchObject({ item: url })
+    }
     expectSearchIcons(page.icons)
   })
 
@@ -115,22 +142,31 @@ describe.skipIf(!built && !process.env.CI)('built site for search engines', () =
     expect(pngSize(shareImage)).toEqual([1200, 630])
   })
 
-  it('names the site once in the Home page titles', () => {
-    const page = readPage(root)
-    expect(page.titles).toEqual([siteTitle])
-    expect(page.meta('og:title')).toEqual([siteTitle])
-    expect(page.meta('twitter:title')).toEqual([siteTitle])
-    expect(JSON.parse(page.jsonLd[0]).name).toBe(siteTitle)
+  it('names the site once in the Home page title', () => {
+    expect(homeTitle.split(siteTitle)).toHaveLength(2)
+    expect(readFileSync(builtFile(`${root}llms.txt`), 'utf8').split('\n')[0]).toBe(`# ${homeTitle}`)
   })
 
-  it('describes Nibfin in JSON-LD on the Home page', () => {
+  it('follows the sidebar groups in the breadcrumbs', () => {
+    const trail = (id: string) =>
+      JSON.parse(readPage(pageUrl(id, base, site)).jsonLd[0]).itemListElement.map((i: { name: string }) => i.name)
+    expect(trail('mcp/connect')).toEqual([siteTitle, 'Use with Claude', 'Connect'])
+    expect(trail('mcp')).toEqual([siteTitle, 'Use with Claude'])
+    expect(trail('faq')).toEqual([siteTitle, 'FAQ'])
+    expect(readPage(root, `${dist}/404.html`).jsonLd).toEqual([])
+  })
+
+  it('describes the Nibfin app in JSON-LD on the Home page', () => {
     expect(JSON.parse(readPage(root).jsonLd[0])).toEqual({
       '@context': 'https://schema.org',
       '@type': 'SoftwareApplication',
-      name: siteTitle,
+      name: homeTitle,
       description: siteDescription,
       url: root,
-      sameAs: 'https://github.com/taco3064/gh-nibfin',
+      applicationCategory: 'DeveloperApplication',
+      operatingSystem: 'Linux, macOS, Windows',
+      offers: { '@type': 'Offer', price: 0 },
+      sameAs: [marketplaceUrl, pluginDirectoryUrl, ...repos.map((repo) => `https://github.com/${repo}`)],
     })
   })
 })

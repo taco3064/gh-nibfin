@@ -1444,8 +1444,22 @@ Dashboard's repository view with its operations removed. `npm run build` and
 it to GitHub Pages.
 
 For search engines and link previews, every page has a title, description,
-canonical URL and Open Graph and Twitter tags, the Home page carries JSON-LD
-that describes Nibfin, and the build writes `sitemap-index.xml`.
+canonical URL and Open Graph and Twitter tags, and the build writes
+`sitemap-index.xml`.
+
+- Each page's `description` frontmatter is a single line of 100 to 160
+  characters that no other page uses; the build fails and names the pages
+  otherwise.
+- A page whose sidebar label alone does not name its topic sets `searchTitle`
+  in its frontmatter. It replaces the title in `<title>` (before ` | Nibfin`),
+  `og:title` and `twitter:title`; the heading and the sidebar keep `title`.
+- The Home page's title is `homeTitle` in `dashboard/src/app/llms/site.ts`,
+  used by `<title>`, `og:title`, `twitter:title`, its JSON-LD and `llms.txt`.
+  Its `og:type` is `website`; other pages keep `article`.
+- The Home page's JSON-LD is a `SoftwareApplication`. Its `operatingSystem` is a
+  constant in `dashboard/src/app/structured-data.ts` that a test compares with
+  `scripts/release-targets.sh`. Every other docs page carries a
+  `BreadcrumbList` built from the sidebar in `astro.config.mjs`.
 
 - `WEBSITE_GITHUB_TOKEN` lets the build read the Changelog page's data from
   `https://api.github.com`: the releases of gh-nibfin and nibfin-core, and the
@@ -1465,8 +1479,9 @@ that describes Nibfin, and the build writes `sitemap-index.xml`.
   need it square, with a side that is a multiple of 48 px.
   `dashboard/public/favicon.png` (32×32) is the Dashboard's.
 - The default share image is `dashboard/public/share-image.png` (1200×630). A
-  page with its own image sets both `og:image` and `twitter:image`, as absolute
-  URLs, in its frontmatter `head`.
+  page with its own image sets `og:image` and `twitter:image`, as absolute
+  URLs, and that image's `og:image:width`, `og:image:height` and
+  `og:image:alt`, in its frontmatter `head`.
 - `dashboard/src/app/search-output.test.ts` checks the built pages and sitemap
   against the docs content folder, so a page cannot silently drop out. To test
   a build made with a verification code, set the same value for `npm test`.
@@ -1474,7 +1489,7 @@ that describes Nibfin, and the build writes `sitemap-index.xml`.
 The site build also writes the site's text version for AI agents from the
 endpoints in `dashboard/src/app/pages/`, and publishes it at the site root:
 
-- `llms.txt`: the site's name and summary, then one
+- `llms.txt`: the Home page's title and the site's summary, then one
   `- [<title>](<absolute URL>): <description>` line per docs page.
 - `llms-full.txt`: the full text of every docs page, the Home page first. Each
   page is one block, and blocks are separated by a blank line:

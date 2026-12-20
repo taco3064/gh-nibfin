@@ -7,6 +7,9 @@ const base = '/gh-nibfin/'
 
 const images = (url: string) => [
   { tag: 'meta', attrs: { property: 'og:image', content: url } },
+  { tag: 'meta', attrs: { property: 'og:image:width', content: '1200' } },
+  { tag: 'meta', attrs: { property: 'og:image:height', content: '630' } },
+  { tag: 'meta', attrs: { property: 'og:image:alt', content: expect.stringContaining('Nibfin wordmark') } },
   { tag: 'meta', attrs: { name: 'twitter:image', content: url } },
 ]
 
