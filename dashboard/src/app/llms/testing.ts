@@ -19,6 +19,6 @@ export function docsSources() {
       const source = readFileSync(`${docs}/${file}`, 'utf8')
       const field = (name: string) => new RegExp(`^${name}: (.*)$`, 'm').exec(source)?.[1].replace(/^"(.*)"$/, '$1') ?? ''
       const id = file.replaceAll('\\', '/').replace(/\.mdx?$/, '')
-      return { id, source, url: pageUrl(id, base, site), title: field('title'), description: field('description') }
+      return { id, source, url: pageUrl(id, base, site), title: field('title'), description: field('description'), searchTitle: field('searchTitle') }
     })
 }

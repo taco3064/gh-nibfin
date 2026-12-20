@@ -5,9 +5,9 @@ import type { APIRoute } from 'astro'
 
 import { llmsIndex } from '@/app/llms/format'
 import { docsPages } from '@/app/llms/pages'
-import { siteDescription, siteTitle } from '@/app/llms/site'
+import { homeTitle, siteDescription } from '@/app/llms/site'
 
 export const GET: APIRoute = async () =>
-  new Response(llmsIndex({ title: siteTitle, description: siteDescription }, await docsPages()), {
+  new Response(llmsIndex({ title: homeTitle, description: siteDescription }, await docsPages()), {
     headers: { 'Content-Type': 'text/plain; charset=utf-8' },
   })

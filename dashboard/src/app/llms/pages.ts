@@ -3,6 +3,8 @@
 
 import { getCollection } from 'astro:content'
 
+import { descriptionProblems } from '@/app/lib/search-descriptions'
+
 import type { PageEntry } from './format'
 import type { Hero } from './hero'
 import { pageUrl } from './url'
@@ -19,12 +21,14 @@ export interface DocsPage extends PageEntry {
 
 export async function docsPages(): Promise<DocsPage[]> {
   const entries: DocsEntry[] = await getCollection('docs')
+  const problems = descriptionProblems(entries.map(({ id, data }) => ({ id, description: data.description })))
+  if (problems.length) throw new Error(`Page descriptions are not publishable:\n${problems.join('\n')}`)
   const rank = (id: string) => (id === 'index' ? '' : id)
   return entries
     .sort((a, b) => (rank(a.id) < rank(b.id) ? -1 : 1))
     .map((entry) => {
-      const { title, description } = entry.data
-      if (!description) throw new Error(`llms.txt: the page ${entry.id} has no description`)
+      // Every page has a description: the check above fails without one.
+      const { title, description = '' } = entry.data
       return { entry, title, description, url: pageUrl(entry.id, import.meta.env.BASE_URL, import.meta.env.SITE) }
     })
 }
