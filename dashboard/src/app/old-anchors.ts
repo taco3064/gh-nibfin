@@ -95,6 +95,9 @@ export const oldAnchors: Record<string, Record<string, string>> = {
     architecture: 'how-it-works/security#architecture',
     security: 'how-it-works/security#security',
   },
+  'how-it-works/verification': {
+    'codeql-alerts-become-requests': 'extended-uses#codeql-alerts',
+  },
   mcp: {
     'sign-in': 'mcp/connect#sign-in',
     'add-the-connector-in-claude': 'mcp/connect#add-the-connector-in-claude',
