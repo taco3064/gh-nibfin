@@ -20,8 +20,9 @@ export function IntroVideo() {
     // with sound only from the user's own gesture.
     flushSync(() => setPlaying(true))
     const player = video.current!
-    // The focused button is gone, so keyboard focus moves to the player.
-    player.focus()
+    // The focused button is gone, so keyboard focus moves to the player. A
+    // poster only partly in view must not scroll the page to it.
+    player.focus({ preventScroll: true })
     // A refused start leaves the player's own controls for another try.
     player.play().catch(() => {})
   }

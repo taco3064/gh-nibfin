@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { introVideoUrl } from '../src/app/lib/intro-video'
-import { expectNoPageScroll, open, outDir, themes, widths, type Theme } from './site-support'
+import { event } from './live-site-fixtures'
+import { expectNoPageScroll, mockWorker, open, outDir, themes, widths, type Theme, type Worker } from './site-support'
 
 // The website's Home page: it stays at most four screens long on a phone with
 // its collapsible block closed, the hero has two buttons of one size, one
@@ -11,8 +12,8 @@ const phone = { width: 390, height: 844 }
 
 const buttons = (page: Page) => page.locator('.hero .actions a')
 
-async function openHome(page: Page, theme: Theme): Promise<string[]> {
-  const errors = await open(page, './', theme, phone.width)
+async function openHome(page: Page, theme: Theme, worker?: Worker): Promise<string[]> {
+  const errors = await open(page, './', theme, phone.width, worker)
   await page.setViewportSize(phone)
   // The live summary loads once it is in view, and adds to the page's height.
   const summary = page.locator('[data-slot=live-summary]')
@@ -29,6 +30,19 @@ for (const theme of themes) {
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(4 * phone.height)
     await expectNoPageScroll(page)
     await page.screenshot({ path: `${outDir}site-home-closed-${theme}-390.png`, fullPage: true })
+    expect(errors).toEqual([])
+  })
+
+  // A last check over five minutes old gives the live row a longer badge, the
+  // tallest state the page shows with data.
+  test(`home fits four phone screens with stale live data ${theme}`, async ({ page }) => {
+    const worker = await mockWorker(page)
+    worker.greeting = [worker.greeting[0]!, event({ event: 'checked', at: new Date(Date.now() - 10 * 60_000).toISOString() })]
+    const errors = await openHome(page, theme, worker)
+    await expect(page.locator('[data-slot=live-summary]')).toContainText('Stale: over 5 minutes old')
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(4 * phone.height)
+    await expectNoPageScroll(page)
+    await page.screenshot({ path: `${outDir}site-home-stale-${theme}-390.png`, fullPage: true })
     expect(errors).toEqual([])
   })
 
@@ -98,6 +112,21 @@ for (const theme of themes) {
     await player.focus()
     await page.locator('.home-steps').screenshot({ path: `${outDir}site-home-video-focus-${theme}.png` })
     expect(films).toEqual([])
+
+    // A click on a poster that is only partly in view leaves the page where it is.
+    await openHome(page, theme)
+    await player.scrollIntoViewIfNeeded()
+    await expect(page.locator('astro-island[ssr]:has([data-slot=intro-video])')).toHaveCount(0)
+    const top = await player.evaluate((el) => {
+      const box = el.getBoundingClientRect()
+      window.scrollTo({ top: window.scrollY + box.top + box.height / 2 - window.innerHeight, behavior: 'instant' })
+      return window.scrollY
+    })
+    expect(top, 'the page is scrolled').toBeGreaterThan(0)
+    const half = (await player.boundingBox())!
+    await page.mouse.click(half.x + half.width / 2, half.y + 10)
+    await expect(page.locator('.home-steps video[data-slot=intro-video]')).toBeFocused()
+    expect(await page.evaluate(() => window.scrollY)).toBe(top)
 
     for (const start of [() => player.click(), () => player.press('Enter'), () => player.press('Space')]) {
       await openHome(page, theme)
