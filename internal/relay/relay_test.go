@@ -1,6 +1,7 @@
 package relay
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -31,6 +32,7 @@ type fixture struct {
 	answers map[string]Run
 	calls   []string
 	now     time.Time
+	log     bytes.Buffer
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -45,6 +47,7 @@ func newFixture(t *testing.T) *fixture {
 	f.r = &Relay{User: user, Dir: dir, GH: gh,
 		Owner: func(ctx context.Context) (string, int64, error) { return f.owner(ctx) },
 		Now:   func() time.Time { return f.now },
+		Log:   &f.log,
 		Exec: func(_ context.Context, argv []string) (Run, error) {
 			if argv[0] != gh {
 				t.Errorf("runs %q, not gh", argv[0])

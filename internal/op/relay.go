@@ -221,7 +221,13 @@ func relayRunnerJSON() []byte {
 	if !runners.RelayVersionPattern.MatchString(v) {
 		v = "development"
 	}
-	b, _ := json.Marshal(map[string]string{"version": v})
+	// starts declares that this relay writes a start file for each command
+	// it runs, so nibfin-host can tell a running command from one that was
+	// not picked up.
+	b, _ := json.Marshal(struct {
+		Version string `json:"version"`
+		Starts  bool   `json:"starts"`
+	}{v, true})
 	return append(b, '\n')
 }
 

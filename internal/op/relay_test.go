@@ -54,7 +54,7 @@ func TestStationAddInstallsTheRelay(t *testing.T) {
 	if st, err := os.Stat(bin); err != nil || st.Mode().Perm() != 0o700 || n.read(t, bin) != "gh-nibfin test binary" {
 		t.Errorf("binary %v %v", st, err)
 	}
-	if n.read(t, runner) != `{"version":"v1.2.3"}`+"\n" {
+	if n.read(t, runner) != `{"version":"v1.2.3","starts":true}`+"\n" {
 		t.Errorf("runner.json %q", n.read(t, runner))
 	}
 	log := n.log(t, "systemctl.log")
@@ -106,7 +106,7 @@ func TestStationAddInstallsTheRelay(t *testing.T) {
 	}
 	relay, _ := findID(p.Steps, idRelay)
 	svcStep, _ := findID(p.Steps, idService)
-	if relay.NoChange || relay.Current != "outdated" || svcStep.NoChange || n.read(t, runner) != `{"version":"v1.3.0"}`+"\n" {
+	if relay.NoChange || relay.Current != "outdated" || svcStep.NoChange || n.read(t, runner) != `{"version":"v1.3.0","starts":true}`+"\n" {
 		t.Errorf("new version: %+v %+v", relay, svcStep)
 	}
 	exe := filepath.Join(n.root, "gh-nibfin")
@@ -184,12 +184,12 @@ func TestRelayEnvironment(t *testing.T) {
 	if len(got) != 2 || got["XDG_DATA_HOME"] != "/data" || got["NIBFIN_PROFILE"] != "stg" {
 		t.Errorf("env %v (an unsafe PATH is left out, no credential is copied)", got)
 	}
-	if string(relayRunnerJSON()) != `{"version":"development"}`+"\n" {
+	if string(relayRunnerJSON()) != `{"version":"development","starts":true}`+"\n" {
 		t.Errorf("runner.json %s", relayRunnerJSON())
 	}
 	RelayVersion = "bad version"
 	defer func() { RelayVersion = "" }()
-	if string(relayRunnerJSON()) != `{"version":"development"}`+"\n" {
+	if string(relayRunnerJSON()) != `{"version":"development","starts":true}`+"\n" {
 		t.Error("a version nibfin-host refuses")
 	}
 }
@@ -369,4 +369,76 @@ func TestPlanServes(t *testing.T) {
 	if !PlanServes(Plan{Steps: []Step{s}}, 10) {
 		t.Error("a registered key")
 	}
+}
+
+// A station whose relay was installed by a version that declared no start
+// files gets the declaration from upgrade and from station add, and
+// nibfin-host starts again so that it reads it.
+func TestRelayDeclaresStartFilesOnAnEarlierStation(t *testing.T) {
+	t.Setenv("NIBFIN_PROFILE", "")
+	earlier := `{"version":"development"}` + "\n"
+	declared := `{"version":"development","starts":true}` + "\n"
+	ctx := context.Background()
+
+	t.Run("station add", func(t *testing.T) {
+		n, _ := relayStation(t)
+		if _, r, err := Run(ctx, StationAdd(StationAddParams{Provider: "claude", Jobs: "2"}), &yes{}); err != nil {
+			t.Fatalf("station add: %v %v", err, r)
+		}
+		_, _, _, runner := n.relayPaths()
+		n.put(runner, earlier)
+		p, r, err := Run(ctx, StationAdd(StationAddParams{Provider: "claude"}), &yes{})
+		if err != nil {
+			t.Fatalf("align: %v %v", err, r)
+		}
+		relay, _ := findID(p.Steps, idRelay)
+		service, _ := findID(p.Steps, idService)
+		if relay.NoChange || relay.Current != "outdated" || service.NoChange || n.read(t, runner) != declared {
+			t.Errorf("align: %+v %+v %q", relay, service, n.read(t, runner))
+		}
+		p, r, err = Run(ctx, StationAdd(StationAddParams{Provider: "claude"}), &yes{})
+		if err != nil {
+			t.Fatalf("again: %v %v", err, r)
+		}
+		relay, _ = findID(p.Steps, idRelay)
+		service, _ = findID(p.Steps, idService)
+		if !relay.NoChange || !service.NoChange {
+			t.Errorf("again: %+v %+v", relay, service)
+		}
+	})
+
+	t.Run("upgrade", func(t *testing.T) {
+		n := newNFFake(t, &fakeHost{volumes: map[string]bool{}, loggedIn: map[string]bool{}})
+		n.installed(t, `{"worker":"`+nfWorker+`","installation":10,"user":42,"name":"box","image":"`+nfImage+`","jobs":2,"providers":{"claude":{"slots":3}}}`, nfImage)
+		n.put(filepath.Join(n.stub, "feed"), `{"jobs":[]}`)
+		apply := func() []string {
+			u, found, err := FindNibfinHost(ctx, nfUser)
+			if err != nil || !found {
+				t.Fatalf("find: %v %v", found, err)
+			}
+			steps, err := u.Plan(ctx, nfImage)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var ids []string
+			for _, s := range Changes(steps) {
+				ids = append(ids, s.ID)
+			}
+			if len(ids) > 0 {
+				if err := u.Apply(ctx, Changes(steps)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			return ids
+		}
+		apply()
+		_, _, _, runner := n.relayPaths()
+		n.put(runner, earlier)
+		if got := strings.Join(apply(), " "); got != "relay service" || n.read(t, runner) != declared {
+			t.Errorf("upgrade changes %q, runner.json %q", got, n.read(t, runner))
+		}
+		if got := apply(); len(got) != 0 {
+			t.Errorf("again: %v", got)
+		}
+	})
 }

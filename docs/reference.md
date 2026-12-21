@@ -620,8 +620,10 @@ for a test profile):
 - its own copy of `gh-nibfin`, `~/.local/share/nibfin/relay/gh-nibfin-K` (mode
   0700, outside `NIBFIN_HOST_DIR`, so nibfin-host cannot change what runs), which
   `gh extension upgrade` can replace safely while the relay runs;
-- `NIBFIN_HOST_DIR/commands/runner.json`, `{"version": "<gh-nibfin version>"}`
-  (`development` in a build from source). nibfin-host reads it only when it
+- `NIBFIN_HOST_DIR/commands/runner.json`,
+  `{"version":"<gh-nibfin version>","starts":true}` (the version is
+  `development` in a build from source). `starts` declares that the relay writes
+  a start file for each command it runs. nibfin-host reads the file only when it
   starts, so a `station add` or `upgrade` that changes it restarts nibfin-host
   (`upgrade` once no job runs).
 
@@ -654,6 +656,15 @@ with `gh nibfin init`. When the installation is not among them the result is
 `refused` with `installation_not_served` and nothing is applied. The upgrade
 preview is the current version's; after the extension upgrade the new version
 plans again.
+
+Just before the first command line of a request, the relay writes
+`<id>.started.json`, `{"started_at":"<time>"}` (RFC 3339, UTC), through a
+temporary file and a rename (`.<id>.started.json.tmp` is not a start file).
+nibfin-host reads it to report that the command is running. A request the relay
+refuses without running anything gets none. A start file that is already there
+stays, so a command that runs again keeps its time. When the file cannot be
+written, the relay only logs the cause and runs the command. nibfin-host deletes
+the start file, at the latest together with the request and the result.
 
 The relay never prompts, never reads stdin and never starts a device code or a
 login. It writes `<id>.result.json` (at most 64 KiB, through a temporary file and
