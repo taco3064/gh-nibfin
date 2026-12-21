@@ -1,11 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 
+import { text } from '@/lib/testing'
+
 import { ClaudeRoutes } from './ClaudeRoutes'
 
 const html = renderToStaticMarkup(<ClaudeRoutes />)
-const text = (s: string) =>
-  s.replaceAll('<!-- -->', '').replace(/<[^>]+>/g, '')
 const items = [
   ...html
     .match(/<ol class="sr-only">(.*)<\/ol>/)![1]

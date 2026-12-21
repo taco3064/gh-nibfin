@@ -1,12 +1,13 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 
+import { text } from '@/lib/testing'
+
 import { IssueFlow } from './IssueFlow'
 
 // The Home flow (#457): the six steps of the default delivery
 // mode, with who acts at each and no CI or CD wait.
 const html = renderToStaticMarkup(<IssueFlow />)
-const text = (s: string) => s.replaceAll('<!-- -->', '').replace(/<[^>]+>/g, '')
 const items = [...html.match(/<ol class="sr-only">(.*)<\/ol>/)![1].matchAll(/<li>(.*?)<\/li>/g)].map((m) => text(m[1]))
 const legend = [...html.matchAll(/<li[^>]*data-kind="([^"]+)"[^>]*>(.*?)<\/li>/g)].map((m) => ({ id: m[1], text: text(m[2]) }))
 
