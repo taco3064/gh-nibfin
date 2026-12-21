@@ -143,7 +143,8 @@ Only the station's owner can send these commands, and only to their own station.
 The relay:
 
 - runs only the fixed `gh nibfin` command for each request;
-- previews first, and applies only after you confirm;
+- upgrades the station or sets its concurrent jobs at once, with no preview, and reports the result;
+- previews removing a provider or serving another installation first, and applies it only after you confirm;
 - checks that gh's current account is the station's owner, and never switches it;
 - never prompts. When an authorization or a login is needed, the result gives the command to run in your terminal;
 - is started by file events, with no polling;
