@@ -23,8 +23,9 @@
 .sl-markdown-content :is(.home-steps, .home-step-cards) > * {
   margin-top: 0;
 }
-/* The intro film keeps its own 16:9 height beside taller cards. */
-.sl-markdown-content .home-steps [data-slot='intro-video'] {
+/* The intro film and the line under it stay together at the top, so the film
+   keeps its own 16:9 height beside taller cards. */
+.sl-markdown-content .home-steps [data-slot='intro-video-block'] {
   align-self: start;
   margin-top: 0;
 }

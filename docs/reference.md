@@ -1527,8 +1527,8 @@ version. A new component on a docs page needs such a module and an entry in
 `dashboard/src/app/llms/equivalents.ts`; the build fails without one.
 
 Home's intro film comes from the nibfin-intro-video project's GitHub Pages;
-its URL and the length shown on the page live in
-`dashboard/src/app/lib/intro-video.ts`.
+its URL, the length shown on the page and the link to that project's repository
+live in `dashboard/src/app/lib/intro-video.ts`.
 
 The site's CLI commands page renders `dashboard/src/app/data/commands.json`,
 the command schema of the cobra tree that `/api/commands` also serves. After
