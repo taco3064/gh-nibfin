@@ -1,6 +1,6 @@
 module github.com/taco3064/gh-nibfin
 
-go 1.27.1
+go 1.27.5
 
 // npm packages can ship .go files; keep them out of ./... patterns.
 ignore ./dashboard/node_modules
