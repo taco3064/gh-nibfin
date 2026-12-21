@@ -31,9 +31,14 @@ Open a group for sentences like these.
 | Say | Tools | Preview first |
 | --- | --- | --- |
 | "Pause #123" / "Resume #123" | `pause`, `resume` | no (acts at once) |
-| "Answer the pending on #123: rebase and continue" (your own words are posted as the answer) | `answer` | yes |
-| "Why did #123 stop?" / "Answer it with option 2" (an Issue with an exclusion record) | `exclusion` | reading: no; answering: yes |
+| "Answer the pending on #123: rebase and continue" (for a `pending` Issue with no repair record: your own words are posted and `pending` is removed; needs triage or higher) | `answer` | yes |
+| "Why did #123 stop?" / "Answer it with option 2" (for an Issue with a repair (exclusion) record; access is listed below) | `exclusion` | reading: no; answering: yes |
 | "File a request: …" | `request` | yes |
+
+- When a repair record covers the stop, `answer` refuses and points to `exclusion`.
+- Reading a repair record needs no write access, only that you can see the Issue.
+- Choosing an option or replying needs write permission or higher. It works while the record waits for a choice, and removes `pending`.
+- Neither `answer` nor `exclusion` answers a record that needs a person. Follow its steps, then `resume`.
 
 </details>
 
