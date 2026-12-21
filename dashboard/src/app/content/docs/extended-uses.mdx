@@ -321,7 +321,7 @@ On after install. New alerts join one open **CodeQL alerts** `request`.
 
 <Steps>
 
-1. Turn on [CodeQL code scanning](https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/configure-code-scanning/configure-code-scanning) yourself; its settings section links there.
+1. Turn on CodeQL code scanning yourself, preferably with the [recommended workflow](#codeql-workflow-that-follows-the-delivery-mode). Its settings section links to the repository's settings.
 2. Make sure Plus has read access to **Code scanning alerts** and **Pull requests**. [Installed earlier? Approve the update](https://docs.github.com/en/apps/using-github-apps/approving-updated-permissions-for-a-github-app).
 
 </Steps>
@@ -344,6 +344,113 @@ Plus asks for no Administration permission, so it cannot turn these on.
 - Alerts raised before Plus covered the repository, or while the function was off or waiting for confirmation, are not filed afterwards on their own.
 - Plus does not close the request when its alerts are fixed.
 - **Turn off** also deletes the stored alert records.
+
+</details>
+
+### CodeQL workflow that follows the delivery mode
+
+Use CodeQL's advanced setup with the workflow below, and scanning follows `waitForCi` by itself.
+
+| When | What CodeQL does |
+| --- | --- |
+| Push to the default branch, and weekly | Scans in both modes. Plus turns new alerts into a `request` |
+| Pull request, after-merge mode (default) | Skips the scan |
+| Pull request, [traditional mode](../how-it-works/stages/#traditional-mode) | Scans. Nibfin handles CodeQL's comments as review findings |
+
+<Steps>
+
+1. Turn off default setup: in the repository's **Settings > Advanced Security**, open the menu in the **CodeQL analysis** row. Choose **Switch to advanced**, then **Disable CodeQL**. If CodeQL was never on, skip this. See GitHub's [advanced setup guide](https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/configure-code-scanning/configuring-advanced-setup-for-code-scanning).
+2. Add the workflow below as `.github/workflows/codeql.yml` on the default branch. Set your default branch and languages.
+
+</Steps>
+
+Changing [`waitForCi`](../setup/repository-settings/#waitforci) on the default branch switches CodeQL too. The workflow and the code scanning settings stay as they are. Nibfin does not configure code scanning or add this file for you.
+
+<details class="fold">
+<summary>The workflow, <code>codeql.yml</code></summary>
+
+```yaml
+name: CodeQL
+
+on:
+  push:
+    branches: [main] # your default branch
+  pull_request:
+    branches: [main] # your default branch
+  schedule:
+    - cron: "23 4 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mode:
+    name: Delivery mode
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      scan: ${{ steps.mode.outputs.scan }}
+    steps:
+      # Reads the base branch's current settings, not the pull request's.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          persist-credentials: false
+          sparse-checkout: .nibfin
+      - id: mode
+        run: |
+          if [ -f .nibfin/settings.json ] && jq -e '.waitForCi == true' .nibfin/settings.json > /dev/null; then
+            echo "scan=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "scan=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  analyze:
+    needs: mode
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.mode.outputs.scan == 'true') }}
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include: # your languages
+          - language: actions
+            build-mode: none
+          - language: javascript-typescript
+            build-mode: none
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:${{ matrix.language }}
+```
+
+</details>
+
+<details class="fold">
+<summary>Languages, private repositories and required checks</summary>
+
+- **Why default setup must be off:** while it is on, GitHub blocks the workflow's CodeQL uploads.
+- **Languages:** some compiled languages, such as Go and Swift, need `build-mode: autobuild`, or `manual` with your own build steps. See GitHub's [workflow options](https://docs.github.com/en/code-security/reference/code-scanning/workflow-configuration-options).
+- **Private repositories:** code scanning needs GitHub Code Security.
+- **Comments in traditional mode:** Nibfin fixes the code, or replies in the thread why the comment does not apply. Then it resolves the thread. It never dismisses an alert. A CodeQL check that fails as part of the pull request's CI is fixed as failed CI, before the review.
+- **No settings file, or one that cannot be read as JSON:** counts as after-merge mode, so pull requests are not scanned.
+- **Open pull requests:** each run reads the base branch's current settings. An open pull request follows a changed mode the next time the workflow runs on it, for example after a push.
+- **Required checks:** a job such as `Analyze (go)` may be a required check. If so, remove it from the required checks when you switch to after-merge mode. The skipped scan never reports a check with that name, so GitHub would keep waiting for it and block the merge.
 
 </details>
 
