@@ -4,7 +4,7 @@ description: What Nibfin Plus is, which of its functions work right after instal
 searchTitle: Connect deployments, failures and errors to Issues
 ---
 
-import { Card, CardGrid, LinkCard, Steps } from '@astrojs/starlight/components'
+import { Card, CardGrid, Steps } from '@astrojs/starlight/components'
 import { SelfRepairFlow } from '@/app/components/SelfRepairFlow'
 
 Anything that opens a `request` Issue can start Nibfin. Nibfin Plus does it for six common events, and you can also do it [without Plus](#without-plus).
@@ -29,8 +29,6 @@ Anything that opens a `request` Issue can start Nibfin. Nibfin Plus does it for 
     Alerts open a `request`. On after install. [What it needs](#dependency-vulnerabilities).
   </Card>
 </CardGrid>
-
-<LinkCard title="Without Plus" description="Open the request Issue yourself." href="#without-plus" />
 
 ## Nibfin Plus
 
@@ -85,10 +83,10 @@ Plus tells a second repository, for example your end-to-end tests, that the firs
 
 </Steps>
 
-The target gets a `repository_dispatch` with the event type `issue-delivered`.
-
 <details class="fold">
 <summary>When it is sent, and an example workflow</summary>
+
+The target gets a `repository_dispatch` with the event type `issue-delivered`.
 
 What triggers it depends on the `.nibfin/settings.json` on the source's default branch.
 
@@ -129,12 +127,12 @@ In the repository's **Run filing** section, fill in and save:
 
 - **Workflow file**, such as `.github/workflows/ci.yml`. One workflow per repository.
 - **Mode**: `log` writes nothing and only logs what would be filed; `write` files it.
-- **List version**: `2`, the format below, or the deprecated `1`.
+- **List version**: `2`, the format below.
 
 <details class="fold">
 <summary>List versions, forks and admins</summary>
 
-Each list carries its own version and is filed by it. This setting only decides what is filed for a run without a usable list.
+Each list carries its own version and is filed by it. This setting only decides what is filed for a run without a usable list. It also offers `1`, which is deprecated.
 
 Runs from forks are never filed. If the admin who saved the setting is no longer an admin when a run completes, nothing is filed until an admin saves it again.
 
@@ -145,7 +143,7 @@ Runs from forks are never filed. If the admin who saved the setting is no longer
 Upload an artifact named `requests`, or `requests-<anything>` (for example one per matrix job), that holds a file `requests.json`:
 
 <details class="fold">
-<summary>An example <code>requests.json</code></summary>
+<summary>An example <code>requests.json</code> and all fields</summary>
 
 ```json
 {
@@ -157,11 +155,6 @@ Upload an artifact named `requests`, or `requests-<anything>` (for example one p
   ]
 }
 ```
-
-</details>
-
-<details class="fold">
-<summary>All fields of version 2</summary>
 
 | Field | Value |
 | --- | --- |
@@ -204,7 +197,7 @@ Each entry becomes one `request`.
 
 ### A run without a usable list
 
-A failed run with no usable list still gets one `request`; a successful run without a list files nothing.
+A failed run with no usable list still gets one `request`.
 
 <details class="fold">
 <summary>When a run has no usable list</summary>
@@ -226,14 +219,16 @@ A changed Notion page or Worker Proposal (see [Nibfin MCP](../mcp/)) opens or up
 
 1. On the installation's page, choose **Connect Notion** and authorize your own Notion.
 2. In Notion, share the page with that connection.
-3. In the repository's **Spec sync / Notion** section, pick **Your Notion connection**, paste the **Page** URL or id, and save. Saving is refused when the page is not shared with that connection.
+3. In the repository's **Spec sync / Notion** section, pick **Your Notion connection**, paste the **Page** URL or id, and save.
 
 </Steps>
 
-When the page changes, Plus opens a `request` titled **Spec updated**, or comments on the open one, so there is only one.
-
 <details class="fold">
 <summary>What it lists, Assignee, revoke and delete</summary>
+
+Saving is refused when the page is not shared with that connection.
+
+When the page changes, Plus opens a `request` titled **Spec updated**, or comments on the open one, so there is only one.
 
 It lists the changed rule ids (`R<section>.<number>`), or the headings of the changed sections when the text has no rule ids.
 
@@ -321,21 +316,21 @@ On after install. New alerts join one open **CodeQL alerts** `request`.
 
 <Steps>
 
-1. Turn on CodeQL code scanning yourself, preferably with the [recommended workflow](#codeql-workflow-that-follows-the-delivery-mode). Its settings section links to the repository's settings.
+1. Turn on CodeQL code scanning yourself, with the [recommended workflow](#codeql-by-delivery-mode).
 2. Make sure Plus has read access to **Code scanning alerts** and **Pull requests**. [Installed earlier? Approve the update](https://docs.github.com/en/apps/using-github-apps/approving-updated-permissions-for-a-github-app).
 
 </Steps>
 
-Plus asks for no Administration permission, so it cannot turn these on.
-
 [Assignee](../how-it-works/issues-and-labels/#who-gets-the-job): the first Assignee of the Nibfin Issue whose merged pull request brought in the commit (the last merged, if several), else the function's [owner](#on-right-after-install).
+
+<details class="fold">
+<summary>What counts, request contents, permissions and turning it off</summary>
+
+Plus asks for no Administration permission, so it cannot turn on code scanning for you. Its settings section links to the repository's settings.
 
 - Only CodeQL counts, on the default branch: not OpenSSF Scorecard, other branches or pull requests.
 - Dismissed alerts are left alone unless reopened.
 - Neither alert nor request blocks a merge or the verification.
-
-<details class="fold">
-<summary>Request contents, permissions and turning it off</summary>
 
 - The request lists each alert's link, rule, severity, file and line, and commit.
 - Without its permissions the function does nothing. The settings page names what is missing, and the other functions keep working.
@@ -347,9 +342,9 @@ Plus asks for no Administration permission, so it cannot turn these on.
 
 </details>
 
-### CodeQL workflow that follows the delivery mode
+### CodeQL by delivery mode
 
-Use CodeQL's advanced setup with the workflow below, and scanning follows `waitForCi` by itself.
+Use CodeQL's advanced setup with the workflow below: scanning then follows [`waitForCi`](../setup/repository-settings/#waitforci), with no other change.
 
 | When | What CodeQL does |
 | --- | --- |
@@ -357,17 +352,13 @@ Use CodeQL's advanced setup with the workflow below, and scanning follows `waitF
 | Pull request, after-merge mode (default) | Skips the scan |
 | Pull request, [traditional mode](../how-it-works/stages/#traditional-mode) | Scans. Nibfin handles CodeQL's comments as review findings |
 
-<Steps>
-
-1. Turn off default setup: in the repository's **Settings > Advanced Security**, open the menu in the **CodeQL analysis** row. Choose **Switch to advanced**, then **Disable CodeQL**. If CodeQL was never on, skip this. See GitHub's [advanced setup guide](https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/configure-code-scanning/configuring-advanced-setup-for-code-scanning).
-2. Add the workflow below as `.github/workflows/codeql.yml` on the default branch. Set your default branch and languages.
-
-</Steps>
-
-Changing [`waitForCi`](../setup/repository-settings/#waitforci) on the default branch switches CodeQL too. The workflow and the code scanning settings stay as they are. Nibfin does not configure code scanning or add this file for you.
+Turn off CodeQL's default setup, then add the workflow yourself. Nibfin does not configure code scanning.
 
 <details class="fold">
-<summary>The workflow, <code>codeql.yml</code></summary>
+<summary>Setup steps and <code>codeql.yml</code></summary>
+
+1. Turn off default setup: in the repository's **Settings > Advanced Security**, open the menu in the **CodeQL analysis** row and choose **Switch to advanced**, then **Disable CodeQL**. If CodeQL was never on, skip this. While default setup is on, GitHub blocks the workflow's uploads. See GitHub's [advanced setup guide](https://docs.github.com/en/code-security/how-tos/find-and-fix-code-vulnerabilities/configure-code-scanning/configuring-advanced-setup-for-code-scanning).
+2. Add this file as `.github/workflows/codeql.yml` on the default branch. Set your default branch and languages.
 
 ```yaml
 name: CodeQL
@@ -413,7 +404,8 @@ jobs:
     needs: mode
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.mode.outputs.scan == 'true') }}
     name: Analyze (${{ matrix.language }})
-    runs-on: ubuntu-latest
+    # Swift can only be scanned on macOS.
+    runs-on: ${{ (matrix.language == 'swift' && 'macos-latest') || 'ubuntu-latest' }}
     permissions:
       contents: read
       security-events: write
@@ -442,15 +434,14 @@ jobs:
 </details>
 
 <details class="fold">
-<summary>Languages, private repositories and required checks</summary>
+<summary>Languages and required checks</summary>
 
-- **Why default setup must be off:** while it is on, GitHub blocks the workflow's CodeQL uploads.
-- **Languages:** some compiled languages, such as Go and Swift, need `build-mode: autobuild`, or `manual` with your own build steps. See GitHub's [workflow options](https://docs.github.com/en/code-security/reference/code-scanning/workflow-configuration-options).
+- **Languages:** Go, Swift and Kotlin need `build-mode: autobuild`, or `manual` with your own build steps between `init` and `analyze`. Swift also needs a macOS runner, which the workflow picks for `language: swift`; GitHub-hosted macOS runners cost more than Linux ones. See GitHub's [build options](https://docs.github.com/en/code-security/reference/code-scanning/codeql/codeql-build-options-and-steps-for-compiled-languages).
 - **Private repositories:** code scanning needs GitHub Code Security.
-- **Comments in traditional mode:** Nibfin fixes the code, or replies in the thread why the comment does not apply. Then it resolves the thread. It never dismisses an alert. A CodeQL check that fails as part of the pull request's CI is fixed as failed CI, before the review.
+- **Comments in traditional mode:** Nibfin fixes the code, or replies in the thread why the comment does not apply, then resolves the thread. It never dismisses an alert. A CodeQL check that fails as part of the pull request's CI is fixed as failed CI, before the review.
 - **No settings file, or one that cannot be read as JSON:** counts as after-merge mode, so pull requests are not scanned.
-- **Open pull requests:** each run reads the base branch's current settings. An open pull request follows a changed mode the next time the workflow runs on it, for example after a push.
-- **Required checks:** a job such as `Analyze (go)` may be a required check. If so, remove it from the required checks when you switch to after-merge mode. The skipped scan never reports a check with that name, so GitHub would keep waiting for it and block the merge.
+- **Open pull requests:** each run reads the base branch's current settings, so an open pull request follows a changed mode the next time the workflow runs on it, for example after a push.
+- **Required checks:** when the default branch has required checks, Nibfin in traditional mode waits only for those. To make it wait for the scan, add the `Analyze (…)` jobs to them. Remove them again when you switch to after-merge mode: the skipped scan never reports a check with such a name, so GitHub would block the merge.
 
 </details>
 
@@ -467,12 +458,12 @@ On after install. New alerts join one open **Dependency vulnerabilities** `reque
 
 [Assignee](../how-it-works/issues-and-labels/#who-gets-the-job): the function's [owner](#on-right-after-install).
 
+<details class="fold">
+<summary>Limits and request contents</summary>
+
 - Plus opens no Dependabot pull requests.
 - Language toolchains and standard libraries, such as Go's, are not covered: update them yourself.
 - Dismissals and blocking work as for [CodeQL alerts](#codeql-alerts).
-
-<details class="fold">
-<summary>Request contents and other rules</summary>
 
 - The request lists each alert's link, GHSA and CVE, package and ecosystem, severity, vulnerable versions, patched version and manifest path.
 - Permissions, visibility, the open request, older alerts and turning it off work as for [CodeQL alerts](#codeql-alerts).
