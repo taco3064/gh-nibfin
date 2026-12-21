@@ -25,8 +25,8 @@ const (
 // an integer, auto, claude and an installation id.
 type command struct {
 	name string
-	// jobs is N or auto; provider is the provider to remove; installation
-	// is the installation to serve.
+	// jobs is N or auto; provider is the provider to remove, or the one
+	// station add names; installation is the installation to serve.
 	jobs         string
 	provider     string
 	installation int64
@@ -125,6 +125,10 @@ func (r *Relay) providerFirst() (string, bool) {
 	return "", false
 }
 
+// needsProvider reports whether the command runs station add, which names a
+// provider the station already has.
+func (c command) needsProvider() bool { return c.name == cmdJobs || c.name == cmdServe }
+
 // run runs the command line of the request and maps what it printed.
 func (c command) run(ctx context.Context, r *Relay, apply bool) Result {
 	switch c.name {
@@ -133,11 +137,7 @@ func (c command) run(ctx context.Context, r *Relay, apply bool) Result {
 	case cmdRemove:
 		return c.finish(ctx, r, apply, []string{"station", "remove", c.provider})
 	}
-	p, ok := r.providerFirst()
-	if !ok {
-		return refused(CodeNoStations, "this station has no claude provider, so there is no station add to run")
-	}
-	add := []string{"station", "add", p}
+	add := []string{"station", "add", c.provider}
 	if c.name == cmdJobs {
 		return c.finish(ctx, r, apply, append(add, "--jobs", c.jobs, "--no-prompt"))
 	}

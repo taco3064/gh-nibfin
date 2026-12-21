@@ -1,10 +1,11 @@
 // Package relay runs the commands MCP relays to a station's host (Proposal
 // R14.15, R5.20). nibfin-host writes each request to NIBFIN_HOST_DIR/commands/
 // <id>.json; a systemd path unit starts the hidden "gh nibfin relay"
-// subcommand, which runs one fixed gh nibfin command line per request and
-// writes <id>.result.json beside it. The relay never prompts, never reads
-// stdin, never deletes a request and runs nothing for another gh account than
-// the station's owner.
+// subcommand, which runs the fixed gh nibfin commands of one request at a time.
+// Beside the request it writes <id>.started.json just before it runs them and
+// <id>.result.json when they end. The relay never prompts, never reads stdin,
+// never deletes a request and runs nothing for another gh account than the
+// station's owner.
 package relay
 
 import (
@@ -94,11 +95,13 @@ type Relay struct {
 	Exec func(ctx context.Context, argv []string) (Run, error)
 	// Now is the clock; tests replace it.
 	Now func() time.Time
+	// Log takes what goes wrong without ending the run; tests replace it.
+	Log io.Writer
 }
 
 // New is a relay that runs real processes.
 func New(user int64, dir, gh string, owner func(context.Context) (string, int64, error)) *Relay {
-	return &Relay{User: user, Dir: dir, GH: gh, Owner: owner, Exec: execChild, Now: time.Now}
+	return &Relay{User: user, Dir: dir, GH: gh, Owner: owner, Exec: execChild, Now: time.Now, Log: os.Stderr}
 }
 
 // HostDir is NIBFIN_HOST_DIR of the user's instance, as the install scripts
@@ -260,18 +263,32 @@ func (r *Relay) handle(ctx context.Context, id string) Result {
 	if r.Now().Sub(info.ModTime()) > maxAge {
 		return refused(CodeExpired, "the request is older than 24 hours, which is how long the Nibfin Worker keeps a command; issue it again")
 	}
+	// Every refusal comes before the start file: a refused command ran
+	// nothing.
+	if cmd.needsProvider() {
+		var ok bool
+		if cmd.provider, ok = r.providerFirst(); !ok {
+			return refused(CodeNoStations, "this station has no claude provider, so there is no station add to run")
+		}
+	}
+	r.markStarted(id)
 	return cmd.run(ctx, r, q.Mode == "apply")
 }
 
-// write puts the result in place atomically: a temporary file, then a rename.
+// write puts the result in place.
 func (r *Relay) write(id string, res Result) error {
-	b := encode(res)
+	return r.place(id+".result.json", encode(res))
+}
+
+// place puts a file of commands/ in place atomically: a temporary file, then a
+// rename.
+func (r *Relay) place(name string, b []byte) error {
 	dir := r.commands()
-	tmp := filepath.Join(dir, "."+id+".result.json.tmp")
+	tmp := filepath.Join(dir, "."+name+".tmp")
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, filepath.Join(dir, id+".result.json")); err != nil {
+	if err := os.Rename(tmp, filepath.Join(dir, name)); err != nil {
 		os.Remove(tmp)
 		return err
 	}
