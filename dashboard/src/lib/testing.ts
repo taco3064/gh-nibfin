@@ -12,9 +12,10 @@ import { vi } from 'vitest'
 
 import type { DataSource } from '@/lib/data-source'
 
-// fakeMedia stands in for a media element's playback: a test spies on play to
-// see that it was called, or to make it reject.
+// fakeMedia stands in for a media element: a test spies on play to see that it
+// was called, or to make it reject, and on focus to see how focus was asked for.
 export const fakeMedia = {
+  focus: (_options?: FocusOptions): void => {},
   play: (): Promise<void> => Promise.resolve(),
 }
 
@@ -84,7 +85,10 @@ class FakeNode {
 
   addEventListener() {}
   removeEventListener() {}
-  focus() {}
+  focus(options?: FocusOptions) {
+    fakeMedia.focus(options)
+  }
+
   play() {
     return fakeMedia.play()
   }

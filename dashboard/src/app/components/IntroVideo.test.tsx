@@ -33,12 +33,14 @@ describe('IntroVideo', () => {
 
   it('replaces the button with a playing video on click', async () => {
     const play = vi.spyOn(fakeMedia, 'play')
+    const focus = vi.spyOn(fakeMedia, 'focus')
     const view = await mount(<IntroVideo />)
     expect(videos(view)).toHaveLength(0)
     await click(view)
     expect(videos(view)).toEqual([expect.objectContaining({ src: introVideoUrl, poster: introPosterUrl, controls: true, playsInline: true, 'aria-label': introVideoTitle })])
     expect(videos(view)[0]).not.toHaveProperty('autoPlay')
     expect(play).toHaveBeenCalledTimes(1)
+    expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true })
     expect(buttons(view)).toHaveLength(0)
     await view.unmount()
   })
