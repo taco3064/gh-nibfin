@@ -436,7 +436,7 @@ jobs:
 <details class="fold">
 <summary>Languages and required checks</summary>
 
-- **Languages:** Go, Swift and Kotlin need `build-mode: autobuild`, or `manual` with your own build steps between `init` and `analyze`. Swift also needs a macOS runner, which the workflow picks for `language: swift`; GitHub-hosted macOS runners cost more than Linux ones. See GitHub's [build options](https://docs.github.com/en/code-security/reference/code-scanning/codeql/codeql-build-options-and-steps-for-compiled-languages).
+- **Languages:** Go, Swift and Kotlin need `build-mode: autobuild`, or `manual` with your own build steps between `init` and `analyze`. Swift can only be analyzed on macOS, which the workflow picks for `language: swift`; on GitHub-hosted runners, macOS costs more than Linux. See GitHub's [build options](https://docs.github.com/en/code-security/reference/code-scanning/codeql/codeql-build-options-and-steps-for-compiled-languages).
 - **Private repositories:** code scanning needs GitHub Code Security.
 - **Comments in traditional mode:** Nibfin fixes the code, or replies in the thread why the comment does not apply, then resolves the thread. It never dismisses an alert. A CodeQL check that fails as part of the pull request's CI is fixed as failed CI, before the review.
 - **No settings file, or one that cannot be read as JSON:** counts as after-merge mode, so pull requests are not scanned.
