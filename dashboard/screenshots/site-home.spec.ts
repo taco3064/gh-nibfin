@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
+import { introVideoUrl } from '../src/app/lib/intro-video'
 import { expectNoPageScroll, open, outDir, themes, widths, type Theme } from './site-support'
 
 // The website's Home page: it stays at most four screens long on a phone with
@@ -73,6 +74,41 @@ for (const theme of themes) {
     await expect(block).toHaveAttribute('open')
     await expect(block.locator('blockquote')).toHaveCount(5)
     await block.screenshot({ path: `${outDir}site-home-block-open-${theme}-390.png` })
+    expect(errors).toEqual([])
+  })
+
+  test(`home intro video sits beside the three steps and plays on request ${theme}`, async ({ page }) => {
+    const films: string[] = []
+    page.on('request', (request) => {
+      if (request.url() === introVideoUrl) films.push(request.url())
+    })
+    const errors = await openHome(page, theme)
+    const player = page.locator('.home-steps [data-slot=intro-video]')
+    for (const width of [390, ...widths]) {
+      await page.setViewportSize({ width, height: 900 })
+      await player.scrollIntoViewIfNeeded()
+      const video = (await player.boundingBox())!
+      const cards = (await page.locator('.home-step-cards').boundingBox())!
+      expect(Math.abs(video.width / video.height - 16 / 9), `16:9 at ${width}px`).toBeLessThanOrEqual(0.02)
+      if (width === 390) expect(video.y + video.height, 'above the cards').toBeLessThanOrEqual(cards.y)
+      if (width >= 1280) expect(video.x + video.width, `left of the cards at ${width}px`).toBeLessThanOrEqual(cards.x)
+      await expectNoPageScroll(page)
+      await page.locator('.home-steps').screenshot({ path: `${outDir}site-home-steps-${theme}-${width}.png` })
+    }
+    await player.focus()
+    await page.locator('.home-steps').screenshot({ path: `${outDir}site-home-video-focus-${theme}.png` })
+    expect(films).toEqual([])
+
+    for (const start of [() => player.click(), () => player.press('Enter'), () => player.press('Space')]) {
+      await openHome(page, theme)
+      await player.scrollIntoViewIfNeeded()
+      // The button answers only once its island has hydrated.
+      await expect(page.locator('astro-island[ssr]:has([data-slot=intro-video])')).toHaveCount(0)
+      films.length = 0
+      await start()
+      await expect(page.locator('.home-steps video[data-slot=intro-video]')).toBeFocused()
+      await expect.poll(() => films.length).toBeGreaterThan(0)
+    }
     expect(errors).toEqual([])
   })
 }

@@ -21,6 +21,7 @@ hero:
 import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components'
 
 import { HomeAnimation } from '@/app/components/HomeAnimation'
+import { IntroVideo } from '@/app/components/IntroVideo'
 import { LiveSummary } from '@/app/components/LiveSummary'
 import { StoreBadges } from '@/app/components/StoreBadges'
 
@@ -31,15 +32,16 @@ import { StoreBadges } from '@/app/components/StoreBadges'
 ## Three steps
 
 <div class="home-steps">
+<IntroVideo client:visible />
 <div class="home-step-cards">
 <Card title="Plan in a chat">
   Tell Claude what you want and publish its Issues.
 </Card>
 <Card title="Your stations build">
-  Agents on your machines write and review each change.
+  Your agents write and review changes.
 </Card>
 <Card title="Verified after the merge">
-  Your checks run on the merged code, and Nibfin fixes what breaks.
+  Your checks run; Nibfin fixes breaks.
 </Card>
 </div>
 </div>

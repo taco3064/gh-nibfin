@@ -21,6 +21,8 @@ import { HomeAnimation } from '@/app/components/HomeAnimation'
 import { homeAnimationText } from '@/app/components/HomeAnimation.text'
 import { InChatCards } from '@/app/components/InChatCards'
 import { inChatCardsText } from '@/app/components/InChatCards.text'
+import { IntroVideo } from '@/app/components/IntroVideo'
+import { introVideoText } from '@/app/components/IntroVideo.text'
 import { IssueFlow } from '@/app/components/IssueFlow'
 import { issueFlowText } from '@/app/components/IssueFlow.text'
 import { LabelStates } from '@/app/components/LabelStates'
@@ -71,6 +73,7 @@ export const equivalents: Record<string, Equivalent> = {
   GetStartedFlow: { component: GetStartedFlow, text: getStartedFlowText },
   InChatCards: { component: InChatCards, text: inChatCardsText },
   HomeAnimation: { component: HomeAnimation, text: homeAnimationText },
+  IntroVideo: { component: IntroVideo, text: introVideoText },
   IssueFlow: { component: IssueFlow, text: issueFlowText },
   LabelStates: { component: LabelStates, text: labelStatesText },
   LivePage: { component: LivePage, text: livePageText },
