@@ -12,10 +12,16 @@
 // number changed is listed the same way.
 //
 // A value is the new page's slug, followed by #id when the section's heading
-// kept an id there. A section that became a whole page has no id.
+// kept an id there. A section that became a whole page has no id. The Home
+// page's slug, like its route id, is empty.
 import { defineRouteMiddleware } from '@astrojs/starlight/route-data'
 
 export const oldAnchors: Record<string, Record<string, string>> = {
+  '': {
+    'what-nibfin-guarantees': '#why-it-does-not-run-away',
+    'what-nibfin-is': '#three-steps',
+    'from-issue-to-merge': 'how-it-works',
+  },
   'setup/repository-settings': {
     'moving-from-nibfinjson': 'setup/repository-settings#nibfinsettingsjson',
     'containerfile-support': 'setup/repository-settings#the-containerfile',
@@ -135,7 +141,7 @@ function forward(map: Record<string, string>, base: string): string {
     try { id = decodeURIComponent(location.hash.slice(1)); } catch (e) { return; }
     if (!id || !Object.prototype.hasOwnProperty.call(map, id) || document.getElementById(id)) return;
     var target = map[id].split('#');
-    location.replace(base + target[0] + '/' + (target[1] ? '#' + target[1] : ''));
+    location.replace(base + (target[0] ? target[0] + '/' : '') + (target[1] ? '#' + target[1] : ''));
   }
   document.addEventListener('DOMContentLoaded', go);
   addEventListener('hashchange', go);

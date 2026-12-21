@@ -93,7 +93,7 @@ const steps: DiagramSpec['nodes'] = [
   },
 ]
 
-// issueFlow is the path of an Issue from scope to delivery on Home (#457).
+// issueFlow is the path of an Issue from scope to delivery, as How it works draws it (#457).
 export const issueFlow: DiagramSpec = {
   nodes: steps,
   edges: steps.slice(1).map((step, i) => ({ from: steps[i].id, to: step.id })),

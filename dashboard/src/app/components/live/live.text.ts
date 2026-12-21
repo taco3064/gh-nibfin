@@ -15,10 +15,14 @@ export const liveStatusBlocks = (): RootContent[] => [
   ]),
 ]
 
+const countItems = () => [
+  `Issues since ${sinceLabel(showcaseStart)}: the Issues created since then in Nibfin’s own repositories.`,
+  'Delivered automatically: the Issues closed with the delivered label since then.',
+]
+
+/** The two counts alone, as the Home page shows them. */
+export const summaryCountBlocks = (): RootContent[] => [list(countItems())]
+
 export const summaryBlocks = (): RootContent[] => [
-  list([
-    `Issues since ${sinceLabel(showcaseStart)}: the Issues created since then in Nibfin’s own repositories.`,
-    'Delivered automatically: the Issues closed with the delivered label since then.',
-    'Delivered per day, last 7 days: one bar per Taipei day, today last, with the 7-day total.',
-  ]),
+  list([...countItems(), 'Delivered per day, last 7 days: one bar per Taipei day, today last, with the 7-day total.']),
 ]

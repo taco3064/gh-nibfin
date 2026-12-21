@@ -3,15 +3,16 @@ import { expect, test, type Page } from '@playwright/test'
 import { animation, openMoving, stepOf, waitForStep } from './animation-support'
 import { expectNoPageScroll, open, outDir, themes, widths } from './site-support'
 
-// The Home page's opening animation: it follows the hero, steps only in view,
+// The Home page's opening animation: it follows the hero and its badges, steps only in view,
 // pauses on demand and shows one static frame under reduced motion.
 
 const home = (page: Page) => animation(page, 'home')
 
-test('home animation directly follows the hero', async ({ page }) => {
+test('home animation follows the store badges under the hero', async ({ page }) => {
   const errors = await open(page, './', 'dark', 1280)
-  const first = page.locator('.sl-markdown-content > :first-child')
-  await expect(first.locator('figure[data-animation=home]')).toHaveCount(1)
+  const content = page.locator('.sl-markdown-content')
+  await expect(content.locator('> :first-child')).toHaveAttribute('data-slot', 'store-badges')
+  await expect(content.locator('> :nth-child(2) figure[data-animation=home]')).toHaveCount(1)
   expect(errors).toEqual([])
 })
 

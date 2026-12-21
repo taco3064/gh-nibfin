@@ -8,9 +8,9 @@ export const pluginDirectoryUrl =
 // The Nibfin App's listing on GitHub Marketplace.
 export const marketplaceUrl = 'https://github.com/marketplace/nibfin'
 
-// Both listings as Home hero buttons, in the parsed form of Starlight's hero
-// actions. They are outline buttons, so Quick start stays the one filled button.
-export const storeHeroActions = [
-  ['Claude plugin directory', pluginDirectoryUrl],
-  ['GitHub Marketplace', marketplaceUrl],
-].map(([text, link]) => ({ text, link, variant: 'secondary' as const, icon: { type: 'icon' as const, name: 'external' as const } }))
+// Both listings, as Home shows them under its hero: the short label on the
+// badge and the full name of the listing.
+export const storeListings = [
+  { label: 'Claude', name: 'Claude plugin directory', url: pluginDirectoryUrl },
+  { label: 'GitHub', name: 'GitHub Marketplace', url: marketplaceUrl },
+]

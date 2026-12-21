@@ -5,7 +5,6 @@
 import type { APIRoute } from 'astro'
 import { render } from 'astro:content'
 
-import { storeHeroActions } from '@/app/lib/store-links'
 import { checkLlmsFull, pageBlock } from '@/app/llms/format'
 import { heroMarkdown } from '@/app/llms/hero'
 import { htmlToMarkdown } from '@/app/llms/markdown'
@@ -19,10 +18,7 @@ export const GET: APIRoute = async ({ locals }) => {
   for (const page of pages) {
     const { Content } = await render(page.entry)
     const body = htmlToMarkdown(await renderPage(Content, page.url, locals), page.url)
-    // The web page's Home hero also shows the links to the public listings,
-    // which its frontmatter does not hold.
-    const own = page.entry.data.hero
-    const hero = own && page.entry.id === 'index' ? { ...own, actions: [...(own.actions ?? []), ...storeHeroActions] } : own
+    const hero = page.entry.data.hero
     blocks.push(pageBlock(page, hero ? `${heroMarkdown(hero, page.title, page.url)}\n\n${body}` : body))
   }
   const text = blocks.join('\n')
