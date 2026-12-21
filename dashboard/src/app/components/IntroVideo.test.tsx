@@ -10,6 +10,9 @@ import { introVideoText } from './IntroVideo.text'
 
 const videos = (view: Mounted) => view.all((tag) => tag === 'video')
 const buttons = (view: Mounted) => view.all((tag) => tag === 'button')
+const links = (view: Mounted) => view.all((tag) => tag === 'a')
+
+const creditUrl = 'https://github.com/taco3064/nibfin-intro-video#how-nibfin-built-this'
 
 async function click(view: Mounted) {
   const onClick = buttons(view)[0]!.onClick as () => void
@@ -29,6 +32,16 @@ describe('IntroVideo', () => {
     expect(html).toContain(introVideoLength)
     expect(html).not.toContain('<video')
     expect(html).not.toContain(introVideoUrl)
+  })
+
+  it('says under the film that Nibfin built it, before and after the click', async () => {
+    const html = renderToStaticMarkup(<IntroVideo />)
+    expect(html).toMatch(/<\/button><p [^>]*>This film was built by Nibfin, Issue by Issue\. <a [^>]*>See how<\/a><\/p>/)
+    const view = await mount(<IntroVideo />)
+    expect(links(view)).toEqual([expect.objectContaining({ href: creditUrl })])
+    await click(view)
+    expect(links(view)).toEqual([expect.objectContaining({ href: creditUrl })])
+    await view.unmount()
   })
 
   it('replaces the button with a playing video on click', async () => {
@@ -54,7 +67,7 @@ describe('IntroVideo', () => {
     await view.unmount()
   })
 
-  it('has a text version with the title, length and URL', () => {
-    expect(introVideoText()).toBe(`[${introVideoTitle}](${introVideoPage}) (${introVideoLength})`)
+  it('has a text version with the title, length, URL and who built it', () => {
+    expect(introVideoText()).toBe(`[${introVideoTitle}](${introVideoPage}) (${introVideoLength})\n\nThis film was built by Nibfin, Issue by Issue. [See how](${creditUrl})`)
   })
 })

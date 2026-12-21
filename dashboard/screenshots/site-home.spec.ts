@@ -104,6 +104,11 @@ for (const theme of themes) {
       const video = (await player.boundingBox())!
       const cards = (await page.locator('.home-step-cards').boundingBox())!
       expect(Math.abs(video.width / video.height - 16 / 9), `16:9 at ${width}px`).toBeLessThanOrEqual(0.02)
+      const credit = (await page.locator('.home-steps [data-slot=intro-video-block] p').boundingBox())!
+      expect(credit.y, `the line is below the film at ${width}px`).toBeGreaterThanOrEqual(video.y + video.height)
+      expect(credit.x, `the line starts in the film's column at ${width}px`).toBeGreaterThanOrEqual(video.x - 0.5)
+      expect(credit.x + credit.width, `the line ends in the film's column at ${width}px`).toBeLessThanOrEqual(video.x + video.width + 0.5)
+      if (width === 390) expect(credit.y + credit.height, 'the line is above the cards').toBeLessThanOrEqual(cards.y)
       if (width === 390) expect(video.y + video.height, 'above the cards').toBeLessThanOrEqual(cards.y)
       if (width >= 1280) expect(video.x + video.width, `left of the cards at ${width}px`).toBeLessThanOrEqual(cards.x)
       await expectNoPageScroll(page)
