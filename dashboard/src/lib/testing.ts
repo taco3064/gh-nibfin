@@ -9,6 +9,12 @@ import { vi } from 'vitest'
 
 import type { DataSource } from '@/lib/data-source'
 
+// fakeMedia stands in for a media element's playback: a test spies on play to
+// see that it was called, or to make it reject.
+export const fakeMedia = {
+  play: (): Promise<void> => Promise.resolve(),
+}
+
 class FakeNode {
   childNodes: FakeNode[] = []
   parentNode: FakeNode | null = null
@@ -76,6 +82,9 @@ class FakeNode {
   addEventListener() {}
   removeEventListener() {}
   focus() {}
+  play() {
+    return fakeMedia.play()
+  }
 }
 
 const fakeDocument = {

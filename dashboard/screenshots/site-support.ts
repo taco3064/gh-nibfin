@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test'
 
+import { introPosterUrl, introVideoPage } from '../src/app/lib/intro-video'
 import { measureDiagram, type Shown } from './diagram-fit'
 import { event, liveData, liveUrl } from './live-site-fixtures'
 
@@ -78,11 +79,25 @@ function freezeAnimations() {
   }
 }
 
+// A stand-in for the intro film's poster, at the real one's shape.
+const poster = '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080"><rect width="1920" height="1080" fill="slategray"/></svg>'
+
+// mockIntroVideo answers every request for the intro film's site locally, so
+// no test depends on another project's published files.
+async function mockIntroVideo(page: Page) {
+  await page.route(`${introVideoPage}**`, (route) =>
+    route.request().url() === introPosterUrl
+      ? route.fulfill({ contentType: 'image/svg+xml', body: poster })
+      : route.fulfill({ contentType: 'video/mp4', body: '' }),
+  )
+}
+
 // open loads a page with Starlight's stored theme, the mocked Worker and
 // records console errors. Animations stay on their static frame unless motion
 // is set; that choice stays on the page for its later loads.
 export async function open(page: Page, path: string, theme: Theme, width: number, worker?: Worker, { motion = false } = {}): Promise<string[]> {
   if (!worker) await mockWorker(page)
+  await mockIntroVideo(page)
   const errors: string[] = []
   page.on('console', (message) => {
     if (message.type() === 'error') errors.push(message.text())
