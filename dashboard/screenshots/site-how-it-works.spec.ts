@@ -132,7 +132,7 @@ for (const [path, name] of [
 
 test('every Verification anchor exists once and is outside a disclosure', async ({ page }) => {
   const errors = await open(page, 'how-it-works/verification/', 'dark', 1280)
-  for (const id of ['why-verify-after-the-merge', 'how-the-line-runs', 'who-gets-the-fix']) {
+  for (const id of ['why-verify-after-the-merge', 'how-the-line-runs', 'who-gets-the-fix', 'codeql-alerts-become-requests']) {
     const target = page.locator(`main [id="${id}"]`)
     await expect(target, id).toHaveCount(1)
     await expect(target, id).toBeVisible()
