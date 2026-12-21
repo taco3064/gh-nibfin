@@ -17,7 +17,7 @@ Anything that opens a `request` Issue can start Nibfin. Nibfin Plus does it for 
     Each entry a workflow lists becomes a `request`. [Set it up](#failure-filing).
   </Card>
   <Card title="Specification sync" icon="document">
-    A changed Notion page or Proposal opens a **Spec updated** `request`. Proposal: on after install. Notion: connect it. [Set it up](#specification-sync).
+    A new Proposal (on after install) or Notion change opens a `request`. [Set it up](#specification-sync).
   </Card>
   <Card title="Error self-repair" icon="setting">
     A new Sentry error becomes a `Website error` `request`. [Set it up](#error-self-repair).
@@ -36,9 +36,7 @@ Anything that opens a `request` Issue can start Nibfin. Nibfin Plus does it for 
 
 Nibfin Plus is a separate, optional GitHub App and Worker run by Nibfin's author. Anyone can install it.
 
-[Install Nibfin Plus](https://github.com/apps/nibfin-plus/installations/new) on the repositories you want to connect.
-
-Set it up on its [settings page](https://nibfin-plus.tabacotaco.workers.dev/settings), signed in with GitHub.
+[Install Nibfin Plus](https://github.com/apps/nibfin-plus/installations/new) on the repositories you want to connect. Set it up on its [settings page](https://nibfin-plus.tabacotaco.workers.dev/settings), signed in with GitHub.
 
 ### On right after install
 
@@ -46,19 +44,19 @@ Three functions work as soon as you install Plus or add a repository to it.
 
 | Function | What is left to do |
 | --- | --- |
-| [Worker Proposal sync](#from-a-worker-proposal) | Nothing |
-| [CodeQL alerts](#codeql-alerts) | Turn on CodeQL code scanning |
-| [Dependency vulnerabilities](#dependency-vulnerabilities) | Turn on Dependabot alerts |
+| [Worker Proposal sync](#from-a-worker-proposal) | Nothing. On after install |
+| [CodeQL alerts](#codeql-alerts) | On after install. Enable code scanning |
+| [Dependency vulnerabilities](#dependency-vulnerabilities) | On after install. Enable Dependabot alerts |
 | [Error self-repair](#error-self-repair) | Connect Sentry and choose a project |
 | [Notion sync](#from-notion) | Connect Notion and choose a page |
 | [Verification notice](#verification-notice) | Choose the target repository |
 | [Failure filing](#failure-filing) | Name the workflow |
 
-**Turn one off:** an admin chooses **Turn off** in its settings section. It stays off until turned on.
+**Turn off one of those three:** an admin chooses **Turn off** in its section. It stays off until turned on.
 
-**Assigned:** the owner, meaning whoever added the repository or installed Plus, or later chose **Turn on** or **Take over**. [CodeQL differs](#codeql-alerts).
+**Assigned, for those three:** the function's owner, meaning whoever added the repository or installed Plus, or later chose **Turn on** or **Take over**. [CodeQL differs](#codeql-alerts).
 
-Anyone reading the Issues sees alert details, even the public. Turn it off if unwanted.
+Everyone who can read the repository's Issues sees the alert details, so on a public repository they are public. If unwanted, turn that alert function off.
 
 <details class="fold">
 <summary>Owners, removal, and what Plus does</summary>
