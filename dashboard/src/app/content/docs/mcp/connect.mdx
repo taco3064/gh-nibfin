@@ -146,11 +146,35 @@ The relay:
 - upgrades the station or sets its concurrent jobs at once, with no preview, and reports the result;
 - previews removing a provider or serving another installation first, and applies it only after you confirm;
 - checks that gh's current account is the station's owner, and never switches it;
+- runs one command at a time and reports when it starts each one;
 - never prompts. When an authorization or a login is needed, the result gives the command to run in your terminal;
 - is started by file events, with no polling;
 - is removed with the station's last provider.
 
 A command answers an id. `host_command` reads its result later, for 24 hours; see the [station command records](../../privacy/) in the Privacy policy and [Stations](../../setup/stations/).
+
+Until a command has a result, reading it shows one of these:
+
+| It shows | What it means |
+| --- | --- |
+| Not picked up yet | The command was sent and the station has not started it |
+| Running, with a start time | The station is working on it |
+| Waiting | The station is still running another command |
+| Unanswered | The station did not pick it up within 2 minutes |
+| Unknown | The station cannot report this |
+
+A command can take minutes when an image is pulled or checked. It takes longer when it waits for running jobs to end, as an upgrade does. Read the same command again later, and do not send it again.
+
+When a command is unanswered, the relay may be missing or stopped, or the station offline:
+
+1. Check that the station is on and online.
+2. Run `gh nibfin upgrade` on that machine, which installs or repairs the relay.
+3. Read the same command again. A late start or result still counts.
+
+Unknown does not mean that the relay is broken:
+
+- An older station shows it until you upgrade it with `gh nibfin upgrade`.
+- A station that serves more than one of your installations shows it until the command starts.
 
 </details>
 
