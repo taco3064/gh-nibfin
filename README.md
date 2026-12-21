@@ -10,8 +10,8 @@
   <a href="https://github.com/taco3064/nibfin-core">Core</a> ·
   <a href="https://github.com/taco3064/gh-nibfin"><b>gh nibfin</b></a> ·
   <a href="https://github.com/taco3064/nibfin-e2e">e2e</a> ·
-  <a href="https://taco3064.github.io/gh-nibfin/">Website</a> ·
-  <a href="https://taco3064.github.io/gh-nibfin/live/">Live</a>
+  <a href="https://github.com/taco3064/nibfin-plugin">Plus</a> ·
+  <a href="https://taco3064.github.io/gh-nibfin/">Website</a>
 </p>
 
 <p align="center">
