@@ -1,6 +1,6 @@
 ---
 title: Connect
-description: "Sign in, add the connector in Claude or install the Claude Code plugin, and run station commands and init from MCP."
+description: "What works before you sign in, how to add the connector in Claude or install the Claude Code plugin, and how to run station commands and init."
 searchTitle: Connect Claude with MCP
 ---
 
@@ -8,7 +8,7 @@ import { LinkCard, Steps } from '@astrojs/starlight/components'
 import { ClaudeRoutes } from '@/app/components/ClaudeRoutes'
 import { marketplaceUrl, pluginDirectoryUrl } from '@/app/lib/store-links'
 
-Sign in once, then add the connector in Claude or install the plugin in Claude Code.
+Add the connector in Claude or install the plugin in Claude Code, and sign in when a request needs your account.
 
 <ClaudeRoutes />
 
@@ -16,10 +16,16 @@ Sign in once, then add the connector in Claude or install the plugin in Claude C
 
 ## Sign in
 
-The first use opens Nibfin's consent page and then GitHub's authorization of the Nibfin App. After that, each tool acts as you, with your GitHub permissions, within the installations of the Nibfin App.
+Without signing in, Claude can see Nibfin's tools and answer questions from these docs.
 
+The first request that needs your account, which means any other tool, asks you to **Connect**. Claude retries the request after you sign in.
+
+Signing in opens Nibfin's consent page, then GitHub's authorization of the Nibfin App. After that, each tool acts as you, with your GitHub permissions, within the installations of the Nibfin App.
+
+- Some Claude apps ask you to sign in as soon as you add or connect the connector.
+- In Claude Code, sign in with `/mcp`.
 - There is no API key, and your station's Claude login is never involved.
-- The Nibfin App must be installed first: see [Quick start](../../quick-start/), or its <a href={marketplaceUrl}>GitHub Marketplace listing</a>.
+- Install the Nibfin App before you use the account tools: see [Quick start](../../quick-start/), or its <a href={marketplaceUrl}>GitHub Marketplace listing</a>.
 - Never paste a token into a chat.
 
 <details>
