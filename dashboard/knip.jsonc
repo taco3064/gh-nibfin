@@ -18,11 +18,9 @@
     "src/app/old-anchors.ts!",
     // The Home page's JSON-LD middleware, the third routeMiddleware entry.
     "src/app/structured-data.ts!",
-    // The Home hero's listing links, the fourth routeMiddleware entry.
-    "src/app/hero-links.ts!",
-    // The search titles, the fifth routeMiddleware entry.
+    // The search titles, the fourth routeMiddleware entry.
     "src/app/search-titles.ts!",
-    // The breadcrumb JSON-LD, the sixth routeMiddleware entry.
+    // The breadcrumb JSON-LD, the fifth routeMiddleware entry.
     "src/app/breadcrumbs.ts!",
     // The site's prerendered endpoints: llms.txt and llms-full.txt.
     "src/app/pages/**/*.ts!",

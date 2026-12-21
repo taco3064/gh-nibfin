@@ -12,6 +12,7 @@
 @import '../../styles/bindings.css';
 @import './table-cards.css';
 @import './collapsible.css';
+@import './home.css';
 
 /* Generate the classes of the site and of the shared components only. */
 @source '..';
@@ -140,9 +141,18 @@ a[aria-current='page']:hover {
 .hero a {
   text-decoration: none;
 }
+/* The hero's two buttons share one width and one height. */
+.hero .actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 12rem));
+  justify-content: center;
+  gap: 0.75rem;
+}
+.hero .actions .sl-link-button {
+  justify-content: center;
+}
 /* From the width where the hero sets its text beside the image, the button row
-   spans both columns, so the store buttons sit in the same row as Quick start.
-   The buttons keep their phone size to fit that row. */
+   spans both columns at the foot of the hero, right above what follows it. */
 @media (min-width: 50rem) {
   .hero {
     row-gap: 2rem;
@@ -158,14 +168,7 @@ a[aria-current='page']:hover {
   }
   .hero .actions {
     grid-area: 2 / 1 / auto / -1;
-    gap: 0.75rem;
-  }
-  .hero .actions .sl-link-button {
-    font-size: var(--sl-text-sm);
-    padding-block: 0.4375rem;
-  }
-  .hero .actions .sl-link-button:not(.minimal) {
-    padding-inline: 1.125rem;
+    justify-content: start;
   }
 }
 /* The header wordmark and the home hero "b" mark are near-white artwork with

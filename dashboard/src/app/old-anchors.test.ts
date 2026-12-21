@@ -41,6 +41,12 @@ describe('old anchor forwarding', () => {
     expect(visit('setup', '#stations')).toBe(`${base}setup/stations/`)
   })
 
+  it('forwards the sections removed from Home under the base path', () => {
+    expect(visit('', '#what-nibfin-guarantees')).toBe(`${base}#why-it-does-not-run-away`)
+    expect(visit('', '#what-nibfin-is')).toBe(`${base}#three-steps`)
+    expect(visit('', '#from-issue-to-merge')).toBe(`${base}how-it-works/`)
+  })
+
   it('leaves an anchor that is on the page, an unknown one and a broken one', () => {
     expect(visit('setup', '#stations', ['stations'])).toBeUndefined()
     expect(visit('setup', '#unknown')).toBeUndefined()

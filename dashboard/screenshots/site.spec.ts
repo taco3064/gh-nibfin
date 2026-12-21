@@ -269,8 +269,9 @@ test('old anchors forward to the new page and section', async ({ page }) => {
   for (const [old, anchors] of Object.entries(oldAnchors)) {
     for (const [id, target] of Object.entries(anchors)) {
       const [slug, newId] = target.split('#')
-      await page.goto(`${old}/#${id}`)
-      await page.waitForURL(new URL(`${slug}/${newId ? '#' + newId : ''}`, home).href)
+      // The Home page's id and slug are empty: its URL is the base path itself.
+      await page.goto(`${old ? `${old}/` : './'}#${id}`)
+      await page.waitForURL(new URL(`${slug ? `${slug}/` : ''}${newId ? '#' + newId : ''}`, home).href)
       await expect(page.locator('main h1').first(), `${old}#${id}`).toBeVisible()
       if (newId) await expect(page.locator(`[id="${newId}"]`), `${old}#${id}`).toHaveCount(1)
     }

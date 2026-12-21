@@ -1,0 +1,70 @@
+/* Rules of the Home page only. Unlayered, like the site's other rules, so they
+   win over Starlight's. */
+
+/* The badge row sits close under the hero's buttons. Other pages with a hero
+   keep Starlight's space below it. */
+.hero:has(+ .sl-markdown-content > [data-slot='store-badges']) {
+  padding-bottom: 0.75rem;
+}
+
+/* The three steps: the outer grid gives its children equal columns where they
+   fit and stacks them where they do not; a lone child takes the full width.
+   The cards inside take as many columns as their own width allows. */
+.sl-markdown-content .home-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem;
+}
+.sl-markdown-content .home-step-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.75rem;
+}
+.sl-markdown-content :is(.home-steps, .home-step-cards) > * {
+  margin-top: 0;
+}
+
+/* Compact cards, so the page stays short on a phone with every answer shown. */
+.sl-markdown-content :is(.home-step-cards, .home-problems) .card {
+  padding: 0.75rem 0.875rem;
+}
+.sl-markdown-content :is(.home-step-cards, .home-problems) .card .body {
+  font-size: var(--sl-text-sm);
+  line-height: 1.45;
+}
+.sl-markdown-content .home-problems .card-grid {
+  gap: 0.625rem;
+}
+
+/* The animation's caption keeps clear of the badges above it. */
+.sl-markdown-content > [data-slot='store-badges'] {
+  margin-bottom: 0.75rem;
+}
+
+/* A phone gets a small mark above the title and tighter link cards. */
+@media (max-width: 49.999rem) {
+  .hero:has(+ .sl-markdown-content > [data-slot='store-badges']) > img {
+    width: 5rem;
+  }
+  .hero:has(+ .sl-markdown-content > [data-slot='store-badges']) > .stack {
+    gap: 1.25rem;
+  }
+  .sl-markdown-content:has(> [data-slot='store-badges']) > .sl-heading-wrapper {
+    margin-top: 1.75rem;
+  }
+  .sl-markdown-content:has(> [data-slot='store-badges']) .sl-link-card {
+    padding: 0.625rem 0.875rem;
+  }
+  .sl-markdown-content:has(> [data-slot='store-badges']) .sl-link-card .stack {
+    gap: 0.125rem;
+  }
+  .sl-markdown-content:has(> [data-slot='store-badges']) .sl-link-card .title {
+    font-size: var(--sl-text-base);
+  }
+  .sl-markdown-content:has(> [data-slot='store-badges']) .sl-link-card .description {
+    font-size: var(--sl-text-sm);
+  }
+  .sl-markdown-content:has(> [data-slot='store-badges']) .card-grid {
+    gap: 0.625rem;
+  }
+}

@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 import { marketplaceUrl, pluginDirectoryUrl } from '../src/app/lib/store-links'
 import { event, liveData, longRepo, longTitle, runnerNames, trendCounts, withoutDays, withoutIssues, withoutJobs, withoutPracticeCounts } from './live-site-fixtures'
-import { diagramTests, expectNoPageScroll, mockWorker, open, outDir, themes, widths } from './site-support'
+import { expectNoPageScroll, mockWorker, open, outDir, themes, widths } from './site-support'
 
 // The Overview group of the website: Home, Measured results and Live. The
 // Live page's Worker stream is mocked, so no test reaches the network. Console
@@ -300,17 +300,13 @@ for (const width of [375, 1280]) {
   })
 }
 
-// The Home flow sits in a closed block; open it by its title.
-const openFlow = (page: Page) => page.locator('.sl-markdown-content details.fold:has(figure[data-slot=diagram]) > summary').click()
-
-// The Home flow (#457): the pipeline diagram with its legend; which drawing
-// shows is checked at the end of this file, and the fit and screenshot by the
-// site-wide diagram check.
-test('home shows the Issue flow as a pipeline', async ({ page }) => {
+// How it works draws the Issue flow (#457): the pipeline diagram with its
+// legend and reading list; which drawing shows, its fit and its screenshot are
+// the site-wide diagram checks'.
+test('the Issue flow shows as a pipeline', async ({ page }) => {
   for (const theme of themes) {
     for (const width of widths) {
-      const errors = await open(page, './', theme, width)
-      await openFlow(page)
+      const errors = await open(page, 'how-it-works/', theme, width)
       const figure = page.locator('figure[data-slot=diagram]')
       await expect(figure).toHaveCount(1)
       await expect(figure.locator('[data-slot=diagram-legend]')).toBeVisible()
@@ -323,15 +319,18 @@ test('home shows the Issue flow as a pipeline', async ({ page }) => {
   }
 })
 
-test('home hero links both public listings after its own buttons', async ({ page }) => {
+test('home badges link both public listings under the hero', async ({ page }) => {
   for (const theme of themes) {
     for (const width of widths) {
       const errors = await open(page, './', theme, width)
-      const actions = page.locator('.hero .actions a')
-      await expect(actions).toHaveCount(4)
-      await expect(actions.nth(2)).toHaveAttribute('href', pluginDirectoryUrl)
-      await expect(actions.nth(3)).toHaveAttribute('href', marketplaceUrl)
-      for (const action of await actions.all()) await expect(action).toBeVisible()
+      await expect(page.locator('.hero .actions a')).toHaveCount(2)
+      const badges = page.locator('[data-slot=store-badges] a')
+      await expect(badges).toHaveText(['Claude', 'GitHub'])
+      for (const [i, [name, href]] of [['Claude plugin directory', pluginDirectoryUrl], ['GitHub Marketplace', marketplaceUrl]].entries()) {
+        await expect(badges.nth(i)).toHaveAttribute('href', href!)
+        await expect(badges.nth(i)).toHaveAttribute('title', name!)
+        await expect(badges.nth(i)).toHaveAccessibleName(name!)
+      }
       await expectNoPageScroll(page)
       await page.locator('.hero').screenshot({ path: `${outDir}site-home-hero-${theme}-${width}.png` })
       expect(errors).toEqual([])
@@ -339,7 +338,7 @@ test('home hero links both public listings after its own buttons', async ({ page
   }
 })
 
-test('home flow respects reduced motion', async ({ page }) => {
+test('the Issue flow respects reduced motion', async ({ page }) => {
   const flowing = () =>
     page.evaluate(() =>
       document
@@ -347,19 +346,20 @@ test('home flow respects reduced motion', async ({ page }) => {
         .filter((a) => a instanceof CSSAnimation && a.animationName === 'nf-diagram-flow')
         .filter((a) => (a.effect as KeyframeEffect | null)?.target?.closest('figure[data-slot=diagram]')).length,
     )
-  // A straight overlay has an empty box, so read its display instead.
+  // A straight overlay has an empty box, so read its display instead. Only the
+  // drawing that shows at this width is read.
   const overlayDisplay = () =>
-    page.locator('svg[data-direction=LR] [data-slot=diagram-flow]').evaluateAll((ps) => [...new Set(ps.map((p) => getComputedStyle(p).display))])
-  let errors = await open(page, './', 'dark', 1280)
-  await openFlow(page)
+    page
+      .locator('figure[data-slot=diagram] svg:visible [data-slot=diagram-flow]')
+      .evaluateAll((ps) => [...new Set(ps.map((p) => getComputedStyle(p).display))])
+  let errors = await open(page, 'how-it-works/', 'dark', 1280)
   // Without reduced motion a dash flows along every shown edge.
   expect(await flowing()).toBeGreaterThan(0)
   expect(await overlayDisplay()).toEqual(['inline'])
   expect(errors).toEqual([])
 
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  errors = await open(page, './', 'dark', 1280)
-  await openFlow(page)
+  errors = await open(page, 'how-it-works/', 'dark', 1280)
   expect(await flowing()).toBe(0)
   // Nothing in the figure moves, and the overlay is not shown.
   const moving = await page.evaluate(
@@ -367,7 +367,7 @@ test('home flow respects reduced motion', async ({ page }) => {
   )
   expect(moving).toBe(0)
   expect(await overlayDisplay()).toEqual(['none'])
-  await page.locator('figure[data-slot=diagram]').screenshot({ path: `${outDir}site-home-flow-reduced-dark-1280.png` })
+  await page.locator('figure[data-slot=diagram]').screenshot({ path: `${outDir}site-flow-reduced-dark-1280.png` })
   expect(errors).toEqual([])
 })
 
@@ -436,42 +436,49 @@ test('home live summary links the Live page', async ({ page }) => {
 const article = 'https://tej.as/blog/ai-software-factories-were-a-mistake'
 const nibfinRepos = ['nibfin-core', 'gh-nibfin', 'nibfin-e2e', 'nibfin-plugin']
 
-test('home opens with the guarantees, then why it does not run away', async ({ page }) => {
+test('home reads in order: steps, why it does not run away, live, where next', async ({ page }) => {
   const errors = await open(page, './', 'dark', 1280)
   const content = page.locator('.sl-markdown-content')
-  await expect(content.locator('h2').nth(0)).toHaveText('What Nibfin guarantees')
-  await expect(content.locator('h2').nth(1)).toHaveText('Why it does not run away')
-  await expect(content.locator('details.fold:has(blockquote)')).toHaveCount(5)
-  await expect(content.locator('details.fold blockquote')).toHaveCount(5)
-  await expect(content.getByRole('link', { name: 'AI Software Factories Were a Mistake: We’re Not There Yet' })).toHaveAttribute('href', article)
-  await expect(content.getByRole('link', { name: 'Internet Archive copy' })).toHaveAttribute('href', `https://web.archive.org/web/20261208103633/${article}`)
+  await expect(content.locator('h2')).toHaveText(['Three steps', 'Why it does not run away', 'Live on its own repositories', 'Where to go next'])
+  await expect(content.locator('.home-step-cards article.card')).toHaveCount(3)
+  await expect(content.locator('figure[data-slot=diagram]')).toHaveCount(0)
+  const fold = content.locator('details')
+  await expect(fold).toHaveCount(1)
+  await expect(fold.locator('blockquote')).toHaveCount(5)
+  await expect(content.locator('blockquote')).toHaveCount(5)
+  // The sources show once the block is open.
+  await fold.locator('> summary').click()
+  await expect(fold).toContainText('Tejas Kumar')
+  await expect(fold.getByRole('link', { name: 'AI Software Factories Were a Mistake: We’re Not There Yet' })).toHaveAttribute('href', article)
+  await expect(fold.getByRole('link', { name: 'Internet Archive copy' })).toHaveAttribute('href', `https://web.archive.org/web/20261208103633/${article}`)
   for (const repo of nibfinRepos) {
     await expect(content.getByRole('link', { name: repo, exact: true })).toHaveAttribute('href', `https://github.com/taco3064/${repo}/issues`)
   }
-  // Every internal link in a card or a collapsible block reaches a page and, when it has one, an anchor that exists.
-  const anchors = await content.locator(':is(article.card, details.fold) a:not([href^="http"]):not([href^="#"])').evaluateAll((as) => as.map((a) => a.getAttribute('href')!))
+  // Every internal link reaches a page and, when it has one, an anchor that exists.
+  const anchors = await content.locator('a:not([href^="http"]):not([href^="#"])').evaluateAll((as) => as.map((a) => a.getAttribute('href')!))
   expect(anchors.length).toBeGreaterThan(0)
   for (const href of new Set(anchors)) {
     const [path, id] = href.split('#')
-    await page.goto(path)
+    await page.goto(path!)
     await expect(page.locator('main h1').first(), href).not.toHaveText('404')
     if (id) await expect(page.locator(`[id="${id}"]`), href).toHaveCount(1)
   }
   expect(errors).toEqual([])
 })
 
-test('home opens with the hand-over sentence and six guarantee cards', async ({ page }) => {
+test('home shows six answers without a click, each with its links', async ({ page }) => {
   for (const theme of themes) {
     for (const width of widths) {
       const errors = await open(page, './', theme, width)
       await expect(page.getByText(/whole project/).first()).toBeVisible()
-      await expect(page.locator('.sl-markdown-content h2#what-nibfin-guarantees')).toHaveCount(1)
-      const cards = page.locator('.sl-markdown-content .card-grid').first().locator('details.fold')
+      const cards = page.locator('.sl-markdown-content .home-problems article.card')
       await expect(cards).toHaveCount(6)
-      for (let i = 0; i < 6; i++) expect(await cards.nth(i).locator('a').count()).toBeGreaterThan(0)
+      for (let i = 0; i < 6; i++) {
+        await expect(cards.nth(i).locator('.body')).toBeVisible()
+        expect(await cards.nth(i).locator('a').count()).toBeGreaterThan(0)
+      }
       await expect(cards.last().locator('a[href$="privacy/#what-the-worker-keeps"]')).toHaveCount(1)
       await expectNoPageScroll(page)
-      await page.screenshot({ path: `${outDir}site-guarantees-${theme}-${width}.png`, fullPage: true })
       expect(errors).toEqual([])
     }
   }
@@ -533,6 +540,3 @@ test('measured results names its repositories and derived ratios', async ({ page
   await expect(content.getByRole('row', { name: /Pull requests per NT\$1,000/ })).toContainText('44')
   expect(errors).toEqual([])
 })
-
-// Home's Issue flow diagram: its caption, reading list and shown presentation.
-diagramTests('./', [{ name: 'home-flow', caption: 'Who acts at each step', items: 6, first: 'Issue: scope or request label', shown: ['LR', 'TB'] }], openFlow)

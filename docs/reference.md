@@ -1539,7 +1539,7 @@ captures its pages, its mobile menu and its search the same way. It also checks
 every site page on a 390x844 phone screen, with collapsible blocks open: no
 sideways scroll, tables of three or more columns shown as one card per row, and
 diagrams without crossing lines or overlapping labels. It checks that the
-Home page is at most six screens tall on that phone screen with its collapsible
+Home page is at most four screens tall on that phone screen with its collapsible
 blocks closed, and that the Plan work in a chat, Stations, Tools and FAQ pages
 are each at most ten screens tall there. It also checks that every other page is
 at most ten; the CLI page, the privacy policy and the listed exceptions in

@@ -48,6 +48,11 @@ describe.skipIf(!built && !process.env.CI)('links to the public listings', () =>
     }
   })
 
+  it('are each once in the text version of Home', () => {
+    const text = textBlock('index')
+    for (const url of listings) expect(text.split(url)).toHaveLength(2)
+  })
+
   it('leads the plugin install on Connect with the directory', () => {
     const text = textBlock('mcp/connect')
     const directory = text.indexOf(pluginDirectoryUrl)

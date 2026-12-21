@@ -43,6 +43,8 @@ import { StageLanes } from '@/app/components/StageLanes'
 import { stageLanesText } from '@/app/components/StageLanes.text'
 import { StationDiagram } from '@/app/components/StationDiagram'
 import { stationDiagramText } from '@/app/components/StationDiagram.text'
+import { StoreBadges } from '@/app/components/StoreBadges'
+import { storeBadgesText } from '@/app/components/StoreBadges.text'
 import { VerificationAnimation } from '@/app/components/VerificationAnimation'
 import { verificationAnimationText } from '@/app/components/VerificationAnimation.text'
 import { VerificationLine } from '@/app/components/VerificationLine'
@@ -81,6 +83,7 @@ export const equivalents: Record<string, Equivalent> = {
   SelfRepairFlow: { component: SelfRepairFlow, text: selfRepairFlowText },
   StageLanes: { component: StageLanes, text: stageLanesText },
   StationDiagram: { component: StationDiagram, text: stationDiagramText },
+  StoreBadges: { component: StoreBadges, text: storeBadgesText },
   VerificationAnimation: { component: VerificationAnimation, text: verificationAnimationText },
   VerificationLine: { component: VerificationLine, text: verificationLineText },
 }

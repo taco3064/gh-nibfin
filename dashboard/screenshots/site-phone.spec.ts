@@ -106,7 +106,7 @@ test('the diagram line check catches crossing lines and covered labels', async (
 
 // A drawing that shows on a phone has its lines checked.
 test('the line check reads the lines of a shown drawing', async ({ page }) => {
-  const errors = await openPhone(page, './', 'dark')
+  const errors = await openPhone(page, 'how-it-works/', 'dark')
   const figure = page.locator('main figure[data-slot=diagram]:has([data-slot=diagram-drawing] svg:visible)').first()
   expect((await measureDiagramLines(figure)).edges).toBeGreaterThan(0)
   expect(errors).toEqual([])
