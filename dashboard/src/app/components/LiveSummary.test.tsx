@@ -36,7 +36,7 @@ describe('LiveSummary', () => {
 
   it('says why the summary could not be read', () => {
     const html = render({ data: { repos: [], summary: { error: { code: 'github_api_failed', message: 'HTTP 502' } } } as never })
-    expect(html).toContain('Summary could not be read: <!-- -->github_api_failed<!-- -->: <!-- -->HTTP 502')
+    expect(html.replaceAll('<!-- -->', '')).toContain('Summary could not be read: github_api_failed: HTTP 502')
   })
 
   it('describes the two counts and the status in the text version, without the trend', () => {
