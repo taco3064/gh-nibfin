@@ -15,10 +15,10 @@ jobs:
     timeout-minutes: 15
     # Every step is skipped until the Worker exists (#364), so the run stays green.
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         if: hashFiles('dashboard/src/worker/wrangler.jsonc') != ''
         with:
           node-version: 24
