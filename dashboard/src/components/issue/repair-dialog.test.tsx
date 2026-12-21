@@ -6,6 +6,7 @@ import type { OperationDialogProps } from '@/components/operation/operation-dial
 import type { FieldInputs, FieldProps } from '@/components/operation/operation-fields'
 import type { Command, Field } from '@/lib/operation'
 import type { Repair, RepairOption, StatusIssue } from '@/lib/status'
+import { text } from '@/lib/testing'
 
 // OperationDialog is outside this test: the stand-in records what the
 // Repair button opens it with and renders nothing.
@@ -73,7 +74,6 @@ function repair(over: Partial<Repair> = {}): Repair {
 const command: Command = { path: 'nibfin resume', api: 'resume', short: '', long: '', flags: null, args: null }
 const ready: RepairTarget = { ready: true, command, recommended: 2 }
 const enabled = { enabled: true } as const
-const text = (html: string) => html.replaceAll('<!-- -->', '').replace(/<[^>]+>/g, '')
 
 function field(key: string): Field {
   return { key, name: key, cli: `--${key}`, kind: 'text', help: '', required: true, allowed: [], multiple: false, initial: '' }

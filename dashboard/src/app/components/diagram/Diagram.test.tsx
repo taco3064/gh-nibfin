@@ -8,6 +8,7 @@ import { issueFlow } from '@/app/lib/issue-flow'
 import { labelStateDiagram } from '@/app/lib/label-flow'
 import { labelStates } from '@/app/lib/labels'
 import { stageLanes } from '@/app/lib/stage-lanes'
+import { text } from '@/lib/testing'
 
 import { Diagram } from './Diagram'
 import type { DiagramSpec } from './layout'
@@ -272,8 +273,5 @@ function block(html: string, id: string): string {
 function edges(b: string): string[] {
   const list = b.match(/data-slot="diagram-stacked-edges">(.*?)<\/ul>/)
   if (!list) return []
-  return [...list[1].matchAll(/<li[^>]*>(.*?)<\/li>/g)].map((m) => unescape(m[1].replace(/<[^>]+>/g, '')))
+  return [...list[1].matchAll(/<li[^>]*>(.*?)<\/li>/g)].map((m) => text(m[1]))
 }
-
-// unescape reads the HTML entities React writes in text.
-const unescape = (t: string) => t.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&#x27;', "'").replaceAll('&amp;', '&')

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 
 import { DataSourceContext } from '@/lib/data-source'
-import { fakeSource, mount } from '@/lib/testing'
+import { fakeSource, mount, text } from '@/lib/testing'
 
 import { JobLogDialog, LogError } from './job-log-dialog'
 
@@ -25,7 +25,6 @@ vi.mock('@/components/ui/dialog', () => {
 })
 
 const id = '0b8e6c1e-4c1a-4f6e-9a39-2f1b6f0c9d11'
-const text = (html: string) => html.replaceAll('<!-- -->', '').replace(/<[^>]+>/g, '')
 
 describe('LogError', () => {
   const error = { code: 'podman_failed', message: 'no container' }

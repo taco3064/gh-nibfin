@@ -1,8 +1,11 @@
-// Test helpers: a React root that runs effects without a browser, and a fake
-// data source. The unit tests run in Node with no DOM library, so mount gives
-// react-dom just enough of a document to commit into. Events are not
-// dispatched: a test calls the handler in an element's props.
+// Test helpers: a React root that runs effects without a browser, a fake data
+// source, and the text of rendered markup. The unit tests run in Node with no
+// DOM library, so mount gives react-dom just enough of a document to commit
+// into. Events are not dispatched: a test calls the handler in an element's
+// props.
 
+import type { Nodes } from 'hast'
+import { fromHtml } from 'hast-util-from-html'
 import { act, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { vi } from 'vitest'
@@ -139,4 +142,11 @@ export function fakeSource(over: Partial<DataSource> = {}): DataSource {
     jobLog: unexpected('jobLog'),
     ...over,
   }
+}
+
+// text returns the text of rendered markup with its entities decoded. Tags and
+// comments add nothing.
+export function text(html: string): string {
+  const read = (n: Nodes): string => (n.type === 'text' ? n.value : 'children' in n ? n.children.map(read).join('') : '')
+  return read(fromHtml(html, { fragment: true }))
 }
