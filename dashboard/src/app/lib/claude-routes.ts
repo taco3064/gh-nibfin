@@ -18,7 +18,7 @@ const nodes: DiagramSpec['nodes'] = [
   { id: 'plugin', title: 'Claude Code plugin', detail: 'skills and your own shell', icon: Puzzle, kinds: ['machine'] },
   { id: 'mcp', title: 'Nibfin MCP', detail: 'acts as you, with your GitHub permissions', icon: Server, kinds: ['nibfin'] },
   { id: 'cli', title: 'gh nibfin on this machine', detail: 'behind Claude Code’s permission prompt', icon: Terminal, kinds: ['machine'] },
-  { id: 'relay', title: 'Relay on your Linux station', detail: 'runs a fixed command after you confirm', icon: Radio, kinds: ['machine'] },
+  { id: 'relay', title: 'Relay on your Linux station', detail: 'runs one fixed command for each request', icon: Radio, kinds: ['machine'] },
   {
     id: 'terminal',
     title: 'Your own terminal',
