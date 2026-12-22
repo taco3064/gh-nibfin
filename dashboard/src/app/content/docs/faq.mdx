@@ -1,10 +1,10 @@
 ---
 title: FAQ
-description: "Short answers on consent, Claude usage, pausing and stopping, programming languages, code and data, the AI used and price."
+description: "Short answers on consent, Claude usage, failures, pausing and stopping, supported platforms, private repositories, programming languages, code and data, the AI used and price."
 searchTitle: "FAQ: consent, usage, data and price"
 ---
 
-Seven common questions about Nibfin, each with a short answer and a link to the full explanation.
+Short answers to common questions about Nibfin, each with a link to the full explanation.
 
 ## Consent: can Nibfin change my code on its own?
 
@@ -14,6 +14,10 @@ Nibfin delivers only [Issues with the `scope` label, or Issues you published fro
 
 Usage differs by Issue and counts against your own Claude subscription. Each delivery comment [lists the tokens used](../how-it-works/stages/#token-usage), you can [ask in a chat](../mcp/tools/#say-usage), and there are ways to [save tokens](../how-it-works/stages/#saving-tokens).
 
+## Failures: what happens when a Job fails or Claude usage runs out?
+
+A failed Job leaves the Issue in `pending` with a comment that names the failure code; remove `pending` to run it again: see [answering `pending`](../cli/#answering-pending). When your Claude usage limit is reached, the code is `AGENT_USAGE_LIMIT` and Nibfin continues by itself after the reset: see [common failure codes](../cli/#common-failure-codes).
+
 ## Pausing and stopping: how do I do it?
 
 Pick what you want to stop.
@@ -22,8 +26,16 @@ Pick what you want to stop.
 | --- | --- |
 | Pause or continue one Issue | `gh nibfin pause <issue>` and `gh nibfin resume <issue>`: see [pending and pause](../how-it-works/issues-and-labels/#pending-and-pause). |
 | Take Claude off your station | `gh nibfin station remove claude`. Running Jobs finish first: see [removing a provider](../setup/stations/#removing-a-provider). |
-| Stop everything and delete the data | Export your Proposals first, then remove the Nibfin App's installation. This deletes what the Worker keeps for it, Proposals included, except the daily counts: see [deleting your data](../privacy/#deleting-your-data). |
+| Stop everything and delete the data | Export your Proposals first, then remove the Nibfin App's installation. This deletes what the Worker keeps for it, Proposals included, except the daily counts: see [deleting your data](../privacy/#deleting-your-data). For every step, see [Remove Nibfin completely](../quick-start/#remove-nibfin-completely). |
 | Remove the plugin from Claude | Turn it off on claude.ai, or use `/plugin uninstall` if you [installed it in Claude Code](https://code.claude.com/docs/en/discover-plugins#manage-installed-plugins). This does not stop Nibfin's work; see [which plugin is which](../mcp/connect/#install-the-claude-code-plugin). |
+
+## Platforms: which operating systems and machines work?
+
+`gh nibfin` runs on the platforms that have an executable in the [latest Release](https://github.com/taco3064/gh-nibfin/releases/latest). It needs Podman, plus a `podman machine` on Windows and macOS: see [Get started](../quick-start/#1-install).
+
+## Private repositories: must the repository be public?
+
+No. On a plan without rulesets for private repositories, the default after-merge mode delivers as usual and `init` writes no ruleset. In traditional mode, Nibfin instead waits for all checks on the pull request's head before merging: see [existing rulesets and private repositories](../setup/repository-settings/#default-branch-protection).
 
 ## Languages: what can a Job build?
 
@@ -31,7 +43,7 @@ Node.js, Python and Go are built in, and others, such as a JDK or Rust, go in [`
 
 ## Code and data: where do they run and stay?
 
-Jobs run only on [stations](../setup/stations/) you or your team register. The Nibfin Worker [keeps what it needs](../privacy/#what-the-worker-keeps) to dispatch Jobs and serve Nibfin MCP, including Proposals stored there, but [never your code, Issue bodies or Claude login](../privacy/#what-the-worker-does-not-keep).
+Jobs run only on [stations](../setup/stations/) you or your team register. The Nibfin Worker [keeps what it needs](../privacy/#what-the-worker-keeps) to dispatch Jobs and serve Nibfin MCP, including Proposals stored there, but [never your code, Issue bodies or Claude login](../privacy/#what-the-worker-does-not-keep). With a claude.ai subscription login, Jobs load every connector you connected on claude.ai and use it without asking: see [connectors](../how-it-works/security/#the-claude-login-and-connectors).
 
 ## AI: which one does it use?
 
