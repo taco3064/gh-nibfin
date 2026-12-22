@@ -115,9 +115,9 @@ test('the CLI intro is one paragraph and Troubleshooting answers with tables and
   expect(errors).toEqual([])
 })
 
-test('Extended uses leads with six function cards and folds the field table', async ({ page }) => {
+test('Extended uses leads with eight function cards and folds the field table', async ({ page }) => {
   const errors = await open(page, 'extended-uses/', 'dark', 1280)
-  for (const id of ['verification-notice', 'failure-filing', 'specification-sync', 'error-self-repair', 'codeql-alerts', 'dependency-vulnerabilities']) {
+  for (const id of ['verification-notice', 'failure-filing', 'specification-sync', 'error-self-repair', 'codeql-alerts', 'dependency-vulnerabilities', 'dependency-updates', 'language-security-updates']) {
     await expect(page.locator(`.sl-markdown-content article.card a[href="#${id}"]`)).toHaveCount(1)
   }
   await expect(page.locator('#the-list-format-version-2')).toBeVisible()

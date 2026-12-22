@@ -7,7 +7,7 @@ searchTitle: Connect deployments, failures and errors to Issues
 import { Card, CardGrid, Steps } from '@astrojs/starlight/components'
 import { SelfRepairFlow } from '@/app/components/SelfRepairFlow'
 
-Anything that opens a `request` Issue can start Nibfin. Nibfin Plus does it for six common events, and you can also do it [without Plus](#without-plus).
+Anything that opens a `request` Issue can start Nibfin. Nibfin Plus does it for eight common events, and you can also do it [without Plus](#without-plus).
 
 <CardGrid>
   <Card title="Verification notice" icon="rocket">
@@ -28,39 +28,48 @@ Anything that opens a `request` Issue can start Nibfin. Nibfin Plus does it for 
   <Card title="Dependency vulnerabilities" icon="warning">
     Alerts open a `request`. On after install. [What it needs](#dependency-vulnerabilities).
   </Card>
+  <Card title="Dependency updates" icon="up-caret">
+    A `request` every 30 days. Off until turned on. [Set it up](#dependency-updates).
+  </Card>
+  <Card title="Language security updates" icon="approve-check">
+    A language security release opens a `request`. On after install. [What it reads](#language-security-updates).
+  </Card>
 </CardGrid>
 
 ## Nibfin Plus
-
-Nibfin Plus is a separate, optional GitHub App and Worker run by Nibfin's author. Anyone can install it.
 
 [Install Nibfin Plus](https://github.com/apps/nibfin-plus/installations/new) on the repositories you want to connect. Set it up on its [settings page](https://nibfin-plus.tabacotaco.workers.dev/settings), signed in with GitHub.
 
 ### On right after install
 
-Three functions work as soon as you install Plus or add a repository to it.
+Four functions work as soon as you install Plus or add a repository to it.
 
 | Function | What is left to do |
 | --- | --- |
 | [Worker Proposal sync](#from-a-worker-proposal) | Nothing. On after install |
 | [CodeQL alerts](#codeql-alerts) | On after install. Enable code scanning |
 | [Dependency vulnerabilities](#dependency-vulnerabilities) | On after install. Enable Dependabot alerts |
+| [Language security updates](#language-security-updates) | On after install. Nothing to do |
+| [Dependency updates](#dependency-updates) | Off. Add the upgrade rule; needs tests on the default branch |
 | [Error self-repair](#error-self-repair) | Connect Sentry and choose a project |
 | [Notion sync](#from-notion) | Connect Notion and choose a page |
 | [Verification notice](#verification-notice) | Choose the target repository |
 | [Failure filing](#failure-filing) | Name the workflow |
 
-**Turn off one of those three:** an admin chooses **Turn off** in its section. It stays off until turned on.
-
-**Assigned, for those three:** the function's owner, meaning whoever added the repository or installed Plus, or later chose **Turn on** or **Take over**. [CodeQL differs](#codeql-alerts).
-
-Everyone who can read the repository's Issues sees the alert details, so on a public repository they are public. If unwanted, turn that alert function off.
+**Turn off one of those four:** an admin chooses **Turn off** in its section. It stays off until turned on.
 
 <details class="fold">
 <summary>Owners, removal, and what Plus does</summary>
 
+Nibfin Plus is a separate, optional GitHub App and Worker run by Nibfin's author. Anyone can install it.
+
+**Assigned, for those four:** the function's owner, meaning whoever added the repository or installed Plus, or later chose **Turn on** or **Take over**. [CodeQL differs](#codeql-alerts).
+
+Everyone who can read the repository's Issues sees the alert or release details, so on a public repository they are public. If unwanted, turn that alert function off.
+
 - **Installed before owners were recorded.** On a personal account, the account owner is the owner. In an organization, the function shows **Confirm** and waits until an admin chooses **Turn on** once.
 - **The owner is no longer an admin.** Nothing is filed, and the function shows **Paused** after the next event. Another admin can choose **Take over**. It also resumes by itself if the owner is an admin again at a later event.
+- **Dependency updates** is assigned to the admin who turned it on. If that admin is no longer an admin of the repository, it pauses like the functions above, and another admin can take it over.
 - An open request keeps its Assignees when the owner changes.
 - Removing the repository or uninstalling Plus deletes the saved choices. Adding it again starts these functions as on.
 
@@ -140,10 +149,10 @@ Runs from forks are never filed. If the admin who saved the setting is no longer
 
 ### The list format (version 2)
 
-Upload an artifact named `requests`, or `requests-<anything>` (for example one per matrix job), that holds a file `requests.json`:
-
 <details class="fold">
 <summary>An example <code>requests.json</code> and all fields</summary>
+
+Upload an artifact named `requests`, or `requests-<anything>` (for example one per matrix job), that holds a file `requests.json`:
 
 ```json
 {
@@ -182,10 +191,10 @@ Version 1 is deprecated. It is kept until the next Nibfin release and then remov
 
 ### What is written
 
-Each entry becomes one `request`.
-
 <details class="fold">
 <summary>All rules for what is written</summary>
+
+Each entry becomes one `request`.
 
 - If an open `request` with the same title exists, the run is added to it as a comment instead.
 - One `request` per entry. A redelivery of the same run files nothing twice.
@@ -238,10 +247,10 @@ A new request is assigned to you. If you are no longer an admin of the repositor
 
 ### From a Worker Proposal
 
-On after install: each new Proposal version opens or updates the **Spec updated** `request`. To stop it, choose **Turn off** under **Spec sync / Worker Proposal**. See [owners and turning off](#on-right-after-install).
-
 <details class="fold">
-<summary>What the request lists</summary>
+<summary>What it does, and what the request lists</summary>
+
+On after install: each new Proposal version opens or updates the **Spec updated** `request`. To stop it, choose **Turn off** under **Spec sync / Worker Proposal**. See [owners and turning off](#on-right-after-install).
 
 It lists the added, changed and deleted rule ids and the project, and points to the version diff of [Nibfin MCP](../mcp/plan-work/#notifications-to-your-repositories).
 
@@ -259,7 +268,12 @@ New and unresolved Sentry errors become `Website error` requests, once per error
 
 </Steps>
 
-No secret is pasted. Availability may be limited: until Sentry publishes the integration, only Nibfin's organization can use it. Cannot install it, or asked for a **Client secret**? Use an internal integration.
+<details class="fold">
+<summary>Availability and the secret</summary>
+
+No secret is pasted. Until Sentry publishes the integration, only Nibfin's organization can use it. Cannot install it, or asked for a **Client secret**? Use an internal integration.
+
+</details>
 
 <details class="fold">
 <summary>Use an internal integration instead</summary>
@@ -321,10 +335,10 @@ On after install. New alerts join one open **CodeQL alerts** `request`.
 
 </Steps>
 
-[Assignee](../how-it-works/issues-and-labels/#who-gets-the-job): the first Assignee of the Nibfin Issue whose merged pull request brought in the commit (the last merged, if several), else the function's [owner](#on-right-after-install).
-
 <details class="fold">
-<summary>What counts, request contents, permissions and turning it off</summary>
+<summary>Assignee, what counts, request contents, permissions and turning it off</summary>
+
+[Assignee](../how-it-works/issues-and-labels/#who-gets-the-job): the first Assignee of the Nibfin Issue whose merged pull request brought in the commit (the last merged, if several), else the function's [owner](#on-right-after-install).
 
 Plus asks for no Administration permission, so it cannot turn on code scanning for you. Its settings section links to the repository's settings.
 
@@ -344,6 +358,9 @@ Plus asks for no Administration permission, so it cannot turn on code scanning f
 
 ### CodeQL by delivery mode
 
+<details class="fold">
+<summary>Scan timing and turning off default setup</summary>
+
 Use CodeQL's advanced setup with the workflow below: scanning then follows [`waitForCi`](../setup/repository-settings/#waitforci), with no other change.
 
 | When | What CodeQL does |
@@ -353,6 +370,8 @@ Use CodeQL's advanced setup with the workflow below: scanning then follows [`wai
 | Pull request, [traditional mode](../how-it-works/stages/#traditional-mode) | Scans. Nibfin handles CodeQL's comments as review findings |
 
 Turn off CodeQL's default setup, then add the workflow yourself. Nibfin does not configure code scanning.
+
+</details>
 
 <details class="fold">
 <summary>Setup steps and <code>codeql.yml</code></summary>
@@ -456,13 +475,13 @@ On after install. New alerts join one open **Dependency vulnerabilities** `reque
 
 </Steps>
 
+<details class="fold">
+<summary>Assignee, limits and request contents</summary>
+
 [Assignee](../how-it-works/issues-and-labels/#who-gets-the-job): the function's [owner](#on-right-after-install).
 
-<details class="fold">
-<summary>Limits and request contents</summary>
-
 - Plus opens no Dependabot pull requests.
-- Language toolchains and standard libraries, such as Go's, are not covered: update them yourself.
+- Dependabot alerts do not cover language toolchains and standard libraries, such as Go's. For Node.js, PHP, .NET, Go, Python and Java, see [Language security updates](#language-security-updates).
 - Dismissals and blocking work as for [CodeQL alerts](#codeql-alerts).
 
 - The request lists each alert's link, GHSA and CVE, package and ecosystem, severity, vulnerable versions, patched version and manifest path.
@@ -470,9 +489,106 @@ On after install. New alerts join one open **Dependency vulnerabilities** `reque
 
 </details>
 
+## Dependency updates
+
+Off by default. Once an admin turns it on, Plus opens one **Dependency updates** `request` at most every 30 days, assigned to that admin.
+
+<Steps>
+
+1. Gate the default branch with tests: a `test` stage in [`verify`](../setup/repository-settings/#verify) in after-merge mode, or otherwise a [Failure filing](#failure-filing) workflow that succeeds on it. Without one, it cannot be turned on.
+2. Add the upgrade rule below to your project's Proposal, for example with [Nibfin MCP](../mcp/), and confirm on the settings page that it was added. The settings page shows the same English rule to copy.
+3. Turn it on in its section. The settings page recommends Sonnet or above for the Scope stage.
+
+</Steps>
+
+<details class="fold">
+<summary>When it files, and what the request asks</summary>
+
+- **Trigger.** In after-merge mode with a `test` stage: a default-branch commit that passes the verification line. Otherwise: the Failure filing workflow completing successfully on the default branch.
+- **Interval.** It files only when 30 days have passed since the last such request. The first request does not wait.
+- **No duplicates.** Nothing is filed and nothing is commented while a request with the same title is open, or while an Issue split from the last request (its `Origin:` points back to it) is open.
+- **Gating lost.** If gating is lost after it was turned on, filing stops and the settings page shows why.
+- **Your Proposal.** Plus never reads or writes it.
+- **Stopping.** An admin turns it off in its section.
+
+The request asks the Job, in any language, to:
+
+- find outdated direct dependencies with each language's own package tools, for example `npm outdated` or `go list -m -u`; when a tool is missing from the Job environment or cannot show major versions, check the language's official package registry instead;
+- put minor updates in one Issue and give each major version its own Issues;
+- split the work by the upgrade rule in your Proposal.
+
+Plus itself does not check package versions.
+
+</details>
+
+<details class="fold">
+<summary>The upgrade rule (to add to your Proposal)</summary>
+
+```text
+Goals
+- Every direct dependency, major versions included, uses the latest stable release that has been out for at least 7 days. A release that fixes a security vulnerability does not wait.
+- When other dependencies or the runtime do not yet support the latest release, use the latest compatible one. The runtime's type packages follow the runtime's major version.
+- An unmaintained package is replaced by a maintained successor or a built-in platform feature.
+- Code adopts the style the new version recommends, even when the old style still works.
+- When the upgrade is done, no compatibility packages, old flags or aliases remain, and nothing passes by silencing warnings.
+- Documented behavior stays the same. Security and protocol fixes the new version brings are taken.
+
+Method
+- A major version goes in order: add tests, upgrade, rewrite in batches, clean up. Each step is its own Issue and waits until the previous one is delivered. A step with nothing to do is skipped.
+- The added tests pass on the old version first and test behavior users can see.
+- For effects that are timed or repeat, test their timing, their count, and starting again after they stop.
+- Before changing anything, list every place that uses it. When rewriting, compare against the original code.
+- After each Issue is delivered, the default branch builds and its tests pass.
+- Anything that already did not follow the Proposal gets its own Issue.
+```
+
+</details>
+
+## Language security updates
+
+On after install. An official security release of Node.js, PHP, .NET, Go, Python or Java that affects a version the repository declares opens a **Language security updates** `request`, with no 30-day wait and no test gating. [Assignee](../how-it-works/issues-and-labels/#who-gets-the-job): the function's [owner](#on-right-after-install). **Turn off** stops it.
+
+<details class="fold">
+<summary>Where versions are read from, and what counts as affected</summary>
+
+Plus reads any directory on the default branch:
+
+- version files such as `.node-version`, `.nvmrc`, `.python-version` and `global.json`;
+- language versions in package manifests such as `go.mod`, whose `go` and `toolchain` count as exact versions;
+- Dockerfile and Containerfile base images;
+- language setup versions in `.github/workflows/`.
+
+What counts as affected:
+
+- A declared range that already covers the fix, for example only the major `24`, is not affected.
+- A declaration whose version cannot be determined is skipped.
+- An end-of-life version line counts as affected once the language has a security release after its end of life. It is raised once per line per repository.
+
+Timing and duplicates:
+
+- Plus checks the official release data at most once an hour, while it handles events, so a request can come later than the release. It also checks once whenever the function starts covering a repository.
+- The same release is not raised twice. While a request with the same title is open, new findings are added to it as a comment.
+
+</details>
+
+<details class="fold">
+<summary>What the requests list</summary>
+
+- Each request lists the language, the declaring file and version, the fixed version, the official announcement link, and the CVE ids and severity when the official data has them.
+- For a version line that is still supported, it asks to upgrade to the fixed version in the same line.
+- A separate **Language security updates: owner action** request covers declarations in `.github/workflows/`, a protected path Nibfin does not change, and end-of-life lines that need a new major version. It asks the Owner to make the change or choose the line. It does not affect the other request, and each follows the same-title rule.
+- Every request reminds you that a production language version set outside the repository must be updated by the Owner.
+
+</details>
+
 ## Without Plus
 
+<details class="fold">
+<summary>Start the same flow yourself</summary>
+
 Anyone with write access to the repository can start the same flow: a person, workflow or App opens an Issue with the `request` label and one Assignee, and the first Assignee's [stations](../setup/stations/) take it. See [who can start work](../how-it-works/security/#security) and [who gets the Job](../how-it-works/issues-and-labels/#who-gets-the-job). When the Assignee does not own the repository, they [consent before work starts](../how-it-works/issues-and-labels/#consent-before-work-starts).
+
+</details>
 
 ## Example: an error fixes itself
 
