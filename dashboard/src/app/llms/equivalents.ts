@@ -17,6 +17,8 @@ import { CommandIndex, CommandReference } from '@/app/components/CommandReferenc
 import { commandIndexText, commandReferenceText } from '@/app/components/CommandReference.text'
 import { GetStartedFlow, OrganizationFlow } from '@/app/components/GetStartedFlow'
 import { getStartedFlowText, organizationFlowText } from '@/app/components/GetStartedFlow.text'
+import { GrowHelperFlow } from '@/app/components/GrowHelperFlow'
+import { growHelperFlowText } from '@/app/components/GrowHelperFlow.text'
 import { HomeAnimation } from '@/app/components/HomeAnimation'
 import { homeAnimationText } from '@/app/components/HomeAnimation.text'
 import { InChatCards } from '@/app/components/InChatCards'
@@ -67,6 +69,7 @@ export const equivalents: Record<string, Equivalent> = {
   ChangelogDelivered: { component: ChangelogDelivered, text: changelogDeliveredText },
   ChangelogReleases: { component: ChangelogReleases, text: changelogReleasesText },
   ChatPlanFlow: { component: ChatPlanFlow, text: chatPlanFlowText },
+  GrowHelperFlow: { component: GrowHelperFlow, text: growHelperFlowText },
   ClaudeRoutes: { component: ClaudeRoutes, text: claudeRoutesText },
   CommandIndex: { component: CommandIndex, text: commandIndexText },
   CommandReference: { component: CommandReference, text: commandReferenceText },
