@@ -1,6 +1,6 @@
 import { CircleAlert } from 'lucide-react'
 
-import { useCardText } from '@/lib/card-text'
+import { runStateWord, useCardText, type CardText } from '@/lib/card-text'
 import { recentRuns, runBucket, runKey, runBuckets, runsView, type RunBucket } from '@/lib/issue'
 import type { Run, StatusIssue } from '@/lib/status'
 import { cn, formatTime } from '@/lib/utils'
@@ -17,28 +17,25 @@ const barClass: Record<RunBucket, string> = {
   running: 'h-full bg-info motion-safe:animate-pulse',
 }
 
-function words(v: string): string {
-  return v.replaceAll('_', ' ')
-}
-
 // barName is a run's accessible name: its name, its exact conclusion (or
 // its status while it runs) and when it started.
-function barName(run: Run): string {
-  const state = run.conclusion === null ? words(run.status) : words(run.conclusion)
+function barName(run: Run, text: CardText): string {
+  const state = runStateWord(text, run.conclusion === null ? run.status : run.conclusion)
   return [run.name, state, run.createdAt && formatTime(run.createdAt)].filter(Boolean).join(', ')
 }
 
 // RunBars are runs of Issue #number as bars, oldest left, colored by
 // conclusion.
 export function RunBars({ number, runs }: { number: number; runs: readonly Run[] }) {
-  const { t } = useCardText()
+  const text = useCardText()
+  const { t } = text
   return (
     <ol aria-label={t('run.bars', { number })} className="m-0 flex h-4 list-none items-end gap-0.5 p-0">
       {runs.map((r, i) => {
         const bucket = runBucket(r)
         return (
           <li key={runKey(r, i)} className="flex h-full items-end">
-            <span role="img" aria-label={barName(r)} data-run={bucket} className={cn('block w-1.5 rounded-[1px]', barClass[bucket])} />
+            <span role="img" aria-label={barName(r, text)} data-run={bucket} className={cn('block w-1.5 rounded-[1px]', barClass[bucket])} />
           </li>
         )
       })}
