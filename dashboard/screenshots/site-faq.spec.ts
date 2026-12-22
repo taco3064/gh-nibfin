@@ -6,7 +6,7 @@ import { expectNoPageScroll, open, themes } from './site-support'
 // screenshot it at every width.
 
 // The questions, by the word each heading starts with.
-const questions = ['Consent', 'Claude usage', 'Pausing and stopping', 'Languages', 'Code and data', 'AI', 'Price']
+const questions = ['Consent', 'Claude usage', 'Failures', 'Pausing and stopping', 'Platforms', 'Private repositories', 'Languages', 'Code and data', 'AI', 'Price']
 
 test('the FAQ answers every question with a link', async ({ page }) => {
   for (const theme of themes) {
