@@ -1,9 +1,11 @@
 ---
 title: Privacy policy
-description: What the shared Nibfin Worker keeps about your Nibfin App installation, how long it keeps it, how commands identify you and how to delete it.
+description: What the Nibfin Worker and the optional Nibfin Plus keep for your installation, how long they keep it, how commands identify you and how to delete it.
 ---
 
-The Worker keeps only what it needs to dispatch Jobs and serve Nibfin MCP. It never keeps your code, your Issue bodies or comments, or your Claude login. Removing the App deletes everything it keeps for your installation except the daily counts.
+Last updated: <time datetime="2026-12-22">December 22, 2026</time>
+
+The Worker keeps only what it needs to dispatch Jobs and serve Nibfin MCP. It never keeps your code, your Issue bodies or comments, or your Claude login. Removing the App deletes everything it keeps for your installation except the daily counts. If you install Nibfin Plus, it keeps its own small set of data, described [below](#what-nibfin-plus-keeps).
 
 ## Who runs what
 
@@ -11,6 +13,7 @@ The Worker keeps only what it needs to dispatch Jobs and serve Nibfin MCP. It ne
 - The Worker also serves [Nibfin MCP](../mcp/), the connector that lets Claude work with your Nibfin projects and Proposals.
 - GitHub sends the App's webhook events for the repositories where the App is installed to that Worker.
 - Jobs run only on your own [stations](../setup/stations/).
+- The Nibfin owner also runs **Nibfin Plus**, an optional GitHub App you install separately, with its own Cloudflare Worker. It is not part of the Nibfin App. See [Nibfin Plus](../extended-uses/#nibfin-plus).
 
 ## What the Worker keeps
 
@@ -86,6 +89,26 @@ repository, station, user or Issue is named.
 - **Your code.** Code, Issues and search queries that the Nibfin MCP planning tools read pass through and are neither stored nor logged. Only the Issue text you confirm is published, to GitHub, and the Worker does not keep it. See [Code stays in the chat](../mcp/plan-work/#code-stays-in-the-chat).
 - **Your Claude login.** The provider CLI keeps its own login on your station.
 
+## What Nibfin Plus keeps
+
+Only if you install Nibfin Plus. It keeps data separately for each Plus installation, and only the following:
+
+| What | Kept |
+| --- | --- |
+| **Settings**: what repository admins choose on the Plus settings page, such as mappings between repositories and pages, Sentry connections with their credentials, and notes that a function is paused. Also the GitHub id and login of whoever installed Plus, added a repository or set a function. | Until the setting is removed, the repository leaves the installation or Plus is uninstalled. |
+| **Notion authorizations**: each user's Notion connection. | Until the user revokes it, it is removed in Notion, or Plus is uninstalled. |
+| **Records needed to avoid duplicates**: which alerts were already filed, and the number of the last request. | Until the alert function is turned off, the repository leaves the installation or Plus is uninstalled. |
+
+To find the right installation and repository, Plus also keeps small index entries:
+
+- For each connected Notion workspace: which installation and repository each mapped page belongs to, and page-change events not yet handled.
+- For each connected Sentry installation: which Plus installation it belongs to.
+- When a mapping points to a repository in another installation: a link back, kept in that installation.
+
+These entries hold only ids, plus the time of an event not yet handled. They hold no page content and no credentials. They are deleted with the mapping, the revocation or the removal they belong to.
+
+A running filing job keeps its progress only until it ends. Plus never stores your GitHub user token, your code or your Issue bodies.
+
 ## How commands identify you
 
 - `gh nibfin` proves who you are with a Nibfin App user authorization (GitHub's
@@ -113,6 +136,9 @@ repository, station, user or Issue is named.
   then asks you to authorize again.
 - **Remove a repository from the installation**, in the same settings. Every
   user's registration of it and its queued Jobs are removed.
+- **Uninstall Nibfin Plus**, in the same installed GitHub Apps settings. It deletes everything Plus keeps for that installation, including its index entries and the links kept in other installations.
+- **Remove a repository from Plus**, in the same settings. It deletes that repository's settings and records. Turning an alert function off deletes its alert records.
+- **Revoke your Notion connection** on the Plus settings page. It deletes the connection, the page mappings that use it and their index entries. A connection you remove in Notion is deleted the next time Plus tries to use it.
 - **Remove your station's last provider** with
   [`gh nibfin station remove`](../cli/#station-remove). It revokes the station's
   key.

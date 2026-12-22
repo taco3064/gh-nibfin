@@ -133,6 +133,19 @@ test('Extended uses leads with six function cards and folds the field table', as
   expect(errors).toEqual([])
 })
 
+test('Privacy describes what Nibfin Plus keeps and shows its last-updated date', async ({ page }) => {
+  const errors = await open(page, 'privacy/', 'dark', 1280)
+  await expect(page.locator('#what-nibfin-plus-keeps')).toBeVisible()
+  await expect(page.locator('.sl-markdown-content li', { hasText: /Uninstall Nibfin Plus/ })).toHaveCount(1)
+  await expect(page.locator('.sl-markdown-content li', { hasText: /Revoke your Notion connection/ })).toHaveCount(1)
+  const updated = page.getByText('Last updated').first()
+  await expect(updated).toBeVisible()
+  const datetime = await updated.locator('time').getAttribute('datetime')
+  expect(datetime).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  expect(Number.isNaN(Date.parse(datetime!))).toBe(false)
+  expect(errors).toEqual([])
+})
+
 test('Privacy and Support do not define a station and link to Stations', async ({ page }) => {
   for (const path of ['privacy/', 'support/']) {
     const errors = await open(page, path, 'dark', 1280)
