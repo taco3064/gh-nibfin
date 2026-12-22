@@ -29,19 +29,19 @@ function ProgressTag({ row }: { row: Row }) {
     case 'started':
       return (
         <Tag tone="info" icon={LoaderCircle} slot="progress" spin>
-          {t('op.inProgress')}
+          In progress
         </Tag>
       )
     case 'done':
       return (
         <Tag tone="neutral" icon={Check} slot="progress">
-          {t('op.done')}
+          Done
         </Tag>
       )
     case 'failed':
       return (
         <Tag tone="danger" icon={X} slot="progress">
-          {t('op.failed')}
+          Failed
         </Tag>
       )
   }
@@ -99,12 +99,12 @@ function ItemRow({ row, phase }: { row: Row; phase: Phase }) {
           )}
           {s?.blocked && !s.noChange && (
             <Tag tone="warning" icon={UserRound} slot="blocked">
-              {t('op.needsYou')}
+              Needs you
             </Tag>
           )}
           {s?.afterStart && (
             <Tag tone="info" icon={Clock} slot="after-start">
-              {t('op.knownDuringApply')}
+              Known during apply
             </Tag>
           )}
           {(row.progress !== 'waiting' || (phase === 'applying' && !s?.noChange && !s?.afterStart && !s?.blocked)) && <ProgressTag row={row} />}
@@ -114,7 +114,7 @@ function ItemRow({ row, phase }: { row: Row; phase: Phase }) {
       {s?.detail && <p data-slot="item-detail" className="text-sm break-words whitespace-pre-wrap text-muted-foreground">{s.detail}</p>}
       {s?.afterStart && !row.check && (phase === 'applying' || phase === 'finished') && (
         <p data-slot="placeholder" className="text-sm break-words text-muted-foreground">
-          {t('op.placeholder')}
+          Placeholder: the items known during apply are listed on their own as they report.
         </p>
       )}
       {s?.blocked && !s.noChange && (
@@ -141,7 +141,6 @@ function ItemRow({ row, phase }: { row: Row; phase: Phase }) {
 
 // CheckingRow is the check a plan runs now, after the items it checked.
 function CheckingRow({ check }: { check: string }) {
-  const { t } = useCardText()
   return (
     <li data-slot="checking" className="flex flex-col gap-1.5 py-3 first:pt-0 last:pb-0">
       <div className="flex flex-col gap-x-3 gap-y-1.5 sm:flex-row sm:items-start sm:justify-between">
@@ -150,7 +149,7 @@ function CheckingRow({ check }: { check: string }) {
         </p>
         <div className="flex flex-wrap gap-1.5 sm:justify-end">
           <Tag tone="info" icon={LoaderCircle} slot="checking" spin>
-            {t('op.checking')}
+            Checking
           </Tag>
         </div>
       </div>
@@ -177,7 +176,7 @@ export function OperationItems({ rows, phase, label, checking }: { rows: readonl
       </ul>
       {phase === 'planning' && (
         <p aria-live="polite" className="sr-only">
-          {checking ? t('op.checkingItem', { item: checking }) : ''}
+          {checking ? `Checking ${checking}` : ''}
         </p>
       )}
     </>
@@ -202,13 +201,12 @@ export function Notes({ notes }: { notes: readonly string[] }) {
 // BlockedMessage is the failure shown when changes remain that this session
 // does not apply: each one names its code and the next step.
 export function BlockedMessage({ steps }: { steps: readonly Step[] }) {
-  const { t } = useCardText()
   if (steps.length === 0) return null
   return (
     <div role="alert" data-slot="blocked" className={cn('flex items-start gap-2 rounded-md px-3 py-2 text-sm', tones.danger)}>
       <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
       <div className="min-w-0 break-words">
-        <p className="font-medium">{t('op.notApplied')}</p>
+        <p className="font-medium">These changes are not applied from this session. Someone has to make them.</p>
         <ul className="mt-1 flex flex-col gap-1">
           {steps.map((s) => (
             <li key={s.id} data-blocked={s.id}>

@@ -9,8 +9,6 @@ import { createContext, Fragment, useContext, type ReactNode } from 'react'
 
 import { staticStrings, type CardKey } from './card-strings'
 
-export type { CardKey } from './card-strings'
-
 // Values are the values from the data that replace the `{name}` places of a
 // text.
 export type Values = Record<string, string | number>

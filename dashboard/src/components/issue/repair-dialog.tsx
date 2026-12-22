@@ -92,7 +92,7 @@ function RunRecord({ issue, job }: { issue: StatusIssue; job: string | undefined
       trigger={(
         <button type="button" data-action="open-run-log" className={cn(linkClass, 'text-left break-words')}>
           <FileText aria-hidden="true" className="mr-1 inline size-3.5" />
-          <span>{t('repair.runLog', { id: job.slice(0, 8) })}</span>
+          <span>Run log · job {job.slice(0, 8)}</span>
           <span className="sr-only">{job.slice(8)}</span>
         </button>
       )}
