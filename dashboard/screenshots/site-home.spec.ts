@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-import { introVideoUrl } from '../src/app/lib/intro-video'
+import { introEmbedUrl } from '../src/app/lib/intro-video'
 import { event } from './live-site-fixtures'
 import { expectNoPageScroll, mockWorker, open, outDir, themes, widths, type Theme, type Worker } from './site-support'
 
@@ -92,9 +92,10 @@ for (const theme of themes) {
   })
 
   test(`home intro video sits beside the three steps and plays on request ${theme}`, async ({ page }) => {
+    const playerOrigin = new URL(introEmbedUrl).origin
     const films: string[] = []
     page.on('request', (request) => {
-      if (request.url() === introVideoUrl) films.push(request.url())
+      if (request.url().startsWith(`${playerOrigin}/`)) films.push(request.url())
     })
     const errors = await openHome(page, theme)
     const player = page.locator('.home-steps [data-slot=intro-video]')
@@ -105,13 +106,13 @@ for (const theme of themes) {
       const cards = (await page.locator('.home-step-cards').boundingBox())!
       expect(Math.abs(video.width / video.height - 16 / 9), `16:9 at ${width}px`).toBeLessThanOrEqual(0.02)
       const credit = (await page.locator('.home-steps [data-slot=intro-video-block] p').boundingBox())!
-      expect(credit.y, `the line is below the film at ${width}px`).toBeGreaterThanOrEqual(video.y + video.height)
-      expect(credit.x, `the line starts in the film's column at ${width}px`).toBeGreaterThanOrEqual(video.x - 0.5)
-      expect(credit.x + credit.width, `the line ends in the film's column at ${width}px`).toBeLessThanOrEqual(video.x + video.width + 0.5)
-      // The poster's caption sits at the bottom centre (about x 37-63 %, y 89-95 %).
+      expect(credit.y, `the line is below the video at ${width}px`).toBeGreaterThanOrEqual(video.y + video.height)
+      expect(credit.x, `the line starts in the video's column at ${width}px`).toBeGreaterThanOrEqual(video.x - 0.5)
+      expect(credit.x + credit.width, `the line ends in the video's column at ${width}px`).toBeLessThanOrEqual(video.x + video.width + 0.5)
+      // The cover's caption sits at the bottom centre (about x 32-68 %, y 87-95 %).
       const label = (await player.locator('span').first().boundingBox())!
-      const hitsCaption = label.y + label.height > video.y + video.height * 0.89 && label.x < video.x + video.width * 0.63 && label.x + label.width > video.x + video.width * 0.37
-      expect(hitsCaption, `the label stays off the poster caption at ${width}px`).toBe(false)
+      const hitsCaption = label.y + label.height > video.y + video.height * 0.87 && label.x < video.x + video.width * 0.68 && label.x + label.width > video.x + video.width * 0.32
+      expect(hitsCaption, `the label stays off the cover caption at ${width}px`).toBe(false)
       if (width === 390) expect(credit.y + credit.height, 'the line is above the cards').toBeLessThanOrEqual(cards.y)
       if (width === 390) expect(video.y + video.height, 'above the cards').toBeLessThanOrEqual(cards.y)
       if (width >= 1280) expect(video.x + video.width, `left of the cards at ${width}px`).toBeLessThanOrEqual(cards.x)
@@ -122,7 +123,7 @@ for (const theme of themes) {
     await page.locator('.home-steps').screenshot({ path: `${outDir}site-home-video-focus-${theme}.png` })
     expect(films).toEqual([])
 
-    // A click on a poster that is only partly in view leaves the page where it is.
+    // A click on a cover that is only partly in view leaves the page where it is.
     await openHome(page, theme)
     await player.scrollIntoViewIfNeeded()
     await expect(page.locator('astro-island[ssr]:has([data-slot=intro-video])')).toHaveCount(0)
@@ -134,7 +135,7 @@ for (const theme of themes) {
     expect(top, 'the page is scrolled').toBeGreaterThan(0)
     const half = (await player.boundingBox())!
     await page.mouse.click(half.x + half.width / 2, half.y + 10)
-    await expect(page.locator('.home-steps video[data-slot=intro-video]')).toBeFocused()
+    await expect(page.locator('.home-steps iframe[data-slot=intro-video]')).toBeFocused()
     expect(await page.evaluate(() => window.scrollY)).toBe(top)
 
     for (const start of [() => player.click(), () => player.press('Enter'), () => player.press('Space')]) {
@@ -144,7 +145,7 @@ for (const theme of themes) {
       await expect(page.locator('astro-island[ssr]:has([data-slot=intro-video])')).toHaveCount(0)
       films.length = 0
       await start()
-      await expect(page.locator('.home-steps video[data-slot=intro-video]')).toBeFocused()
+      await expect(page.locator('.home-steps iframe[data-slot=intro-video]')).toBeFocused()
       await expect.poll(() => films.length).toBeGreaterThan(0)
     }
     expect(errors).toEqual([])

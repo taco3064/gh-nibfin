@@ -1526,9 +1526,11 @@ component (`<Name>.text.ts`), from the same data, and appears only in the text
 version. A new component on a docs page needs such a module and an entry in
 `dashboard/src/app/llms/equivalents.ts`; the build fails without one.
 
-Home's intro film comes from the nibfin-intro-video project's GitHub Pages;
-its URL, the length shown on the page and the link to that project's repository
-live in `dashboard/src/app/lib/intro-video.ts`.
+Home's intro video is a YouTube video. Its player from youtube-nocookie.com
+loads only after a click, and its cover image comes from YouTube's image host.
+Its URLs, title, the length shown on the page and the link to the nfex-intro
+repository live in `dashboard/src/app/lib/intro-video.ts`. The length is a
+constant to update if the video changes.
 
 The site's CLI commands page renders `dashboard/src/app/data/commands.json`,
 the command schema of the cobra tree that `/api/commands` also serves. After
