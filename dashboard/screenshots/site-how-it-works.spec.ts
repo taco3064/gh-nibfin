@@ -4,7 +4,7 @@ import { measureDiagram } from './diagram-fit'
 import { diagramTests, expectNoPageScroll, open, outDir, sectionsOpenWithSummary, themes, widths } from './site-support'
 
 // The How it works group of the website: its diagrams, the label rows, the
-// "Read as text" disclosures and their keyboard use, and the sections of its
+// "Read as text" disclosures (Stages and Security) and their keyboard use, and the sections of its
 // Issues and labels and Security pages that came from the Setup page.
 
 // The stage swimlane is too wide for a drawing at 80% and shows the stacked
@@ -55,12 +55,11 @@ test('how-it-works architecture diagram sits under its heading', async ({ page }
   expect(errors).toEqual([])
 })
 
-// How it works folds the prose that repeats its three diagrams into closed
-// "Read as text" disclosures (#477), one on each child page that has a diagram;
-// the headings stay outside them, so every section anchor still exists.
+// How it works folds the prose that repeats its Stages and Security diagrams
+// into closed "Read as text" disclosures; the headings stay outside them, so
+// every section anchor still exists.
 const textDisclosurePages = [
   { key: 'stages', path: 'how-it-works/stages/', anchors: ['the-stages', 'token-usage', 'saving-tokens', 'traditional-mode'], hidden: 'Approved requirements are split into ordered Issues', list: 'ol > li', items: 5 },
-  { key: 'labels', path: 'how-it-works/issues-and-labels/', anchors: ['labels-and-states', 'pending-and-pause', 'automatic-and-manual-issues', 'working-with-several-people', 'who-gets-the-job', 'consent-before-work-starts'], hidden: undefined, list: 'ul > li', items: undefined },
   { key: 'architecture', path: 'how-it-works/security/', anchors: ['architecture', 'security', 'who-can-start-work', 'the-claude-login-and-connectors', 'what-a-job-loads', 'pointing-the-agent-at-your-specification', 'limiting-connectors', 'what-keeps-or-removes-these-settings'], hidden: undefined, list: 'ul > li', items: 7 },
 ]
 
@@ -89,6 +88,20 @@ for (const theme of themes) {
     })
   }
 }
+
+// Issues and labels has no "Read as text" block: the chart carries its own
+// caption, and the section anchors stay on the page.
+test('issues and labels has no text disclosure and keeps its anchors', async ({ page }) => {
+  for (const theme of themes) {
+    const errors = await open(page, 'how-it-works/issues-and-labels/', theme, 1280)
+    await expect(page.locator('.sl-markdown-content details', { has: page.locator('> summary', { hasText: 'Read as text' }) })).toHaveCount(0)
+    for (const id of ['labels-and-states', 'pending-and-pause', 'automatic-and-manual-issues', 'working-with-several-people', 'who-gets-the-job', 'consent-before-work-starts']) {
+      await expect(page.locator(`.sl-markdown-content [id="${id}"]`)).toHaveCount(1)
+    }
+    await expectNoPageScroll(page)
+    expect(errors).toEqual([])
+  }
+})
 
 test('keyboard opens a How it works text disclosure', async ({ page }) => {
   for (const theme of themes) {

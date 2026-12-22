@@ -13,7 +13,7 @@ import issueLight from '../../assets/mcp-app/issue-light.png'
 import deliveredDark from '../../assets/mcp-app/delivered-dark.png'
 import deliveredLight from '../../assets/mcp-app/delivered-light.png'
 
-Nibfin MCP lets Claude do what `gh nibfin` and the Dashboard do, and draft, edit and import a **Proposal**, the text of your product's rules. It is a remote [MCP](https://modelcontextprotocol.io/) server on the Nibfin Worker, first offered to engineers with a GitHub account.
+Nibfin MCP lets Claude do what `gh nibfin` and the Dashboard do, and draft, edit and import a **Proposal**, the text of your product's rules. It is a remote [MCP](https://modelcontextprotocol.io/) server on the Nibfin Worker. You need a GitHub account to use it.
 
 Claude also answers questions about how to use Nibfin from these docs and links the pages it used: see [what to say](tools/#say-docs).
 
@@ -41,7 +41,9 @@ Once connected, type "Show my Nibfin status"; see [what to say](tools/#what-to-s
 
 ## What each client can do
 
-| Capability | Claude connector (text) | In-chat view (Claude on the web, desktop and phone) | Claude Code plugin |
+The two middle columns are both the Claude connector: text replies in any Claude app, and cards (the in-chat view) on Claude on the web, desktop and phone.
+
+| Capability | Text replies | Cards | Claude Code plugin |
 | --- | --- | --- | --- |
 | Status views (person, repository, stations) | text | status card and Issue card | text |
 | Issues delivered per day | text | delivered-trend card | text |

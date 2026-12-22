@@ -59,7 +59,7 @@ export const labelStates: LabelState[] = [
   {
     id: 'blocked',
     when: 'Blocked by an undelivered Issue',
-    labels: ['delivered'],
+    labels: [],
     outcome: 'waits',
     meaning: 'Each Blocked by Issue must be closed with delivered first.',
   },
