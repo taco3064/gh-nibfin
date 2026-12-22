@@ -22,6 +22,8 @@ test('what to say covers every listed tool and each tool group links to its bloc
   const rows = page.locator('main .sl-heading-wrapper:has(> #all-tools) ~ table tbody tr')
   const listed = await rows.locator('td:nth-child(2) > code').allTextContents()
   expect(listed.length).toBeGreaterThan(0)
+  expect(listed).toContain('next_steps')
+  await expect(page.locator('main details.fold#say-guidance')).toHaveCount(1)
   expect(listed.filter((tool) => !said.includes(tool))).toEqual([])
   const groups = await rows.locator('td:first-child').all()
   expect(groups.length).toBeGreaterThan(0)

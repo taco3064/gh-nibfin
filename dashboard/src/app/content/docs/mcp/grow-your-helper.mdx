@@ -22,9 +22,27 @@ Your own Claude Code does most of the route from an empty account to the first d
 
 A step that needs a Secret becomes a manual Issue: see [Automatic and manual Issues](../../how-it-works/issues-and-labels/#automatic-and-manual-issues).
 
+## Next step: ask Claude what to do
+
+Ask Claude "What should I do next?" at any point, during setup or after deliveries. It names at most 3 steps, each with a reason and a draft you can use as written, or says there is nothing to do now.
+
+<details class="fold">
+<summary>What Claude checks, most important first</summary>
+
+1. The Nibfin App is installed and covers the repository.
+2. You ran `init`.
+3. You have an online station of your own.
+4. The project has a Proposal. Skip this step when your spec lives elsewhere.
+5. A `pending` Issue is waiting for your answer.
+6. The last 7 days' usage: the same fix retried on several Issues, many retries, or one stage using most of the tokens.
+
+</details>
+
+A draft is a sentence for your Claude Code, a maintenance PR you merge, or a link or command for your own terminal. The check is read-only, uses your GitHub permissions and stores nothing. See [what to say](../tools/#say-guidance).
+
 ## After the first delivery: find what to adjust
 
-Ask Claude for usage and quality, then change one thing at a time.
+Take a quick first look with the next-step answer, then ask Claude for usage and quality and change one thing at a time.
 
 - Usage: `usage_summary` and `issue_usage` show where tokens went. See [what to say](../tools/#say-usage) and [Saving tokens](../../how-it-works/stages/#saving-tokens).
 - Quality: `quality_guide` and `quality_metrics` show what to improve. See [Review quality in a chat](../plan-work/#review-quality-in-a-chat) and [what to say](../tools/#say-quality).

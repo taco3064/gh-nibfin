@@ -10,6 +10,15 @@ Type a sentence to Claude, in any language, and Claude picks the tools. For how 
 
 Open a group for sentences like these.
 
+<details class="fold" id="say-guidance">
+<summary>Guidance</summary>
+
+| Say | Tools | Preview first |
+| --- | --- | --- |
+| "What should I do next?" / "What should I do next in OWNER/REPO?" (names at most 3 steps, most important first, or says there is nothing to do now: see [Next step: ask Claude what to do](../grow-your-helper/#next-step-ask-claude-what-to-do)) | `next_steps` | no |
+
+</details>
+
 <details class="fold" id="say-views">
 <summary>Views</summary>
 
@@ -146,6 +155,7 @@ Each group name leads to the sentences for it in [What to say](#what-to-say).
 
 | Group | Tools |
 | --- | --- |
+| [Guidance](#say-guidance) | `next_steps`: checks the App install, its coverage, `init`, your own online station, a Proposal, `pending` Issues waiting for you and the last 7 days' usage. It names at most 3 steps, each with a reason and a ready-to-use draft, or says there is nothing to do now. Read with your GitHub permissions; Nibfin stores nothing |
 | [Account](#say-account) | `whoami`, `setup`, `stations`, `station_code`, `station_revoke`, `init`: see [Only on your own machine](../connect/#only-on-your-own-machine) |
 | [Issues](#say-issues) | `request`, `answer`, `exclusion`, `pause`, `resume` |
 | [Views](#say-views) | `view_person`, `view_repo`, `view_hosts`: your status, a repository and your stations, with a status card where Claude can show it. `view_hosts` also gives the last 24 hours' job counts by result, the newest jobs, and the jobs that did not succeed (or those you filter by repository, stage and result), 50 a page, each Issue job with its Issue's link. `view_delivered`: Issues delivered per day over up to 14 days, with a trend card where Claude can show it |
