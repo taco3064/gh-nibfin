@@ -10,7 +10,7 @@ export const verificationLine: DiagramSpec = {
   kinds: [
     { id: 'stage', title: 'A step you declare', description: 'Skipped when not declared; each starts only after the one before passes.', icon: ListChecks, tone: 'primary' },
     { id: 'pass', title: 'Pass', description: 'The commit status is set to success.', icon: CircleCheckBig, tone: 'success' },
-    { id: 'fail', title: 'Failure', description: 'A stage that failed twice opens a request that the same pipeline fixes.', icon: TriangleAlert, tone: 'warning' },
+    { id: 'fail', title: 'Failure', description: 'A step that failed twice opens a request that the same pipeline fixes.', icon: TriangleAlert, tone: 'warning' },
   ],
   kindsTitle: 'What each step is',
   nodes: [
