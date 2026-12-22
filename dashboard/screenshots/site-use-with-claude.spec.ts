@@ -12,6 +12,7 @@ import { diagramTests, expectNoPageScroll, open, outDir, themes } from './site-s
 const phone = { width: 390, height: 844 }
 
 diagramTests('mcp/connect/', [{ name: 'claude-routes', caption: 'How Claude reaches Nibfin', items: 6, first: 'Claude Code plugin', shown: ['LR', 'TB', 'stacked'] }])
+diagramTests('mcp/grow-your-helper/', [{ name: 'grow-helper', caption: 'From an empty account to the first delivered Issue', items: 6, first: 'Create a repository', shown: ['LR', 'TB', 'stacked'] }])
 diagramTests('mcp/plan-work/', [{ name: 'chat-plan', caption: 'Plan and publish in a chat', items: 6, first: 'Discuss', shown: ['LR', 'TB', 'stacked'] }])
 
 test('what to say covers every listed tool and each tool group links to its block', async ({ page }) => {
@@ -32,10 +33,10 @@ test('what to say covers every listed tool and each tool group links to its bloc
   expect(errors).toEqual([])
 })
 
-test('the sidebar lists the four subpages in order', async ({ page }) => {
+test('the sidebar lists the five subpages in order', async ({ page }) => {
   const errors = await open(page, 'mcp/tools/', 'dark', 1280)
   const group = page.locator('nav.sidebar details', { has: page.locator('> summary', { hasText: 'Use with Claude' }) })
-  await expect(group.locator('a')).toHaveText(['Use with Claude', 'Connect', 'Plan work in a chat', 'Tools', 'Proposals'])
+  await expect(group.locator('a')).toHaveText(['Use with Claude', 'Connect', 'Plan work in a chat', 'Grow your helper', 'Tools', 'Proposals'])
   expect(errors).toEqual([])
 })
 
@@ -72,7 +73,7 @@ for (const theme of themes) {
       await expect(main.getByText('Claude connector', { exact: true })).toBeVisible()
       await expect(main.getByText('Claude Code plugin', { exact: true }).first()).toBeVisible()
       await expect(main.locator('#what-each-client-can-do')).toHaveCount(1)
-      for (const href of ['connect/', 'plan-work/', 'tools/', 'proposals/']) await expect(main.locator(`a[href$="${href}"]`).first()).toBeVisible()
+      for (const href of ['connect/', 'plan-work/', 'grow-your-helper/', 'tools/', 'proposals/']) await expect(main.locator(`a[href$="${href}"]`).first()).toBeVisible()
       await expect(main.locator('a[href$="tools/#what-to-say"]')).toBeVisible()
       await expectNoPageScroll(page)
       expect(errors).toEqual([])

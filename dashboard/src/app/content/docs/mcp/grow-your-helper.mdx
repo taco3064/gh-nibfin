@@ -1,0 +1,41 @@
+---
+title: Grow your helper
+description: Go from an empty GitHub account to your first delivered Issue with Claude Code, then tune Nibfin with usage and quality tools and your own conventions.
+searchTitle: Set up Nibfin with Claude Code from scratch and tune it
+---
+
+import { LinkCard, CardGrid } from '@astrojs/starlight/components'
+import { GrowHelperFlow } from '@/app/components/GrowHelperFlow'
+
+Your own Claude Code does most of the route from an empty account to the first delivered Issue; you do only the steps that need you. Nibfin offers no template repository: you start from your own repository, new or existing.
+
+<GrowHelperFlow />
+
+## The route, step by step
+
+1. **Create a repository.** Claude creates it; you sign in to GitHub first. Prerequisites are in [Requirements](../../quick-start/#requirements) and [Connect](../connect/#install-the-claude-code-plugin).
+2. **Add the Nibfin App.** Claude gets the install link; you give consent on GitHub. See [Install the Nibfin App](../../quick-start/#2-install-the-nibfin-app).
+3. **Run `init`.** Claude runs it through MCP without a station: see [Permissions for init](../connect/#permissions-for-init).
+4. **Write a Proposal.** Claude drafts it with the plugin skills: see [Proposals](../proposals/).
+5. **Set up a station.** You run the first `station add` in your own terminal and sign in to Claude: see [Only on your own machine](../connect/#only-on-your-own-machine). The [station plugin](../connect/#install-the-station-plugin) covers the rest.
+6. **Plan and publish.** Claude plans in the chat; you confirm the manifest and the publish preview: see [Plan and publish work in a chat](../plan-work/#plan-and-publish-work-in-a-chat).
+
+A step that needs a Secret becomes a manual Issue: see [Automatic and manual Issues](../../how-it-works/issues-and-labels/#automatic-and-manual-issues).
+
+## After the first delivery: find what to adjust
+
+Ask Claude for usage and quality, then change one thing at a time.
+
+- Usage: `usage_summary` and `issue_usage` show where tokens went. See [what to say](../tools/#say-usage) and [Saving tokens](../../how-it-works/stages/#saving-tokens).
+- Quality: `quality_guide` and `quality_metrics` show what to improve. See [Review quality in a chat](../plan-work/#review-quality-in-a-chat) and [what to say](../tools/#say-quality).
+
+## Record your conventions
+
+Write what you learn where Nibfin reads it:
+
+- A role-skill `extend` file or `.nibfin/settings.json`: see [Skills](../../setup/repository-settings/#skills).
+- The Proposal: see [Proposals](../proposals/).
+
+[What Nibfin owns and what your project owns](../../how-it-works/#what-nibfin-owns-and-what-your-project-owns) says which is which.
+
+`extend` files and `.nibfin/` are [protected paths](../../setup/repository-settings/#protected-paths). Your Claude Code prepares the change as a maintenance PR, and you review and merge it. Nibfin's own agents never change these paths.
