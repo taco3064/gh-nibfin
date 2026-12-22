@@ -7,7 +7,7 @@ searchTitle: "Verification after the merge: tests, deployment and end-to-end"
 import { VerificationAnimation } from '@/app/components/VerificationAnimation'
 import { VerificationLine } from '@/app/components/VerificationLine'
 
-The full tests, deployment and end-to-end tests run after the merge on a verification line; a stage that fails twice becomes a fix Issue for the person whose change likely caused it.
+The full tests, deployment and end-to-end tests run after the merge on a verification line; a step that fails twice becomes a fix Issue for the person whose change likely caused it.
 
 <VerificationLine />
 
@@ -43,30 +43,30 @@ The trade-off: the default branch can be broken for a while between a bad merge 
 
 | Event | Result |
 | --- | --- |
-| A stage passes | The next stage starts |
-| A stage is not declared | It is skipped |
-| A new merge during `test` or `e2e` | The stage is interrupted at once, and a new round starts on the newest commit |
+| A step passes | The next step starts |
+| A step is not declared | It is skipped |
+| A new merge during `test` or `e2e` | The step is interrupted at once, and a new round starts on the newest commit |
 | A new merge during `deploy` | The deployment finishes first, `e2e` is skipped, and a new round starts on the newest commit |
-| A stage fails, cannot start or runs past its time limit | Nibfin runs it once more by itself |
+| A step fails, cannot start or runs past its time limit | Nibfin runs it once more by itself |
 | The second run passes | The line goes on, and no `request` opens |
 | The second run fails too | A `request` Issue for Scope opens |
-| Every stage passes | Nibfin sets the commit status `Nibfin · verify` to success on that commit |
+| Every step passes | Nibfin sets the commit status `Nibfin · verify` to success on that commit |
 
 A temporary outside failure, such as a registry that is down for a moment, does not open a `request` by itself.
 
-Each stage may run 15 minutes by default. A stage still running after that is cancelled and counts as failed. [`timeoutMinutes`](../../setup/repository-settings/#verify) changes the limit.
+Each step may run 15 minutes by default. A step still running after that is cancelled and counts as failed. [`timeoutMinutes`](../../setup/repository-settings/#verify) changes the limit.
 
 <details class="fold">
-<summary>Rounds, where stages run and what a failure records</summary>
+<summary>Rounds, where steps run and what a failure records</summary>
 
-- A `workflow` stage runs on GitHub's runners; a `run` stage runs in a [verification job](../../setup/stations/#verification-jobs) of a station.
+- A `workflow` step runs on GitHub's runners; a `run` step runs in a [verification job](../../setup/stations/#verification-jobs) of a station.
 - A round runs on the newest default-branch commit when it starts, so it covers every merge since the last verified commit. The line runs no agent and uses no provider login.
-- The second run of a `workflow` stage repeats the failed jobs of the same workflow run. A `run` stage runs its command again in a new verification job.
+- The second run of a `workflow` step repeats the failed jobs of the same workflow run. A `run` step runs its command again in a new verification job.
 - The second run has its own full time limit.
 - The limit covers `deploy` too. A cancelled deployment can be left partly done, so set a limit that fits it.
-- Nibfin checks the limit when it handles another event, so in a quiet repository a stage can run somewhat longer.
+- Nibfin checks the limit when it handles another event, so in a quiet repository a step can run somewhat longer.
 - A new merge never cuts a deployment in half, but the time limit can. An interruption by a new merge is not a failure and is not run again, and no merge is left out.
-- The `request` holds the stage, both runs (or why one could not start), the commit range and the Issues and pull requests merged in it. While a `request` with the same title is open, Nibfin comments the new result there.
+- The `request` holds the step, both runs (or why one could not start), the commit range and the Issues and pull requests merged in it. While a `request` with the same title is open, Nibfin comments the new result there.
 - Delivered Issues stay delivered: a failure adds no `pending` to them and does not reopen them.
 
 </details>
@@ -90,7 +90,7 @@ The fix reaches the person whose change most likely caused the failure, in three
   finds no causing Issue, or that Issue has no Assignee who can be assigned, the `request`
   keeps its Assignee.
 - With the Nibfin Plus add-on, a failure in its end-to-end repository (not your own `e2e`
-  stage) opens a `request` there for the first Assignee of the last-delivered Issue whose rules
+  step) opens a `request` there for the first Assignee of the last-delivered Issue whose rules
   selected the failing scenario, or for that repository's owner when there is none. Scope
   corrects it in the same way.
 

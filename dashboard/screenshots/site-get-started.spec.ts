@@ -61,3 +61,10 @@ test('quick-start/ links both public listings', async ({ page }) => {
     }
   }
 })
+
+test('quick-start/ links its first uses of the core terms to Key terms', async ({ page }) => {
+  const errors = await open(page, 'quick-start/', 'dark', 1280)
+  const links = page.locator('.sl-markdown-content a[href$="how-it-works/#key-terms"]')
+  expect(await links.count()).toBeGreaterThanOrEqual(4)
+  expect(errors).toEqual([])
+})

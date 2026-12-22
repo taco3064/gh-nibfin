@@ -1,7 +1,7 @@
 import type { DiagramSpec } from '@/app/components/diagram'
 
-// The stages of How it works (#459), in the default after-merge delivery mode,
-// as a swimlane: one lane per role or
+// The stages of How it works up to the merge (Scope, Shape, Deliver, Review), in the
+// default after-merge delivery mode, as a swimlane: one lane per role or
 // actor, the forward hand-offs labelled with what is handed over and the
 // paths back labelled with why. It says nothing the numbered list below it on
 // the page does not say; that list is its text alternative.
@@ -9,12 +9,12 @@ export const stageLanes: DiagramSpec = {
   groupStyle: 'lanes',
   groups: [
     { id: 'scope', title: 'Scope' },
-    { id: 'author', title: 'Shape Author' },
-    { id: 'validator', title: 'Shape Validator' },
-    { id: 'writer', title: 'Writer' },
-    { id: 'acceptor', title: 'Acceptor' },
-    { id: 'reviewer', title: 'reviewer' },
-    { id: 'github', title: 'GitHub (merge)' },
+    { id: 'author', title: 'Shape: Author' },
+    { id: 'validator', title: 'Shape: Validator' },
+    { id: 'writer', title: 'Deliver: Writer' },
+    { id: 'acceptor', title: 'Deliver: Acceptor' },
+    { id: 'reviewer', title: 'Review: reviewer' },
+    { id: 'github', title: 'Review: GitHub merge' },
   ],
   nodes: [
     { id: 'split', title: 'Split into Issues', detail: 'Ordered, with Blocked by', badges: ['scope'], group: 'scope' },
@@ -44,5 +44,6 @@ export const stageLanes: DiagramSpec = {
 // The figure's title and description, shared with the site's text version.
 export const stageLanesCaption = {
   title: 'The stages, by role',
-  description: 'Arrows down hand the work on; arrows back show where it returns. The list below describes the same stages.',
+  description:
+    'Each lane is a part of Scope, Shape, Deliver or Review. Repair is not drawn: it runs only when an Issue stops with pending. Arrows down hand the work on; arrows back show where it returns.',
 }

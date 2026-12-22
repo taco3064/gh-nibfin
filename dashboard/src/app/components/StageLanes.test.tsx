@@ -28,18 +28,22 @@ describe('StageLanes', () => {
     expect(stageLanes.groupStyle).toBe('lanes')
     expect(stageLanes.groups!.map((g) => g.title)).toEqual([
       'Scope',
-      'Shape Author',
-      'Shape Validator',
-      'Writer',
-      'Acceptor',
-      'reviewer',
-      'GitHub (merge)',
+      'Shape: Author',
+      'Shape: Validator',
+      'Deliver: Writer',
+      'Deliver: Acceptor',
+      'Review: reviewer',
+      'Review: GitHub merge',
     ])
     const p = layoutDiagram(stageLanes, 'TB')
     expect(p.groups.map((g) => g.id)).toEqual(stageLanes.groups!.map((g) => g.id))
     // Lanes run left to right in that order.
     for (const [i, g] of p.groups.entries()) if (i > 0) expect(g.x).toBeGreaterThan(p.groups[i - 1].x)
     for (const n of stageLanes.nodes) expect(n.group).toBeDefined()
+  })
+
+  it('names the stage every lane is part of', () => {
+    for (const g of stageLanes.groups!) expect(g.title, g.id).toMatch(/^(Scope|Shape|Deliver|Review)\b/)
   })
 
   it('reads the steps in stage order', () => {
@@ -89,7 +93,7 @@ describe('StageLanes', () => {
     const items = [...list.matchAll(/<li>(.*?)<\/li>/g)].map((m) => m[1].replaceAll('<!-- -->', ''))
     expect(items).toHaveLength(stageLanes.nodes.length)
     stageLanes.nodes.forEach((n, i) => expect(items[i].startsWith(`${n.title}`), n.id).toBe(true))
-    expect(items[3]).toContain('Lane: Writer.')
+    expect(items[3]).toContain('Lane: Deliver: Writer.')
     expect(items[3]).toContain('to Accept (branch nibfin/issue-&lt;n&gt;)')
   })
 })

@@ -89,7 +89,7 @@ More concurrent jobs get more done only until your plan or your machine runs out
 
 ## Verification jobs
 
-A verification job runs a [`verify`](../repository-settings/#verify) stage declared with `run`, apart from the concurrent jobs and never counted with them.
+A verification job runs a [`verify`](../repository-settings/#verify) step declared with `run`, apart from the concurrent jobs and never counted with them.
 
 - A new station runs one at a time. Set the number with `gh nibfin station add claude --verification-jobs N`, from 0 to 64. With 0 the station takes no verification work.
 - They share the machine's resource budget.
@@ -98,9 +98,9 @@ A verification job runs a [`verify`](../repository-settings/#verify) stage decla
 - [`gh nibfin status`](../../cli/#status) and the [Dashboard](../dashboard/) show them apart from concurrent jobs.
 
 <details>
-<summary>Who receives a run stage</summary>
+<summary>Who receives a run step</summary>
 
-The Nibfin Worker sends a `run` stage only to a station with a free verification job of a user who registered that repository, or to a [hosting operator's](../teams-and-hosting/#hosting) station registered with the installation admin's code. A member who only uses other repositories never receives it.
+The Nibfin Worker sends a `run` step only to a station with a free verification job of a user who registered that repository, or to a [hosting operator's](../teams-and-hosting/#hosting) station registered with the installation admin's code. A member who only uses other repositories never receives it.
 
 </details>
 
