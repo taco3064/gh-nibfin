@@ -8,11 +8,14 @@ export interface Period {
   linesChanged: number
   /** Monthly subscription in New Taiwan dollars. */
   monthlyPlan: number
+  /** First and last day of the period, as ISO dates, both inclusive. */
+  from: string
+  to: string
 }
 
-export const before: Period = { mergedPullRequests: 14, linesChanged: 22_000, monthlyPlan: 3_200 }
+export const before: Period = { mergedPullRequests: 14, linesChanged: 22_000, monthlyPlan: 3_200, from: '2026-07-01', to: '2026-10-31' }
 
-export const withNibfin: Period = { mergedPullRequests: 275, linesChanged: 120_000, monthlyPlan: 6_300 }
+export const withNibfin: Period = { mergedPullRequests: 275, linesChanged: 120_000, monthlyPlan: 6_300, from: '2026-11-02', to: '2026-12-10' }
 
 type Measure = 'mergedPullRequests' | 'linesChanged'
 
@@ -29,3 +32,26 @@ export const perThousandText = (period: Period, measure: Measure) => rounded(per
 
 /** How many times the output per NT$1,000 is with Nibfin, compared with before. */
 export const ratioText = (measure: Measure) => rounded(perThousand(withNibfin, measure) / perThousand(before, measure))
+
+const DAY = 86_400_000
+
+/** How many whole weeks the period covers, counting both end days. */
+export const weeksText = (period: Period) =>
+  String(Math.round(((Date.parse(period.to) - Date.parse(period.from)) / DAY + 1) / 7))
+
+/**
+ * The exchange rate behind every US dollar amount. It is fixed on purpose, with no
+ * live lookup: the amounts are approximate and must read the same on every visit.
+ * Source: Focus Taiwan (CNA), Taipei close on 2026-12-16.
+ */
+export const exchangeRate = {
+  ntdPerUsd: 33.098,
+  date: '2026-12-16',
+  source: 'https://focustaiwan.tw/business/202612160014',
+}
+
+/** The approximate US dollar value of a New Taiwan dollar amount. */
+export const usdText = (ntd: number) => rounded(ntd / exchangeRate.ntdPerUsd)
+
+/** The date of the exchange rate, shared by the page and the cards that link to it. */
+export const rateDateText = exchangeRate.date

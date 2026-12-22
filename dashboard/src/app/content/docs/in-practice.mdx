@@ -5,7 +5,7 @@ searchTitle: "AI agents that fix their own failures: live results"
 ---
 
 import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components'
-import { ratioText } from '@/app/lib/measured-results'
+import { rateDateText, ratioText, usdText } from '@/app/lib/measured-results'
 import { PracticeResults } from '@/app/components/PracticeResults'
 import { SelfRepairCase } from '@/app/components/SelfRepairCase'
 
@@ -38,6 +38,6 @@ Five things keep many agents from running away.
 </CardGrid>
 
 <CardGrid>
-  <LinkCard title="Measured results" description={`About ${ratioText('mergedPullRequests')} times as many merged pull requests per NT$1,000 a week.`} href="../measured-results/" />
+  <LinkCard title="Measured results" description={`About ${ratioText('linesChanged')} times as many lines changed on the main branch per NT$1,000 (about US$${usdText(1000)} at the ${rateDateText} rate) a week. Different repositories and periods; Nibfin's pull requests are smaller.`} href="../measured-results/" />
   <LinkCard title="Live" description="Nibfin's own repositories, as it works." href="../live/" />
 </CardGrid>
