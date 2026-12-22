@@ -2,7 +2,7 @@
 // import this module.
 
 import type { Blocker } from './messages'
-import { createdQuery, deliveredQuery, failureTotalQuery, repos, specCandidatesQuery, stuckQuery, websiteCandidatesQuery, workflows, type Apps } from './state'
+import { codeqlCandidatesQuery, createdQuery, dependencyCandidatesQuery, languageCandidatesQuery, deliveredQuery, failureTotalQuery, repos, specCandidatesQuery, stuckQuery, websiteCandidatesQuery, workflows, type Apps } from './state'
 
 export const token = 'github_pat_TEST_SECRET_0123456789'
 
@@ -53,6 +53,9 @@ export const searchPathOf = (q: string, perPage = 1, page?: number) => `search/i
 export const failuresPath = (reason: 'completed' | 'not-planned') => searchPathOf(failureTotalQuery(apps, reason))
 export const specPath = (page = 1) => searchPathOf(specCandidatesQuery(apps), 100, page)
 export const websitePath = (page = 1) => searchPathOf(websiteCandidatesQuery(apps), 100, page)
+export const codeqlPath = (page = 1) => searchPathOf(codeqlCandidatesQuery(apps), 100, page)
+export const dependencyPath = (page = 1) => searchPathOf(dependencyCandidatesQuery(apps), 100, page)
+export const languagePath = (page = 1) => searchPathOf(languageCandidatesQuery(apps), 100, page)
 export const stuckPath = searchPathOf(stuckQuery)
 
 // requestJSON is a search item of a closed request: its author's login, its
@@ -81,7 +84,7 @@ export class FakeGitHub {
     }
     this.set(searchPathOf(createdQuery), { total_count: 50, items: [] }, null)
     this.set(searchPathOf(deliveredQuery), { total_count: 42, items: [] }, null)
-    for (const path of [failuresPath('completed'), failuresPath('not-planned'), specPath(), websitePath(), stuckPath]) this.set(path, { total_count: 0, items: [] }, null)
+    for (const path of [failuresPath('completed'), failuresPath('not-planned'), specPath(), websitePath(), codeqlPath(), dependencyPath(), languagePath(), stuckPath]) this.set(path, { total_count: 0, items: [] }, null)
   }
 
   // set answers path with 200 and body, under a new ETag (or none).

@@ -61,7 +61,7 @@ export function PracticeResults() {
         <Stat
           icon={Wrench}
           label="Found and fixed by itself"
-          definition="Failure reports Nibfin filed itself, closed as fixed. Spec-update requests are not counted."
+          definition="Failure reports Nibfin filed itself, closed as fixed. Requests Nibfin Plus opens for spec updates, website errors, CodeQL alerts, dependency vulnerabilities, dependency updates and language security updates are not counted."
           slot="practice-failures"
           value={counts.failures}
         />
@@ -76,7 +76,7 @@ export function PracticeResults() {
           </dt>
           <dd className="m-0 flex min-w-0 flex-wrap items-center gap-x-3">
             <RollingNumber value={counts.duplicates} className="font-heading text-xl font-semibold text-foreground" />
-            <span>The same failure reported again, closed as not planned. Not counted as failures.</span>
+            <span>The same failure reported again, closed as not planned. Not counted as failures. The same Plus requests are left out.</span>
           </dd>
         </div>
       </dl>
