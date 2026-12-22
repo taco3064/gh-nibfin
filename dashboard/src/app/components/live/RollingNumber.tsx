@@ -1,4 +1,5 @@
 import { digits } from '@/app/lib/summary'
+import { useCardText } from '@/lib/card-text'
 
 const wheel = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']
 
@@ -7,12 +8,13 @@ const wheel = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']
 // exactly one text value (the formatted number, or "Not read yet"); every
 // visual digit strip and separator sits under one aria-hidden wrapper.
 export function RollingNumber({ value, className }: { value: number | null; className?: string }) {
+  const { t } = useCardText()
   const cols = digits(value)
   if (cols.length === 0) {
     return (
       <span className={className} data-slot="rolling-number" data-value="">
         <span aria-hidden="true">—</span>
-        <span className="sr-only">Not read yet</span>
+        <span className="sr-only">{t('delivered.numberNotRead')}</span>
       </span>
     )
   }

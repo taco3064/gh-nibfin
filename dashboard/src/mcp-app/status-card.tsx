@@ -8,15 +8,16 @@ import { ChevronRight, CircleCheck, CircleDashed, PencilRuler, Rocket } from 'lu
 import { tones } from '@/components/issue/tones'
 import { StackedBar } from '@/components/person/stacked-bar'
 import { Badge } from '@/components/ui/badge'
+import { stageWord, useCardText, type CardText } from '@/lib/card-text'
 import { waitingWords } from '@/lib/nibfin'
 import type { WorkerJob } from '@/lib/status'
 
-import { maxRows, needLabels, type CardData, type CardScope } from './cards'
+import { maxRows, needLabel, type CardData, type CardScope } from './cards'
 
-export function scopeTitle(scope: CardScope): string {
+export function scopeTitle(scope: CardScope, text: CardText): string {
   if (scope.kind === 'repo') return scope.repo
-  if (scope.kind === 'hosts') return scope.owner ? `Stations of ${scope.owner}` : 'Stations'
-  return scope.kind === 'person' && scope.user ? `Your Issues (${scope.user})` : 'Your Issues'
+  if (scope.kind === 'hosts') return scope.owner ? text.t('status.hostsOf', { owner: scope.owner }) : text.t('status.hosts')
+  return scope.kind === 'person' && scope.user ? text.t('status.personOf', { user: scope.user }) : text.t('status.person')
 }
 
 function Figure({ term, value, slot }: { term: string; value: string; slot: string }) {
@@ -29,24 +30,25 @@ function Figure({ term, value, slot }: { term: string; value: string; slot: stri
 }
 
 function Numbers({ data }: { data: CardData }) {
+  const { t } = useCardText()
   const { stages, stations, queued } = data
   return (
     <>
       {(stages || stations || queued !== undefined) && (
         <dl className="m-0 grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-2">
-          {stages && <Figure slot="open" term="Open Issues" value={String(stages.open)} />}
-          {stations && <Figure slot="stations" term="Station jobs busy" value={`${stations.busy} of ${stations.total}`} />}
-          {queued !== undefined && <Figure slot="queued" term="Queued jobs" value={String(queued)} />}
+          {stages && <Figure slot="open" term={t('status.open')} value={String(stages.open)} />}
+          {stations && <Figure slot="stations" term={t('status.busy')} value={t('status.busyValue', { busy: stations.busy, total: stations.total })} />}
+          {queued !== undefined && <Figure slot="queued" term={t('status.queued')} value={String(queued)} />}
         </dl>
       )}
       {stages && (
         <StackedBar
-          label="Open Issues by stage"
+          label={t('status.byStage')}
           segments={[
-            { key: 'shape', label: 'Shape', count: stages.shape, className: 'bg-info', icon: PencilRuler },
-            { key: 'deliver', label: 'Deliver', count: stages.deliver, className: 'bg-primary', icon: Rocket },
-            ...(stages.done > 0 ? [{ key: 'done', label: 'Done', count: stages.done, className: 'bg-success', icon: CircleCheck }] : []),
-            ...(stages.other > 0 ? [{ key: 'other', label: 'Other', count: stages.other, className: 'bg-muted-foreground', icon: CircleDashed }] : []),
+            { key: 'shape', label: t('stage.shape'), count: stages.shape, className: 'bg-info', icon: PencilRuler },
+            { key: 'deliver', label: t('stage.deliver'), count: stages.deliver, className: 'bg-primary', icon: Rocket },
+            ...(stages.done > 0 ? [{ key: 'done', label: t('stage.done'), count: stages.done, className: 'bg-success', icon: CircleCheck }] : []),
+            ...(stages.other > 0 ? [{ key: 'other', label: t('status.other'), count: stages.other, className: 'bg-muted-foreground', icon: CircleDashed }] : []),
           ]}
         />
       )}
@@ -58,6 +60,8 @@ const rowClass =
   'flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-md border border-border-subtle px-3 py-2 text-left hover:bg-accent'
 
 function IssueRows({ data, onOpen, focus }: { data: CardData; onOpen: (url: string) => void; focus?: string }) {
+  const text = useCardText()
+  const { t } = text
   const rows = data.needs.slice(0, maxRows)
   const more = data.needs.length - rows.length
   const returned = useRef<HTMLButtonElement>(null)
@@ -68,13 +72,13 @@ function IssueRows({ data, onOpen, focus }: { data: CardData; onOpen: (url: stri
   if (rows.length === 0) {
     return (
       <p data-slot="no-needs" className="text-sm text-muted-foreground">
-        {data.complete ? 'No Issue needs you.' : 'No Issue that was read needs you.'}
+        {data.complete ? t('status.noNeeds') : t('status.noNeedsRead')}
       </p>
     )
   }
   return (
-    <section aria-label="Needs you" data-slot="needs" className="flex flex-col gap-2">
-      <h3 className="text-sm font-semibold">{`Needs you (${data.needs.length})`}</h3>
+    <section aria-label={t('status.needs')} data-slot="needs" className="flex flex-col gap-2">
+      <h3 className="text-sm font-semibold">{t('status.needsCount', { count: data.needs.length })}</h3>
       <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
         {rows.map((r) => (
           <li key={r.issue.url}>
@@ -91,7 +95,7 @@ function IssueRows({ data, onOpen, focus }: { data: CardData; onOpen: (url: stri
                 </span>
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <Badge variant="outline" data-need={r.need} className={r.need === 'failed' ? tones.danger : tones.warning}>
-                    {needLabels[r.need!]}
+                    {needLabel(r.need!, text)}
                   </Badge>
                   {data.scope.kind === 'person' && <span className="text-xs break-all text-muted-foreground">{r.repo}</span>}
                 </span>
@@ -103,55 +107,58 @@ function IssueRows({ data, onOpen, focus }: { data: CardData; onOpen: (url: stri
       </ul>
       {more > 0 && (
         <p data-slot="more" className="text-sm text-muted-foreground">
-          {`${more} more. Ask in the conversation to see them.`}
+          {t('status.moreIssues', { count: more })}
         </p>
       )}
     </section>
   )
 }
 
-function jobLine(j: WorkerJob): string {
-  if (j.state === 'running') return j.host ? `Running on ${j.host}` : 'Running'
-  return j.waiting ? `Queued: ${waitingWords(j.waiting)}` : 'Queued'
+function jobLine(j: WorkerJob, text: CardText): string {
+  if (j.state === 'running') return j.host ? text.t('job.runningOn', { host: j.host }) : text.t('job.running')
+  return j.waiting ? text.t('job.queuedFor', { reason: waitingWords(j.waiting, text) }) : text.t('job.queued')
 }
 
 function JobRows({ jobs }: { jobs: WorkerJob[] }) {
+  const text = useCardText()
+  const { t } = text
   const rows = jobs.slice(0, maxRows)
   const more = jobs.length - rows.length
   if (rows.length === 0) {
     return (
       <p data-slot="no-jobs" className="text-sm text-muted-foreground">
-        No running or queued jobs.
+        {t('status.noJobs')}
       </p>
     )
   }
   return (
-    <section aria-label="Jobs" data-slot="jobs" className="flex flex-col gap-2">
-      <h3 className="text-sm font-semibold">{`Running and queued jobs (${jobs.length})`}</h3>
+    <section aria-label={t('status.jobs')} data-slot="jobs" className="flex flex-col gap-2">
+      <h3 className="text-sm font-semibold">{t('status.jobsCount', { count: jobs.length })}</h3>
       <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
         {rows.map((j, i) => (
           <li key={i} data-job={j.state} className="flex min-w-0 flex-col gap-1 rounded-md border border-border-subtle px-3 py-2 text-sm">
-            <span className="font-medium break-all">{`${j.repo}${j.issue === undefined ? '' : `#${j.issue}`} · ${j.stage}`}</span>
+            <span className="font-medium break-all">{`${j.repo}${j.issue === undefined ? '' : `#${j.issue}`} · ${stageWord(text, j.stage)}`}</span>
             <span className="flex">
               <Badge variant="outline" className={`${j.state === 'running' ? tones.info : tones.neutral} whitespace-normal`}>
-                {jobLine(j)}
+                {jobLine(j, text)}
               </Badge>
             </span>
           </li>
         ))}
       </ul>
-      {more > 0 && <p data-slot="more" className="text-sm text-muted-foreground">{`${more} more.`}</p>}
+      {more > 0 && <p data-slot="more" className="text-sm text-muted-foreground">{t('status.moreJobs', { count: more })}</p>}
     </section>
   )
 }
 
 export function StatusCard({ data, onOpen, focus }: { data: CardData; onOpen: (url: string) => void; focus?: string }) {
+  const text = useCardText()
   const { scope } = data
   // When no Issue was read, the notes say why; an empty list would not.
   const listIssues = data.complete || data.issues.length > 0
   return (
     <section data-card="status" data-scope={scope.kind} className="flex flex-col gap-3">
-      <h2 className="text-base font-semibold break-words">{scopeTitle(scope)}</h2>
+      <h2 className="text-base font-semibold break-words">{scopeTitle(scope, text)}</h2>
       <Numbers data={data} />
       {scope.kind === 'hosts' ? data.jobs && <JobRows jobs={data.jobs} /> : listIssues && <IssueRows data={data} onOpen={onOpen} focus={focus} />}
     </section>

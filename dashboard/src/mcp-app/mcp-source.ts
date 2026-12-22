@@ -12,6 +12,7 @@
 // writes nothing, so a preview that is cancelled has changed nothing.
 
 import commandFile from '@/app/data/commands.json'
+import { englishText, type CardText } from '@/lib/card-text'
 import type { DataSource } from '@/lib/data-source'
 import type { Command, Plan, PlanBody, Step } from '@/lib/operation'
 import type { ApiError, Outcome, PlanOutcome, StreamOutcome } from '@/lib/session'
@@ -42,6 +43,9 @@ export interface McpSourceOptions {
   // opening resolves once the host has sent the opening tool's result, or
   // with undefined when the view was not opened by a tool.
   opening?: Promise<Opening | undefined>
+  // text is the translator of the texts the source writes itself: the notes of
+  // a card, the words of an answer's items and its own error messages.
+  text?: CardText
 }
 
 // commandTable is the one translation from the CLI's command definition to a
@@ -76,19 +80,19 @@ type Called = { ok: true; value: Rec } | { ok: false; error: ApiError; lost: boo
 
 const lostCodes = new Set([-32000, -32001])
 
-function errorOf(sc: Rec, result: ToolResult): ApiError {
+function errorOf(sc: Rec, result: ToolResult, words: CardText): ApiError {
   const e = rec(sc.error)
   const src = typeof e.code === 'string' ? e : sc
   if (typeof src.code === 'string') return { code: src.code, message: text(src.message) ?? src.code }
   const message = (result.content ?? []).map((c) => c.text).filter(Boolean).join('\n')
-  return { code: 'TOOL_ERROR', message: message || 'the tool failed' }
+  return { code: 'TOOL_ERROR', message: message || words.t('error.toolFailed') }
 }
 
 // callTool calls one tool through the host. It answers 'aborted' as soon as
 // signal is aborted, and then ignores the answer of the call in flight. A
 // rejection that is not a protocol answer is lost: the call may or may not
 // have reached the Worker.
-async function callTool(app: ToolApp, name: string, args: Rec, signal?: AbortSignal): Promise<Called> {
+async function callTool(app: ToolApp, name: string, args: Rec, words: CardText, signal?: AbortSignal): Promise<Called> {
   if (signal?.aborted) return 'aborted'
   const clean = Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined))
   let stop: (() => void) | undefined
@@ -100,7 +104,7 @@ async function callTool(app: ToolApp, name: string, args: Rec, signal?: AbortSig
     const answer = await Promise.race([app.callServerTool({ name, arguments: clean }), stopped])
     if (answer === 'aborted' || signal?.aborted) return 'aborted'
     const sc = rec(answer.structuredContent)
-    if (answer.isError) return { ok: false, error: errorOf(sc, answer), lost: false, data: sc }
+    if (answer.isError) return { ok: false, error: errorOf(sc, answer, words), lost: false, data: sc }
     return { ok: true, value: sc }
   } catch (e) {
     if (signal?.aborted) return 'aborted'
@@ -134,6 +138,7 @@ export interface McpSource extends DataSource {
 }
 
 export function mcpSource(app: ToolApp, options: McpSourceOptions = {}): McpSource {
+  const words = options.text ?? englishText
   const table = new Map<string, Entry>()
   let counter = 0
   // The opening result seeds the first read, once.
@@ -145,12 +150,12 @@ export function mcpSource(app: ToolApp, options: McpSourceOptions = {}): McpSour
     let result = !seeded && opening?.tool === tool ? opening.result : undefined
     seeded = true
     if (!result) {
-      const r = await callTool(app, tool, args, signal)
+      const r = await callTool(app, tool, args, words, signal)
       if (r === 'aborted') return aborted
       if (!r.ok) return { ok: false, error: r.error }
       result = r.value
     }
-    return { ok: true, value: cardData(tool, result, args) }
+    return { ok: true, value: cardData(tool, result, args, words) }
   }
 
   async function planExclusion(body: Rec, signal?: AbortSignal): Promise<PlanOutcome<PlanBody>> {
@@ -160,15 +165,15 @@ export function mcpSource(app: ToolApp, options: McpSourceOptions = {}): McpSour
     const answer = body.option !== undefined ? { option: body.option } : text(body.reply) !== undefined ? { reply: body.reply } : undefined
     if (!answer) return failure('invalid_argument', 'give an option or a reply')
     const args = { ...ref, ...answer }
-    const r = await callTool(app, 'exclusion', args, signal)
+    const r = await callTool(app, 'exclusion', args, words, signal)
     if (r === 'aborted') return aborted
     if (!r.ok) return { ok: false, error: r.error }
     const token = text(r.value.ref)
-    if (!token) return failure('NO_REF', 'the preview gave no ref to confirm')
+    if (!token) return failure('NO_REF', words.t('error.noRef'))
     const steps: Step[] = list<Rec>(r.value.changes).map((c, i) => ({
       id: text(c.item) ?? `change-${i}`,
-      action: c.item === 'decision' ? 'comment' : 'remove label',
-      target: c.item === 'decision' ? `${ref.repo}#${ref.issue}` : `${text(c.item)} on ${ref.repo}#${ref.issue}`,
+      action: c.item === 'decision' ? words.t('step.comment') : words.t('step.removeLabel'),
+      target: c.item === 'decision' ? `${ref.repo}#${ref.issue}` : words.t('step.labelTarget', { item: text(c.item) ?? '', target: `${ref.repo}#${ref.issue}` }),
       ...(text(c.comment) ? { detail: text(c.comment) } : {}),
       current: text(c.current),
       next: text(c.after),
@@ -185,7 +190,7 @@ export function mcpSource(app: ToolApp, options: McpSourceOptions = {}): McpSour
   }
 
   async function applyExclusion(e: Entry, signal?: AbortSignal): Promise<StreamOutcome<unknown>> {
-    const r = await callTool(app, 'exclusion', { ...e.args, ref: e.ref, yes: true }, signal)
+    const r = await callTool(app, 'exclusion', { ...e.args, ref: e.ref, yes: true }, words, signal)
     if (r === 'aborted') return { ...aborted, unknown: true }
     if (!r.ok) return r.lost ? { ok: false, error: r.error, unknown: true } : { ok: false, error: r.error }
     const back = rec(r.value.read_back)
@@ -210,7 +215,7 @@ export function mcpSource(app: ToolApp, options: McpSourceOptions = {}): McpSour
     },
     async apply(planId, _confirm, _onEvent, signal) {
       const e = table.get(planId)
-      if (!e) return { ...failure('PLAN_GONE', 'the preview is gone; preview again'), status: 404 } as never
+      if (!e) return { ...failure('PLAN_GONE', words.t('error.planGone')), status: 404 } as never
       table.delete(planId)
       return (await applyExclusion(e, signal)) as never
     },

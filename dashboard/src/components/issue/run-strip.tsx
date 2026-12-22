@@ -1,6 +1,7 @@
 import { CircleAlert } from 'lucide-react'
 
-import { recentRuns, runBucket, runKey, runBucketLabels, runBuckets, runsView, type RunBucket } from '@/lib/issue'
+import { useCardText } from '@/lib/card-text'
+import { recentRuns, runBucket, runKey, runBuckets, runsView, type RunBucket } from '@/lib/issue'
 import type { Run, StatusIssue } from '@/lib/status'
 import { cn, formatTime } from '@/lib/utils'
 
@@ -30,8 +31,9 @@ function barName(run: Run): string {
 // RunBars are runs of Issue #number as bars, oldest left, colored by
 // conclusion.
 export function RunBars({ number, runs }: { number: number; runs: readonly Run[] }) {
+  const { t } = useCardText()
   return (
-    <ol aria-label={`Recent runs of #${number}, oldest first`} className="m-0 flex h-4 list-none items-end gap-0.5 p-0">
+    <ol aria-label={t('run.bars', { number })} className="m-0 flex h-4 list-none items-end gap-0.5 p-0">
       {runs.map((r, i) => {
         const bucket = runBucket(r)
         return (
@@ -87,14 +89,15 @@ export function RunStrip({ issue, repo = '' }: { issue: StatusIssue; repo?: stri
 
 // RunLegend names the colors of the run strip once per list.
 export function RunLegend({ className }: { className?: string }) {
+  const { t } = useCardText()
   return (
-    <ul aria-label="Run colors" data-slot="run-legend" className={cn('m-0 flex list-none flex-wrap items-center gap-x-3 gap-y-1 p-0 text-xs text-muted-foreground', className)}>
+    <ul aria-label={t('run.legend')} data-slot="run-legend" className={cn('m-0 flex list-none flex-wrap items-center gap-x-3 gap-y-1 p-0 text-xs text-muted-foreground', className)}>
       {runBuckets.map((b) => (
         <li key={b} className="inline-flex items-center gap-1.5">
           <span aria-hidden="true" className="flex h-3 items-end">
             <span className={cn('block w-1.5 rounded-[1px]', barClass[b])} />
           </span>
-          {runBucketLabels[b]}
+          {t(`run.${b}`)}
         </li>
       ))}
     </ul>

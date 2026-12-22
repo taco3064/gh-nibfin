@@ -14,6 +14,7 @@ import { RefreshOnlyBadge } from '@/components/shell/live-status'
 import { Note } from '@/components/shell/note'
 import { SectionLoading } from '@/components/shell/section-loading'
 import { Button } from '@/components/ui/button'
+import { useCardText } from '@/lib/card-text'
 
 import { DeliveredCard, DeliveredPeriod } from './delivered-card'
 import { IssueCard } from './issue-card'
@@ -22,6 +23,7 @@ import { StatusCard } from './status-card'
 import { useCard, type ReadCard } from './use-card'
 
 export function McpApp({ read, openLink }: { read: ReadCard; openLink?: (url: string) => void }) {
+  const { t } = useCardText()
   const card = useCard(read)
   const { data, error, reading, drop } = card
   // open is the URL of the Issue whose card is shown; last is the one shown
@@ -58,13 +60,13 @@ export function McpApp({ read, openLink }: { read: ReadCard; openLink?: (url: st
     <div onClick={onClick} className="mx-auto flex w-full max-w-xl flex-col gap-3 p-3">
       <header className="flex flex-col gap-2 border-b border-border-subtle pb-3">
         <div className="flex items-center justify-between gap-3">
-          <h1 className="flex items-center">
+          <h1 className="flex shrink-0 items-center">
             <img src={wordmark} alt="Nibfin" width={287} height={96} className="nf-brand-image h-6 w-auto" />
-            <span className="sr-only"> in Claude</span>
+            <span className="sr-only"> {t('app.inClaude')}</span>
           </h1>
           <Button variant="outline" size="sm" onClick={card.refresh} disabled={reading || applying} data-action="refresh">
             {reading ? <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" /> : <RefreshCw aria-hidden="true" />}
-            {reading ? 'Refreshing…' : 'Refresh'}
+            {reading ? t('app.refreshing') : t('app.refresh')}
           </Button>
         </div>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -76,12 +78,12 @@ export function McpApp({ read, openLink }: { read: ReadCard; openLink?: (url: st
       <main className="flex flex-col gap-3">
         {copy && (
           <Note tone="info" data-note="link">
-            Claude does not open links from here. Copy the address: <span className="font-mono break-all">{copy}</span>
+            {t('app.copyLink')} <span className="font-mono break-all">{copy}</span>
           </Note>
         )}
         {error && (
           <Note tone="danger" data-note="read-error">
-            {data ? 'Refresh failed; the data shown is kept' : 'The card could not be read'}: {error.code}: {error.message}
+            {t(data ? 'app.refreshFailed' : 'app.unreadable', { error: `${error.code}: ${error.message}` })}
           </Note>
         )}
         {open === undefined &&
@@ -91,7 +93,7 @@ export function McpApp({ read, openLink }: { read: ReadCard; openLink?: (url: st
             </Note>
           ))}
         {!data ? (
-          reading && <SectionLoading label="Reading…" />
+          reading && <SectionLoading label={t('app.reading')} />
         ) : data.delivered ? (
           <DeliveredCard data={data.delivered} />
         ) : open === undefined ? (
@@ -112,10 +114,10 @@ export function McpApp({ read, openLink }: { read: ReadCard; openLink?: (url: st
         ) : (
           <section data-card="issue" className="flex flex-col gap-3">
             <p data-slot="not-listed" className="text-sm">
-              This Issue is no longer listed.
+              {t('app.notListed')}
             </p>
             <Button variant="outline" size="sm" className="w-fit" onClick={back} data-action="back">
-              Back
+              {t('app.back')}
             </Button>
           </section>
         )}

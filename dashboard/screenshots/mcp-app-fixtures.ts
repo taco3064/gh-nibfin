@@ -175,7 +175,11 @@ export async function open(page: Page, tool: string, args: Record<string, unknow
   page.on('request', (r) => {
     if (r.frame().url() === 'about:srcdoc' && /^https?:/.test(r.url())) seen.requests.push(r.url())
   })
-  await page.goto(`/mcp-host.html?tool=${tool}&args=${encodeURIComponent(JSON.stringify(args))}&theme=${theme}`)
+  // A long argument, such as a translation of every string, does not fit in
+  // a URL: the host page reads it from the page's own variable instead.
+  const json = JSON.stringify(args)
+  if (json.length > 2000) await page.addInitScript((a) => ((window as unknown as { nibfinArgs: unknown }).nibfinArgs = a), args)
+  await page.goto(`/mcp-host.html?tool=${tool}&args=${json.length > 2000 ? '{}' : encodeURIComponent(json)}&theme=${theme}`)
   const frame = page.frameLocator('iframe')
   await frame.locator('[data-card]').waitFor()
   return { frame, seen }
@@ -197,4 +201,44 @@ export async function fits(page: Page, frame: FrameLocator) {
       return Math.abs(height - content)
     })
     .toBeLessThanOrEqual(1)
+}
+
+// longLabels is a translation of every key of the string table that is much
+// longer than its English text and starts with one long unbroken word. Every
+// `{name}` place is kept, so values from the data are still shown.
+export function longLabels(table: Record<string, string>): Record<string, string> {
+  const word = 'Ünübersetzbarerlangerwortbestandteil'.repeat(2)
+  return Object.fromEntries(Object.entries(table).map(([key, english]) => [key, `${word} ${english} ${english}`]))
+}
+
+// noCollisions checks, for the buttons, badges and number cells of the frame,
+// that none is wider than the frame or clipped by its own box, and that no two
+// siblings overlap. It names each problem it finds.
+export async function noCollisions(frame: FrameLocator): Promise<string[]> {
+  return frame.locator('body').evaluate(() => {
+    const selector = 'button, [data-slot="badge"], [data-figure] dt, [data-figure] dd, .tabular-nums, [data-slot="elapsed"]'
+    const shown = [...document.querySelectorAll<HTMLElement>(selector)].filter((e) => {
+      const r = e.getBoundingClientRect()
+      return r.width >= 2 && r.height >= 2 && getComputedStyle(e).visibility !== 'hidden'
+    })
+    const name = (e: Element) => `${e.tagName.toLowerCase()}${e.getAttribute('data-slot') ? `[${e.getAttribute('data-slot')}]` : ''} "${(e.textContent ?? '').trim().slice(0, 30)}"`
+    const problems: string[] = []
+    const width = document.documentElement.clientWidth
+    for (const e of shown) {
+      const r = e.getBoundingClientRect()
+      if (r.left < -0.5 || r.right > width + 0.5) problems.push(`outside the frame: ${name(e)}`)
+      if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') problems.push(`clipped: ${name(e)}`)
+    }
+    for (const a of shown) {
+      for (const b of shown) {
+        if (a === b || a.parentElement !== b.parentElement || a.compareDocumentPosition(b) !== Node.DOCUMENT_POSITION_FOLLOWING) continue
+        const x = a.getBoundingClientRect()
+        const y = b.getBoundingClientRect()
+        const wide = Math.min(x.right, y.right) - Math.max(x.left, y.left)
+        const high = Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top)
+        if (wide > 1 && high > 1) problems.push(`overlap: ${name(a)} and ${name(b)}`)
+      }
+    }
+    return problems
+  })
 }

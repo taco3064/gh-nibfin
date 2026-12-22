@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import commands from '@/app/data/commands.json'
+import { staticStrings } from '@/lib/card-strings'
 
 import {
   afterPlan,
@@ -18,7 +19,6 @@ import {
   runReducer,
   summary,
   unconfirmedBlocked,
-  unknownSummary,
   type Command,
   type Plan,
   type RunAction,
@@ -356,7 +356,7 @@ describe('summary', () => {
       ...plan.steps!.map((st): RunAction => ({ type: 'progress', event: { id: st.id, action: '', target: '', phase: 'done' } })),
       { type: 'applied', outcome: { ok: false, unknown: true, error: { code: 'stream_incomplete', message: 'm' } } },
     )
-    expect(summary(s)).toEqual({ kind: 'unknown', text: unknownSummary })
+    expect(summary(s)).toEqual({ kind: 'unknown', text: staticStrings['summary.unknown'] })
   })
 
   it('is not confirmed for a read-only plan whose read-back failed', () => {

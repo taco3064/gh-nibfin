@@ -17,6 +17,8 @@ import type {
   WorkerRecord,
   WorkerReport,
 } from '@/lib/status'
+import { englishText, stageWord, waitingWord, type CardText } from '@/lib/card-text'
+import { staticStrings } from '@/lib/card-strings'
 import { formatTime } from '@/lib/utils'
 
 // withNibfinHost is view with the nibfin-host report nibfin-host pushed.
@@ -24,25 +26,17 @@ export function withNibfinHost<T extends { host: HostReport }>(view: T, nibfinHo
   return { ...view, host: { ...view.host, nibfinHost } }
 }
 
-// waitingTexts is a Worker's waiting codes in words; the CLI uses the same
-// ones (internal/cmd/status_worker.go).
-const waitingTexts: Record<string, string> = {
-  EARLIER_JOB: 'waits for an earlier job of the same Issue, commit or verification line',
-  NO_HOST: 'waits for a station that may run it to connect',
-  NO_FREE_SLOT: 'waits for a free job on a connected station',
-  HOST_OFFLINE: 'waits for this station to come back, or to be taken back after the offline limit',
-  NEXT_EVENT: 'starts with the next event the Worker handles',
-}
-
-// waitingWords says why a job waits; a code without words, as a later Worker
-// may send, is shown as it is.
-export function waitingWords(code: string): string {
-  return Object.hasOwn(waitingTexts, code) ? waitingTexts[code] : code
+// waitingWords says why a job waits, in words the CLI uses too
+// (internal/cmd/status_worker.go); a code without words, as a later Worker
+// may send, is shown as it is. The words are in the string table of the
+// in-chat cards, which show them in the user's language.
+export function waitingWords(code: string, text: CardText = englishText): string {
+  return waitingWord(text, code)
 }
 
 // A job whose Issue someone else closed while it ran ends with the result
 // ISSUE_CLOSED. It stopped, it did not fail (Proposal R4.58, R9.76).
-export const issueClosedWords = 'Stopped: Issue closed'
+export const issueClosedWords = staticStrings['job.closed']
 
 // stoppedByClose reports whether a job's result is that neutral stop.
 export function stoppedByClose(result: string | undefined): boolean {
@@ -278,15 +272,16 @@ export function workerLight(view: { nibfin?: NibfinReport; host: HostReport }): 
 // done record concludes success, stopped (its Issue was closed while it ran)
 // or failure, a held job fails with its code, a running job runs. jobId opens
 // the local log of this host's jobs.
-export function jobRun(job: IssueJob, repo: string): Run {
+export function jobRun(job: IssueJob, repo: string, text: CardText = englishText): Run {
   // A job without a start time comes from the Worker's queue, not from this
   // host: it has only its station, if the Worker named one.
   const here = job.state !== 'done' && job.startedAt !== undefined
-  const where = here ? 'on this host' : job.host ? `on ${job.host}` : ''
+  const where = here ? text.t('job.onThisHost') : job.host ? text.t('job.on', { host: job.host }) : ''
   const stopped = job.state === 'done' && stoppedByClose(job.result)
   const ended = stopped ? 'stopped' : job.state === 'done' && job.result === 'success' ? 'success' : 'failure'
-  const outcome = job.state === 'done' ? (stopped ? issueClosedWords : job.result) : job.state === 'held' ? `held${job.code ? ` ${job.code}` : ''}` : undefined
-  const name = [job.stage, outcome, where].filter(Boolean).join(' · ')
+  const held = job.code ? text.t('job.heldWith', { code: job.code }) : text.t('job.held')
+  const outcome = job.state === 'done' ? (stopped ? text.t('job.closed') : job.result) : job.state === 'held' ? held : undefined
+  const name = [stageWord(text, job.stage), outcome, where].filter(Boolean).join(' · ')
   return {
     repo,
     name,

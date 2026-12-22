@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import { InlineOperation } from '@/components/operation'
+import { useCardText } from '@/lib/card-text'
 import type { Command } from '@/lib/operation'
 import type { Repair, StatusIssue } from '@/lib/status'
 
@@ -25,6 +26,7 @@ export interface RepairAnswerProps {
 // option is sent at once and a reply stops at the preview of the exact
 // comment. Cancel and Close start it over.
 export function RepairAnswer({ issue, repair, command, recommended, onFinished, onApplying }: RepairAnswerProps) {
+  const text = useCardText()
   const [last, setLast] = useState(String(recommended))
   const [round, setRound] = useState(0)
   return (
@@ -37,12 +39,12 @@ export function RepairAnswer({ issue, repair, command, recommended, onFinished, 
       }}
       onFinished={onFinished}
       onApplying={onApplying}
-      title={`Repair #${issue.number}`}
+      title={text.t('repair.title', { number: issue.number })}
       initial={{ [issuesKey]: issue.url, [optionKey]: String(recommended), [replyKey]: '' }}
       intro={<RepairSummary issue={issue} repair={repair} />}
-      inputs={optionInputs(issue, repair, last, setLast)}
+      inputs={optionInputs(issue, repair, last, setLast, text)}
       confirm={replying}
-      labels={repairLabels}
+      labels={(values) => repairLabels(values, text)}
     />
   )
 }

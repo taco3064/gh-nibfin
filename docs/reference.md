@@ -1621,9 +1621,42 @@ too (mode `mcp-app-screenshots`).
   `setup`, station codes and revocation, full Issue lists, the dependency
   graph and the Proposal are left to the conversation.
 - **Tools it calls.** The tool that opened it (`view_person`, `view_repo`,
-  `view_hosts` or `view_delivered`), with the same arguments on Refresh, and
-  `exclusion` for the answer. The opening result is the first read. The header says the card is
+  `view_hosts` or `view_delivered`), with the same arguments on Refresh except
+  `labels` (see Translation), and `exclusion` for the answer. The opening result is the first read. The header says the card is
   refreshed by hand; nothing updates itself.
+- **Translation (`labels`).** The cards keep only English text, in one string
+  table (`src/lib/card-strings.ts`): a stable key such as `stage.shape` or
+  `app.refresh` and its English text, for every fixed text a card shows,
+  including its stage and state words, accessible names and `title`s. The
+  opening tool takes an optional `labels` argument, an object that maps keys
+  to translated texts, which the user's Claude fills in the user's language;
+  the view reads it from the tool input the host sends. For each key the view
+  shows the translation when its value is a non-empty string, and the English
+  text when the key is missing or its value is empty or not a string. A text
+  may hold `{name}` places for values from the data (a count, a name, an
+  error); a translation that leaves out a place its English text has shows the
+  English text for that string, so a value from the data is never hidden, and
+  an unknown `{…}` stays as written. A `labels` of any other shape (not an
+  object, an array, `null`) gives English everywhere and never breaks the
+  card. The view keeps the translation in memory for as long as the card is
+  open, so it stays through opening an Issue card, Back and Refresh, and it
+  never sends `labels` back: its own calls use the opening arguments without
+  it, so `contractVersion` stays 2. Data stays as written: Issue titles,
+  repository names, users, hosts, comments, repair records, error codes and
+  the messages of the tools. A translation is rendered as text only (never as
+  a link, HTML or tool argument) and is stored nowhere. The cards' stylesheet
+  lets buttons and badges wrap and break long words, truncates the compact
+  stage name with its full text as `title`, and keeps numbers beside their
+  labels, so a translation of any length fits, on a narrow phone too.
+- **The embedded string table.** The build writes the table into the file's
+  `<head>` as `<script type="application/json" id="nibfin-mcp-app-strings">`:
+  one JSON object of every key and its English text, with `<` written as
+  `\u003c`. It is generated at build time by `stringsTag()` in
+  `vite.config.ts` from `buildCardStrings` in `src/lib/card-strings.ts`, so a
+  new string is published with no other change, and the Worker reads it from
+  the file it already fetches to list the strings in its tool descriptions.
+  The `resume` command's text ("About this command") comes from the CLI's
+  command definition, `src/app/data/commands.json`, not from a copy.
 - **No local data.** The cards show nothing of a machine (memory, podman
   machine, provider logins, image, job logs).
 - **Contract version.** The file's `<head>` holds
@@ -1645,4 +1678,8 @@ iframe under that policy through `AppBridge`, answers its tool calls with
 fictional results (the delivered trend over 1, 7 and 14 days, with incomplete
 days and with many repositories), captures the cards and the answer, and checks that the
 frame takes the height of its card, makes no request, and that the file has
-the contract tag and no Sentry code.
+the contract tag, the embedded string table (equal to the table) and no Sentry
+code. A long-translation check opens the cards with every key translated to a
+much longer text that starts with a long unbroken word, at 320 and 1920 px: the
+frame still fits, and no button, badge or number cell goes outside the frame,
+is clipped or overlaps a sibling.

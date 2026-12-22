@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 
+import { useCardText } from '@/lib/card-text'
 import { cn } from '@/lib/utils'
 
 export interface Segment {
@@ -18,8 +19,9 @@ export interface Segment {
 // segment as text; segments of zero take no room, and an empty total shows
 // an empty track. It has no animation.
 export function StackedBar({ label, segments, className }: { label: string; segments: Segment[]; className?: string }) {
+  const { t } = useCardText()
   const total = segments.reduce((n, s) => n + s.count, 0)
-  const text = `${label}: ${segments.map((s) => `${s.label} ${s.count}`).join(', ')}`
+  const text = t('bar.summary', { label, segments: segments.map((s) => t('bar.segment', { label: s.label, count: s.count })).join(', ') })
   return (
     <div className={cn('flex min-w-0 flex-col gap-2', className)} data-slot="stacked-bar">
       <div role="img" aria-label={text} className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full border border-border bg-muted">

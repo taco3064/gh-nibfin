@@ -4,6 +4,7 @@
 // note, never shown as zero (Proposal R9.34). Nothing of this machine is
 // included (Proposal R14.17).
 
+import { englishText, type CardText } from '@/lib/card-text'
 import { needsYou, repairing } from '@/lib/person'
 import { ownerRepo, type ApiError, type StatusIssue, type WorkerJob } from '@/lib/status'
 
@@ -24,13 +25,16 @@ export interface CardCall {
 }
 
 // cardCall is the tool a card reads: the one that opened the view, with the
-// same arguments. A view opened without one of the four view tools shows
-// the user's own status.
+// same arguments except `labels`, the translation of the card's fixed text
+// (Proposal R14.35). The view keeps that in memory and never sends it back,
+// so the arguments of its own calls do not change. A view opened without one
+// of the four view tools shows the user's own status.
 export function cardCall(opening: { tool: string; args: Rec } | undefined): CardCall {
   const tool = opening?.tool
-  return tool === 'view_person' || tool === 'view_repo' || tool === 'view_hosts' || tool === 'view_delivered'
-    ? { tool, args: opening!.args }
-    : { tool: 'view_person', args: {} }
+  if (tool !== 'view_person' && tool !== 'view_repo' && tool !== 'view_hosts' && tool !== 'view_delivered') return { tool: 'view_person', args: {} }
+  const args = { ...opening!.args }
+  delete args.labels
+  return { tool, args }
 }
 
 // Need is why an Issue waits on the user, in the order the card lists them.
@@ -38,12 +42,8 @@ export type Need = 'choose' | 'pending' | 'paused' | 'failed'
 
 const needOrder: Record<Need, number> = { choose: 0, pending: 1, paused: 2, failed: 3 }
 
-export const needLabels: Record<Need, string> = {
-  choose: 'Waiting for your choice',
-  pending: 'Pending',
-  paused: 'Paused',
-  failed: 'Newest Job failed',
-}
+// needLabel is the card's words for a Need.
+export const needLabel = (need: Need, words: CardText = englishText): string => words.t(`need.${need}`)
 
 export interface CardIssue {
   // repo is OWNER/REPO.
@@ -138,7 +138,7 @@ interface Issues {
 
 // issuesOf joins the Issues of the repositories with the summary of each,
 // matched by repository and number, and with the live jobs.
-function issuesOf(repos: Repository[], result: Rec): Issues {
+function issuesOf(repos: Repository[], result: Rec, words: CardText): Issues {
   const live = list<WorkerJob>(result.liveJobs)
   const summaries = list<Rec>(rec(result.summary).issues)
   const issues: CardIssue[] = []
@@ -147,7 +147,7 @@ function issuesOf(repos: Repository[], result: Rec): Issues {
   let recordsUnread: ApiError | undefined
   for (const r of repos) {
     if (!r.issues) {
-      notes.push(`The Issues of ${r.repo} were not read.`)
+      notes.push(words.t('note.repoUnread', { repo: r.repo }))
       continue
     }
     for (const is of r.issues) {
@@ -168,8 +168,8 @@ function issuesOf(repos: Repository[], result: Rec): Issues {
     .filter((i) => i.need)
     .sort((a, b) => needOrder[a.need!] - needOrder[b.need!] || a.repo.localeCompare(b.repo, 'en', { sensitivity: 'base' }) || a.issue.number - b.issue.number)
   const complete = notes.length === 0 && !jobsUnread
-  if (jobsUnread) notes.push('The Jobs of some Issues were not read, so a failed Job may be missing here.')
-  if (recordsUnread) notes.push(`Some repair records could not be read: ${errorWords(recordsUnread)}`)
+  if (jobsUnread) notes.push(words.t('note.jobsUnread'))
+  if (recordsUnread) notes.push(words.t('note.recordsUnread', { error: errorWords(recordsUnread) }))
   return { issues, needs, complete, notes }
 }
 
@@ -198,34 +198,36 @@ function numbers(summary: Rec, shared: unknown, queued: unknown): Pick<CardData,
 }
 
 // withIssues adds the notes of a read that lists Issues.
-function withIssues(card: Omit<CardData, 'issues' | 'needs' | 'complete'>, found: Issues, result: Rec): CardData {
+function withIssues(card: Omit<CardData, 'issues' | 'needs' | 'complete'>, found: Issues, result: Rec, words: CardText): CardData {
   const notes = [
     ...card.notes,
-    ...(result.issuesError ? [`Issues could not be read: ${errorWords(result.issuesError)}`] : []),
-    ...(result.truncated === true ? ['The list may be incomplete: not every Issue was read.'] : []),
+    ...(result.issuesError ? [words.t('note.issuesFailed', { error: errorWords(result.issuesError) })] : []),
+    ...(result.truncated === true ? [words.t('note.truncated')] : []),
     ...found.notes,
   ]
   return { ...card, ...found, notes, complete: found.complete && !result.issuesError && result.truncated !== true }
 }
 
-function personCard(result: Rec): CardData {
+function personCard(result: Rec, words: CardText): CardData {
   const summary = rec(result.summary)
   const user = text(result.user)
   const repos = list<Repository>(result.repos)
   return withIssues(
     { scope: { kind: 'person', ...(user ? { user } : {}) }, ...numbers(summary, summary.stations, undefined), notes: [] },
-    issuesOf(repos, result),
+    issuesOf(repos, result, words),
     result,
+    words,
   )
 }
 
-function repoCard(result: Rec, args: Rec): CardData {
+function repoCard(result: Rec, args: Rec, words: CardText): CardData {
   const repo = ownerRepo(text(result.repo) ?? text(args.repo) ?? '')
   const worker = rec(rec(result.health).worker)
   const queue = rec(worker.queue)
   const found = issuesOf(
     [{ repo, permission: result.permission, issues: Array.isArray(result.issues) ? (result.issues as StatusIssue[]) : null }],
     result,
+    words,
   )
   // An error of the whole read already says why no Issue is listed.
   if (result.issuesError) found.notes = []
@@ -234,26 +236,27 @@ function repoCard(result: Rec, args: Rec): CardData {
       scope: { kind: 'repo', repo },
       ...numbers(rec(result.summary), queue.shared, queue.queued),
       notes: [
-        ...(worker.answered === false && worker.error ? [`The queue was not read: ${errorWords(worker.error)}`] : []),
-        ...(result.lastJobError ? [`The last Job could not be read: ${errorWords(result.lastJobError)}`] : []),
+        ...(worker.answered === false && worker.error ? [words.t('note.queueUnread', { error: errorWords(worker.error) })] : []),
+        ...(result.lastJobError ? [words.t('note.lastJob', { error: errorWords(result.lastJobError) })] : []),
       ],
     },
     found,
     result,
+    words,
   )
 }
 
-function hostsCard(result: Rec, args: Rec): CardData {
+function hostsCard(result: Rec, args: Rec, words: CardText): CardData {
   const owner = text(result.owner) ?? text(args.org)
   const queue = rec(result.queue)
   const jobs = Array.isArray(result.jobs) ? runningFirst(result.jobs as WorkerJob[]) : undefined
-  const errors: [unknown, string][] = [
-    [result.statusError, 'The stations could not be read'],
-    [result.queueError, 'The queue was not read'],
-    [result.jobsError, 'Some jobs were not read'],
-  ]
-  const notes = errors.filter(([e]) => e).map(([e, what]) => `${what}: ${errorWords(e)}`)
-  if (!jobs && notes.length === 0) notes.push('The running and queued jobs were not read.')
+  const errors = [
+    [result.statusError, 'note.stations'],
+    [result.queueError, 'note.queueUnread'],
+    [result.jobsError, 'note.someJobs'],
+  ] as const
+  const notes = errors.filter(([e]) => e).map(([e, key]) => words.t(key, { error: errorWords(e) }))
+  if (!jobs && notes.length === 0) notes.push(words.t('note.runningUnread'))
   return {
     scope: { kind: 'hosts', ...(owner ? { owner } : {}) },
     ...numbers({}, queue.shared, queue.queued),
@@ -265,10 +268,11 @@ function hostsCard(result: Rec, args: Rec): CardData {
   }
 }
 
-// cardData maps the result of tool, called with args.
-export function cardData(tool: CardTool, result: Rec, args: Rec): CardData {
-  if (tool === 'view_repo') return repoCard(result, args)
-  if (tool === 'view_hosts') return hostsCard(result, args)
-  if (tool === 'view_delivered') return { scope: { kind: 'delivered' }, issues: [], needs: [], ...deliveredCard(result, args) }
-  return personCard(result)
+// cardData maps the result of tool, called with args. The notes it writes
+// are in the language of text.
+export function cardData(tool: CardTool, result: Rec, args: Rec, words: CardText = englishText): CardData {
+  if (tool === 'view_repo') return repoCard(result, args, words)
+  if (tool === 'view_hosts') return hostsCard(result, args, words)
+  if (tool === 'view_delivered') return { scope: { kind: 'delivered' }, issues: [], needs: [], ...deliveredCard(result, args, new Date(), words) }
+  return personCard(result, words)
 }

@@ -1,4 +1,5 @@
 import type { ActionLabels } from '@/components/operation/operation-dialog'
+import { englishText, type CardText } from '@/lib/card-text'
 import type { Values } from '@/lib/operation'
 
 import { optionKey, replyKey } from './use-repair-target'
@@ -33,6 +34,6 @@ export function typeReply(text: string, values: Values, last: string): { changes
 
 // repairLabels are the dialog's buttons: an option is sent at once, as
 // resume is; a reply stops at the preview of the exact comment first.
-export function repairLabels(values: Values): ActionLabels {
-  return replying(values) ? { submit: 'Preview reply', apply: 'Send reply' } : {}
+export function repairLabels(values: Values, text: CardText = englishText): ActionLabels {
+  return replying(values) ? { submit: text.t('repair.previewReply'), apply: text.t('repair.sendReply') } : {}
 }

@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { useCardText, type CardText } from '@/lib/card-text'
 import { useDataSource } from '@/lib/data-source'
 import {
   afterPlan,
@@ -87,8 +88,10 @@ interface Surface {
   Description: (props: { children: ReactNode }) => ReactNode
   Footer: (props: { children: ReactNode }) => ReactNode
   body: string
-  // applying is shown while an apply runs, outside a login wait.
-  applying: string
+  // applying is shown while an apply runs, outside a login wait. Only the
+  // inline surface, which the in-chat cards use, has its text in the string
+  // table.
+  applying: (text: CardText) => string
 }
 
 const dialogSurface: Surface = {
@@ -98,7 +101,7 @@ const dialogSurface: Surface = {
   Description: ({ children }) => <DialogDescription className="break-words">{children}</DialogDescription>,
   Footer: ({ children }) => <DialogFooter>{children}</DialogFooter>,
   body: '-mx-6 flex min-h-0 flex-col gap-4 overflow-y-auto px-6 py-1 outline-none',
-  applying: 'Applying. The dialog stays open until the result is read back.',
+  applying: () => 'Applying. The dialog stays open until the result is read back.',
 }
 
 // The inline surface is part of the page: it has no fixed position, no
@@ -115,7 +118,7 @@ const inlineSurface: Surface = {
   Description: ({ children }) => <p className="text-sm break-words text-muted-foreground">{children}</p>,
   Footer: ({ children }) => <div className="flex flex-wrap justify-end gap-2">{children}</div>,
   body: 'flex min-w-0 flex-col gap-4 outline-none',
-  applying: 'Applying. The result is shown here once it is read back.',
+  applying: (text) => text.t('op.applyingInline'),
 }
 
 export interface InlineOperationProps extends Omit<OperationDialogProps, 'open' | 'onOpenChange'> {
@@ -152,22 +155,23 @@ export function OperationDialog({ command, open, onOpenChange, onFinished, initi
   )
 }
 
-const stages: { label: string; phases: Phase[] }[] = [
-  { label: 'Inputs', phases: ['inputs', 'planning', 'planFailed'] },
-  { label: 'Preview', phases: ['preview'] },
-  { label: 'Progress', phases: ['applying'] },
-  { label: 'Read-back', phases: ['finished'] },
-]
+const stages = [
+  { key: 'op.step.inputs', phases: ['inputs', 'planning', 'planFailed'] },
+  { key: 'op.step.preview', phases: ['preview'] },
+  { key: 'op.step.progress', phases: ['applying'] },
+  { key: 'op.step.readBack', phases: ['finished'] },
+] as const
 
 function Stages({ phase, confirm }: { phase: Phase; confirm: boolean }) {
+  const { t } = useCardText()
   // Without the preview stop, the preview step shows only when an apply was
   // refused and waits there.
-  const shown = confirm || phase === 'preview' ? stages : stages.filter((s) => s.label !== 'Preview')
-  const at = shown.findIndex((s) => s.phases.includes(phase))
+  const shown = confirm || phase === 'preview' ? stages : stages.filter((s) => s.key !== 'op.step.preview')
+  const at = shown.findIndex((s) => (s.phases as readonly Phase[]).includes(phase))
   return (
-    <ol aria-label="Steps" className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
+    <ol aria-label={t('op.steps')} className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
       {shown.map((s, i) => (
-        <li key={s.label} className="flex items-center gap-1.5">
+        <li key={s.key} className="flex items-center gap-1.5">
           <span
             aria-current={i === at ? 'step' : undefined}
             className={cn(
@@ -175,7 +179,7 @@ function Stages({ phase, confirm }: { phase: Phase; confirm: boolean }) {
               i === at ? 'border-primary bg-primary font-semibold text-primary-foreground' : 'border-border text-muted-foreground',
             )}
           >
-            <span className="tabular-nums">{i + 1}.</span> {s.label}
+            <span className="tabular-nums">{i + 1}.</span> {t(s.key)}
           </span>
           {i < shown.length - 1 && (
             <span aria-hidden="true" className="text-muted-foreground">
@@ -241,6 +245,8 @@ function OperationContent({
   labels?: (values: Values) => ActionLabels
 }) {
   const source = useDataSource()
+  const text = useCardText()
+  const { t } = text
   const fields = useMemo(() => fieldsOf(command), [command])
   const [values, setValues] = useState(() => initialValues(fields, initial))
   const confirm = typeof confirmOf === 'function' ? confirmOf(values) : confirmOf
@@ -403,7 +409,7 @@ function OperationContent({
     if (errors[key]) setErrors((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => k !== key)))
   }
 
-  const sum = summary(state)
+  const sum = summary(state, text)
   const plan = state.plan
   const changing = plan ? changingCount(plan) : 0
   const needYou = plan ? blockedChanges(plan).length : 0
@@ -446,13 +452,13 @@ function OperationContent({
     >
       <Header>
         <Title>{title ?? command.path}</Title>
-        <Description>{command.short}</Description>
+        <Description>{text.command(command, 'short')}</Description>
         {command.long && command.long !== command.short && (
           <details className="text-sm text-muted-foreground">
             <summary className="w-fit cursor-pointer rounded-sm text-foreground focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring">
-              About this command
+              {t('op.about')}
             </summary>
-            <p className="mt-2 break-words whitespace-pre-line">{command.long}</p>
+            <p className="mt-2 break-words whitespace-pre-line">{text.command(command, 'long')}</p>
           </details>
         )}
         <Stages phase={phase} confirm={confirm} />
@@ -501,13 +507,16 @@ function OperationContent({
         )}
 
         {phase === 'planning' && (
-          <section aria-label="Planning" data-slot="planning" className="flex flex-col gap-3">
+          <section aria-label={t('op.planning')} data-slot="planning" className="flex flex-col gap-3">
             <Message tone="info" icon={LoaderCircle} slot="planning-status">
-              <span className="font-medium">Planning the preview:</span>{' '}
-              <span data-slot="elapsed" className="tabular-nums">
-                {elapsedSeconds(state.planStarted, now)} s
-              </span>{' '}
-              so far. Nothing is applied while it is planned.
+              <span className="font-medium">{t('op.planningTitle')}</span>{' '}
+              {text.node('op.planningElapsed', {
+                seconds: (
+                  <span data-slot="elapsed" className="tabular-nums">
+                    {t('op.seconds', { count: elapsedSeconds(state.planStarted, now) })}
+                  </span>
+                ),
+              })}
             </Message>
             <OperationItems rows={state.rows} phase={phase} label="Items checked so far" checking={state.checking} />
           </section>
@@ -521,20 +530,13 @@ function OperationContent({
               </Message>
             )}
             <p data-slot="plan-count" className="text-sm">
-              <span className="font-semibold tabular-nums">{toApply}</span> {toApply === 1 ? 'item changes' : 'items change'}
+              {text.node(toApply === 1 ? 'op.changes.one' : 'op.changes.other', { count: <span className="font-semibold tabular-nums">{toApply}</span> })}
               {needYou > 0 && (
-                <span>
-                  , <span className="font-semibold tabular-nums">{needYou}</span> need{needYou === 1 ? 's' : ''} you
-                </span>
+                <span>, {text.node(needYou === 1 ? 'op.need.one' : 'op.need.other', { count: <span className="font-semibold tabular-nums">{needYou}</span> })}</span>
               )}
-              {kept > 0 && (
-                <span className="text-muted-foreground">
-                  , <span className="tabular-nums">{kept}</span> already in place
-                </span>
-              )}
-              . Nothing is applied until you confirm.
+              {kept > 0 && <span className="text-muted-foreground">, {text.node('op.kept', { count: <span className="tabular-nums">{kept}</span> })}</span>}. {t('op.noApply')}
             </p>
-            <OperationItems rows={state.rows} phase={phase} label="Planned items" />
+            <OperationItems rows={state.rows} phase={phase} label={t('op.itemsPlanned')} />
             <Notes notes={plan.notes ?? []} />
           </>
         )}
@@ -544,7 +546,7 @@ function OperationContent({
             <Message tone="info" icon={LoaderCircle} slot="applying" role="status">
               {loginWait
                 ? 'Applying. Sign in below to continue.'
-                : surface.applying}
+                : surface.applying(text)}
             </Message>
             {panels}
             {loginWait && (
@@ -552,7 +554,7 @@ function OperationContent({
                 Ending the login cancels this {command.path}; run it again to continue.
               </p>
             )}
-            <OperationItems rows={state.rows} phase={phase} label="Items" />
+            <OperationItems rows={state.rows} phase={phase} label={t('op.itemsApplying')} />
           </>
         )}
 
@@ -560,7 +562,7 @@ function OperationContent({
           <>
             <Message tone={summaryLook[sum.kind][0]} icon={summaryLook[sum.kind][1]} slot="summary" role="status">
               <span data-summary={sum.kind} className="font-medium">
-                {state.ending === 'readOnly' && sum.kind === 'confirmed' ? `Nothing to change. ${sum.text}` : sum.text}
+                {state.ending === 'readOnly' && sum.kind === 'confirmed' ? t('summary.nothing', { text: sum.text }) : sum.text}
               </span>
             </Message>
             <BlockedMessage steps={unapplied} />
@@ -575,7 +577,7 @@ function OperationContent({
               </p>
             )}
             {panels}
-            <OperationItems rows={state.rows} phase={phase} label="Items read back" />
+            <OperationItems rows={state.rows} phase={phase} label={t('op.itemsReadBack')} />
             <Notes notes={readBackNotes(state)} />
           </>
         )}
@@ -585,13 +587,13 @@ function OperationContent({
         {(phase === 'inputs' || phase === 'planning' || phase === 'planFailed') && (
           <>
             <Button variant="outline" onClick={cancel}>
-              Cancel
+              {t('op.cancel')}
             </Button>
             {/* A button, not a submit: a sandboxed frame without allow-forms (an
                 MCP App) blocks form submission, so Enter in a field does nothing there. */}
             <Button type="button" onClick={() => void preview()} disabled={phase === 'planning'}>
               {phase === 'planning' && <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />}
-              {phase === 'planning' ? 'Planning…' : (label.submit ?? (confirm ? 'Preview' : 'Submit'))}
+              {phase === 'planning' ? t('op.planningButton') : (label.submit ?? (confirm ? 'Preview' : t('op.submit')))}
             </Button>
           </>
         )}
@@ -599,13 +601,13 @@ function OperationContent({
           (canRetry ? (
             <>
               <Button variant="outline" onClick={cancel}>
-                Cancel
+                {t('op.cancel')}
               </Button>
-              <Button onClick={() => void apply()}>{refused ? 'Apply again' : (label.apply ?? 'Apply')}</Button>
+              <Button onClick={() => void apply()}>{refused ? t('op.applyAgain') : (label.apply ?? 'Apply')}</Button>
             </>
           ) : (
             <Button variant="outline" onClick={cancel}>
-              Close
+              {t('op.close')}
             </Button>
           ))}
         {loginWait && (
@@ -617,12 +619,12 @@ function OperationContent({
         {phase === 'applying' && (
           <Button disabled>
             <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
-            Applying…
+            {t('op.applyingButton')}
           </Button>
         )}
         {phase === 'finished' && (
           <Button variant="outline" onClick={onClose}>
-            Close
+            {t('op.close')}
           </Button>
         )}
       </Footer>

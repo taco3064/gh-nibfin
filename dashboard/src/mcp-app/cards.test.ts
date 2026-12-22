@@ -28,6 +28,13 @@ describe('cardCall', () => {
     expect(cardCall({ tool: 'init', args: { repo: 'o/r' } })).toEqual({ tool: 'view_person', args: {} })
     expect(cardCall(undefined)).toEqual({ tool: 'view_person', args: {} })
   })
+
+  it('leaves out the translation, which the view keeps and never sends back', () => {
+    const args = { repo: 'o/r', labels: { 'app.refresh': 'Aktualisieren' } }
+    expect(cardCall({ tool: 'view_repo', args })).toEqual({ tool: 'view_repo', args: { repo: 'o/r' } })
+    // The opening arguments themselves are not changed.
+    expect(args.labels).toBeDefined()
+  })
 })
 
 describe('the person card', () => {
