@@ -518,7 +518,7 @@ function OperationContent({
                 ),
               })}
             </Message>
-            <OperationItems rows={state.rows} phase={phase} label="Items checked so far" checking={state.checking} />
+            <OperationItems rows={state.rows} phase={phase} label={t('op.itemsChecked')} checking={state.checking} />
           </section>
         )}
 
@@ -593,7 +593,7 @@ function OperationContent({
                 MCP App) blocks form submission, so Enter in a field does nothing there. */}
             <Button type="button" onClick={() => void preview()} disabled={phase === 'planning'}>
               {phase === 'planning' && <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />}
-              {phase === 'planning' ? t('op.planningButton') : (label.submit ?? (confirm ? 'Preview' : t('op.submit')))}
+              {phase === 'planning' ? t('op.planningButton') : (label.submit ?? (confirm ? t('op.preview') : t('op.submit')))}
             </Button>
           </>
         )}
@@ -603,7 +603,7 @@ function OperationContent({
               <Button variant="outline" onClick={cancel}>
                 {t('op.cancel')}
               </Button>
-              <Button onClick={() => void apply()}>{refused ? t('op.applyAgain') : (label.apply ?? 'Apply')}</Button>
+              <Button onClick={() => void apply()}>{refused ? t('op.applyAgain') : (label.apply ?? t('op.apply'))}</Button>
             </>
           ) : (
             <Button variant="outline" onClick={cancel}>

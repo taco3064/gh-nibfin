@@ -29,19 +29,19 @@ function ProgressTag({ row }: { row: Row }) {
     case 'started':
       return (
         <Tag tone="info" icon={LoaderCircle} slot="progress" spin>
-          In progress
+          {t('op.inProgress')}
         </Tag>
       )
     case 'done':
       return (
         <Tag tone="neutral" icon={Check} slot="progress">
-          Done
+          {t('op.done')}
         </Tag>
       )
     case 'failed':
       return (
         <Tag tone="danger" icon={X} slot="progress">
-          Failed
+          {t('op.failed')}
         </Tag>
       )
   }
@@ -52,7 +52,7 @@ function ReadBackTag({ row }: { row: Row }) {
   if (!row.check) {
     return (
       <Tag tone="warning" icon={CircleHelp} slot="readback">
-        Not read back
+        {t('op.notReadBack')}
       </Tag>
     )
   }
@@ -99,12 +99,12 @@ function ItemRow({ row, phase }: { row: Row; phase: Phase }) {
           )}
           {s?.blocked && !s.noChange && (
             <Tag tone="warning" icon={UserRound} slot="blocked">
-              Needs you
+              {t('op.needsYou')}
             </Tag>
           )}
           {s?.afterStart && (
             <Tag tone="info" icon={Clock} slot="after-start">
-              Known during apply
+              {t('op.knownDuringApply')}
             </Tag>
           )}
           {(row.progress !== 'waiting' || (phase === 'applying' && !s?.noChange && !s?.afterStart && !s?.blocked)) && <ProgressTag row={row} />}
@@ -114,7 +114,7 @@ function ItemRow({ row, phase }: { row: Row; phase: Phase }) {
       {s?.detail && <p data-slot="item-detail" className="text-sm break-words whitespace-pre-wrap text-muted-foreground">{s.detail}</p>}
       {s?.afterStart && !row.check && (phase === 'applying' || phase === 'finished') && (
         <p data-slot="placeholder" className="text-sm break-words text-muted-foreground">
-          Placeholder: the items known during apply are listed on their own as they report.
+          {t('op.placeholder')}
         </p>
       )}
       {s?.blocked && !s.noChange && (
@@ -141,6 +141,7 @@ function ItemRow({ row, phase }: { row: Row; phase: Phase }) {
 
 // CheckingRow is the check a plan runs now, after the items it checked.
 function CheckingRow({ check }: { check: string }) {
+  const { t } = useCardText()
   return (
     <li data-slot="checking" className="flex flex-col gap-1.5 py-3 first:pt-0 last:pb-0">
       <div className="flex flex-col gap-x-3 gap-y-1.5 sm:flex-row sm:items-start sm:justify-between">
@@ -149,7 +150,7 @@ function CheckingRow({ check }: { check: string }) {
         </p>
         <div className="flex flex-wrap gap-1.5 sm:justify-end">
           <Tag tone="info" icon={LoaderCircle} slot="checking" spin>
-            Checking
+            {t('op.checking')}
           </Tag>
         </div>
       </div>
@@ -176,7 +177,7 @@ export function OperationItems({ rows, phase, label, checking }: { rows: readonl
       </ul>
       {phase === 'planning' && (
         <p aria-live="polite" className="sr-only">
-          {checking ? `Checking ${checking}` : ''}
+          {checking ? t('op.checkingItem', { item: checking }) : ''}
         </p>
       )}
     </>
