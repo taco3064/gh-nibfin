@@ -31,7 +31,7 @@ export const selfRepairCase: CaseStep[] = [
   {
     at: '2026-12-12T05:29:53Z',
     title: 'Verification after the merge failed',
-    detail: 'The test stage of the CI run failed.',
+    detail: 'The test step of the CI run failed.',
     links: [{ label: 'CI run', href: `${repo}/actions/runs/48936497900` }],
   },
   {
