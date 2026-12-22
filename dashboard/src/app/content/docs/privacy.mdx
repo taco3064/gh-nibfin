@@ -91,13 +91,14 @@ repository, station, user or Issue is named.
 
 ## What Nibfin Plus keeps
 
-Only if you install Nibfin Plus. It keeps data separately for each Plus installation, and only the following:
+Only if you install Nibfin Plus. It keeps data separately for each Plus installation, with one exception: the language-release data and matching progress described below, which all installations share. It keeps only the following per installation:
 
 | What | Kept |
 | --- | --- |
 | **Settings**: what repository admins choose on the Plus settings page, such as mappings between repositories and pages, Sentry connections with their credentials, and notes that a function is paused. Also the GitHub id and login of whoever installed Plus, added a repository or set a function. | Until the setting is removed, the repository leaves the installation or Plus is uninstalled. |
 | **Notion authorizations**: each user's Notion connection. | Until the user revokes it, it is removed in Notion, or Plus is uninstalled. |
 | **Records needed to avoid duplicates**: which alerts were already filed, and the number of the last request. | Until the alert function is turned off, the repository leaves the installation or Plus is uninstalled. |
+| **Time of the last request filed**, per repository. It spaces out dependency-update requests: a new one comes at the earliest 30 days after the last. | Until Plus is uninstalled. |
 
 To find the right installation and repository, Plus also keeps small index entries:
 
@@ -106,6 +107,13 @@ To find the right installation and repository, Plus also keeps small index entri
 - When a mapping points to a repository in another installation: a link back, kept in that installation.
 
 These entries hold only ids, plus the time of an event not yet handled. They hold no page content and no credentials. They are deleted with the mapping, the revocation or the removal they belong to.
+
+### Shared across installations
+
+Two kinds of data are not kept per installation:
+
+- **Public language-release data**: the official release information Plus reads from the Node.js, PHP, .NET, Go, Python and Java projects to spot security releases, with the time of the last check. It is public and holds nothing about you or your repositories. Plus checks at most once an hour and replaces it with newer data. If a read fails, it keeps the previous data.
+- **Matching progress**: while Plus compares a new security release with the repositories that have the function on, it keeps how far it has got. It holds only installation and repository numbers: no names, code, file contents or credentials. A repository whose check or filing failed stays in it until a later event retries it.
 
 A running filing job keeps its progress only until it ends. Plus never stores your GitHub user token, your code or your Issue bodies.
 
@@ -136,7 +144,7 @@ A running filing job keeps its progress only until it ends. Plus never stores yo
   then asks you to authorize again.
 - **Remove a repository from the installation**, in the same settings. Every
   user's registration of it and its queued Jobs are removed.
-- **Uninstall Nibfin Plus**, in the same installed GitHub Apps settings. It deletes everything Plus keeps for that installation, including its index entries and the links kept in other installations.
+- **Uninstall Nibfin Plus**, in the same installed GitHub Apps settings. It deletes everything Plus keeps for that installation, including its index entries and the links kept in other installations. The public language-release data is not tied to any installation and is not deleted this way.
 - **Remove a repository from Plus**, in the same settings. It deletes that repository's settings and records. Turning an alert function off deletes its alert records.
 - **Revoke your Notion connection** on the Plus settings page. It deletes the connection, the page mappings that use it and their index entries. A connection you remove in Notion is deleted the next time Plus tries to use it.
 - **Remove your station's last provider** with
