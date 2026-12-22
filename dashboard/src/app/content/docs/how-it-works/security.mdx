@@ -16,12 +16,12 @@ Your work runs only on your own station; the Nibfin Worker only wakes it, and th
 <details class="fold">
 <summary>Read as text</summary>
 
-- **The App.** All users share one Nibfin App on GitHub, run by the Nibfin owner.
+- **The App.** All users share one Nibfin App on GitHub, run by Nibfin's operator.
   [`gh nibfin setup`](../../cli/#setup) installs it on your account or organization.
   GitHub sends the events of the repositories where it is installed to the Nibfin
   Worker as signed webhooks. Nibfin writes its comments, labels and pull requests as
   the App's bot, `<slug>[bot]`.
-- **The Worker.** One Nibfin Worker, run by the Owner in the Owner's Cloudflare
+- **The Worker.** One Nibfin Worker, run by Nibfin's operator in the operator's Cloudflare
   account, serves every installation. It checks each webhook's signature and works
   out which Issue an event wakes. One Issue has one Job at a time, and repeated wakes
   merge into one. It also serves [Nibfin MCP](../../mcp/). You need no Cloudflare account.
@@ -54,7 +54,7 @@ Each credential reaches only what it needs: the App key never leaves the Worker,
 
 | Credential | Lives | Can reach |
 | --- | --- | --- |
-| **App private key and webhook secret** | Only as secrets of the Nibfin Worker, in the Owner's Cloudflare account | Never on your machine |
+| **App private key and webhook secret** | Only as secrets of the Nibfin Worker, in the Cloudflare account of Nibfin's operator | Never on your machine |
 | **Command authorization** | Sent by `gh nibfin` as a Nibfin App user authorization; the Worker uses it for that request and does not store it | Only the Nibfin App's permissions. Your `gh` login token is never sent; see the [Privacy policy](../../privacy/) |
 | **Job token** | Issued by the Worker, short-lived, for one running Job | The Job's repository and the repositories its user registered in the same App installation. Nibfin uses it to push, open pull requests and merge, and does not pass it to the agents |
 | **Station key** | Stored on the station; `gh nibfin station remove` revokes it with the last provider | Authenticates nibfin-host to the Worker. Job containers get neither it, nibfin-host's settings nor the Podman socket |

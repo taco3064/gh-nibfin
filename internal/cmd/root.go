@@ -415,7 +415,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	setupCmd := &cobra.Command{
 		Use:   "setup",
 		Short: "Install the Nibfin App",
-		Long: "Install the Nibfin App, which the Nibfin owner runs, on the current gh account, or with\n" +
+		Long: "Install the Nibfin App, which Nibfin's operator runs, on the current gh account, or with\n" +
 			"--org on an organization you are an active admin of. setup creates no App and no Worker and\n" +
 			"signs in to no other service.\n" +
 			"\n" +

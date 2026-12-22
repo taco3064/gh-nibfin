@@ -15,7 +15,7 @@ export const architecture: DiagramSpec = {
   groups: [
     { id: 'person', title: 'You' },
     { id: 'github', title: 'GitHub' },
-    { id: 'cloudflare', title: "The Owner's Cloudflare account" },
+    { id: 'cloudflare', title: "Cloudflare account of Nibfin's operator" },
     { id: 'host', title: 'Your host' },
   ],
   nodes: [
@@ -28,9 +28,9 @@ export const architecture: DiagramSpec = {
       group: 'cloudflare',
       title: 'Nibfin Worker',
       badges: ['App private key', 'webhook secret'],
-      detail: 'Run by the Owner; holds both as secrets, the queue and 24 h of Job records',
+      detail: "Run by Nibfin's operator; holds both as secrets, the queue and 24 h of Job records",
     },
-    { id: 'app', group: 'github', title: 'Nibfin App', badges: ['<slug>[bot]'], detail: 'The shared GitHub App, run by the Owner' },
+    { id: 'app', group: 'github', title: 'Nibfin App', badges: ['<slug>[bot]'], detail: "The shared GitHub App, run by Nibfin's operator" },
     { id: 'image', group: 'github', title: 'GHCR image', badges: ['taco3064/nibfin'], detail: 'Attested, pinned by digest' },
     { id: 'machine', group: 'host', title: 'Podman machine', detail: 'Windows and macOS; on Linux nibfin-host runs on the host' },
     { id: 'job', group: 'host', title: 'Job container', detail: 'One per Job, in rootless Podman' },
@@ -55,5 +55,5 @@ export const architecture: DiagramSpec = {
 // The figure's title and description, shared with the site's text version.
 export const architectureCaption = {
   title: 'Where Nibfin runs',
-  description: 'Your tools, GitHub, the Owner\'s Cloudflare account and your host: repository events go through the Nibfin App and Nibfin Worker to nibfin-host, which starts the Job containers. The App private key and webhook secret are only in the Worker. The lists below say the same in text.',
+  description: 'Your tools, GitHub, the Cloudflare account of Nibfin\'s operator and your host: repository events go through the Nibfin App and Nibfin Worker to nibfin-host, which starts the Job containers. The App private key and webhook secret are only in the Worker. The lists below say the same in text.',
 }

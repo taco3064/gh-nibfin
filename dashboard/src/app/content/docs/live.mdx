@@ -1,6 +1,6 @@
 ---
 title: Live
-description: "The live, read-only view of Nibfin's own repositories: delivered Issues, open Issues by stage, and the owner's station capacity."
+description: "The live, read-only view of Nibfin's own repositories: delivered Issues, open Issues by stage, and the station capacity of Nibfin's operator."
 searchTitle: Live status of Nibfin's own repositories
 tableOfContents: false
 ---
@@ -10,8 +10,8 @@ import { LivePage } from '@/app/components/live/LivePage'
 This page shows Nibfin's own public repositories (nibfin-core, gh-nibfin, nibfin-e2e and
 nibfin-plugin) as it works: delivered Issues, and every open Issue with its stage, blockers and runs.
 
-It is read-only and updates without a reload. Capacity covers the Nibfin owner's own
-station only: each concurrent job, busy or idle, and what it works on. No station or
+It is read-only and updates without a reload. Capacity covers only the own station
+of Nibfin's operator: each concurrent job, busy or idle, and what it works on. No station or
 host name is shown.
 
 <LivePage client:load />

@@ -10,7 +10,7 @@ export const livePageText = () =>
     ...summaryBlocks(),
     heading(2, 'Capacity', 'live-capacity'),
     paragraph(
-      'The Nibfin owner’s own station: one card per concurrent job of the online stations. More concurrent jobs work more Issues in parallel.',
+      'The own station of Nibfin’s operator: one card per concurrent job of the online stations. More concurrent jobs work more Issues in parallel.',
     ),
     list([
       'Counts: all jobs, busy jobs and idle jobs, then how many Jobs are queued and running.',
