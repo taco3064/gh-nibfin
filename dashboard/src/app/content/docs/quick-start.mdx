@@ -40,7 +40,7 @@ Once per machine. Add gh nibfin to the GitHub CLI:
 gh extension install taco3064/gh-nibfin
 ```
 
-The `nibfin` command is now available.
+The `gh nibfin` command is now available.
 
 <details>
 <summary>Upgrading and platforms</summary>
@@ -152,3 +152,39 @@ To stop an Issue, run `gh nibfin pause <issue>`; `gh nibfin resume <issue>` cont
 - [The verification line](../how-it-works/verification/): checks you declare with `verify`.
 - [Traditional mode](../how-it-works/stages/#traditional-mode): waiting for CI and CD.
 - [Manual Issues](../how-it-works/issues-and-labels/#automatic-and-manual-issues): work Nibfin cannot do itself, such as a Secret.
+
+## Remove Nibfin completely
+
+Remove Nibfin in this order. Nothing here is automatic: `gh nibfin` has no command that undoes all of the setup.
+
+1. **Export your Proposals.** Removing the App deletes them. Export each project's Proposal first: see [Proposals](../privacy/#proposals).
+2. **Remove each station.** On every machine you added one to, run:
+
+   ```sh
+   gh nibfin station remove claude --delete-login
+   ```
+
+   With the last provider, it waits for running Jobs, stops nibfin-host, removes its unit, revokes the station's keys and deletes the Claude login. See [`station remove`](../cli/#station-remove).
+
+   <details>
+   <summary>What station remove leaves</summary>
+
+   - The `~/.local/share/nibfin/host/<user id>` directory (under `XDG_DATA_HOME` when set), with its `settings.json`. Delete it yourself.
+   - `podman.socket` and linger, which `station add` turned on. Turn them off only if nothing else of yours uses them.
+   - On Windows, the `vmIdleTimeout=-1` line `station add` set in `%UserProfile%\.wslconfig`. Delete the line yourself.
+   - The Nibfin image, in the next step.
+
+   </details>
+3. **Delete the Nibfin image with Podman.** List the images of `ghcr.io/taco3064/nibfin` with `podman images`, then remove each with `podman image rm <image>`. On macOS and Windows the image lives in the podman machine. When you used that machine only for Nibfin, remove it with `podman machine rm`.
+4. **Undo `init` in each repository** where you ran it as an admin. No command undoes it; change these back in the repository's Settings on GitHub:
+   - Delete the labels `request`, `scope`, `shaped`, `delivered`, `pause` and `pending`.
+   - Restore who can create pull requests, the allowed merge methods and "Automatically delete head branches".
+   - Delete or edit the ruleset `init` created or extended, and remove any required status checks it added.
+5. **Remove the Nibfin App installation** in GitHub's [installed GitHub Apps](https://github.com/settings/installations) settings. The Worker then deletes everything it keeps for that installation, Proposals included, except the daily counts: see [Deleting your data](../privacy/#deleting-your-data).
+6. **Sign out of Nibfin MCP.** Remove the Nibfin connector on claude.ai (under **Customize > Connectors**) and the `nibfin` plugin, and `nibfin-station` if you installed it, in Claude Code. Then revoke the Nibfin App's authorization in GitHub under Settings > Applications > Authorized GitHub Apps. That deletes your Nibfin MCP sign-ins: see [Nibfin MCP sign-ins](../privacy/#nibfin-mcp-sign-ins).
+7. **Uninstall Nibfin Plus** if you installed it, the same way. Removing it deletes what it kept for that installation: see [Nibfin Plus](../extended-uses/#nibfin-plus).
+8. **Remove the extension last**, after every `gh nibfin` command:
+
+   ```sh
+   gh extension remove nibfin
+   ```
