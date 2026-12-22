@@ -92,3 +92,10 @@ export function waitingWord(text: CardText, code: string): string {
   const key = `wait.${code}`
   return Object.hasOwn(staticStrings, key) ? text.t(key as CardKey) : code
 }
+
+// runStateWord is the word of a run's conclusion or status: the table's when
+// it has one, else the received value with its underscores read as spaces.
+export function runStateWord(text: CardText, code: string): string {
+  const key = `run.state.${code}`
+  return Object.hasOwn(staticStrings, key) ? text.t(key as CardKey) : code.replaceAll('_', ' ')
+}
