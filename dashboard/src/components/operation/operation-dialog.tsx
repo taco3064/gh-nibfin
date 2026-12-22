@@ -518,7 +518,7 @@ function OperationContent({
                 ),
               })}
             </Message>
-            <OperationItems rows={state.rows} phase={phase} label={t('op.itemsChecked')} checking={state.checking} />
+            <OperationItems rows={state.rows} phase={phase} label="Items checked so far" checking={state.checking} />
           </section>
         )}
 
@@ -532,7 +532,7 @@ function OperationContent({
             <p data-slot="plan-count" className="text-sm">
               {text.node(toApply === 1 ? 'op.changes.one' : 'op.changes.other', { count: <span className="font-semibold tabular-nums">{toApply}</span> })}
               {needYou > 0 && (
-                <span>, {text.node(needYou === 1 ? 'op.need.one' : 'op.need.other', { count: <span className="font-semibold tabular-nums">{needYou}</span> })}</span>
+                <span>, <span className="font-semibold tabular-nums">{needYou}</span> {needYou === 1 ? 'needs you' : 'need you'}</span>
               )}
               {kept > 0 && <span className="text-muted-foreground">, {text.node('op.kept', { count: <span className="tabular-nums">{kept}</span> })}</span>}. {t('op.noApply')}
             </p>
@@ -562,7 +562,7 @@ function OperationContent({
           <>
             <Message tone={summaryLook[sum.kind][0]} icon={summaryLook[sum.kind][1]} slot="summary" role="status">
               <span data-summary={sum.kind} className="font-medium">
-                {state.ending === 'readOnly' && sum.kind === 'confirmed' ? t('summary.nothing', { text: sum.text }) : sum.text}
+                {state.ending === 'readOnly' && sum.kind === 'confirmed' ? `Nothing to change. ${sum.text}` : sum.text}
               </span>
             </Message>
             <BlockedMessage steps={unapplied} />
@@ -603,7 +603,7 @@ function OperationContent({
               <Button variant="outline" onClick={cancel}>
                 {t('op.cancel')}
               </Button>
-              <Button onClick={() => void apply()}>{refused ? t('op.applyAgain') : (label.apply ?? t('op.apply'))}</Button>
+              <Button onClick={() => void apply()}>{refused ? 'Apply again' : (label.apply ?? t('op.apply'))}</Button>
             </>
           ) : (
             <Button variant="outline" onClick={cancel}>
