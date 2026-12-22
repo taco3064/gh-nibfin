@@ -1,5 +1,5 @@
 /// <reference types="vitest/config" />
-import { readdirSync, rmSync } from 'node:fs'
+import { readdirSync, readFileSync, rmSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 import tailwindcss from '@tailwindcss/vite'
@@ -7,6 +7,7 @@ import react from '@vitejs/plugin-react'
 import { viteSingleFile } from 'vite-plugin-singlefile'
 import { defineConfig, type Plugin } from 'vite'
 
+import { buildCardStrings } from './src/lib/card-strings.ts'
 import { contractVersion } from './src/mcp-app/contract.ts'
 
 // The Go server embeds this folder. Its committed .gitignore keeps the folder
@@ -50,12 +51,33 @@ function contractTag(): Plugin {
   }
 }
 
+// stringsTag writes the string table of the in-chat cards into the file's head
+// as one JSON object of key to English text, so the Worker can list the
+// strings in its tool descriptions from the file it already fetches. The
+// table is built here from the same module the view reads, so a new string
+// is published with no other change. The `<` of every text is written as
+// \u003c, so no text can close the tag; parsing the content gives the table.
+function stringsTag(): Plugin {
+  const commands = JSON.parse(readFileSync(fileURLToPath(new URL('./src/app/data/commands.json', import.meta.url)), 'utf8'))
+  return {
+    name: 'nibfin-mcp-app-strings',
+    transformIndexHtml: () => [
+      {
+        tag: 'script',
+        attrs: { type: 'application/json', id: 'nibfin-mcp-app-strings' },
+        children: JSON.stringify(buildCardStrings(commands)).replaceAll('<', '\\u003c'),
+        injectTo: 'head',
+      },
+    ],
+  }
+}
+
 export default defineConfig(({ mode }) => {
   // The MCP App: one self-contained HTML file for Claude, built apart from the
   // Dashboard. It is never embedded by the Go binary.
   if (mode === 'mcp-app' || mode === 'mcp-app-screenshots') {
     return {
-      plugins: [react(), tailwindcss(), viteSingleFile(), contractTag()],
+      plugins: [react(), tailwindcss(), viteSingleFile(), contractTag(), stringsTag()],
       resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
       build: {
         // The screenshots variant writes next to the harness host page.

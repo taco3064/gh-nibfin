@@ -8,6 +8,9 @@
 import { App } from '@modelcontextprotocol/ext-apps'
 import { createRoot } from 'react-dom/client'
 
+import commandFile from '@/app/data/commands.json'
+import { buildCardStrings } from '@/lib/card-strings'
+import { cardText, CardTextContext } from '@/lib/card-text'
 import { DataSourceContext } from '@/lib/data-source'
 import { applyTheme } from '@/lib/theme'
 import '@/styles/mcp-app.css'
@@ -39,12 +42,19 @@ async function start() {
   applyHost(app.getHostContext())
   // A view not opened by a tool has no result to wait for.
   const opening = app.getHostContext()?.toolInfo ? await waitForOpening() : undefined
-  const source = mcpSource(app, { opening: Promise.resolve(opening) })
+  // The translation of the card's fixed text comes from the opening tool's
+  // `labels` input (Proposal R14.35). It is kept in memory for the life of the
+  // page, so it stays through an Issue card, Back and Refresh, and is never
+  // sent back. A view without it, or with a bad one, shows English.
+  const text = cardText(opening?.args.labels, buildCardStrings(commandFile as { path: string; short: string; long?: string }[]))
+  const source = mcpSource(app, { opening: Promise.resolve(opening), text })
   const openLink = app.getHostCapabilities()?.openLinks ? (url: string) => void app.openLink({ url }) : undefined
   createRoot(document.getElementById('root')!).render(
-    <DataSourceContext value={source}>
-      <McpApp read={source.readCard} openLink={openLink} />
-    </DataSourceContext>,
+    <CardTextContext value={text}>
+      <DataSourceContext value={source}>
+        <McpApp read={source.readCard} openLink={openLink} />
+      </DataSourceContext>
+    </CardTextContext>,
   )
 }
 

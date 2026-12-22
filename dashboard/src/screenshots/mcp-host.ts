@@ -6,7 +6,8 @@
 // mode and never shipped.
 //
 // Query: tool (the tool that opened the view), args (its arguments, JSON) and
-// theme (light or dark).
+// theme (light or dark). Arguments too long for a URL, such as a translation
+// of every string, are set by the page's init script as window.nibfinArgs.
 
 import { AppBridge, PostMessageTransport } from '@modelcontextprotocol/ext-apps/app-bridge'
 
@@ -18,6 +19,7 @@ declare global {
     nibfinOpenedLinks: string[]
     // nibfinHeights are the heights the view asked for, in order.
     nibfinHeights: number[]
+    nibfinArgs?: Record<string, unknown>
   }
 }
 
@@ -28,7 +30,7 @@ const policy =
 async function start() {
   const q = new URLSearchParams(location.search)
   const tool = q.get('tool') ?? 'view_person'
-  const args = JSON.parse(q.get('args') ?? '{}') as Record<string, unknown>
+  const args = window.nibfinArgs ?? (JSON.parse(q.get('args') ?? '{}') as Record<string, unknown>)
   const theme = q.get('theme') === 'light' ? 'light' : 'dark'
   window.nibfinOpenedLinks = []
   window.nibfinHeights = []

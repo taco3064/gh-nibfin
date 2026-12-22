@@ -3,6 +3,7 @@ import { Radio, RefreshCw, Unplug } from 'lucide-react'
 import { tones } from '@/components/issue/tones'
 import { Note } from '@/components/shell/note'
 import { Badge } from '@/components/ui/badge'
+import { useCardText } from '@/lib/card-text'
 import { noStation } from '@/lib/shell'
 import type { ApiError, PersonView } from '@/lib/status'
 import type { HostFeed, Live } from '@/lib/use-status'
@@ -32,10 +33,11 @@ export function LiveBadge({ live }: { live: Live }) {
 // RefreshOnlyBadge says that the page does not update by itself: it shows
 // new data only when it is refreshed.
 export function RefreshOnlyBadge() {
+  const { t } = useCardText()
   return (
     <Badge variant="outline" data-slot="live" data-state="manual" className={tones.neutral}>
       <RefreshCw aria-hidden="true" />
-      Updates on Refresh
+      {t('badge.refreshOnly')}
     </Badge>
   )
 }

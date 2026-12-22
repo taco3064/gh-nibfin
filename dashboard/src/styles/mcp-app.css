@@ -46,3 +46,58 @@
 :root[data-theme='light'] .nf-brand-image {
   filter: invert(1) hue-rotate(180deg);
 }
+
+/* A translation of any length (Proposal R14.35): the fixed texts of the cards
+   may be much longer than their English, and one long word must not push a
+   control out of the card. Buttons and badges may shrink, wrap and break a
+   long word; their height follows their text, never below their usual one.
+   The badges are the ones that name their own data-slot or data-badge besides
+   the component's. Unlayered, so these rules win over the component library's utilities, and
+   scoped here, so the Dashboard, which does not load this file, is as before. */
+[data-slot='button'],
+[data-slot='badge'],
+[data-slot='live'],
+[data-slot='recommended'],
+[data-badge] {
+  max-width: 100%;
+  min-width: 0;
+  flex-shrink: 1;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+[data-slot='button'] {
+  min-height: 2.25rem;
+  padding-block: 0.25rem;
+}
+[data-slot='button'][data-size='sm'] {
+  min-height: 2rem;
+}
+[data-slot='badge'],
+[data-slot='live'],
+[data-slot='recommended'],
+[data-badge] {
+  overflow: visible;
+  border-radius: 0.75rem;
+}
+
+/* Every text may break inside a long word, so a long translated word cannot
+   widen a card (this also replaces the utilities' break-word, which does not
+   shrink a flex or grid item); the number of a figure or legend keeps its own width, so a
+   label and its number never overlap. */
+* {
+  overflow-wrap: anywhere;
+}
+.tabular-nums {
+  flex-shrink: 0;
+}
+
+/* The compact stage track names only the current stage; a long translation of
+   it is cut with an ellipsis, and the full text is its title and the track's
+   list for screen readers. */
+[data-slot='stage-current'] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -4,6 +4,8 @@
 
 import { api, applyPlan, deletePlan, type ApiError } from '@/lib/session'
 import type { Blocker, Repair, RepairState, RepoPermission, Run, StatusIssue } from '@/lib/status'
+import { staticStrings } from '@/lib/card-strings'
+import { englishText, type CardText } from '@/lib/card-text'
 import { jobRun } from '@/lib/nibfin'
 import type { Loading } from '@/lib/partial'
 
@@ -12,11 +14,11 @@ type Fetch = typeof fetch
 export type Stage = 'none' | 'scope' | 'shape' | 'deliver' | 'done'
 
 export const stageLabels: Record<Stage, string> = {
-  none: 'Not in Nibfin',
-  scope: 'Scope',
-  shape: 'Shape',
-  deliver: 'Deliver',
-  done: 'Done',
+  none: staticStrings['stage.none'],
+  scope: staticStrings['stage.scope'],
+  shape: staticStrings['stage.shape'],
+  deliver: staticStrings['stage.deliver'],
+  done: staticStrings['stage.done'],
 }
 
 function hasLabel(labels: readonly string[] | null | undefined, name: string): boolean {
@@ -97,9 +99,9 @@ const runTime = (r: Run) => (r.createdAt ? Date.parse(r.createdAt) : Infinity)
 // missing. An Issue with jobs, as status reads it, has them as its runs
 // (jobRun): the local jobs and the Worker's records. Without jobs, as in the
 // public live data, they are its runs.
-export function runsView(issue: StatusIssue, repo = ''): RunsView {
+export function runsView(issue: StatusIssue, repo = '', text: CardText = englishText): RunsView {
   if (issue.jobs !== undefined || issue.jobsError) {
-    const runs = (issue.jobs ?? []).map((j) => jobRun(j, repo)).sort((a, b) => runTime(b) - runTime(a))
+    const runs = (issue.jobs ?? []).map((j) => jobRun(j, repo, text)).sort((a, b) => runTime(b) - runTime(a))
     const notes: RunsNote[] = []
     if (issue.jobsError) notes.push({ kind: 'failed', error: issue.jobsError })
     else if (issue.jobs === null) notes.push({ kind: 'notRead' })
@@ -126,11 +128,11 @@ const trackStages = ['scope', 'shape', 'deliver', 'done'] as const
 // stageSteps is the Scope → Shape → Deliver → Done track of a stage. Steps before
 // the stage are complete and the stage is current; Done is current once
 // delivered. Without scope every step is upcoming.
-export function stageSteps(stage: Stage): StageStep[] {
+export function stageSteps(stage: Stage, text: CardText = englishText): StageStep[] {
   const at = stage === 'none' ? -1 : trackStages.indexOf(stage)
   return trackStages.map((s, i) => ({
     stage: s,
-    label: stageLabels[s],
+    label: text.t(`stage.${s}`),
     state: at < 0 || i > at ? 'upcoming' : i === at ? 'current' : 'complete',
   }))
 }
@@ -140,10 +142,10 @@ export type RunBucket = 'succeeded' | 'failed' | 'skipped' | 'running'
 export const runBuckets: readonly RunBucket[] = ['succeeded', 'failed', 'skipped', 'running']
 
 export const runBucketLabels: Record<RunBucket, string> = {
-  succeeded: 'Succeeded',
-  failed: 'Failed',
-  skipped: 'Skipped or cancelled',
-  running: 'Running',
+  succeeded: staticStrings['run.succeeded'],
+  failed: staticStrings['run.failed'],
+  skipped: staticStrings['run.skipped'],
+  running: staticStrings['run.running'],
 }
 
 // runBucket groups a run by its conclusion for the run strip: not finished
@@ -172,8 +174,8 @@ export function runKey(run: Run, i: number): string {
 }
 
 // recentRuns is the newest max runs of the Issue, oldest first.
-export function recentRuns(issue: StatusIssue, max = 20, repo = ''): Run[] {
-  return runsView(issue, repo).runs.slice(0, max).reverse()
+export function recentRuns(issue: StatusIssue, max = 20, repo = '', text: CardText = englishText): Run[] {
+  return runsView(issue, repo, text).runs.slice(0, max).reverse()
 }
 
 export interface BlockersView {
@@ -208,19 +210,14 @@ export interface RepairLook {
   tone: RepairTone
 }
 
-export const repairLabels: Record<RepairState, string> = {
-  repairing: 'Repairing',
-  choose: 'Waiting for your choice',
-  act: 'Needs your action',
-}
-
 // repairLook is the badge of a repair state (Proposal R9.52). Repairing is
 // Nibfin's own work; the other two wait on a person.
-export function repairLook(repair: Pick<Repair, 'state'>): RepairLook {
+export function repairLook(repair: Pick<Repair, 'state'>, text: CardText = englishText): RepairLook {
   const s = repair.state
-  if (s === 'repairing') return { state: s, label: repairLabels[s], tone: 'info' }
-  if (s === 'choose' || s === 'act') return { state: s, label: repairLabels[s], tone: 'warning' }
-  return { state: 'unknown', label: `Unknown repair state ${String(s)}`, tone: 'warning' }
+  if (s === 'repairing') return { state: s, label: text.t('repair.repairing'), tone: 'info' }
+  if (s === 'choose') return { state: s, label: text.t('repair.choose'), tone: 'warning' }
+  if (s === 'act') return { state: s, label: text.t('repair.act'), tone: 'warning' }
+  return { state: 'unknown', label: text.t('repair.unknown', { state: String(s) }), tone: 'warning' }
 }
 
 // answerable says whether the Repair dialog is offered: the two states

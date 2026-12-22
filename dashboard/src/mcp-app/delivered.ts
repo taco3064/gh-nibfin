@@ -4,6 +4,7 @@
 // a dash, and is never shown as zero (Proposal R9.34). No count is estimated.
 
 import { trendDay, zoneToday } from '@/app/lib/summary'
+import { englishText, type CardText } from '@/lib/card-text'
 
 import { list, rec, text, type Rec } from './cards'
 
@@ -60,33 +61,33 @@ function repoCounts(value: unknown, field: 'count' | 'total'): RepoCount[] {
 
 // colorsOf gives the repositories colors in legend order. With more of them
 // than colors, the smallest share the last one.
-function colorsOf(repos: RepoCount[]): { legend: LegendEntry[]; color: Map<string, number> } {
+function colorsOf(repos: RepoCount[], words: CardText): { legend: LegendEntry[]; color: Map<string, number> } {
   const own = repos.length > seriesColors ? seriesColors - 1 : repos.length
   const legend = repos.slice(0, own).map((r, i) => ({ color: i + 1, label: r.repo, total: r.count }))
   const rest = repos.slice(own)
   if (rest.length > 0) {
-    legend.push({ color: seriesColors, label: `${rest.length} other repositories`, total: rest.reduce((n, r) => n + r.count, 0) })
+    legend.push({ color: seriesColors, label: words.t('delivered.others', { count: rest.length }), total: rest.reduce((n, r) => n + r.count, 0) })
   }
   return { legend, color: new Map(repos.map((r, i) => [r.repo, Math.min(i + 1, seriesColors)])) }
 }
 
-function scopeLabel(scope: Rec): string {
+function scopeLabel(scope: Rec, words: CardText): string {
   const repo = text(scope.repo)
   const project = text(scope.project)
   const org = text(scope.org)
   if (repo) return repo
-  if (project) return `Project ${project}`
-  return org || 'All your repositories'
+  if (project) return words.t('delivered.project', { project })
+  return org || words.t('delivered.all')
 }
 
 const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
 
 // deliveredCard maps the result of view_delivered, called with args, and the
 // notes that name what was not read.
-export function deliveredCard(result: Rec, args: Rec, now = new Date()): { delivered: DeliveredData; notes: string[]; complete: boolean } {
+export function deliveredCard(result: Rec, args: Rec, now = new Date(), words: CardText = englishText): { delivered: DeliveredData; notes: string[]; complete: boolean } {
   const notes: string[] = []
   const totals = repoCounts(result.repos, 'total').sort((a, b) => b.count - a.count || byName(a.repo, b.repo))
-  const { legend, color } = colorsOf(totals)
+  const { legend, color } = colorsOf(totals, words)
   const order = new Map(totals.map((r, i) => [r.repo, i]))
   const rank = (repo: string) => order.get(repo) ?? totals.length
 
@@ -96,8 +97,8 @@ export function deliveredCard(result: Rec, args: Rec, now = new Date()): { deliv
     ?.filter((d) => isDate(d.date))
     .map((d): DeliveredDay => {
       for (const why of list(d.incomplete).map(rec)) {
-        const words = [text(why.code), text(why.message)].filter(Boolean).join(': ')
-        if (words) reasons.add(words)
+        const reason = [text(why.code), text(why.message)].filter(Boolean).join(': ')
+        if (reason) reasons.add(reason)
       }
       const repos = repoCounts(d.repos, 'count').sort((a, b) => rank(a.repo) - rank(b.repo) || byName(a.repo, b.repo))
       const colored = new Map<number, number>()
@@ -116,12 +117,12 @@ export function deliveredCard(result: Rec, args: Rec, now = new Date()): { deliv
 
   const total = count(result.total)
   const complete = result.complete === true && days !== undefined && days.every((d) => !d.incomplete)
-  if (!days) notes.push('The delivered counts were not read.')
-  else if (days.length < raw!.length) notes.push('Some days were not read.')
-  if (days && total === null) notes.push('The period total was not read.')
-  if (days && !Array.isArray(result.repos)) notes.push('The totals per repository were not read.')
+  if (!days) notes.push(words.t('delivered.noteCounts'))
+  else if (days.length < raw!.length) notes.push(words.t('delivered.noteDays'))
+  if (days && total === null) notes.push(words.t('delivered.noteTotal'))
+  if (days && !Array.isArray(result.repos)) notes.push(words.t('delivered.noteRepos'))
   notes.push(...reasons)
-  if (days && !complete && notes.length === 0) notes.push('Not every day was read completely.')
+  if (days && !complete && notes.length === 0) notes.push(words.t('delivered.noteEveryDay'))
 
   const timeZone = text(result.time_zone)
   const first = days?.[0]?.date
@@ -132,7 +133,7 @@ export function deliveredCard(result: Rec, args: Rec, now = new Date()): { deliv
       ...(first ? { first } : {}),
       ...(last ? { last } : {}),
       ...(timeZone ? { timeZone } : {}),
-      scope: scopeLabel(result.scope === undefined ? args : rec(result.scope)),
+      scope: scopeLabel(result.scope === undefined ? args : rec(result.scope), words),
       total,
       legend,
       days: days ?? null,
@@ -159,8 +160,12 @@ export function repoWords(day: DeliveredDay): string {
 }
 
 // daySentence reads one day aloud.
-export function daySentence(day: DeliveredDay, today: boolean): string {
+export function daySentence(day: DeliveredDay, today: boolean, words: CardText = englishText): string {
   const repos = repoWords(day)
-  const counted = day.total === null ? 'delivered count not read' : `${day.total} delivered`
-  return `${trendDay(day.date).long}${today ? ' (today)' : ''}: ${counted}${repos ? ` (${repos})` : ''}${day.incomplete ? ', not read completely' : ''}`
+  const counted = day.total === null ? words.t('delivered.dayUnread') : words.t('delivered.dayCount', { count: day.total })
+  const date = `${trendDay(day.date).long}${today ? ` (${words.t('delivered.today')})` : ''}`
+  return words.t('delivered.day', {
+    date,
+    summary: `${counted}${repos ? ` (${repos})` : ''}${day.incomplete ? `, ${words.t('delivered.dayIncomplete')}` : ''}`,
+  })
 }

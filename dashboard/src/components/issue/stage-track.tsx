@@ -1,7 +1,8 @@
 import { Check, CircleDashed } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 
-import { stageLabels, stageSteps, type Stage, type StageStep as Step, type StepState } from '@/lib/issue'
+import { useCardText } from '@/lib/card-text'
+import { stageSteps, type Stage, type StageStep as Step, type StepState } from '@/lib/issue'
 import { cn } from '@/lib/utils'
 
 const dotClass: Record<StepState, string> = {
@@ -11,12 +12,6 @@ const dotClass: Record<StepState, string> = {
 }
 
 const doneCurrent = 'border-success bg-success text-card ring-2 ring-success ring-offset-2 ring-offset-card'
-
-const stateWords: Record<StepState, string> = {
-  complete: ' (completed)',
-  current: ' (current)',
-  upcoming: '',
-}
 
 const labelClass: Record<StepState, string> = {
   complete: '',
@@ -60,12 +55,13 @@ interface Fit {
 // current stage's name. Both forms keep the same list for screen readers. An
 // Issue without scope or request says it is not in Nibfin instead.
 export function StageTrack({ stage }: { stage: Stage }) {
+  const { t } = useCardText()
   if (stage === 'none') {
     return (
       <p data-slot="stage-track" data-stage={stage} className="m-0 inline-flex items-center gap-1.5 text-sm text-muted-foreground">
         <CircleDashed aria-hidden="true" className="size-4 shrink-0" />
-        <span className="sr-only">Stage: </span>
-        {stageLabels.none}
+        <span className="sr-only">{t('stage.label')}: </span>
+        {t('stage.none')}
       </p>
     )
   }
@@ -73,7 +69,14 @@ export function StageTrack({ stage }: { stage: Stage }) {
 }
 
 function Track({ stage }: { stage: Exclude<Stage, 'none'> }) {
-  const steps = stageSteps(stage)
+  const text = useCardText()
+  const { t } = text
+  const steps = stageSteps(stage, text)
+  const stateWords: Record<StepState, string> = {
+    complete: ` ${t('stage.complete')}`,
+    current: ` ${t('stage.current')}`,
+    upcoming: '',
+  }
   const wrap = useRef<HTMLDivElement>(null)
   const ghost = useRef<HTMLSpanElement>(null)
   const [fit, setFit] = useState<Fit | null>(null)
@@ -111,7 +114,7 @@ function Track({ stage }: { stage: Exclude<Stage, 'none'> }) {
         data-slot="stage-track"
         data-stage={stage}
         data-form={form}
-        aria-label="Stage"
+        aria-label={t('stage.label')}
         className={cn('m-0 flex list-none flex-nowrap items-center p-0', form === 'compact' && 'gap-2')}
       >
         {steps.map((s, i) => (
@@ -128,7 +131,7 @@ function Track({ stage }: { stage: Exclude<Stage, 'none'> }) {
         ))}
       </ol>
       {form === 'compact' && current && (
-        <span aria-hidden="true" data-slot="stage-current" className={labelClass.current}>
+        <span aria-hidden="true" data-slot="stage-current" title={current.label} className={labelClass.current}>
           {current.label}
         </span>
       )}

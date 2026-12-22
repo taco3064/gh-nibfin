@@ -1,5 +1,6 @@
 import { UserRoundCheck } from 'lucide-react'
 
+import { useCardText } from '@/lib/card-text'
 import { safeLink } from '@/lib/issue'
 import type { NeedsPerson as NeedsPersonData } from '@/lib/status'
 import { cn } from '@/lib/utils'
@@ -14,17 +15,18 @@ const linkClass = 'rounded-sm text-link underline-offset-4 hover:underline'
 // shown only as text, and the link to Core's comment only when it is
 // http(s).
 export function NeedsPerson({ data, className }: { data: NeedsPersonData; className?: string }) {
+  const { t } = useCardText()
   if (data.items.length === 0) return null
   const comment = safeLink(data.comment)
   return (
     <section
-      aria-label="Needs a person"
+      aria-label={t('needsPerson.label')}
       data-slot="needs-person"
       className={cn('flex min-w-0 flex-col gap-1.5 rounded-md border border-border-subtle bg-muted/40 px-3 py-2 text-sm', className)}
     >
       <p className="flex items-start gap-2 font-medium">
         <UserRoundCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
-        <span className="min-w-0 break-words">Needs a person: Nibfin did not do these</span>
+        <span className="min-w-0 break-words">{t('needsPerson.heading')}</span>
       </p>
       <ul className="flex list-disc flex-col gap-1 pl-5">
         {data.items.map((item, i) => (
@@ -35,7 +37,7 @@ export function NeedsPerson({ data, className }: { data: NeedsPersonData; classN
       </ul>
       {comment && (
         <a href={comment} target="_blank" rel="noreferrer noopener" className={cn(linkClass, 'w-fit')}>
-          Nibfin’s note <ExternalMark label="(opens in a new tab)" />
+          {t('needsPerson.note')} <ExternalMark label={t('link.newTab')} />
         </a>
       )}
     </section>

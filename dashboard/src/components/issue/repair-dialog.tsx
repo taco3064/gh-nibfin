@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
 import type { IssueRef } from '@/lib/data-source'
+import { englishText, useCardText, type CardText } from '@/lib/card-text'
 import { latestRun, repairLook, safeLink, type Access, type RepairLook } from '@/lib/issue'
 import { fieldIds } from '@/lib/operation'
 import type { Repair, RepairOption, StatusIssue } from '@/lib/status'
@@ -45,7 +46,7 @@ const repairIcons: Record<RepairLook['state'], typeof Wrench> = {
 // RepairBadge is the repair state of a pending Issue (Proposal R9.52), an
 // icon with its label.
 export function RepairBadge({ repair }: { repair: Repair }) {
-  const look = repairLook(repair)
+  const look = repairLook(repair, useCardText())
   const Icon = repairIcons[look.state]
   return (
     <Badge variant="outline" data-repair={look.state} className={cn(tones[look.tone], 'whitespace-normal')}>
@@ -80,8 +81,9 @@ function issueRef(issue: StatusIssue): IssueRef | undefined {
 // R4.59): a button that opens the log kept on this host, never a link to
 // GitHub Actions. Without a job id it says none was named.
 function RunRecord({ issue, job }: { issue: StatusIssue; job: string | undefined }) {
+  const { t } = useCardText()
   const ref = issueRef(issue)
-  if (!job || !ref) return <span className="text-muted-foreground" data-slot="run-record-none">No run record named</span>
+  if (!job || !ref) return <span className="text-muted-foreground" data-slot="run-record-none">{t('repair.noRunRecord')}</span>
   return (
     <JobLogDialog
       id={job}
@@ -90,7 +92,7 @@ function RunRecord({ issue, job }: { issue: StatusIssue; job: string | undefined
       trigger={(
         <button type="button" data-action="open-run-log" className={cn(linkClass, 'text-left break-words')}>
           <FileText aria-hidden="true" className="mr-1 inline size-3.5" />
-          <span>{`Run log · job ${job.slice(0, 8)}`}</span>
+          <span>{t('repair.runLog', { id: job.slice(0, 8) })}</span>
           <span className="sr-only">{job.slice(8)}</span>
         </button>
       )}
@@ -104,9 +106,10 @@ function RunRecord({ issue, job }: { issue: StatusIssue; job: string | undefined
 // earlier decision left for a person, when Core reports any. All of it is
 // the record's and Core's text, shown only as text.
 export function RepairSummary({ issue, repair }: { issue: StatusIssue; repair: Repair }) {
+  const { t } = useCardText()
   const run = latestRun(issue)
   return (
-    <section aria-label="Why it stopped" data-slot="repair-summary" className="flex flex-col gap-3 rounded-md border border-border-subtle bg-muted/40 p-3 text-sm">
+    <section aria-label={t('repair.why')} data-slot="repair-summary" className="flex flex-col gap-3 rounded-md border border-border-subtle bg-muted/40 p-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <RepairBadge repair={repair} />
         {repair.category && (
@@ -120,35 +123,35 @@ export function RepairSummary({ issue, repair }: { issue: StatusIssue; repair: R
       </p>
       <dl className="flex flex-col gap-2">
         {repair.done && (
-          <Fact term="Nibfin did" slot="repair-done">
+          <Fact term={t('repair.did')} slot="repair-done">
             {repair.done}
           </Fact>
         )}
-        <Fact term="Links" slot="repair-links">
+        <Fact term={t('repair.links')} slot="repair-links">
           <span className="flex flex-wrap gap-x-4 gap-y-1">
             {repair.record ? (
-              <SafeLink href={repair.record} label="(opens in a new tab)">
-                Repair record
+              <SafeLink href={repair.record} label={t('link.newTab')}>
+                {t('repair.record')}
               </SafeLink>
             ) : (
-              <span className="text-muted-foreground">No repair record</span>
+              <span className="text-muted-foreground">{t('repair.noRecord')}</span>
             )}
             {issue.pendingComment && (
-              <SafeLink href={issue.pendingComment} label="(opens in a new tab)">
-                Pending comment
+              <SafeLink href={issue.pendingComment} label={t('link.newTab')}>
+                {t('issue.pendingComment')}
               </SafeLink>
             )}
             <RunRecord issue={issue} job={repair.job} />
             {run.kind === 'run' && (
-              <SafeLink href={run.run.url} label="(opens in a new tab)">
-                Latest run
+              <SafeLink href={run.run.url} label={t('link.newTab')}>
+                {t('repair.latestRun')}
               </SafeLink>
             )}
             {run.kind === 'failed' && (
-              <span className="text-danger">{`Runs could not be read: ${run.error.code}: ${run.error.message}`}</span>
+              <span className="text-danger">{t('repair.runsFailed', { error: `${run.error.code}: ${run.error.message}` })}</span>
             )}
-            {run.kind === 'notRead' && <span className="text-muted-foreground">Runs not read</span>}
-            {run.kind === 'none' && <span className="text-muted-foreground">No runs</span>}
+            {run.kind === 'notRead' && <span className="text-muted-foreground">{t('repair.runsUnread')}</span>}
+            {run.kind === 'none' && <span className="text-muted-foreground">{t('repair.noRuns')}</span>}
           </span>
         </Fact>
       </dl>
@@ -157,15 +160,12 @@ export function RepairSummary({ issue, repair }: { issue: StatusIssue; repair: R
   )
 }
 
-// boundaryNote is on every option card: choosing an option lets Nibfin
-// change only the Issue text and Blocked by (Proposal R4.51); whatever else
-// the option needs is the person's to do.
-export const boundaryNote =
-  'Choosing this lets Nibfin change only the Issue text and Blocked by. Any step beyond that, such as adding a label, running CI, closing the Issue or opening a PR, is yours to do.'
-
 // OptionText is what one option card says: the option, how Nibfin changes the
-// Issue, what happens next and what stays the person's to do.
+// Issue, what happens next and what stays the person's to do. Its note on
+// every card says that choosing an option lets Nibfin change only the Issue
+// text and Blocked by (Proposal R4.51).
 function OptionText({ option: o, id }: { option: RepairOption; id?: string }) {
+  const { t } = useCardText()
   return (
     <span className="flex min-w-0 flex-col gap-2">
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium break-words">
@@ -173,26 +173,26 @@ function OptionText({ option: o, id }: { option: RepairOption; id?: string }) {
         <span className="min-w-0 break-words">{o.title}</span>
         {o.recommended && (
           <Badge variant="outline" className={tones.success} data-slot="recommended">
-            Recommended
+            {t('repair.recommended')}
           </Badge>
         )}
       </span>
       <span id={id} className="flex flex-col gap-2">
         {o.issueChange && (
           <span data-slot="issue-change" className="break-words whitespace-pre-line">
-            <span className="text-muted-foreground">Nibfin changes the Issue: </span>
+            <span className="text-muted-foreground">{t('repair.changes')} </span>
             {o.issueChange}
           </span>
         )}
         {o.consequence && (
           <span data-slot="consequence" className="flex flex-col gap-0.5">
-            <span className="text-xs font-medium text-muted-foreground">What happens next</span>
+            <span className="text-xs font-medium text-muted-foreground">{t('repair.next')}</span>
             <span className="break-words whitespace-pre-line">{o.consequence}</span>
           </span>
         )}
         <span data-slot="boundary" className="flex items-start gap-1.5 text-xs break-words text-muted-foreground">
           <Info aria-hidden="true" className="mt-px size-3.5 shrink-0" />
-          <span>{boundaryNote}</span>
+          <span>{t('repair.boundary')}</span>
         </span>
       </span>
     </span>
@@ -204,13 +204,14 @@ function OptionText({ option: o, id }: { option: RepairOption; id?: string }) {
 // repository field: the Issue URL carries it. Exactly one of the option and
 // the reply is sent (repair-reply.ts); last is the option picked last,
 // which a blank reply brings back.
-export function optionInputs(issue: StatusIssue, repair: Repair, last: string, setLast: (v: string) => void): FieldInputs {
+export function optionInputs(issue: StatusIssue, repair: Repair, last: string, setLast: (v: string) => void, text: CardText = englishText): FieldInputs {
+  const { t } = text
   const options = repair.options ?? []
   return ({ field, value, error, disabled, onChange, values, set }) => {
     if (field.key === issuesKey) {
       return (
         <p data-field={field.key} className="text-sm break-words">
-          <span className="text-muted-foreground">Issue </span>
+          <span className="text-muted-foreground">{t('repair.issue')} </span>
           <span className="font-medium">{`#${issue.number} ${issue.title}`}</span>
         </p>
       )
@@ -224,9 +225,9 @@ export function optionInputs(issue: StatusIssue, repair: Repair, last: string, s
       return (
         <fieldset data-field={field.key} className="flex min-w-0 flex-col gap-2" aria-describedby={error ? i.error : undefined}>
           <legend id={i.label} className="mb-1 text-sm font-medium">
-            Suggested options
+            {t('repair.options')}
           </legend>
-          <p className="mb-1 text-sm break-words text-muted-foreground">Pick one, or reply in your own words below.</p>
+          <p className="mb-1 text-sm break-words text-muted-foreground">{t('repair.pickOne')}</p>
           <RadioGroup
             value={String(value)}
             onValueChange={pick}
@@ -262,11 +263,11 @@ export function optionInputs(issue: StatusIssue, repair: Repair, last: string, s
         <div data-field={field.key} data-replying={on ? 'true' : 'false'} className="flex min-w-0 flex-col gap-2">
           <div className="flex items-center gap-3 text-xs text-muted-foreground" aria-hidden="true">
             <span className="h-px flex-1 bg-border" />
-            or
+            {t('repair.or')}
             <span className="h-px flex-1 bg-border" />
           </div>
           <label id={i.label} htmlFor={i.input} className="text-sm font-medium">
-            Reply in your own words
+            {t('repair.reply')}
           </label>
           <Textarea
             id={i.input}
@@ -275,7 +276,7 @@ export function optionInputs(issue: StatusIssue, repair: Repair, last: string, s
             rows={3}
             aria-invalid={error ? true : undefined}
             aria-describedby={[i.help, error ? i.error : ''].filter(Boolean).join(' ')}
-            placeholder="For example: keep option 2, but leave the old attachments for a later Issue."
+            placeholder={t('repair.replyExample')}
             className="max-h-64"
             onChange={(e) => {
               const r = typeReply(e.target.value, values, last)
@@ -285,9 +286,7 @@ export function optionInputs(issue: StatusIssue, repair: Repair, last: string, s
             }}
           />
           <p id={i.help} className="text-sm break-words text-muted-foreground">
-            {on
-              ? 'Your reply is sent instead of an option, as one comment posted exactly as written. You see the comment before it is sent.'
-              : 'Posted as written, as one comment on the Issue; Nibfin’s next Shape run reads it. Leave it empty to send the picked option.'}
+            {on ? t('repair.replyOn') : t('repair.replyOff')}
           </p>
           <ErrorText id={i.error} text={error} />
         </div>
@@ -302,6 +301,7 @@ export function optionInputs(issue: StatusIssue, repair: Repair, last: string, s
 // CopyBlock shows a command or text as code with a Copy button; nothing
 // runs from it (Proposal R9.55).
 function CopyBlock({ text, label }: { text: string; label: string }) {
+  const { t } = useCardText()
   const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle')
   const onCopy = async () => {
     try {
@@ -317,12 +317,12 @@ function CopyBlock({ text, label }: { text: string; label: string }) {
         <code>{text}</code>
       </pre>
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="sm" onClick={() => void onCopy()} data-action="copy" aria-label={`${copy === 'copied' ? 'Copied' : 'Copy'} ${label}`}>
+        <Button variant="outline" size="sm" onClick={() => void onCopy()} data-action="copy" aria-label={t(copy === 'copied' ? 'repair.copiedAria' : 'repair.copyAria', { what: label })}>
           {copy === 'copied' ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-          {copy === 'copied' ? 'Copied' : 'Copy'}
+          {copy === 'copied' ? t('repair.copied') : t('repair.copy')}
         </Button>
         <span role="status" className="text-xs text-muted-foreground">
-          {copy === 'failed' ? 'Copy failed: select the text' : ''}
+          {copy === 'failed' ? t('repair.copyFailed') : ''}
         </span>
       </div>
     </div>
@@ -363,30 +363,31 @@ function ReadDialog({ issue, repair, open, onOpenChange, children }: ReadDialogP
 // AdviceBody is what a Needs your action record says to do: its advice, steps
 // and bug report. Nothing in it runs or writes anything (Proposal R9.55).
 export function AdviceBody({ repair }: { repair: Repair }) {
+  const { t } = useCardText()
   const steps = repair.steps ?? []
   const bug = repair.bugReport
   return (
     <>
       {repair.advice && (
-        <section aria-label="What to do" data-slot="repair-advice" className="flex flex-col gap-1">
-          <h3 className="font-semibold">What to do</h3>
+        <section aria-label={t('repair.todo')} data-slot="repair-advice" className="flex flex-col gap-1">
+          <h3 className="font-semibold">{t('repair.todo')}</h3>
           <p className="break-words whitespace-pre-line">{repair.advice}</p>
         </section>
       )}
       {steps.length > 0 && (
-        <section aria-label="Steps" data-slot="repair-steps" className="flex flex-col gap-2">
-          <h3 className="font-semibold">Steps</h3>
+        <section aria-label={t('repair.steps')} data-slot="repair-steps" className="flex flex-col gap-2">
+          <h3 className="font-semibold">{t('repair.steps')}</h3>
           <ol className="flex list-decimal flex-col gap-3 pl-5">
             {steps.map((s, i) => (
               <li key={i} className="min-w-0 pl-1">
                 <div className="flex min-w-0 flex-col gap-1.5">
                   <p className="break-words whitespace-pre-line">{s.text}</p>
                   {s.link && (
-                    <SafeLink href={s.link} label="(opens in a new tab)">
+                    <SafeLink href={s.link} label={t('link.newTab')}>
                       <span className="break-all">{s.link}</span>
                     </SafeLink>
                   )}
-                  {s.command && <CopyBlock text={s.command} label={`the command of step ${i + 1}`} />}
+                  {s.command && <CopyBlock text={s.command} label={t('repair.stepCommand', { number: i + 1 })} />}
                 </div>
               </li>
             ))}
@@ -394,16 +395,16 @@ export function AdviceBody({ repair }: { repair: Repair }) {
         </section>
       )}
       {bug && (
-        <section aria-label="Bug report" data-slot="repair-bug" className="flex flex-col gap-2">
-          <h3 className="font-semibold">Report it to Nibfin</h3>
+        <section aria-label={t('repair.bug')} data-slot="repair-bug" className="flex flex-col gap-2">
+          <h3 className="font-semibold">{t('repair.bugHeading')}</h3>
           <p className="break-words">
-            File it at{' '}
-            <SafeLink href={bug.url} label="(opens in a new tab)">
+            {t('repair.fileAt')}{' '}
+            <SafeLink href={bug.url} label={t('link.newTab')}>
               <span className="break-all">{bug.url}</span>
             </SafeLink>
           </p>
           <p className="font-medium break-words">{bug.title}</p>
-          <CopyBlock text={bug.body} label="the bug report" />
+          <CopyBlock text={bug.body} label={t('repair.bugBody')} />
         </section>
       )}
     </>
@@ -425,10 +426,11 @@ function AdviceDialog(props: ReadDialogProps) {
 // OptionList shows a choose record to a viewer who cannot answer it: its
 // options as text, with nothing to pick or send, and why (Proposal R9.56).
 export function OptionList({ options, reason }: { options: readonly RepairOption[]; reason: string }) {
+  const { t } = useCardText()
   return (
     <>
-      <section aria-label="Suggested options" data-slot="repair-options" className="flex flex-col gap-2">
-        <h3 className="font-semibold">Suggested options</h3>
+      <section aria-label={t('repair.options')} data-slot="repair-options" className="flex flex-col gap-2">
+        <h3 className="font-semibold">{t('repair.options')}</h3>
         <ul className="flex flex-col gap-2">
           {options.map((o) => (
             <li key={o.number} data-option={o.number} className="flex rounded-md border border-border p-3">

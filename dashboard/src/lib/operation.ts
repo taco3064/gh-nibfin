@@ -3,6 +3,7 @@
 // make, and the dialog state from plan through progress to read-back. It
 // names no command and no argument: the CLI definition is their only source.
 
+import { englishText, type CardText } from '@/lib/card-text'
 import type { ApiError, PlanOutcome, StreamOutcome } from '@/lib/session'
 
 // Command, Flag and Arg mirror one entry of GET /api/commands.
@@ -460,8 +461,6 @@ export interface Summary {
   text: string
 }
 
-export const unknownSummary = 'The outcome is unknown: the apply ended without a result. Read the status again to see what changed.'
-
 // endedSummary is the outcome line of an apply the dialog aborted while a
 // login waited.
 export function endedSummary(reason: string): string {
@@ -470,24 +469,24 @@ export function endedSummary(reason: string): string {
 
 // summary is the outcome line of a finished dialog. Only a read-back can
 // confirm: a done progress event never counts.
-export function summary(state: RunState): Summary | null {
+export function summary(state: RunState, words: CardText = englishText): Summary | null {
   if (state.phase !== 'finished') return null
-  if (state.ending === 'unknown') return { kind: 'unknown', text: unknownSummary }
+  if (state.ending === 'unknown') return { kind: 'unknown', text: words.t('summary.unknown') }
   if (state.ending === 'ended') return { kind: 'ended', text: endedSummary(state.endedReason ?? 'ended') }
-  if (!state.result) return { kind: 'failed', text: 'Failed. The items were not read back.' }
+  if (!state.result) return { kind: 'failed', text: words.t('summary.failed') }
   const checks = state.result.items ?? []
   const confirmed = checks.filter((c) => c.confirmed).length
   if (state.error || confirmed < checks.length) {
-    return { kind: 'notConfirmed', text: `Not confirmed: ${confirmed} of ${checks.length} items confirmed by the read-back.` }
+    return { kind: 'notConfirmed', text: words.t('summary.notConfirmed', { confirmed, total: checks.length }) }
   }
   return {
     kind: 'confirmed',
     text:
       checks.length === 0
-        ? 'Confirmed by the read-back.'
+        ? words.t('summary.confirmedNone')
         : checks.length === 1
-          ? 'Confirmed: the item was read back.'
-          : `Confirmed: all ${checks.length} items were read back.`,
+          ? words.t('summary.confirmedOne')
+          : words.t('summary.confirmedAll', { count: checks.length }),
   }
 }
 

@@ -3,7 +3,9 @@ import { fileURLToPath } from 'node:url'
 
 import { expect, test, type FrameLocator, type Page } from '@playwright/test'
 
-import { app, delivered, deliveredCases, fits, noOverflow, open, themes, url } from './mcp-app-fixtures'
+import { app, delivered, deliveredCases, fits, longLabels, noCollisions, noOverflow, open, themes, url } from './mcp-app-fixtures'
+import { buildCardStrings } from '../src/lib/card-strings'
+
 import { outDir, widths } from './support'
 
 // Screenshots and checks of the MCP App: the built single-file view in a
@@ -34,7 +36,91 @@ test.describe('the file', () => {
     expect(html.toLowerCase()).not.toContain('sentry')
     expect(html).not.toMatch(/<(script|link)[^>]+(src|href)=/)
   })
+
+  test('lists its string table in the head as JSON', () => {
+    const html = readFileSync(file, 'utf8')
+    const head = html.slice(0, html.indexOf('</head>'))
+    const tag = /<script type="application\/json" id="nibfin-mcp-app-strings">([\s\S]*?)<\/script>/.exec(head)
+    expect(tag).not.toBeNull()
+    const table = JSON.parse(tag![1]) as Record<string, string>
+    const commands = JSON.parse(readFileSync(fileURLToPath(new URL('../src/app/data/commands.json', import.meta.url)), 'utf8'))
+    expect(table).toEqual(buildCardStrings(commands))
+  })
 })
+
+// A translation much longer than the English text, with a long unbroken word in
+// every string: the cards still fit their frame and no control overflows,
+// is clipped or overlaps its neighbor (Proposal R14.35).
+const strings = (): Record<string, string> => {
+  const html = readFileSync(file, 'utf8')
+  return JSON.parse(/<script type="application\/json" id="nibfin-mcp-app-strings">([\s\S]*?)<\/script>/.exec(html)![1])
+}
+
+for (const width of [320, 1920]) {
+  test.describe(`long translation at ${width}px`, () => {
+    test.use({ viewport: { width, height: 900 } })
+
+    async function holds(page: Page, frame: FrameLocator, name: string) {
+      await noOverflow(frame)
+      await fits(page, frame)
+      expect(await noCollisions(frame)).toEqual([])
+      await shot(page, `long-${name}-${width}`)
+    }
+
+    for (const [tool, args] of [
+      ['view_person', {}],
+      ['view_repo', { repo: app }],
+      ['view_hosts', { org: 'acme' }],
+    ] as const) {
+      test(`status card of ${tool}`, async ({ page }) => {
+        const labels = longLabels(strings())
+        const { frame, seen } = await open(page, tool, { ...args, labels }, 'dark')
+        await expect(frame.getByText(labels['badge.refreshOnly'])).toBeVisible()
+        await holds(page, frame, tool)
+        expect(seen.errors).toEqual([])
+      })
+    }
+
+    test('delivered-trend card', async ({ page }) => {
+      const labels = longLabels(strings())
+      const { frame, seen } = await open(page, 'view_delivered', { org: 'acme', time_zone: 'Asia/Taipei', labels }, 'light', { delivered: 'many' })
+      await holds(page, frame, 'delivered')
+      expect(seen.errors).toEqual([])
+    })
+
+    test('Issue card with the answer: inputs, reply preview and read-back', async ({ page }) => {
+      const labels = longLabels(strings())
+      const { frame, seen } = await open(page, 'view_repo', { repo: app, labels }, 'dark')
+      await frame.locator(`[data-open-issue="${url(app, 26)}"]`).click()
+      await expect(frame.locator('[data-slot="operation-inline"]')).toBeVisible()
+      await holds(page, frame, 'issue-inputs')
+      await frame.locator('textarea').fill('Keep object storage.')
+      await frame.getByRole('button', { name: labels['repair.previewReply'] }).click()
+      await expect(frame.locator('[data-slot="operation-inline"][data-phase="preview"]')).toBeVisible()
+      await holds(page, frame, 'issue-preview')
+      await frame.getByRole('button', { name: labels['repair.sendReply'] }).click()
+      await expect(frame.locator('[data-slot="operation-inline"][data-phase="finished"]')).toBeVisible()
+      await holds(page, frame, 'issue-readback')
+      // The translation is kept through Back and Refresh, and is never sent.
+      await frame.getByRole('button', { name: labels['op.close'] }).click()
+      await expect(frame.locator('[data-action="refresh"]')).toBeEnabled()
+      await expect(frame.locator('[data-action="refresh"]')).toContainText(labels['app.refresh'])
+      // The first call is the host's own opening call, which carries them.
+      expect(seen.calls.slice(1).every((c) => !('labels' in c.args))).toBe(true)
+      expect(seen.errors).toEqual([])
+    })
+
+    test('Issue cards without an answer', async ({ page }) => {
+      const labels = longLabels(strings())
+      const { frame } = await open(page, 'view_repo', { repo: app, labels }, 'light')
+      for (const n of [27, 29, 30, 31]) {
+        await frame.locator(`[data-open-issue="${url(app, n)}"]`).click()
+        await holds(page, frame, `issue-${n}`)
+        await frame.locator('[data-action="back"]').click()
+      }
+    })
+  })
+}
 
 for (const theme of themes) {
   for (const width of cardWidths) {

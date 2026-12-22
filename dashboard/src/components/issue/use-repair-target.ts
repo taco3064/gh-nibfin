@@ -1,4 +1,5 @@
 import { commandByApi } from '@/lib/commands'
+import { englishText, useCardText, type CardText } from '@/lib/card-text'
 import { recommendedOption } from '@/lib/issue'
 import { fieldsOf, type Command } from '@/lib/operation'
 import type { Repair } from '@/lib/status'
@@ -22,17 +23,17 @@ export type RepairTarget =
 export function useRepairTarget(repair: Repair | undefined, enabled: boolean): RepairTarget {
   const choose = enabled && repair?.state === 'choose' && repair.canAnswer !== false
   const load = useCommands(choose)
-  return resolveRepairTarget(repair, enabled, load)
+  return resolveRepairTarget(repair, enabled, load, useCardText())
 }
 
 // resolveRepairTarget is the target for a repair record, given whether the
 // Repair button is enabled and the state of the command schema read.
-export function resolveRepairTarget(repair: Repair | undefined, enabled: boolean, load: CommandsState): RepairTarget {
+export function resolveRepairTarget(repair: Repair | undefined, enabled: boolean, load: CommandsState, text: CardText = englishText): RepairTarget {
   if (!enabled || repair?.state !== 'choose') return { ready: true }
-  if (repair.canAnswer === false) return { ready: false, reason: 'Answering needs write permission on the repository.', readOnly: true }
+  if (repair.canAnswer === false) return { ready: false, reason: text.t('repair.reason.write'), readOnly: true }
   const recommended = recommendedOption(repair)
-  if (recommended === undefined) return { ready: false, reason: 'The repair record lists no options.' }
-  if (load.state === 'loading') return { ready: false, reason: 'Reading the commands…' }
+  if (recommended === undefined) return { ready: false, reason: text.t('repair.reason.noOptions') }
+  if (load.state === 'loading') return { ready: false, reason: text.t('repair.reason.reading') }
   if (load.state === 'failed') return { ready: false, reason: `Commands could not be loaded: ${load.error.code}: ${load.error.message}` }
   const command = commandByApi(load.commands, 'resume')
   if (!command) return { ready: false, reason: 'The server offers no resume command.' }
