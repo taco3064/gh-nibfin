@@ -51,23 +51,33 @@ import { StoreBadges } from '@/app/components/StoreBadges'
 
 ## Why it does not run away
 
-Five problems of running many agents, and how Nibfin answers each.
+Five things go wrong when many agents run at once. Each card below gives Nibfin's answer, with the problem under it, and the sixth card shows the control you keep.
 
 <div class="home-problems">
 <CardGrid>
-  <Card title="Status is what the agent says">
+  <Card title="State is what happened on GitHub">
+    *Problem:* Status is whatever the agent says.
+
     State is only what really happened on GitHub: labels, branches, pull requests and run results. [See labels and states](how-it-works/issues-and-labels/#labels-and-states).
   </Card>
-  <Card title="Dispatch has no limit">
+  <Card title="Concurrent jobs and `Blocked by` cap the work">
+    *Problem:* Dispatch has no limit.
+
     Concurrent jobs and `Blocked by` limit the work. Code runs only on stations you or your team register. See [concurrent jobs](setup/stations/#concurrent-jobs-and-the-resource-budget), [stations](setup/stations/), [teams](setup/teams-and-hosting/#collaborators).
   </Card>
-  <Card title="Questions arrive without context">
+  <Card title="Questions stay on the Issue with their context">
+    *Problem:* Questions arrive without context.
+
     `pending` keeps the background and options on the Issue. [See pending and pause](how-it-works/issues-and-labels/#pending-and-pause).
   </Card>
-  <Card title="Verification cannot keep up">
+  <Card title="Verification is independent and follows the spec">
+    *Problem:* Verification cannot keep up.
+
     Verification is independent and follows only the specification. The agent that writes the code never accepts it. [See the stages](how-it-works/stages/#the-stages) and [why verify after the merge](how-it-works/verification/#why-verify-after-the-merge).
   </Card>
-  <Card title="Features keep being added">
+  <Card title="Every Issue traces to one spec source">
+    *Problem:* Features keep being added.
+
     Every Issue traces to one specification source. Agents cannot change a Proposal kept in Nibfin, the workflows, Secrets or protected paths. See [stages](how-it-works/stages/#the-stages), [protected paths](setup/repository-settings/#protected-paths), [Proposals](mcp/proposals/#where-a-proposal-can-live).
   </Card>
   <Card title="You stay in control">

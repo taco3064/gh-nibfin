@@ -108,6 +108,10 @@ for (const theme of themes) {
       expect(credit.y, `the line is below the film at ${width}px`).toBeGreaterThanOrEqual(video.y + video.height)
       expect(credit.x, `the line starts in the film's column at ${width}px`).toBeGreaterThanOrEqual(video.x - 0.5)
       expect(credit.x + credit.width, `the line ends in the film's column at ${width}px`).toBeLessThanOrEqual(video.x + video.width + 0.5)
+      // The poster's caption sits at the bottom centre (about x 37-63 %, y 89-95 %).
+      const label = (await player.locator('span').first().boundingBox())!
+      const hitsCaption = label.y + label.height > video.y + video.height * 0.89 && label.x < video.x + video.width * 0.63 && label.x + label.width > video.x + video.width * 0.37
+      expect(hitsCaption, `the label stays off the poster caption at ${width}px`).toBe(false)
       if (width === 390) expect(credit.y + credit.height, 'the line is above the cards').toBeLessThanOrEqual(cards.y)
       if (width === 390) expect(video.y + video.height, 'above the cards').toBeLessThanOrEqual(cards.y)
       if (width >= 1280) expect(video.x + video.width, `left of the cards at ${width}px`).toBeLessThanOrEqual(cards.x)
