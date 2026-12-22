@@ -7,7 +7,7 @@ searchTitle: "Verification after the merge: tests, deployment and end-to-end"
 import { VerificationAnimation } from '@/app/components/VerificationAnimation'
 import { VerificationLine } from '@/app/components/VerificationLine'
 
-The full tests, deployment and end-to-end tests run after the merge on a verification line; a step that fails twice becomes a fix Issue for the person whose change likely caused it.
+The full tests, deployment and end-to-end tests run after the merge on a verification line; a step that fails twice becomes a fix Issue that is assigned to the person whose change likely caused it and runs on their station.
 
 <VerificationLine />
 
@@ -73,7 +73,7 @@ Each step may run 15 minutes by default. A step still running after that is canc
 
 ## Who gets the fix
 
-The fix reaches the person whose change most likely caused the failure, in three steps.
+The fix Issue goes to the person whose change most likely caused the failure, and runs on that person's station, in three steps.
 
 1. **The new `request`** goes to the first Assignee of the delivered Issue merged last in the round, by merge time, not Issue number.
 2. **Scope corrects it.** It moves the `request`, and the fix Issues it publishes, to the first Assignee of the Issue that most likely caused the failure.
@@ -97,4 +97,4 @@ The fix reaches the person whose change most likely caused the failure, in three
 </details>
 
 
-The Nibfin Plus add-on has its own end-to-end failures: see [Extended uses](../../extended-uses/).
+Plus can also file e2e failures as requests; see [Extended uses](../../extended-uses/#failure-filing).
