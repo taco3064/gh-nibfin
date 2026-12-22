@@ -16,7 +16,7 @@ test('the rounded-border scan exempts only the Expressive Code frame', async ({ 
   expect(errors).toEqual([])
 })
 
-// Get started shows its six-step diagram, Organizations its three-step one,
+// Get started shows its setup-step diagram, Organizations its three-step one,
 // and every collapsible block starts closed.
 for (const [path, diagram] of [
   ['quick-start/', 'get-started'],
@@ -29,6 +29,15 @@ for (const [path, diagram] of [
     expect(errors).toEqual([])
   })
 }
+
+test('quick-start/ drops the first Issue from its steps and links the usage and connector notes', async ({ page }) => {
+  const errors = await open(page, 'quick-start/', 'dark', 390)
+  await expect(page.locator('figure[data-diagram="get-started"]')).not.toContainText('Run the first Issue')
+  await expect(page.locator('main h2', { hasText: 'Run the first Issue' })).toHaveText('Run the first Issue')
+  await expect(page.locator('main a[href$="/setup/stations/#what-more-concurrent-jobs-cost"]').first()).toBeVisible()
+  await expect(page.locator('main a[href$="/how-it-works/security/#the-claude-login-and-connectors"]').first()).toBeVisible()
+  expect(errors).toEqual([])
+})
 
 test('quick-start/ links both public listings', async ({ page }) => {
   for (const theme of themes) {
