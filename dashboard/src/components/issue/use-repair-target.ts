@@ -34,11 +34,11 @@ export function resolveRepairTarget(repair: Repair | undefined, enabled: boolean
   const recommended = recommendedOption(repair)
   if (recommended === undefined) return { ready: false, reason: text.t('repair.reason.noOptions') }
   if (load.state === 'loading') return { ready: false, reason: text.t('repair.reason.reading') }
-  if (load.state === 'failed') return { ready: false, reason: `Commands could not be loaded: ${load.error.code}: ${load.error.message}` }
+  if (load.state === 'failed') return { ready: false, reason: text.t('repair.reason.commandsFailed', { error: `${load.error.code}: ${load.error.message}` }) }
   const command = commandByApi(load.commands, 'resume')
-  if (!command) return { ready: false, reason: 'The server offers no resume command.' }
+  if (!command) return { ready: false, reason: text.t('repair.reason.noResume') }
   const keys = fieldsOf(command).map((f) => f.key)
-  if (!keys.includes(optionKey) || !keys.includes(issuesKey)) return { ready: false, reason: 'The server’s resume command takes no option.' }
-  if (!keys.includes(replyKey)) return { ready: false, reason: 'The server’s resume command takes no reply; upgrade gh-nibfin.' }
+  if (!keys.includes(optionKey) || !keys.includes(issuesKey)) return { ready: false, reason: text.t('repair.reason.noOption') }
+  if (!keys.includes(replyKey)) return { ready: false, reason: text.t('repair.reason.noReply') }
   return { ready: true, command, recommended }
 }
