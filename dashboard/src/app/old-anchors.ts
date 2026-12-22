@@ -30,7 +30,8 @@ export const oldAnchors: Record<string, Record<string, string>> = {
     '4-log-in': 'quick-start#3-add-a-station',
     '5-prepare-the-repository': 'quick-start#4-prepare-the-repository',
     '6-let-only-collaborators-open-issues': 'quick-start#5-let-only-collaborators-open-issues',
-    '7-run-the-first-issue': 'quick-start#6-run-the-first-issue',
+    '6-run-the-first-issue': 'quick-start#run-the-first-issue',
+    '7-run-the-first-issue': 'quick-start#run-the-first-issue',
   },
   setup: {
     stations: 'setup/stations',

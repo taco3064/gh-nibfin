@@ -1,6 +1,6 @@
 ---
 title: Get started
-description: "Six short steps from nothing to your first GitHub Issue running on your own machine: install, set up, add a station and run."
+description: "Five setup steps prepare a repository, then your first GitHub Issue runs on your own machine: install, set up, add a station and prepare."
 searchTitle: "Get started: run your first GitHub Issue"
 ---
 
@@ -9,11 +9,11 @@ import { CardGrid, LinkCard } from '@astrojs/starlight/components'
 import { GetStartedFlow } from '@/app/components/GetStartedFlow'
 import { marketplaceUrl, pluginDirectoryUrl } from '@/app/lib/store-links'
 
-These six steps take one repository from nothing to its first Issue running on your own machine.
+These five setup steps prepare one repository. After them, you run the first Issue on your own machine.
 
 <GetStartedFlow />
 
-Nibfin is also listed in these two places. You still set it up with the six steps.
+Nibfin is also listed in these two places. You still set it up with the setup steps.
 
 <CardGrid>
   <LinkCard title="Claude plugin directory" description="The Nibfin MCP plugin, to use Nibfin from Claude." href={pluginDirectoryUrl} />
@@ -28,10 +28,13 @@ Installing in an organization? See [Organizations](../organization/).
 - Admin access to the repository you prepare, or an admin who installs the Nibfin App on it.
 - [Podman](https://podman.io/docs/installation). On Windows and macOS, also a `podman machine` (`podman machine init`); your station runs in that machine.
 - A Claude account for Claude Code, the agents' CLI.
+  - A station's default number of concurrent jobs follows the machine's memory, not your Claude plan.
+  - More concurrent jobs reach your plan's usage limit sooner. The Issue then waits in `pending` (`AGENT_USAGE_LIMIT`) and continues after the reset. `gh nibfin station add claude --jobs N` lowers the count; see [What more concurrent jobs cost](../setup/stations/#what-more-concurrent-jobs-cost).
+  - With a claude.ai subscription login, a Job loads every connector you connected on claude.ai without asking. See [The Claude login and connectors](../how-it-works/security/#the-claude-login-and-connectors).
 
 ## 1. Install
 
-Add gh nibfin to the GitHub CLI:
+Once per machine. Add gh nibfin to the GitHub CLI:
 
 ```sh wrap
 gh extension install taco3064/gh-nibfin
@@ -60,7 +63,7 @@ To check your platform, see the assets of the [latest Release](https://github.co
 
 ## 2. Install the Nibfin App
 
-Install the shared Nibfin App on your GitHub account, once per account:
+Once per account or organization. Install the shared Nibfin App on your GitHub account:
 
 ```sh
 gh nibfin setup
@@ -79,13 +82,17 @@ The first time, `setup` authorizes the App for your account: it shows a code and
 
 ## 3. Add a station
 
-A **station** is a machine of yours that runs the work. On that machine, from any directory:
+Once per machine. A **station** is a machine of yours that runs the work. On that machine, from any directory:
 
 ```sh
 gh nibfin station add claude
 ```
 
 The station is installed on the Linux host, or in the default `podman machine` on Windows and macOS, after it shows its plan and asks. It sets its concurrent jobs from the machine's memory (see [Concurrent jobs and the resource budget](../setup/stations/#concurrent-jobs-and-the-resource-budget)) and connects when `init` runs in a repository.
+
+- The default number of concurrent jobs follows the machine's memory, not your Claude plan.
+- More concurrent jobs reach your plan's usage limit sooner. The Issue then waits in `pending` (`AGENT_USAGE_LIMIT`) and continues after the reset. Add `--jobs N` to lower the count; see [What more concurrent jobs cost](../setup/stations/#what-more-concurrent-jobs-cost).
+- With a claude.ai subscription login, a Job loads every connector you connected on claude.ai without asking. See [The Claude login and connectors](../how-it-works/security/#the-claude-login-and-connectors).
 
 `station add` also asks you to log in to Claude when you are not logged in yet. gh nibfin stores no provider token.
 
@@ -101,7 +108,7 @@ Issues whose first Assignee is you run on your station. Collaborators add their 
 
 ## 4. Prepare the repository
 
-Register yourself for the repository:
+Once per repository, by each person who runs Issues there. Register yourself for the repository:
 
 ```sh
 gh nibfin init -R OWNER/REPO
@@ -118,13 +125,13 @@ The App's installation does not cover the repository. `init` prints the install 
 
 ## 5. Let only collaborators open Issues
 
-Open the Settings link `init` prints and set Issues "Creation allowed by" to Collaborators only. GitHub offers this only in the web UI.
+Once per repository, by an admin. Open the Settings link `init` prints and set Issues "Creation allowed by" to Collaborators only. GitHub offers this only in the web UI.
 
 An Issue's text is the agent's requirement, so only collaborators should write it. The rest is in [who can start work](../how-it-works/security/#security).
 
-## 6. Run the first Issue
+## Run the first Issue
 
-Start work from an Issue:
+After the setup steps, start work from an Issue:
 
 1. Create an Issue that states the outcome you want.
 2. Add the `scope` label.
