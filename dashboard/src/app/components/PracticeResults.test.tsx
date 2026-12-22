@@ -17,6 +17,17 @@ describe('PracticeResults', () => {
     expect(html).toContain('Not counted as failures')
   })
 
+  it('names the Plus requests that are not counted, for failures and duplicates', async () => {
+    const { practiceResultsText } = await import('./PracticeResults.text')
+    const named = 'Requests Nibfin Plus opens for spec updates, website errors, CodeQL alerts, dependency vulnerabilities, dependency updates and language security updates are not counted.'
+    expect(html).toContain(named)
+    expect(html).toContain('The same Plus requests are left out.')
+    expect(html).not.toContain('Spec-update requests')
+    const text = practiceResultsText()
+    expect(text).toContain(named)
+    expect(text).toContain('The same Plus requests are left out.')
+  })
+
   it('shows not-read-yet and a dash, never 0, before the first snapshot', () => {
     expect(html).toContain('Not read yet')
     expect(html).toContain('—')

@@ -15,6 +15,12 @@ import {
   failureTotalQuery,
   formerAppTotals,
   repos,
+  codeqlCandidatesQuery,
+  codeqlTitles,
+  dependencyCandidatesQuery,
+  dependencyTitles,
+  languageCandidatesQuery,
+  languageTitles,
   specCandidatesQuery,
   specTitles,
   stuckQuery,
@@ -224,7 +230,7 @@ async function readTrend(gh: GitHub, p: Probe<TrendResult>, now: number): Promis
 
 // slowInterval is the least time between reads of the self-found and stuck
 // searches (Proposal R9.44 allows 30 to 60 s): with the trend they keep the
-// search requests under GitHub's 30 a minute.
+// search requests (about 26 a minute) under GitHub's 30.
 export const slowInterval = 60_000
 // searchPages is how many pages of 100 a search can return; GitHub answers
 // no more than the first 1000 results.
@@ -235,9 +241,10 @@ function selfFoundFail(what: string): GitHubError {
 }
 
 // readSelfFound reads the failure and duplicate counts: the closed requests
-// of the two Apps by close reason, less Plus's spec-update and Website error
-// requests, which are found by their exact titles among the candidates the
-// two title searches list, plus the fixed totals of the former per-user App.
+// of the two Apps by close reason, less Plus's requests that are not failure
+// reports (spec updates, Website errors, CodeQL alerts, dependency and
+// language security requests), which are found by their exact titles among
+// the candidates the title searches list, plus the fixed totals of the former per-user App.
 // The stored parts keep GitHub's own answers, without those totals. Every
 // page of each list is read up to the first short page. Each answer is asked for with its ETag and keeps its stored
 // part on 304. It fails as a whole, keeping the stored result, when a
@@ -270,12 +277,15 @@ async function readSelfFound(gh: GitHub, p: Probe<SelfFoundResult>, now: number,
     const notPlanned = await total('not-planned')
     let excludedCompleted = 0
     let excludedNotPlanned = 0
-    // Each list is matched only against its own titles, so an item both
-    // searches return (a Website error whose message contains "updated") is
-    // never subtracted twice.
+    // Each list is matched only against its own titles, so an item two
+    // searches return (a "Dependency updates" request is also in the
+    // "updated" list) is never subtracted twice.
     const lists: [string, (title: string) => boolean][] = [
       [specCandidatesQuery(apps), (title) => specTitles.includes(title)],
       [websiteCandidatesQuery(apps), (title) => title.startsWith(websiteErrorPrefix)],
+      [codeqlCandidatesQuery(apps), (title) => codeqlTitles.includes(title)],
+      [dependencyCandidatesQuery(apps), (title) => dependencyTitles.includes(title)],
+      [languageCandidatesQuery(apps), (title) => languageTitles.includes(title)],
     ]
     for (const [q, mine] of lists) {
       for (let page = 1; ; page++) {

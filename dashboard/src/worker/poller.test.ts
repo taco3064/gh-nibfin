@@ -6,9 +6,9 @@ import { describe, expect, it } from 'vitest'
 import { issueOfTitle } from './build'
 import { createGitHub } from './github'
 import { check, minInterval, missingWorkflowInterval } from './poller'
-import { createdQuery, deliveredQuery, failureTotalQuery, formerAppTotals, initialState, loadedState, readApps, repos, specCandidatesQuery, websiteCandidatesQuery, type Apps, type State } from './state'
+import { createdQuery, deliveredQuery, failureTotalQuery, formerAppTotals, initialState, loadedState, readApps, repos, specCandidatesQuery, websiteCandidatesQuery, codeqlCandidatesQuery, dependencyCandidatesQuery, languageCandidatesQuery, type Apps, type State } from './state'
 import type { OwnerReader } from './owner'
-import { FakeGitHub, apps, failuresPath, issueJSON, issuesPath, requestJSON, runJSON, runsPath, searchPathOf, specPath, stuckPath, token, trendDateOf, websitePath, quick } from './testing'
+import { FakeGitHub, apps, failuresPath, issueJSON, issuesPath, requestJSON, runJSON, runsPath, searchPathOf, specPath, codeqlPath, dependencyPath, languagePath, stuckPath, token, trendDateOf, websitePath, quick } from './testing'
 
 const core = 'taco3064/nibfin-core'
 const cli = 'taco3064/gh-nibfin'
@@ -596,7 +596,7 @@ describe('self-found failures and stuck', () => {
   it('asks for and matches the configured App names', async () => {
     const other: Apps = { nibfin: 'other', plus: 'other-plus' }
     expect(failureTotalQuery(other, 'completed').match(/author:\S+/g)).toEqual(['author:app/other', 'author:app/other-plus'])
-    for (const q of [specCandidatesQuery(other), websiteCandidatesQuery(other)]) expect(q.match(/author:\S+/g)).toEqual(['author:app/other-plus'])
+    for (const q of [specCandidatesQuery(other), websiteCandidatesQuery(other), codeqlCandidatesQuery(other), dependencyCandidatesQuery(other), languageCandidatesQuery(other)]) expect(q.match(/author:\S+/g)).toEqual(['author:app/other-plus'])
 
     const fake = new FakeGitHub()
     const total = { total_count: 10, items: [] }
@@ -604,6 +604,7 @@ describe('self-found failures and stuck', () => {
     fake.set(searchPathOf(failureTotalQuery(other, 'not-planned')), total, null)
     fake.set(searchPathOf(specCandidatesQuery(other), 100, 1), { total_count: 2, items: [requestJSON('other-plus[bot]', 'Spec updated', 'completed'), requestJSON(plus, 'Spec updated', 'completed')] }, null)
     fake.set(searchPathOf(websiteCandidatesQuery(other), 100, 1), { total_count: 0, items: [] }, null)
+    for (const q of [codeqlCandidatesQuery(other), dependencyCandidatesQuery(other), languageCandidatesQuery(other)]) fake.set(searchPathOf(q, 100, 1), { total_count: 0, items: [] }, null)
     const { state, errors } = await run(fake, initialState(), t0, undefined, ownerOK, other)
     expect(errors).toEqual([])
     expect(summary(state)).toMatchObject(withFormer(9, 10))
@@ -658,6 +659,74 @@ describe('self-found failures and stuck', () => {
     expect(errors).toEqual([])
     expect(summary(state)).toMatchObject({ ...withFormer(69, 23), stuck: 2 })
     expect(JSON.stringify(summary(state))).not.toContain('Spec')
+  })
+
+  it('takes the CodeQL, dependency and language security requests off the counts', async () => {
+    const fake = new FakeGitHub()
+    setCounts(fake, 20, 10)
+    fake.set(codeqlPath(), { total_count: 4, items: [requestJSON(plus, 'CodeQL alerts', 'completed'), requestJSON(plus, 'CodeQL alerts', 'not_planned'), requestJSON(plus, 'CodeQL alerts found', 'completed'), requestJSON('someone', 'CodeQL alerts', 'completed')] }, null)
+    fake.set(
+      dependencyPath(),
+      {
+        total_count: 5,
+        items: [
+          requestJSON(plus, 'Dependency vulnerabilities', 'completed'),
+          requestJSON(plus, 'Dependency updates', 'not_planned'),
+          requestJSON(plus, 'Scenario failed: Dependency missing', 'completed'),
+          requestJSON(app, 'Dependency updates', 'completed'),
+        ],
+      },
+      null,
+    )
+    fake.set(
+      languagePath(),
+      { total_count: 3, items: [requestJSON(plus, 'Language security updates', 'completed'), requestJSON(plus, 'Language security updates: owner action', 'not_planned'), requestJSON(plus, 'Language security updates soon', 'completed')] },
+      null,
+    )
+    const { state, errors } = await first(fake)
+    expect(errors).toEqual([])
+    // Excluded: completed 3 (CodeQL, vulnerabilities, language), not planned 3.
+    expect(summary(state)).toMatchObject(withFormer(17, 7))
+  })
+
+  it('subtracts a "Dependency updates" request once, though the spec list returns it too', async () => {
+    const fake = new FakeGitHub()
+    setCounts(fake, 10, 5)
+    const both = requestJSON(plus, 'Dependency updates', 'completed')
+    fake.set(specPath(), { total_count: 1, items: [both] }, null)
+    fake.set(dependencyPath(), { total_count: 1, items: [both] }, null)
+    const { state } = await first(fake)
+    expect(summary(state)).toMatchObject(withFormer(9, 5))
+  })
+
+  it('reads every page of a new candidate list and fails on incomplete results', async () => {
+    const fake = new FakeGitHub()
+    setCounts(fake, 200, 0)
+    const full = Array.from({ length: 100 }, () => requestJSON(plus, 'Dependency vulnerabilities', 'completed'))
+    fake.set(dependencyPath(1), { total_count: 130, items: full }, null)
+    fake.set(dependencyPath(2), { total_count: 130, items: full.slice(0, 30) }, null)
+    const one = await first(fake)
+    expect(fake.gets()).toContain(dependencyPath(2))
+    expect(fake.gets()).not.toContain(dependencyPath(3))
+    expect(summary(one.state)).toMatchObject({ failures: withFormer(70, 0).failures })
+    fake.set(languagePath(), { total_count: 0, incomplete_results: true, items: [] }, null)
+    const two = await run(fake, one.state, t0 + slow)
+    expect(summary(two.state)?.error?.message).toContain('incomplete')
+    expect(two.state.search.selfFound.result).toEqual(one.state.search.selfFound.result)
+  })
+
+  it('reuses the stored new parts on 304', async () => {
+    const fake = new FakeGitHub()
+    setCounts(fake, 8, 3)
+    fake.set(codeqlPath(), { total_count: 1, items: [requestJSON(plus, 'CodeQL alerts', 'completed')] }, 'W/"q"')
+    fake.set(languagePath(), { total_count: 1, items: [requestJSON(plus, 'Language security updates', 'not_planned')] }, 'W/"l"')
+    const one = await first(fake)
+    expect(summary(one.state)).toMatchObject(withFormer(7, 2))
+    const two = await run(fake, one.state, t0 + slow)
+    expect(two.errors).toEqual([])
+    expect(fake.gets()).toContain(codeqlPath())
+    expect(summary(two.state)).toMatchObject(withFormer(7, 2))
+    expect(two.state.search.selfFound.result).toEqual(one.state.search.selfFound.result)
   })
 
   it('subtracts a Website error whose title says "updated" once, though both lists return it', async () => {

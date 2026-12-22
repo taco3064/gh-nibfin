@@ -42,14 +42,22 @@ export function readApps(nibfin: string | undefined, plus: string | undefined): 
 export const formerAppTotals = { completed: 8, notPlanned: 5 } as const
 
 // Titles of the requests Plus opens that are not failure reports, so they
-// are taken off the failure and duplicate counts. They are written by
-// nibfin-plugin: the "Spec updated" request, whose legacy title is "Proposal
-// updated" (src/proposal/index.ts SPEC_TITLE, LEGACY_TITLE; Proposal R13.5),
-// and the Sentry request prefixed "Website error: " (src/sentry/body.ts
-// TITLE_PREFIX; R13.6). Every other request of these two Apps is a failure
-// report; the Nibfin App's requests are all "Verification failed: ...".
+// are taken off the failure and duplicate counts (Proposal R9.73). The
+// sources: nibfin-plugin's "Spec updated" request, whose legacy title is
+// "Proposal updated" (src/proposal/index.ts SPEC_TITLE, LEGACY_TITLE; R13.5);
+// the Sentry request prefixed "Website error: " (src/sentry/body.ts
+// TITLE_PREFIX; R13.6); the alert requests "CodeQL alerts" and "Dependency
+// vulnerabilities" (src/alerts/text.ts ALERT_TEXTS; R13.14, R13.15). The
+// titles "Dependency updates" (R13.19), "Language security updates" (R13.24)
+// and "Language security updates: owner action" (R13.26) come from the
+// Proposal text only: Plus does not open those requests yet. Every other
+// request of these two Apps is a failure report; the Nibfin App's requests
+// are all "Verification failed: ...". The title sets must stay disjoint.
 export const specTitles = ['Spec updated', 'Proposal updated']
 export const websiteErrorPrefix = 'Website error: '
+export const codeqlTitles = ['CodeQL alerts']
+export const dependencyTitles = ['Dependency vulnerabilities', 'Dependency updates']
+export const languageTitles = ['Language security updates', 'Language security updates: owner action']
 
 // failureTotalQuery counts every closed request of those two Apps with one
 // close reason: completed for a failure, not-planned for a duplicate report.
@@ -63,6 +71,9 @@ export function failureTotalQuery(apps: Apps, reason: 'completed' | 'not-planned
 const plusClosedRequests = (apps: Apps) => `${repoQualifiers} is:issue author:app/${apps.plus} label:request is:closed closed:>=${since}`
 export const specCandidatesQuery = (apps: Apps) => `${plusClosedRequests(apps)} updated in:title`
 export const websiteCandidatesQuery = (apps: Apps) => `${plusClosedRequests(apps)} "Website error" in:title`
+export const codeqlCandidatesQuery = (apps: Apps) => `${plusClosedRequests(apps)} CodeQL in:title`
+export const dependencyCandidatesQuery = (apps: Apps) => `${plusClosedRequests(apps)} Dependency in:title`
+export const languageCandidatesQuery = (apps: Apps) => `${plusClosedRequests(apps)} "Language security" in:title`
 
 // stuckQuery counts the Issues open now with pending, so it has no date.
 export const stuckQuery = `${repoQualifiers} is:issue is:open label:pending`
