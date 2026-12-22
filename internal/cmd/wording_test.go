@@ -42,6 +42,11 @@ var allowedWording = []*regexp.Regexp{
 // user's own, and the commands and flags of that time.
 var perUserWording = regexp.MustCompile(`(?i:\byour own (Nibfin )?(App|Worker)\b|\byour account's own\b|\byour (own )?Cloudflare account\b|\byour (Nibfin )?Worker\b|gh nibfin runner\b|--count\b|--worker\b)`)
 
+// operatorWording is how the website named the person who runs the shared App,
+// Worker and Plus; it now says "Nibfin's operator" and keeps "owner" for the
+// repository owner on GitHub.
+var operatorWording = regexp.MustCompile(`(?i:Nibfin owner)|the Owner|Owner's|Owner’s`)
+
 // settingsSlots is the field of settings.json as a JSON example on the website
 // quotes it.
 var settingsSlots = regexp.MustCompile(`"slots":`)
@@ -62,6 +67,15 @@ func checkWording(t *testing.T, where, text string) {
 	}
 	if loc := oldWording.FindStringIndex(text); loc != nil {
 		t.Errorf("%s says %q: …%s…", where, text[loc[0]:loc[1]], text[max(0, loc[0]-40):min(len(text), loc[1]+40)])
+	}
+}
+
+// checkOperatorWording reports the old names of the service operator. It is not
+// part of checkWording: README.md and docs/reference.md are outside it.
+func checkOperatorWording(t *testing.T, where, text string) {
+	t.Helper()
+	if loc := operatorWording.FindStringIndex(text); loc != nil {
+		t.Errorf("%s says %q for the service operator: …%s…", where, text[loc[0]:loc[1]], text[max(0, loc[0]-40):min(len(text), loc[1]+40)])
 	}
 }
 
@@ -123,6 +137,9 @@ func TestNoOldWording(t *testing.T) {
 			}
 			for i, line := range strings.Split(string(b), "\n") {
 				checkWording(t, f+":"+strconv.Itoa(i+1), line)
+				if strings.HasSuffix(f, ".json") {
+					checkOperatorWording(t, f+":"+strconv.Itoa(i+1), line)
+				}
 			}
 		}
 	})
@@ -146,6 +163,7 @@ func TestNoOldWording(t *testing.T) {
 			for i, line := range strings.Split(string(b), "\n") {
 				where := filepath.ToSlash(f) + ":" + strconv.Itoa(i+1)
 				checkWording(t, where, settingsSlots.ReplaceAllString(line, ""))
+				checkOperatorWording(t, where, line)
 				if found := perUserWording.FindString(line); found != "" {
 					t.Errorf("%s says %q", where, found)
 				}
@@ -170,6 +188,7 @@ func TestNoOldWording(t *testing.T) {
 				for _, s := range visibleText(string(b), ext != ".ts") {
 					if !wireLiterals[s] && !strings.Contains(s, "data-slot") && !strings.Contains(s, "[slot=") {
 						checkWording(t, slash, s)
+						checkOperatorWording(t, slash, s)
 					}
 				}
 			})

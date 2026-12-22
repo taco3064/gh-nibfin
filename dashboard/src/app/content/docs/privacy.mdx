@@ -9,11 +9,11 @@ The Worker keeps only what it needs to dispatch Jobs and serve Nibfin MCP. It ne
 
 ## Who runs what
 
-- The Nibfin owner runs the **Nibfin App**, a GitHub App, and the **Nibfin Worker**, a Cloudflare Worker with Durable Objects in the Owner's Cloudflare account.
+- Nibfin's operator runs the **Nibfin App**, a GitHub App, and the **Nibfin Worker**, a Cloudflare Worker with Durable Objects in the operator's Cloudflare account.
 - The Worker also serves [Nibfin MCP](../mcp/), the connector that lets Claude work with your Nibfin projects and Proposals.
 - GitHub sends the App's webhook events for the repositories where the App is installed to that Worker.
 - Jobs run only on your own [stations](../setup/stations/).
-- The Nibfin owner also runs **Nibfin Plus**, an optional GitHub App you install separately, with its own Cloudflare Worker. It is not part of the Nibfin App. See [Nibfin Plus](../extended-uses/#nibfin-plus).
+- Nibfin's operator also runs **Nibfin Plus**, an optional GitHub App you install separately, with its own Cloudflare Worker. It is not part of the Nibfin App. See [Nibfin Plus](../extended-uses/#nibfin-plus).
 
 ## What the Worker keeps
 
@@ -43,7 +43,7 @@ A Proposal stored in the Worker is the text of a project's rules, kept as versio
 - Editing needs write permission. Creating a project, and attaching or detaching
   repositories, need admin permission.
 - Each version records its editor's GitHub login, the time and the changed ids.
-- The Nibfin owner does not read it, does not share it and does not use it to train
+- Nibfin's operator does not read it, does not share it and does not use it to train
   any model.
 - It is deleted with the App's installation, and no tool deletes a project sooner.
   **Export it first**, with the `proposal_export` tool (see
@@ -81,7 +81,7 @@ repository, station, user or Issue is named.
   retention ends.
 - One total per day over all installations is kept and never deleted. It names no
   installation.
-- Only the Nibfin owner reads the counts, to watch usage and running cost.
+- Only Nibfin's operator reads the counts, to watch usage and running cost.
 
 ## What the Worker does not keep
 
