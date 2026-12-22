@@ -4,7 +4,7 @@ description: "Nibfin finds, files and fixes its own failures; its live numbers a
 searchTitle: "AI agents that fix their own failures: live results"
 ---
 
-import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components'
+import { CardGrid, LinkCard } from '@astrojs/starlight/components'
 import { ratioText } from '@/app/lib/measured-results'
 import { PracticeResults } from '@/app/components/PracticeResults'
 import { SelfRepairCase } from '@/app/components/SelfRepairCase'
@@ -17,25 +17,7 @@ One real failure, from verification to its fix:
 
 <SelfRepairCase />
 
-Five things keep many agents from running away.
-
-<CardGrid>
-  <Card title="State is what happened on GitHub">
-    Labels, branches and pull requests decide status. [Labels and states](../how-it-works/issues-and-labels/#labels-and-states).
-  </Card>
-  <Card title="Stations set the pace">
-    Concurrent jobs and open blockers bound the work. [Stations](../setup/stations/#concurrent-jobs-and-the-resource-budget).
-  </Card>
-  <Card title="Questions keep their context">
-    A pending Issue carries its background and options. [Pending and pause](../how-it-works/issues-and-labels/#pending-and-pause).
-  </Card>
-  <Card title="Verification runs after the merge">
-    It stays independent and keeps up. [Why verify after the merge](../how-it-works/verification/#why-verify-after-the-merge).
-  </Card>
-  <Card title="Every Issue has one source">
-    Work stays within its Issue and approved plan. [The stages](../how-it-works/stages/#the-stages).
-  </Card>
-</CardGrid>
+How Nibfin keeps many agents from running away is on the [home page](../#why-it-does-not-run-away).
 
 <CardGrid>
   <LinkCard title="Measured results" description={`About ${ratioText('mergedPullRequests')} times as many merged pull requests per NT$1,000 a week.`} href="../measured-results/" />

@@ -43,7 +43,7 @@ export const selfRepairCase: CaseStep[] = [
   {
     at: '2026-12-12T05:39:47Z',
     title: 'Fix opened',
-    detail: "Read the architecture figure's badge terms from the How it works Security page.",
+    detail: 'Point the failing test at the page that now shows the architecture figure.',
     links: [{ label: 'Issue #716', href: `${repo}/issues/716` }],
   },
   {

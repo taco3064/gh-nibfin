@@ -478,16 +478,27 @@ test('home shows six answers without a click, each with its links', async ({ pag
         expect(await cards.nth(i).locator('a').count()).toBeGreaterThan(0)
       }
       await expect(cards.last().locator('a[href$="privacy/#what-the-worker-keeps"]')).toHaveCount(1)
+      await expect(cards.locator('.title')).toHaveText([
+        'State is what happened on GitHub',
+        'Concurrent jobs and Blocked by cap the work',
+        'Questions stay on the Issue with their context',
+        'Verification is independent and follows the spec',
+        'Every Issue traces to one spec source',
+        'You stay in control',
+      ])
+      for (let i = 0; i < 5; i++) await expect(cards.nth(i).locator('.body')).toHaveText(/^Problem:/)
+      await expect(page.getByText(/^Five things go wrong when many agents run at once/)).toHaveCount(1)
       await expectNoPageScroll(page)
       expect(errors).toEqual([])
     }
   }
 })
 
-test('in practice closes with five points and links to its evidence', async ({ page }) => {
+test('in practice links to Home instead of repeating the problem cards, and to its evidence', async ({ page }) => {
   const errors = await open(page, 'in-practice/', 'dark', 1280)
   const content = page.locator('.sl-markdown-content')
-  await expect(content.locator('article.card')).toHaveCount(5)
+  await expect(content.locator('article.card')).toHaveCount(0)
+  await expect(content.locator('a[href$="/#why-it-does-not-run-away"]')).toHaveCount(1)
   await expect(content.getByRole('link', { name: /Measured results/ })).toHaveAttribute('href', /\/measured-results\/$/)
   await expect(content.getByRole('link', { name: /Live/ })).toHaveAttribute('href', /\/live\/$/)
   expect(errors).toEqual([])

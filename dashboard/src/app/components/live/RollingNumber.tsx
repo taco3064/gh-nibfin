@@ -4,7 +4,8 @@ const wheel = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']
 
 // RollingNumber shows a count whose digits roll like an odometer when it
 // changes; under reduced motion they change at once. Screen readers get
-// the value as text.
+// exactly one text value (the formatted number, or "Not read yet"); every
+// visual digit strip and separator sits under one aria-hidden wrapper.
 export function RollingNumber({ value, className }: { value: number | null; className?: string }) {
   const cols = digits(value)
   if (cols.length === 0) {
