@@ -1,24 +1,24 @@
-// The intro film that the Home page shows. The film and its poster are
-// published by the nibfin-intro-video project on its own GitHub Pages; this
-// repository keeps no copy.
+// The intro video that the Home page shows. It and its cover image are hosted
+// on YouTube; this repository keeps no copy of either.
 
-/** The film's page; the file URLs below follow it, so a move is one change. */
-export const introVideoPage = 'https://taco3064.github.io/nibfin-intro-video/'
+const introVideoId = 'waDIq6QJr5o'
 
-export const introVideoUrl = `${introVideoPage}intro.mp4`
+/** The video's YouTube page. */
+export const introVideoUrl = `https://youtu.be/${introVideoId}`
 
-export const introPosterUrl = `${introVideoPage}poster.png`
+/** YouTube's cover image for the video (16:9). It is the only thing loaded before the click. */
+export const introCoverUrl = `https://i.ytimg.com/vi/${introVideoId}/maxresdefault.jpg`
 
-export const introVideoTitle = 'Nibfin intro video'
+/** The privacy-enhanced player, created only on the click; autoplay starts it then. */
+export const introEmbedUrl = `https://www.youtube-nocookie.com/embed/${introVideoId}?autoplay=1&playsinline=1`
 
-/** The repository that holds the film's source. */
-const introVideoRepo = 'https://github.com/taco3064/nibfin-intro-video'
+export const introVideoTitle = 'Nibfin: an AI coding pipeline that turns GitHub Issues into merged, verified code'
 
-/** The line under the film: what it says, its link's label and where it goes. */
-export const introVideoCredit = 'This film was built by Nibfin, Issue by Issue.'
-export const introVideoCreditLabel = 'See how'
-export const introVideoCreditUrl = `${introVideoRepo}#how-nibfin-built-this`
+/** The line under the video: what it says, its link's label and where it goes. */
+export const introVideoCredit = 'This video was built by Nibfin, Issue by Issue.'
+export const introVideoCreditLabel = 'nfex-intro'
+export const introVideoCreditUrl = 'https://github.com/taco3064/nfex-intro'
 
-// A constant, because reading the length from the film would download part of
-// it before the click. Update it when the published render's length changes.
-export const introVideoLength = '1:15'
+// A constant, because reading the length from YouTube would contact YouTube
+// before the click. Update it when the video's length changes.
+export const introVideoLength = '1:16'

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 
 import { expect, test, type Page, type WebSocketRoute } from '@playwright/test'
 
-import { introPosterUrl, introVideoPage } from '../src/app/lib/intro-video'
+import { introCoverUrl, introEmbedUrl } from '../src/app/lib/intro-video'
 import { measureDiagram, type Shown } from './diagram-fit'
 import { event, liveData, liveUrl } from './live-site-fixtures'
 
@@ -79,17 +79,14 @@ function freezeAnimations() {
   }
 }
 
-// A stand-in for the intro film's poster, at the real one's shape.
-const poster = '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080"><rect width="1920" height="1080" fill="slategray"/></svg>'
+// A stand-in for the intro video's cover image, at the real one's shape.
+const cover = '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><rect width="1280" height="720" fill="slategray"/></svg>'
 
-// mockIntroVideo answers every request for the intro film's site locally, so
-// no test depends on another project's published files.
+// mockIntroVideo answers the requests for the intro video's cover and player
+// locally, so no test depends on YouTube.
 async function mockIntroVideo(page: Page) {
-  await page.route(`${introVideoPage}**`, (route) =>
-    route.request().url() === introPosterUrl
-      ? route.fulfill({ contentType: 'image/svg+xml', body: poster })
-      : route.fulfill({ contentType: 'video/mp4', body: '' }),
-  )
+  await page.route(introCoverUrl, (route) => route.fulfill({ contentType: 'image/svg+xml', body: cover }))
+  await page.route(`${new URL(introEmbedUrl).origin}/**`, (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>player</title>' }))
 }
 
 // open loads a page with Starlight's stored theme, the mocked Worker and

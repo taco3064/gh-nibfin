@@ -1,11 +1,11 @@
-import { introVideoCredit, introVideoCreditLabel, introVideoCreditUrl, introVideoLength, introVideoPage, introVideoTitle } from '@/app/lib/intro-video'
+import { introVideoCredit, introVideoCreditLabel, introVideoCreditUrl, introVideoLength, introVideoTitle, introVideoUrl } from '@/app/lib/intro-video'
 import { link, paragraph, serialize } from '@/app/llms/md'
 
 /**
- * The intro film: its title and length, linked to the page that plays it, then
- * the line on who built it.
+ * The intro video: its title and length, linked to its YouTube page, then the
+ * line on who built it.
  */
 export const introVideoText = () => serialize([
-  paragraph([link(introVideoTitle, introVideoPage), ` (${introVideoLength})`]),
+  paragraph([link(introVideoTitle, introVideoUrl), ` (${introVideoLength})`]),
   paragraph([`${introVideoCredit} `, link(introVideoCreditLabel, introVideoCreditUrl)]),
 ])
