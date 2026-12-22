@@ -1,40 +1,46 @@
 ---
 title: Measured results
-description: The author's own weekly output before and with Nibfin, as merged pull requests and changed lines, also per NT$1,000 of monthly subscription.
+description: "Lines changed per NT$1,000 (about US$30) and merged pull requests a week, before and with Nibfin: one developer's own measurement."
 searchTitle: "Measured results: weekly output before and after"
 tableOfContents: false
 ---
 
 import { Card, CardGrid } from '@astrojs/starlight/components'
-import { before, figure, perThousandText, ratioText, withNibfin } from '@/app/lib/measured-results'
+import { before, figure, perThousandText, ratioText, usdRate, usdText, weeksText, withNibfin } from '@/app/lib/measured-results'
 
-With Nibfin, the author merged about {ratioText('mergedPullRequests')} times as many pull
-requests per NT$1,000 a week. This is the author's own measurement with the same tool,
-Claude Code, before and with Nibfin, taken on 2026-12-10.
+With Nibfin, the author changed about {ratioText('linesChanged')} times as many lines on the
+default branch per NT$1,000 (about US${usdText(1_000)}) of monthly subscription a week, and merged
+about {ratioText('mergedPullRequests')} times as many pull requests. This compares one developer's own
+work in different repositories and periods (about {weeksText(before)} weeks before, about
+{weeksText(withNibfin)} weeks with Nibfin). Nibfin splits work into smaller pull requests, so the
+pull request count rises more than the lines do. US$ values use {usdRate.twdPerUsd} NT$ per US$,
+the rate on {usdRate.date}.
 
 <CardGrid>
-  <Card title="Merged pull requests per NT$1,000">
-    **About {ratioText('mergedPullRequests')} times** as many a week with Nibfin.
-  </Card>
-  <Card title="Lines changed per NT$1,000">
+  <Card title={`Lines changed per NT$1,000 (about US$${usdText(1_000)})`}>
     **About {ratioText('linesChanged')} times** as many a week with Nibfin.
+  </Card>
+  <Card title={`Merged pull requests per NT$1,000 (about US$${usdText(1_000)})`}>
+    **About {ratioText('mergedPullRequests')} times** as many a week with Nibfin, partly because
+    its pull requests are smaller.
   </Card>
 </CardGrid>
 
 ## Per week
 
 Both periods are weekly medians on the default branch. The per-NT$1,000 rows divide a
-weekly median by the monthly subscription in thousands of New Taiwan dollars.
+weekly median by the monthly subscription in thousands of New Taiwan dollars. NT$1,000 is
+about US${usdText(1_000)} at {usdRate.twdPerUsd} NT$ per US$, the rate on {usdRate.date}.
 
 <div class="measured-figures">
 
 | Measure | Before | With Nibfin |
 | --- | --- | --- |
-| Monthly plan | NT${figure(before.monthlyPlan)} | NT${figure(withNibfin.monthlyPlan)} |
-| Merged pull requests | about {figure(before.mergedPullRequests)} | about {figure(withNibfin.mergedPullRequests)} |
+| Monthly plan | NT${figure(before.monthlyPlan)} (about US${usdText(before.monthlyPlan)}) | NT${figure(withNibfin.monthlyPlan)} (about US${usdText(withNibfin.monthlyPlan)}) |
 | Lines changed | about {figure(before.linesChanged)} | about {figure(withNibfin.linesChanged)} |
-| Pull requests per NT$1,000 | {perThousandText(before, 'mergedPullRequests')} | {perThousandText(withNibfin, 'mergedPullRequests')} |
+| Merged pull requests | about {figure(before.mergedPullRequests)} | about {figure(withNibfin.mergedPullRequests)} |
 | Lines per NT$1,000 | {perThousandText(before, 'linesChanged')} | {perThousandText(withNibfin, 'linesChanged')} |
+| Pull requests per NT$1,000 | {perThousandText(before, 'mergedPullRequests')} | {perThousandText(withNibfin, 'mergedPullRequests')} |
 
 </div>
 
@@ -42,8 +48,8 @@ weekly median by the monthly subscription in thousands of New Taiwan dollars.
 
 All five repositories are public.
 
-- **Before, 2026-07 to 2026-10:** [taco3064/blueprint](https://github.com/taco3064/blueprint).
-- **With Nibfin, 2026-11-02 to 2026-12-10:** the four Nibfin repositories,
+- **Before, 2026-07 to 2026-10, about {weeksText(before)} weeks:** [taco3064/blueprint](https://github.com/taco3064/blueprint).
+- **With Nibfin, 2026-11-02 to 2026-12-10, about {weeksText(withNibfin)} weeks:** the four Nibfin repositories,
   [nibfin-core](https://github.com/taco3064/nibfin-core),
   [gh-nibfin](https://github.com/taco3064/gh-nibfin),
   [nibfin-e2e](https://github.com/taco3064/nibfin-e2e) and
@@ -53,5 +59,9 @@ All five repositories are public.
 
 - **One developer's own measurement.** The author measured their own work; it is not an
   independent study.
+- **Different repositories and periods.** The two periods use different repositories and
+  different months, so this is not a controlled comparison.
+- **Smaller pull requests.** Nibfin splits work into smaller pull requests, so the merged
+  pull request count rises more than the lines changed.
 - **Excluded:** lock files, build output, snapshots and automatic deploy commits.
 - **Medians, not averages,** because one week contained a rewrite.

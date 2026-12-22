@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { before, figure, perThousandText, ratioText, withNibfin } from './measured-results'
+import { before, figure, perThousandText, ratioText, usdRate, usdText, weeksText, withNibfin } from './measured-results'
 
 describe('measured results', () => {
   it('prints the measured figures', () => {
@@ -18,5 +18,17 @@ describe('measured results', () => {
   it('derives the ratios from the same figures', () => {
     expect(ratioText('mergedPullRequests')).toBe('10')
     expect(ratioText('linesChanged')).toBe('2.8')
+  })
+
+  it('derives the weeks each period covers', () => {
+    expect(weeksText(before)).toBe('18')
+    expect(weeksText(withNibfin)).toBe('6')
+  })
+
+  it('derives approximate US$ values from the dated rate', () => {
+    expect(usdRate).toEqual({ twdPerUsd: 33.05, date: '2026-12-10' })
+    expect(usdText(1_000)).toBe('30')
+    expect(usdText(before.monthlyPlan)).toBe('97')
+    expect(usdText(withNibfin.monthlyPlan)).toBe('190')
   })
 })
