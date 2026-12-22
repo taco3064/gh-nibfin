@@ -39,6 +39,17 @@ test('quick-start/ drops the first Issue from its steps and links the usage and 
   expect(errors).toEqual([])
 })
 
+test('quick-start/ ends with the full-removal section', async ({ page }) => {
+  const errors = await open(page, 'quick-start/', 'dark', 390)
+  await expect(page.locator('main h2').last()).toHaveText('Remove Nibfin completely')
+  await expect(page.locator('#remove-nibfin-completely')).toHaveText('Remove Nibfin completely')
+  const text = await page.locator('main').innerText()
+  expect(text).toContain('gh nibfin station remove claude --delete-login')
+  expect(text).toContain('gh extension remove nibfin')
+  expect(await page.locator('main details[open]').count()).toBe(0)
+  expect(errors).toEqual([])
+})
+
 test('quick-start/ links both public listings', async ({ page }) => {
   for (const theme of themes) {
     for (const width of [375, 768, 1280, 1920]) {
