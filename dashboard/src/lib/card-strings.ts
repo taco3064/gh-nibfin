@@ -245,6 +245,7 @@ export const staticStrings = {
   'op.itemsChecked': 'Items checked so far',
   'op.preview': 'Preview',
   'op.apply': 'Apply',
+  'op.notApplied': 'These changes are not applied from this session. Someone has to make them.',
   'summary.unknown': 'The outcome is unknown: the apply ended without a result. Read the status again to see what changed.',
   'summary.failed': 'Failed. The items were not read back.',
   'summary.notConfirmed': 'Not confirmed: {confirmed} of {total} items confirmed by the read-back.',

@@ -202,12 +202,13 @@ export function Notes({ notes }: { notes: readonly string[] }) {
 // BlockedMessage is the failure shown when changes remain that this session
 // does not apply: each one names its code and the next step.
 export function BlockedMessage({ steps }: { steps: readonly Step[] }) {
+  const { t } = useCardText()
   if (steps.length === 0) return null
   return (
     <div role="alert" data-slot="blocked" className={cn('flex items-start gap-2 rounded-md px-3 py-2 text-sm', tones.danger)}>
       <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
       <div className="min-w-0 break-words">
-        <p className="font-medium">These changes are not applied from this session. Someone has to make them.</p>
+        <p className="font-medium">{t('op.notApplied')}</p>
         <ul className="mt-1 flex flex-col gap-1">
           {steps.map((s) => (
             <li key={s.id} data-blocked={s.id}>
