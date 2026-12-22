@@ -173,6 +173,7 @@ Nothing restores your earlier settings automatically, so you remove Nibfin by ha
    - The Nibfin App token file in the `nibfin/auth/` folder of your user config directory (`~/.config` on Linux, `~/Library/Application Support` on macOS, `%AppData%` on Windows).
    - On Windows, the `vmIdleTimeout=-1` line in `%UserProfile%\.wslconfig`.
    - On Linux, and inside the machine, lingering. Run `loginctl disable-linger` only if nothing else of yours needs it.
+   - On Linux, and inside the machine, the user Podman socket that `station add` turned on. Run `systemctl --user disable --now podman.socket` only if nothing else of yours uses it.
    - While another station of yours (another GitHub account or profile) remains on the machine, the shared `nibfin.slice` and autostart entry. Run that station's own `station remove` first.
    - On Windows and macOS, the `podman machine` itself. Remove it with Podman if it was only for Nibfin.
 
