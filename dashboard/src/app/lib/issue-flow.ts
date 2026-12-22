@@ -13,7 +13,8 @@ import {
 
 import type { DiagramSpec } from '@/app/components/diagram'
 
-// Who acts at each step, as the How it works page describes the default
+// The six steps of one Issue, each marked with its stage or actor, and who acts
+// at each, as the How it works page describes the default
 // after-merge delivery mode: agents do the Shape, Deliver and review work;
 // GitHub performs the merge; Nibfin itself, starting no agent, publishes, opens
 // the pull request, labels, closes and wakes; a person steers with labels and
@@ -55,7 +56,7 @@ const steps: DiagramSpec['nodes'] = [
   {
     id: 'issue',
     title: 'Issue',
-    detail: 'scope or request label, then one Assignee',
+    detail: 'You, or the Scope stage for a request: scope or request label, then one Assignee',
     badges: ['scope', 'request'],
     icon: CircleDot,
     kinds: ['person'],
@@ -63,7 +64,7 @@ const steps: DiagramSpec['nodes'] = [
   {
     id: 'shape',
     title: 'Shape',
-    detail: 'Author, then Validator, then Shape published',
+    detail: 'Shape stage: Author, then Validator, then Shape published',
     badges: ['shaped'],
     icon: PencilRuler,
     kinds: ['agent', 'nibfin'],
@@ -71,29 +72,29 @@ const steps: DiagramSpec['nodes'] = [
   {
     id: 'deliver',
     title: 'Deliver',
-    detail: 'Writer, then Accept, then pull request',
+    detail: 'Deliver stage: Writer, then Acceptor, then pull request',
     icon: Wrench,
     kinds: ['agent', 'nibfin'],
   },
-  { id: 'review', title: 'Review', detail: 'review against the Shape', icon: Search, kinds: ['agent'] },
+  { id: 'review', title: 'Review', detail: 'Review stage: the reviewer checks against the Shape', icon: Search, kinds: ['agent'] },
   {
     id: 'merge',
     title: 'Merge',
-    detail: 'merged into the base, after required reviews',
+    detail: 'Part of the Review stage: merged into the base, after required reviews',
     icon: GitMerge,
     kinds: ['github', 'person'],
   },
   {
     id: 'delivered',
     title: 'Delivered',
-    detail: 'delivered comment and label, then Issue closed, then downstream Issues woken',
+    detail: 'Nibfin, after the merge: delivered comment and label, then Issue closed, then downstream Issues woken',
     badges: ['delivered'],
     icon: CircleCheckBig,
     kinds: ['nibfin'],
   },
 ]
 
-// issueFlow is the path of an Issue from scope to delivery, as How it works draws it (#457).
+// issueFlow is the path of an Issue from scope to delivery, as How it works draws it.
 export const issueFlow: DiagramSpec = {
   nodes: steps,
   edges: steps.slice(1).map((step, i) => ({ from: steps[i].id, to: step.id })),
@@ -104,6 +105,7 @@ export const issueFlow: DiagramSpec = {
 
 // The figure's title and description, shared with the site's text version.
 export const issueFlowCaption = {
-  title: 'Who acts at each step',
-  description: 'Six steps, each marked with who acts. A person can stop any step with pause, and Nibfin waits for a person whenever it adds pending.',
+  title: 'The six steps of one Issue',
+  description:
+    'Each step is marked with its stage and who acts. A person can stop any step with pause; when Nibfin adds pending, its Repair stage looks at the stop first, and Nibfin waits for a person when it cannot settle it.',
 }

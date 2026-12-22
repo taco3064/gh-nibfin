@@ -26,7 +26,7 @@ Installing in an organization? See [Organizations](../organization/).
 
 - The [GitHub CLI](https://cli.github.com/), logged in with `gh auth login`.
 - Admin access to the repository you prepare, or an admin who installs the Nibfin App on it.
-- [Podman](https://podman.io/docs/installation). On Windows and macOS, also a `podman machine` (`podman machine init`); your station runs in that machine.
+- [Podman](https://podman.io/docs/installation). On Windows and macOS, also a `podman machine` (`podman machine init`); your [station](../how-it-works/#key-terms) runs in that machine.
 - A Claude account for Claude Code, the agents' CLI.
   - A station's default number of concurrent jobs follows the machine's memory, not your Claude plan.
   - More concurrent jobs reach your plan's usage limit sooner. The Issue then waits in `pending` (`AGENT_USAGE_LIMIT`) and continues after the reset. `gh nibfin station add claude --jobs N` lowers the count; see [What more concurrent jobs cost](../setup/stations/#what-more-concurrent-jobs-cost).
@@ -74,7 +74,7 @@ Choose the account and repositories on the install page and click **Install**; `
 <details>
 <summary>What setup asks and does</summary>
 
-The Nibfin App is run by Nibfin's operator and shared by all users, so `setup` creates no App or Worker of your own. It shows its plan and asks before it changes anything.
+The Nibfin App is run by Nibfin's operator and shared by all users, so `setup` creates no App or [Worker](../how-it-works/#key-terms) of your own. It shows its plan and asks before it changes anything.
 
 The first time, `setup` authorizes the App for your account: it shows a code and opens GitHub's device page, where you enter it as the account `gh` is signed in as.
 
@@ -134,10 +134,10 @@ An Issue's text is the agent's requirement, so only collaborators should write i
 After the setup steps, start work from an Issue:
 
 1. Create an Issue that states the outcome you want.
-2. Add the `scope` label.
+2. Add the [`scope` label](../how-it-works/#key-terms).
 3. Assign one person who has a station and has registered the repository, for example yourself. Only the first Assignee counts.
 
-Nibfin then shapes the Issue, delivers it as a pull request, reviews and merges it, and closes it with `delivered`. Watch it with:
+Nibfin then shapes the Issue, delivers it as a pull request, reviews and merges it (see [Key terms](../how-it-works/#key-terms)), and closes it with `delivered`. Watch it with:
 
 ```sh
 gh nibfin status -R OWNER/REPO
@@ -157,7 +157,7 @@ To stop an Issue, run `gh nibfin pause <issue>`; `gh nibfin resume <issue>` cont
 
 Nothing restores your earlier settings automatically, so you remove Nibfin by hand, in this order.
 
-1. **Export your Proposals.** Use the `proposal_export` tool or `/nibfin:edit-proposal`. Removing the App deletes them; see [Proposals](../privacy/#proposals).
+1. **Export your [Proposals](../how-it-works/#key-terms).** Use the `proposal_export` tool or `/nibfin:edit-proposal`. Removing the App deletes them; see [Proposals](../privacy/#proposals).
 2. **Remove the Nibfin App installation** in GitHub's [installed GitHub Apps](https://github.com/settings/installations) settings (an organization has the same page in its own settings). Nibfin then deletes everything it keeps for that installation, projects and Proposals included, except the daily usage counts. See [deleting your data](../privacy/#deleting-your-data).
 3. **Remove the Nibfin MCP plugin or connector and sign out.** Turn the connector off or disconnect it on claude.ai, or run `/plugin uninstall` for `nibfin` and `nibfin-station` in Claude Code. Signing out deletes the sign-in Nibfin keeps; revoking the App under Settings > Applications > Authorized GitHub Apps deletes all of them. See [MCP sign-ins](../privacy/#nibfin-mcp-sign-ins) and [connecting Claude](../mcp/connect/).
 4. **If you installed Nibfin Plus, uninstall it** on the same GitHub page, and in Sentry if you connected it. That deletes what Plus keeps for the installation. See [Nibfin Plus](../extended-uses/#nibfin-plus).

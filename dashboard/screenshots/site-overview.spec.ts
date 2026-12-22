@@ -436,6 +436,12 @@ test('home live summary links the Live page', async ({ page }) => {
 const article = 'https://tej.as/blog/ai-software-factories-were-a-mistake'
 const nibfinRepos = ['nibfin-core', 'gh-nibfin', 'nibfin-e2e', 'nibfin-plugin']
 
+test('home links its first terms to Key terms', async ({ page }) => {
+  const errors = await open(page, './', 'dark', 1280)
+  await expect(page.locator('.sl-markdown-content a[href$="how-it-works/#key-terms"]').first()).toBeVisible()
+  expect(errors).toEqual([])
+})
+
 test('home reads in order: steps, why it does not run away, live, where next', async ({ page }) => {
   const errors = await open(page, './', 'dark', 1280)
   const content = page.locator('.sl-markdown-content')

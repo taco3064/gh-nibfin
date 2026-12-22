@@ -1,14 +1,14 @@
 ---
 title: The stages
-description: "The five stages an Issue passes through, how many tokens a Job uses, how to save them and what changes in traditional mode."
-searchTitle: The five stages from Issue to merge
+description: "Nibfin's five stages, from Scope to Repair, how many tokens a Job uses, how to save them and what changes in traditional mode."
+searchTitle: The five stages, from Scope to Repair
 ---
 
 import { StageLanes } from '@/app/components/StageLanes'
 
 ## The stages
 
-An Issue passes through five stages, from Scope to delivery at merge, and the swimlane shows who acts at each step.
+Nibfin has five stages: Scope, Shape, Deliver and Review take an Issue to the merge, and Repair steps in when it stops with `pending`. The swimlane shows the first four, by role.
 
 <StageLanes />
 
@@ -21,24 +21,28 @@ An Issue passes through five stages, from Scope to delivery at merge, and the sw
 2. **Shape.** An agent investigates the Issue and writes its implementation plan, the
    Shape. A separate agent checks it against the sources and sends findings back until
    it approves. Nibfin then publishes the Shape as a marked comment and adds `shaped`.
-3. **Deliver and Accept.** A Writer implements the approved Shape on the branch
+3. **Deliver.** A Writer implements the approved Shape on the branch
    `nibfin/issue-<n>`. A fresh Acceptor, which sees only the Issue, the Shape and the
    diff, checks the result; defects go back to the Writer. Both run the repository's
    [`checks`](../../setup/repository-settings/#checks) and the tests related to the
    change, and a failure stops the pull request. A check that also fails on the base
    commit does not: both results are listed and the pull request still opens. If the
    Writer finds the Shape wrong, the Issue returns to Shape with the reason.
-4. **Review and merge.** As soon as the pull request is open, a reviewer checks it
+4. **Review.** As soon as the pull request is open, a reviewer checks it
    against the Issue and the Shape. Unfinished or failed pull request CI does not hold
    the merge. Problems go back to Deliver; a clean review merges it with a method the
    repository allows. In after-merge mode, Nibfin first rebases the pull request onto the newest default
    branch and runs the [`checks`](../../setup/repository-settings/#checks) again; a
    failure goes back to the Writer. GitHub still enforces the rules the repository sets
    itself, such as required checks and approvals.
-5. **Delivered at merge.** Nibfin writes the marked `delivered` comment with each merged
+   After the merge, Nibfin writes the marked `delivered` comment with each merged
    pull request's title, merge commit, files changed and lines added and removed,
    followed by the Issue's [token usage](#token-usage) summary. It then adds
    `delivered`, closes the Issue and wakes the Issues it blocked at once.
+5. **Repair.** When Nibfin adds `pending`, Repair reads the reason. It reruns a temporary
+   failure, corrects the Issue text when that does not change behavior, or writes a repair
+   record with options or next steps and leaves `pending`; see
+   [pending and pause](../issues-and-labels/#pending-and-pause).
 
 </details>
 

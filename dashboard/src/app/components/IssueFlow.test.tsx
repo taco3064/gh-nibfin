@@ -14,20 +14,29 @@ const legend = [...html.matchAll(/<li[^>]*data-kind="([^"]+)"[^>]*>(.*?)<\/li>/g
 describe('IssueFlow', () => {
   it('is a diagram figure with its caption', () => {
     expect(html).toMatch(/^<figure[^>]*data-slot="diagram"/)
-    expect(html).toContain('Who acts at each step')
+    expect(html).toContain('The six steps of one Issue')
     expect(html).toContain('pause')
     expect(html).toContain('pending')
   })
 
   it('lists the six steps in order with their sub-steps, labels and who acts', () => {
     expect(items).toEqual([
-      'Issue: scope or request label, then one Assignee. Labels: scope, request. Who acts: A person’s control point. Leads to Shape.',
-      'Shape: Author, then Validator, then Shape published. Labels: shaped. Who acts: Agent work; Nibfin, no agent. Leads to Deliver.',
-      'Deliver: Writer, then Accept, then pull request. Who acts: Agent work; Nibfin, no agent. Leads to Review.',
-      'Review: review against the Shape. Who acts: Agent work. Leads to Merge.',
-      'Merge: merged into the base, after required reviews. Who acts: GitHub; A person’s control point. Leads to Delivered.',
-      'Delivered: delivered comment and label, then Issue closed, then downstream Issues woken. Labels: delivered. Who acts: Nibfin, no agent.',
+      'Issue: You, or the Scope stage for a request: scope or request label, then one Assignee. Labels: scope, request. Who acts: A person’s control point. Leads to Shape.',
+      'Shape: Shape stage: Author, then Validator, then Shape published. Labels: shaped. Who acts: Agent work; Nibfin, no agent. Leads to Deliver.',
+      'Deliver: Deliver stage: Writer, then Acceptor, then pull request. Who acts: Agent work; Nibfin, no agent. Leads to Review.',
+      'Review: Review stage: the reviewer checks against the Shape. Who acts: Agent work. Leads to Merge.',
+      'Merge: Part of the Review stage: merged into the base, after required reviews. Who acts: GitHub; A person’s control point. Leads to Delivered.',
+      'Delivered: Nibfin, after the merge: delivered comment and label, then Issue closed, then downstream Issues woken. Labels: delivered. Who acts: Nibfin, no agent.',
     ])
+  })
+
+  it('names the stage or actor of every step and uses the legend’s role names', () => {
+    const marks = ['You, or the Scope stage', 'Shape stage', 'Deliver stage', 'Review stage', 'Part of the Review stage', 'Nibfin, after the merge']
+    items.forEach((item, i) => expect(item, `step ${i + 1}`).toContain(marks[i]))
+    expect(items[2]).toContain('Acceptor')
+    expect(items[2]).not.toContain('Accept,')
+    const agent = legend.find((k) => k.id === 'agent')!.text
+    for (const role of ['Author', 'Validator', 'Writer', 'Acceptor', 'reviewer']) expect(agent).toContain(role)
   })
 
   it('credits only Nibfin, without an agent, with labelling, closing and waking', () => {

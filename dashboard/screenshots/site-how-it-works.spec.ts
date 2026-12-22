@@ -11,7 +11,7 @@ import { diagramTests, expectNoPageScroll, open, outDir, sectionsOpenWithSummary
 // layout at the site's widths; the architecture fits top to bottom where the
 // content column is wide enough and is stacked elsewhere. The label states show
 // their own rows. Each diagram is on the child page of its section.
-diagramTests('how-it-works/', [{ name: 'home-flow', caption: 'Who acts at each step', items: 6, first: 'Issue: scope or request label', shown: ['LR', 'TB', 'stacked'] }])
+diagramTests('how-it-works/', [{ name: 'home-flow', caption: 'The six steps of one Issue', items: 6, first: 'Issue: You, or the Scope stage for a request', shown: ['LR', 'TB', 'stacked'] }])
 diagramTests('how-it-works/verification/', [{ name: 'verification-line', caption: 'The verification line', items: 8, first: 'Merge', shown: ['LR', 'TB', 'stacked'] }])
 diagramTests('how-it-works/stages/', [{ name: 'stages', caption: 'The stages, by role', items: 8, first: 'Split into Issues', shown: ['stacked'] }])
 diagramTests('how-it-works/issues-and-labels/', [
@@ -170,5 +170,18 @@ test('the How it works parent page leads with the flow and links to its children
     await expect(content.getByRole('link', { name: title }).first()).toHaveAttribute('href', href)
   }
   await expect(content.locator('#what-nibfin-owns-and-what-your-project-owns')).toHaveCount(1)
+  expect(errors).toEqual([])
+})
+
+// How it works has one Key terms block, closed by default, that names the eight
+// terms Home and Get started link their first use to.
+test('How it works has one collapsible Key terms block with the core terms', async ({ page }) => {
+  const errors = await open(page, 'how-it-works/', 'dark', 1280)
+  const content = page.locator('.sl-markdown-content')
+  await expect(content.locator('#key-terms')).toHaveCount(1)
+  const block = content.locator('details').first()
+  await expect(block).not.toHaveAttribute('open')
+  const text = (await block.textContent()) ?? ''
+  for (const term of ['Proposal', 'station', 'Worker', 'Scope', 'Shape', 'Deliver', 'Review', 'request', 'scope']) expect(text).toContain(term)
   expect(errors).toEqual([])
 })

@@ -1,6 +1,6 @@
 ---
 title: How it works
-description: "An Issue's whole path in one screen: the stages, the labels that steer it, when a person steps in and what your project owns."
+description: "An Issue's whole path in one screen: the six steps, the stages, the labels that steer it, key terms, when a person steps in and what your project owns."
 searchTitle: How a GitHub Issue becomes a merged change
 ---
 
@@ -10,6 +10,24 @@ import { IssueFlow } from '@/app/components/IssueFlow'
 Nibfin reads every Issue's state from GitHub and runs the next stage; you steer it with labels and Assignees.
 
 <IssueFlow />
+
+## Key terms
+
+Eight terms you will meet first, each in one sentence.
+
+<details>
+<summary>Proposal, station, Worker, the stages and `request` vs `scope`</summary>
+
+- **Proposal**: your project's specification, whose rules Issues and checks are traced to, kept in the Worker, a repository file or a Notion page; see [Proposals](../mcp/proposals/).
+- **station**: a machine of yours, or your team's, that runs the Jobs; see [Stations](../setup/stations/).
+- **Worker**: the Nibfin service, run by Nibfin's operator, that receives GitHub events, wakes stations and keeps only what the [Privacy policy](../privacy/#what-the-worker-keeps) lists.
+- **Scope**: the stage that turns a `request` into ordered `scope` Issues; see [the stages](stages/#the-stages).
+- **Shape**: the stage that writes and validates an Issue's plan; see [the stages](stages/#the-stages).
+- **Deliver**: the stage where a Writer implements the plan and an Acceptor checks it before the pull request; see [the stages](stages/#the-stages).
+- **Review**: the stage that reviews the pull request against the plan and merges it; see [the stages](stages/#the-stages).
+- **`request` vs `scope`**: `request` asks Nibfin to check whether something is feasible and plan Issues for it; `scope` tells Nibfin to deliver this Issue; see [labels at a glance](#labels-at-a-glance).
+
+</details>
 
 ## Labels at a glance
 

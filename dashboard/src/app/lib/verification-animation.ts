@@ -99,7 +99,7 @@ export const caption = 'An example: three rounds of the verification line while 
 
 /** The animation in words, the same whatever step it is on. */
 export const description = [
-  'Each round runs test, deploy and e2e in order on the newest commit, and a stage starts only after the one before it passes.',
+  'Each round runs test, deploy and e2e in order on the newest commit, and a step starts only after the one before it passes.',
   'Round 1 runs on commit A. Commit B merges during test, so test is interrupted at once and a new round follows.',
   'Round 2 runs on commit B and test passes. Commit C merges during deploy, so deploy finishes, e2e is skipped and a new round follows.',
   `Round 3 runs on commit C. test, deploy and e2e all pass, and Nibfin writes the commit status ${statusName} on commit C.`,

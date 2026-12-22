@@ -47,6 +47,10 @@ var perUserWording = regexp.MustCompile(`(?i:\byour own (Nibfin )?(App|Worker)\b
 // repository owner on GitHub.
 var operatorWording = regexp.MustCompile(`(?i:Nibfin owner)|the Owner|Owner's|Owner’s`)
 
+// stageCountWording is a count of stages other than five; only Scope, Shape,
+// Deliver, Review and Repair are stages, and the site always says five.
+var stageCountWording = regexp.MustCompile(`(?i)\b(one|two|three|four|six|seven|eight|nine|[0-46-9]) stages\b`)
+
 // settingsSlots is the field of settings.json as a JSON example on the website
 // quotes it.
 var settingsSlots = regexp.MustCompile(`"slots":`)
@@ -66,6 +70,14 @@ func checkWording(t *testing.T, where, text string) {
 		text = a.ReplaceAllString(text, "")
 	}
 	if loc := oldWording.FindStringIndex(text); loc != nil {
+		t.Errorf("%s says %q: …%s…", where, text[loc[0]:loc[1]], text[max(0, loc[0]-40):min(len(text), loc[1]+40)])
+	}
+}
+
+// checkStageCount reports a count of stages other than five.
+func checkStageCount(t *testing.T, where, text string) {
+	t.Helper()
+	if loc := stageCountWording.FindStringIndex(text); loc != nil {
 		t.Errorf("%s says %q: …%s…", where, text[loc[0]:loc[1]], text[max(0, loc[0]-40):min(len(text), loc[1]+40)])
 	}
 }
@@ -164,6 +176,7 @@ func TestNoOldWording(t *testing.T) {
 				where := filepath.ToSlash(f) + ":" + strconv.Itoa(i+1)
 				checkWording(t, where, settingsSlots.ReplaceAllString(line, ""))
 				checkOperatorWording(t, where, line)
+				checkStageCount(t, where, line)
 				if found := perUserWording.FindString(line); found != "" {
 					t.Errorf("%s says %q", where, found)
 				}
@@ -189,6 +202,7 @@ func TestNoOldWording(t *testing.T) {
 					if !wireLiterals[s] && !strings.Contains(s, "data-slot") && !strings.Contains(s, "[slot=") {
 						checkWording(t, slash, s)
 						checkOperatorWording(t, slash, s)
+						checkStageCount(t, slash, s)
 					}
 				}
 			})
