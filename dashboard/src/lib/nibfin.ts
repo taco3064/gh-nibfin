@@ -276,10 +276,10 @@ export function jobRun(job: IssueJob, repo: string, text: CardText = englishText
   // A job without a start time comes from the Worker's queue, not from this
   // host: it has only its station, if the Worker named one.
   const here = job.state !== 'done' && job.startedAt !== undefined
-  const where = here ? text.t('job.onThisHost') : job.host ? text.t('job.on', { host: job.host }) : ''
+  const where = here ? 'on this host' : job.host ? text.t('job.on', { host: job.host }) : ''
   const stopped = job.state === 'done' && stoppedByClose(job.result)
   const ended = stopped ? 'stopped' : job.state === 'done' && job.result === 'success' ? 'success' : 'failure'
-  const held = job.code ? text.t('job.heldWith', { code: job.code }) : text.t('job.held')
+  const held = job.code ? `held ${job.code}` : 'held'
   const outcome = job.state === 'done' ? (stopped ? text.t('job.closed') : job.result) : job.state === 'held' ? held : undefined
   const name = [stageWord(text, job.stage), outcome, where].filter(Boolean).join(' · ')
   return {
