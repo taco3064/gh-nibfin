@@ -8,16 +8,16 @@ Keep the Proposal in the Worker and edit it only through Nibfin MCP.
 
 ## Where a Proposal can live
 
-| | In the Worker (recommended) | A file in the repository | A Notion page the repository designates |
-| --- | --- | --- | --- |
-| Who reads it in a Job | Every agent Job | As the agent is pointed at it | A Job's Claude reads it through your claude.ai connectors, when the station's login loads them |
-| Rule ids | Nibfin gives its rules their ids | You keep them | You keep them |
-| Versions and notifications | Yes | No | No |
-| How Jobs get it | A project holds 1 to 20 repositories of one installation. Every agent Job of them gets the current Proposal as a read-only file, which overrides any specification the repository names | [Pointing the agent at your specification](../../how-it-works/security/#pointing-the-agent-at-your-specification) | [What a Job loads](../../how-it-works/security/#what-a-job-loads) |
+| | In the Worker (recommended) | A file in the repository |
+| --- | --- | --- |
+| Who reads it in a Job | Every agent Job | As the agent is pointed at it |
+| Rule ids | Nibfin gives its rules their ids | You keep them |
+| Versions and notifications | Yes | No |
+| How Jobs get it | A project holds 1 to 20 repositories of one installation. Every agent Job of them gets the current Proposal as a read-only file, which overrides any specification the repository names | [Pointing the agent at your specification](../../how-it-works/security/#pointing-the-agent-at-your-specification) |
 
 ## Edit the Proposal only through MCP
 
-An edit made outside Nibfin MCP gets no ids from the Worker, no version and no notification, and may give unexpected results. A Proposal in a repository file or in Notion gets none of these from the Worker either: you keep its ids yourself.
+An edit made outside Nibfin MCP gets no ids from the Worker, no version and no notification, and may give unexpected results. A Proposal in a repository file gets none of these from the Worker either: you keep its ids yourself.
 
 ## State the impact on every repository
 
