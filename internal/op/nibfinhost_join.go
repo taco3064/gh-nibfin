@@ -118,7 +118,11 @@ func (p placement) put(set *runners.HostSettings) error {
 		if set.Worker != "" && (set.Installation != p.installation || !runners.SameWorker(set.Worker, url)) {
 			return Errorf(CodeInvalidArgument, "settings.json got another default connection since the plan; run the command again")
 		}
-		set.Worker, set.Installation = url, p.installation
+		// An existing default for the same Worker keeps the URL it saved, so
+		// a station saved with the former production URL is not rewritten.
+		if set.Worker == "" {
+			set.Worker, set.Installation = url, p.installation
+		}
 		return nil
 	}
 	conns, err := set.Connections()
