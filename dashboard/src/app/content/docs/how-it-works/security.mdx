@@ -52,6 +52,9 @@ Your work runs only on your own station; the Nibfin Worker only wakes it, and th
 
 Each credential reaches only what it needs: the App key never leaves the Worker, and the Job token is kept from agents, though they share its container.
 
+<details class="fold">
+<summary>What each credential can reach</summary>
+
 | Credential | Lives | Can reach |
 | --- | --- | --- |
 | **App private key and webhook secret** | Only as secrets of the Nibfin Worker, in the Cloudflare account of Nibfin's operator | Never on your machine |
@@ -60,6 +63,8 @@ Each credential reaches only what it needs: the App key never leaves the Worker,
 | **Station key** | Stored on the station; `gh nibfin station remove` revokes it with the last provider | Authenticates nibfin-host to the Worker. Job containers get neither it, nibfin-host's settings nor the Podman socket |
 | **Provider login** | The provider CLI's own login, in the `nibfin-home-<provider>` Podman volume | That provider's Job containers. gh nibfin stores no provider token |
 
+</details>
+
 The agent runs in the same container as Nibfin Core, so this is not full isolation. nibfin-host
 only connects out to the Worker and opens no inbound port.
 
@@ -67,12 +72,17 @@ only connects out to the Worker and opens no inbound port.
 
 Only collaborators should be able to write Issues and pull requests, because an Issue's text is the agent's requirement.
 
+<details class="fold">
+<summary>What each person or App can start</summary>
+
 | Who acts | What it starts |
 | --- | --- |
 | A collaborator with write or admin permission | Their Issue events and reviews wake an Issue |
 | An outsider | Their Issue starts no work by itself; once a collaborator labels or assigns it, its text becomes the requirement |
 | An App installed on the repository | Its Issue events and reviews wake an Issue |
 | A review from a fork | Nothing: it is ignored |
+
+</details>
 
 Issue events and reviews wake an Issue only when they come from someone with write or admin
 permission, or from an App installed on the repository.
@@ -271,11 +281,9 @@ Updates keep these settings; only `station remove claude --delete-login` deletes
 
 Three OpenSSF Scorecard checks stay low on Nibfin's own four repositories because of how Nibfin delivers changes, who maintains it and which license it uses, not because a safeguard is missing.
 
-| Check | Why it stays low |
-| --- | --- |
-| Code-Review | The check counts an approval or a merge by a person other than the author, and reviews by bots or AI do not count. Most recent pull requests are opened and merged by Nibfin's bot, and the repository owner opens and merges a few maintenance ones, so no other person approves either kind. |
-| Contributors | The check counts contributors from different organizations. Nibfin is maintained by one person; the other contributors are automated accounts. |
-| CII-Best-Practices | The OpenSSF Best Practices badge is for free and open source software. Nibfin uses the Functional Source License (FSL-1.1-ALv2), so the badge does not apply under that license. |
+- **Code-Review:** The check counts an approval or a merge by a person other than the author, and reviews by bots or AI do not count. Most recent pull requests are opened and merged by Nibfin's bot, and the repository owner opens and merges a few maintenance ones, so no other person approves either kind.
+- **Contributors:** The check counts contributors from different organizations. Nibfin is maintained by one person; the other contributors are automated accounts.
+- **CII-Best-Practices:** The OpenSSF Best Practices badge is for free and open source software. Nibfin uses the Functional Source License (FSL-1.1-ALv2), so the badge does not apply under that license.
 
 <details class="fold">
 <summary>What a change passes instead of a second person's approval</summary>
