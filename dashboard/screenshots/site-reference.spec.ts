@@ -117,9 +117,10 @@ test('the CLI intro is one paragraph and Troubleshooting answers with tables and
 
 test('Extended uses leads with eight function cards and folds the field table', async ({ page }) => {
   const errors = await open(page, 'extended-uses/', 'dark', 1280)
-  for (const id of ['verification-notice', 'failure-filing', 'specification-sync', 'error-self-repair', 'codeql-alerts', 'dependency-vulnerabilities', 'dependency-updates', 'language-security-updates']) {
+  for (const id of ['verification-notice', 'failure-filing', 'error-self-repair', 'codeql-alerts', 'dependency-vulnerabilities', 'dependency-updates', 'language-security-updates', 'language-version-upgrades']) {
     await expect(page.locator(`.sl-markdown-content article.card a[href="#${id}"]`)).toHaveCount(1)
   }
+  await expect(page.locator('.sl-markdown-content a[href="#specification-sync"]')).toHaveCount(0)
   await expect(page.locator('#the-list-format-version-2')).toBeVisible()
   await expect(page.locator('#what-is-written')).toBeVisible()
   const fields = page.locator('.sl-markdown-content details', { has: page.locator('table td code', { hasText: /^version$/ }) })
@@ -137,7 +138,7 @@ test('Privacy describes what Nibfin Plus keeps and shows its last-updated date',
   const errors = await open(page, 'privacy/', 'dark', 1280)
   await expect(page.locator('#what-nibfin-plus-keeps')).toBeVisible()
   await expect(page.locator('.sl-markdown-content li', { hasText: /Uninstall Nibfin Plus/ })).toHaveCount(1)
-  await expect(page.locator('.sl-markdown-content li', { hasText: /Revoke your Notion connection/ })).toHaveCount(1)
+  await expect(page.locator('.sl-markdown-content li', { hasText: /Revoke your Notion connection/ })).toHaveCount(0)
   const updated = page.getByText('Last updated').first()
   await expect(updated).toBeVisible()
   const datetime = await updated.locator('time').getAttribute('datetime')

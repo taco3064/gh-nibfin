@@ -43,9 +43,10 @@ export const formerAppTotals = { completed: 8, notPlanned: 5 } as const
 
 // Titles of the requests Plus opens that are not failure reports, so they
 // are taken off the failure and duplicate counts (Proposal R9.73). The
-// sources: nibfin-plugin's "Spec updated" request, whose legacy title is
-// "Proposal updated" (src/proposal/index.ts SPEC_TITLE, LEGACY_TITLE; R13.5);
-// the Sentry request prefixed "Website error: " (src/sentry/body.ts
+// sources: the "Spec updated" request, with legacy title "Proposal
+// updated", of Plus's former Specification sync (removed from nibfin-plugin on
+// 2026-12-23; its closed requests are still in the counts' range, so they stay
+// excluded, R9.73); the Sentry request prefixed "Website error: " (src/sentry/body.ts
 // TITLE_PREFIX; R13.6); the alert requests "CodeQL alerts" and "Dependency
 // vulnerabilities" (src/alerts/text.ts ALERT_TEXTS; R13.14, R13.15). The
 // titles "Dependency updates" (R13.19), "Language security updates" (R13.24)
