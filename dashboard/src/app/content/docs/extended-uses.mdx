@@ -326,7 +326,7 @@ This route does not check the error against your build and adds no `pause`, alth
 
 ## CodeQL alerts
 
-On after install. New alerts join one open **CodeQL alerts** `request`.
+On after install. New alerts, and those already open when it starts to cover the repository, join one open **CodeQL alerts** `request`.
 
 <Steps>
 
@@ -338,7 +338,7 @@ On after install. New alerts join one open **CodeQL alerts** `request`.
 <details class="fold">
 <summary>Assignee, what counts, request contents, permissions and turning it off</summary>
 
-[Assignee](../how-it-works/issues-and-labels/#who-gets-the-job): the first Assignee of the Nibfin Issue whose merged pull request brought in the commit (the last merged, if several), else the function's [owner](#on-right-after-install).
+[Assignee](../how-it-works/issues-and-labels/#who-gets-the-job): the first Assignee of the Nibfin Issue whose merged pull request brought in the commit (the last merged, if several), else the function's [owner](#on-right-after-install). Alerts that were already open when the function started go to the function's owner.
 
 Plus asks for no Administration permission, so it cannot turn on code scanning for you. Its settings section links to the repository's settings.
 
@@ -348,9 +348,11 @@ Plus asks for no Administration permission, so it cannot turn on code scanning f
 
 - The request lists each alert's link, rule, severity, file and line, and commit.
 - Without its permissions the function does nothing. The settings page names what is missing, and the other functions keep working.
-- Everyone who can read the repository's Issues can see the request and its alert details.
+- Everyone who can read the repository's Issues can see the request and its alert details, the alerts already open when it started included, so on a public repository they become public.
 - An open request keeps its Assignee.
-- Alerts raised before Plus covered the repository, or while the function was off or waiting for confirmation, are not filed afterwards on their own.
+- Alerts still open when the function starts to work are filed too: after installing Plus or adding the repository, turning the function on, confirming it or taking it over, accepting its permission, or when a paused function resumes. If that cannot run yet, for example because a permission is missing or the function is paused, it is tried again later, at an event of the repository.
+- Repositories covered before have their open alerts filed once, at a later event of the repository.
+- Dismissed alerts and alerts already in a request are not filed again. Turning the function off or removing the repository forgets them, so alerts still open are filed again when the function is next turned on or the repository is next added.
 - Plus does not close the request when its alerts are fixed.
 - **Turn off** also deletes the stored alert records.
 
@@ -466,7 +468,7 @@ jobs:
 
 ## Dependency vulnerabilities
 
-On after install. New alerts join one open **Dependency vulnerabilities** `request`.
+On after install. New alerts, and those already open when it starts to cover the repository, join one open **Dependency vulnerabilities** `request`.
 
 <Steps>
 
