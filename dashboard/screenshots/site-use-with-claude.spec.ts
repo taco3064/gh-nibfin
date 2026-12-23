@@ -109,10 +109,13 @@ for (const theme of themes) {
     }
   })
 
-  test(`proposals privacy links to the Privacy page ${theme}`, async ({ page }) => {
+  test(`proposals privacy points to the Security section and on to the Privacy page ${theme}`, async ({ page }) => {
     const errors = await open(page, 'mcp/proposals/', theme, 768)
     const section = page.locator('main #privacy-of-a-proposal-in-the-worker')
     await expect(section).toHaveCount(1)
+    await expect(page.locator('main a[href$="how-it-works/security/#your-proposal-is-private"]')).toHaveCount(1)
+    await page.locator('main a[href$="how-it-works/security/#your-proposal-is-private"]').click()
+    await expect(page.locator('main #your-proposal-is-private')).toHaveCount(1)
     const link = page.locator('main a[href$="/privacy/#proposals"]')
     await expect(link).toHaveCount(1)
     await link.click()

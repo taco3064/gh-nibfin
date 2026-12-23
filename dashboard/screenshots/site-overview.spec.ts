@@ -484,6 +484,7 @@ test('home shows six answers without a click, each with its links', async ({ pag
         expect(await cards.nth(i).locator('a').count()).toBeGreaterThan(0)
       }
       await expect(cards.last().locator('a[href$="privacy/#what-the-worker-keeps"]')).toHaveCount(1)
+      await expect(cards.last().locator('a[href$="how-it-works/security/#your-proposal-is-private"]')).toHaveCount(1)
       await expect(cards.locator('.title')).toHaveText([
         'State is what happened on GitHub',
         'Concurrent jobs and Blocked by cap the work',
