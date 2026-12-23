@@ -1440,6 +1440,13 @@ function no production code reaches, or when the code does not compile for one
 of those platforms. To fix a finding, delete the function, or move a helper that
 only tests use into a `_test.go` file. CI runs the script.
 
+The Go tests include native fuzz targets (`FuzzXxx`) for the code that parses
+outside input. `go test ./...` runs each on its seed corpus, so the input is
+the same every run. To search for new input, run one target in one package, for
+example `go test ./internal/op -run '^$' -fuzz '^FuzzParseCode$'`. Input that a
+fuzz run finds failing is written under that package's `testdata/fuzz/`;
+commit it to keep it as a regression seed.
+
 The same project holds the public site, an Astro and Starlight site in
 `dashboard/src/app/` that shares `src/components`, `src/lib`, `src/styles`,
 `src/assets` and `public/` with the Dashboard (whose entry is
