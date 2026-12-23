@@ -538,6 +538,8 @@ Goals
 Method
 - A major version goes in order: add tests, upgrade, rewrite in batches, clean up. Each step is its own Issue and waits until the previous one is delivered. A step with nothing to do is skipped.
 - The added tests pass on the old version first and test behavior users can see.
+- Added tests also cover what the old version leaves behind and the new version still has to accept, such as stored data, and tokens and pagination cursors already handed out.
+- For a major version, list the defaults the new release changes and compare each with the current behavior. Where a changed default would alter behavior users can see, set the current behavior explicitly with the new release's own settings, unless the change is a security or protocol fix. Such a setting is not an old flag.
 - For effects that are timed or repeat, test their timing, their count, and starting again after they stop.
 - Before changing anything, list every place that uses it. When rewriting, compare against the original code.
 - After each Issue is delivered, the default branch builds and its tests pass.
@@ -568,7 +570,7 @@ What counts as affected:
 
 Timing and duplicates:
 
-- Plus checks the official release data at most once an hour, while it handles events, so a request can come later than the release. It also checks once whenever the function starts covering a repository.
+- Plus checks the official release data at most once an hour. Events from your repositories trigger the check, and so do the security advisories GitHub publishes, so it does not depend only on activity in your own repositories. A request can still come later than the release. Plus also checks once whenever the function starts covering a repository.
 - The same release is not raised twice. While a request with the same title is open, new findings are added to it as a comment.
 
 </details>
