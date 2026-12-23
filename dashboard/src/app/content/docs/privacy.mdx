@@ -3,7 +3,7 @@ title: Privacy policy
 description: What the Nibfin Worker and the optional Nibfin Plus keep for your installation, how long they keep it, how commands identify you and how to delete it.
 ---
 
-Last updated: <time datetime="2026-12-22">December 22, 2026</time>
+Last updated: <time datetime="2026-12-23">December 23, 2026</time>
 
 The Worker keeps only what it needs to dispatch Jobs and serve Nibfin MCP. It never keeps your code, your Issue bodies or comments, or your Claude login. Removing the App deletes everything it keeps for your installation except the daily counts. If you install Nibfin Plus, it keeps its own small set of data, described [below](#what-nibfin-plus-keeps).
 
@@ -28,7 +28,7 @@ For each installation of the Nibfin App:
 | Job records: repository, Issue or commit, stage, station, start, end and result | Shown for 24 hours and never after. Kept until that day is counted, normally at the installation's first request after the day ends. Then deleted a few at a time as later Jobs end and the status is read. |
 | What was read of each repository's offline limit | Until the repository leaves the installation or the App is removed. |
 | The App's bot account and whether the installation is suspended | Until the App is removed. |
-| Projects and their Proposals: the project's name and repositories, every version of its Proposal with each version's editor (GitHub id and login), the time and the changed ids | Until the App is removed. A project that loses its last repository is kept, but nobody can read it any more. It is deleted with the App. |
+| Projects and their Proposals: the project's name and repositories, every version of its Proposal with each version's editor (GitHub id and login), the time, the changed ids and the version's impact (for each changed rule, whether each repository of the project has to change, and why) | Until the App is removed. A project that loses its last repository is kept, but nobody can read it any more. It is deleted with the App. |
 | Station command records from Nibfin MCP: the command, its value, the station, the user who issued it, the times and the result (the `gh nibfin` preview or read-back, at most 64 KiB). Only a station with the MCP command relay creates such records. | 24 hours. Only the person who issued the command reads it. Removed with the App at the latest. |
 | Daily counts (below) | 400 days, also after the App is removed. |
 
@@ -42,13 +42,14 @@ A Proposal stored in the Worker is the text of a project's rules, kept as versio
   repositories can read it. Public access to a repository does not count.
 - Editing needs write permission. Creating a project, and attaching or detaching
   repositories, need admin permission.
-- Each version records its editor's GitHub login, the time and the changed ids.
+- Each version records its editor's GitHub login, the time and the changed ids, and its impact on each repository with the
+  reasons given. The same people read it as the Proposal.
 - Nibfin's operator does not read it, does not share it and does not use it to train
   any model.
 - It is deleted with the App's installation, and no tool deletes a project sooner.
   **Export it first**, with the `proposal_export` tool (see
   [Tools](../mcp/tools/#all-tools)) or the `/nibfin:edit-proposal` skill (see
-  [the plugin](../mcp/connect/#install-the-claude-code-plugin)) of Nibfin MCP.
+  [the plugin](../mcp/connect/#install-the-claude-code-plugin)) of Nibfin MCP. The export holds the Proposal's text, not the versions' impacts.
 
 ### Nibfin MCP sign-ins
 

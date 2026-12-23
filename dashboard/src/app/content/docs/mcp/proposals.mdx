@@ -19,6 +19,23 @@ Keep the Proposal in the Worker and edit it only through Nibfin MCP.
 
 An edit made outside Nibfin MCP gets no ids from the Worker, no version and no notification, and may give unexpected results. A Proposal in a repository file or in Notion gets none of these from the Worker either: you keep its ids yourself.
 
+## State the impact on every repository
+
+In a project with two or more repositories, every rule an edit adds, changes or deletes needs an answer for each repository: does it have to change, and why. Several rules or repositories may share one reason.
+
+Claude fills in the impact after looking at each repository. You check it in the preview before anything is written. An incomplete impact is refused, nothing is stored, and the preview lists what is missing. Nibfin checks that every repository has an answer, not that the answer is right.
+
+<details class="fold">
+<summary>Who needs no impact</summary>
+
+- A project with one repository.
+- The first version of a Proposal, an import included.
+- An edit that changes only records, explanatory text or titles.
+
+</details>
+
+[Plan work in a chat](../plan-work/) uses the impact to cover every repository that has to change. [Tools](../tools/#say-proposals) shows how to read the impact of a version later.
+
 ## Privacy of a Proposal in the Worker
 
 Your Proposal is private: only members of the project's repositories can read it. [See how Nibfin protects it](../../how-it-works/security/#your-proposal-is-private).
