@@ -158,7 +158,7 @@ test('every Verification anchor exists once and is outside a disclosure', async 
 test('the Claude login section folds advanced detail', async ({ page }) => {
   const errors = await open(page, 'how-it-works/security/', 'dark', 1280)
   const folded = page.locator('.sl-markdown-content details')
-  await expect(folded.locator('> summary')).toHaveText(['Read as text', 'Outsiders, spam and Discussions', 'Example rule in .rulesync/rules/', 'Example settings.json', 'Naming rules and caveats', 'A harmless warning in the Job log', 'How image updates, upgrade and station remove treat these settings'])
+  await expect(folded.locator('> summary')).toHaveText(['Read as text', 'Outsiders, spam and Discussions', 'Example rule in .rulesync/rules/', 'Example settings.json', 'Naming rules and caveats', 'A harmless warning in the Job log', 'How image updates, upgrade and station remove treat these settings', 'What a change passes instead of a second person\'s approval'])
   for (const d of await folded.all()) await expect(d).not.toHaveAttribute('open')
   await expect(page.getByText('"deniedMcpServers": [')).toBeHidden()
   await folded.nth(3).locator('> summary').focus()
