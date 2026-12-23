@@ -689,6 +689,28 @@ describe('self-found failures and stuck', () => {
     expect(summary(state)).toMatchObject(withFormer(17, 7))
   })
 
+  it('takes the language version upgrade requests off the counts', async () => {
+    const fake = new FakeGitHub()
+    setCounts(fake, 20, 10)
+    fake.set(
+      languagePath(),
+      {
+        total_count: 5,
+        items: [
+          requestJSON(plus, 'Language version upgrade: Node.js 24', 'completed'),
+          requestJSON(plus, 'Language version upgrade: Java 25', 'not_planned'),
+          requestJSON('someone', 'Language version upgrade: Node.js 24', 'completed'),
+          requestJSON(plus, 'Language version upgrades soon', 'completed'),
+        ],
+      },
+      null,
+    )
+    const { state, errors } = await first(fake)
+    expect(errors).toEqual([])
+    // Excluded: completed 1, not planned 1.
+    expect(summary(state)).toMatchObject(withFormer(19, 9))
+  })
+
   it('subtracts a "Dependency updates" request once, though the spec list returns it too', async () => {
     const fake = new FakeGitHub()
     setCounts(fake, 10, 5)

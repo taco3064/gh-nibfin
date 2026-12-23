@@ -21,6 +21,7 @@ import {
   dependencyTitles,
   languageCandidatesQuery,
   languageTitles,
+  languageUpgradePrefix,
   specCandidatesQuery,
   specTitles,
   stuckQuery,
@@ -243,7 +244,7 @@ function selfFoundFail(what: string): GitHubError {
 // readSelfFound reads the failure and duplicate counts: the closed requests
 // of the two Apps by close reason, less Plus's requests that are not failure
 // reports (spec updates, Website errors, CodeQL alerts, dependency and
-// language security requests), which are found by their exact titles among
+// language security and language version upgrade requests), which are found by their exact titles among
 // the candidates the title searches list, plus the fixed totals of the former per-user App.
 // The stored parts keep GitHub's own answers, without those totals. Every
 // page of each list is read up to the first short page. Each answer is asked for with its ETag and keeps its stored
@@ -285,7 +286,7 @@ async function readSelfFound(gh: GitHub, p: Probe<SelfFoundResult>, now: number,
       [websiteCandidatesQuery(apps), (title) => title.startsWith(websiteErrorPrefix)],
       [codeqlCandidatesQuery(apps), (title) => codeqlTitles.includes(title)],
       [dependencyCandidatesQuery(apps), (title) => dependencyTitles.includes(title)],
-      [languageCandidatesQuery(apps), (title) => languageTitles.includes(title)],
+      [languageCandidatesQuery(apps), (title) => languageTitles.includes(title) || title.startsWith(languageUpgradePrefix)],
     ]
     for (const [q, mine] of lists) {
       for (let page = 1; ; page++) {

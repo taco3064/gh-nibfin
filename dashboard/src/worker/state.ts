@@ -50,13 +50,16 @@ export const formerAppTotals = { completed: 8, notPlanned: 5 } as const
 // vulnerabilities" (src/alerts/text.ts ALERT_TEXTS; R13.14, R13.15). The
 // titles "Dependency updates" (R13.19), "Language security updates" (R13.24)
 // and "Language security updates: owner action" (R13.26) come from the
-// Proposal text only: Plus does not open those requests yet. Every other
+// Proposal text only: Plus does not open those requests yet. The language
+// version upgrade requests are titled "Language version upgrade: <language>
+// <target>" (nibfin-plugin src/upgrades/text.ts upgradeText; R13.30). Every other
 // request of these two Apps is a failure report; the Nibfin App's requests
 // are all "Verification failed: ...". The title sets must stay disjoint.
 export const specTitles = ['Spec updated', 'Proposal updated']
 export const websiteErrorPrefix = 'Website error: '
 export const codeqlTitles = ['CodeQL alerts']
 export const dependencyTitles = ['Dependency vulnerabilities', 'Dependency updates']
+export const languageUpgradePrefix = 'Language version upgrade: '
 export const languageTitles = ['Language security updates', 'Language security updates: owner action']
 
 // failureTotalQuery counts every closed request of those two Apps with one
@@ -73,7 +76,7 @@ export const specCandidatesQuery = (apps: Apps) => `${plusClosedRequests(apps)} 
 export const websiteCandidatesQuery = (apps: Apps) => `${plusClosedRequests(apps)} "Website error" in:title`
 export const codeqlCandidatesQuery = (apps: Apps) => `${plusClosedRequests(apps)} CodeQL in:title`
 export const dependencyCandidatesQuery = (apps: Apps) => `${plusClosedRequests(apps)} Dependency in:title`
-export const languageCandidatesQuery = (apps: Apps) => `${plusClosedRequests(apps)} "Language security" in:title`
+export const languageCandidatesQuery = (apps: Apps) => `${plusClosedRequests(apps)} Language in:title`
 
 // stuckQuery counts the Issues open now with pending, so it has no date.
 export const stuckQuery = `${repoQualifiers} is:issue is:open label:pending`
