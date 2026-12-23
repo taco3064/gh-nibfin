@@ -1638,8 +1638,12 @@ too (mode `mcp-app-screenshots`).
   `app.refresh` and its English text, for every fixed text a card shows,
   including its stage and state words, accessible names and `title`s. The
   opening tool takes an optional `labels` argument, an object that maps keys
-  to translated texts, which the user's Claude fills in the user's language;
-  the view reads it from the tool input the host sends. For each key the view
+  to translated texts, which the user's Claude fills in the user's language.
+  Claude gets the keys and their English text from the read-only tool
+  `card_text`, once in a conversation when the user does not write in English,
+  and leaves `labels` out for English. When `card_text` answers no text,
+  `labels` is left out too and the cards show English. The view reads `labels`
+  from the tool input the host sends. For each key the view
   shows the translation when its value is a non-empty string, and the English
   text when the key is missing or its value is empty or not a string. A text
   may hold `{name}` places for values from the data (a count, a name, an
@@ -1662,8 +1666,9 @@ too (mode `mcp-app-screenshots`).
   one JSON object of every key and its English text, with `<` written as
   `\u003c`. It is generated at build time by `stringsTag()` in
   `vite.config.ts` from `buildCardStrings` in `src/lib/card-strings.ts`, so a
-  new string is published with no other change, and the Worker reads it from
-  the file it already fetches to list the strings in its tool descriptions.
+  new string is published with no other change. The Worker reads the table from
+  the file it already fetches and answers it through `card_text`; the tool
+  descriptions do not list the strings.
   The `resume` command's text ("About this command") comes from the CLI's
   command definition, `src/app/data/commands.json`, not from a copy.
 - **No local data.** The cards show nothing of a machine (memory, podman

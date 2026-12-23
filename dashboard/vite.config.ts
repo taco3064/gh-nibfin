@@ -52,11 +52,12 @@ function contractTag(): Plugin {
 }
 
 // stringsTag writes the string table of the in-chat cards into the file's head
-// as one JSON object of key to English text, so the Worker can list the
-// strings in its tool descriptions from the file it already fetches. The
-// table is built here from the same module the view reads, so a new string
-// is published with no other change. The `<` of every text is written as
-// \u003c, so no text can close the tag; parsing the content gives the table.
+// as one JSON object of key to English text, so the Worker can answer it
+// through its `card_text` tool from the file it already fetches; its tool
+// descriptions do not list the strings. The table is built here from the same
+// module the view reads, so a new string is published with no other change.
+// The `<` of every text is written as \u003c, so no text can close the tag;
+// parsing the content gives the table.
 function stringsTag(): Plugin {
   const commands = JSON.parse(readFileSync(fileURLToPath(new URL('./src/app/data/commands.json', import.meta.url)), 'utf8'))
   return {
