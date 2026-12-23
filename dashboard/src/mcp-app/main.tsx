@@ -36,7 +36,7 @@ function applyHost(ctx: Context) {
 
 async function start() {
   const app = new App({ name: 'nibfin-dashboard', version: String(contractVersion) }, {})
-  app.onhostcontextchanged = () => applyHost(app.getHostContext())
+  app.addEventListener('hostcontextchanged', () => applyHost(app.getHostContext()))
   const waitForOpening = watchOpening(app)
   await app.connect()
   applyHost(app.getHostContext())

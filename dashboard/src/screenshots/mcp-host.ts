@@ -57,16 +57,16 @@ async function start() {
   }
   // The view asks for its height (autoResize); the frame follows, so a full
   // page capture shows the whole view.
-  bridge.onsizechange = ({ height }) => {
+  bridge.addEventListener('sizechange', ({ height }) => {
     if (!height) return
     window.nibfinHeights.push(height)
     frame.style.height = `${Math.ceil(height)}px`
-  }
-  bridge.oninitialized = async () => {
+  })
+  bridge.addEventListener('initialized', async () => {
     bridge.sendToolInput({ arguments: args })
     const result = await window.nibfinToolCall({ name: tool, arguments: args })
     await bridge.sendToolResult({ content: [{ type: 'text', text: '' }], ...result } as never)
-  }
+  })
   await bridge.connect(new PostMessageTransport(frame.contentWindow!, frame.contentWindow!))
 }
 
