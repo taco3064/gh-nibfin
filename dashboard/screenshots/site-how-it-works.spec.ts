@@ -60,7 +60,7 @@ test('how-it-works architecture diagram sits under its heading', async ({ page }
 // every section anchor still exists.
 const textDisclosurePages = [
   { key: 'stages', path: 'how-it-works/stages/', anchors: ['the-stages', 'token-usage', 'saving-tokens', 'traditional-mode'], hidden: 'Approved requirements are split into ordered Issues', list: 'ol > li', items: 5 },
-  { key: 'architecture', path: 'how-it-works/security/', anchors: ['architecture', 'security', 'who-can-start-work', 'the-claude-login-and-connectors', 'what-a-job-loads', 'pointing-the-agent-at-your-specification', 'limiting-connectors', 'what-keeps-or-removes-these-settings'], hidden: undefined, list: 'ul > li', items: 7 },
+  { key: 'architecture', path: 'how-it-works/security/', anchors: ['architecture', 'security', 'who-can-start-work', 'your-proposal-is-private', 'the-claude-login-and-connectors', 'what-a-job-loads', 'pointing-the-agent-at-your-specification', 'limiting-connectors', 'what-keeps-or-removes-these-settings'], hidden: undefined, list: 'ul > li', items: 7 },
 ]
 
 for (const theme of themes) {
@@ -196,5 +196,17 @@ test('How it works has one collapsible Key terms block with the core terms', asy
   await expect(block).not.toHaveAttribute('open')
   const text = (await block.textContent()) ?? ''
   for (const term of ['Proposal', 'station', 'Worker', 'Scope', 'Shape', 'Deliver', 'Review', 'request', 'scope']) expect(text).toContain(term)
+  expect(errors).toEqual([])
+})
+
+// The Proposal privacy section sits outside every disclosure and links to the Privacy policy.
+test('security shows the Proposal privacy section without a click', async ({ page }) => {
+  const errors = await open(page, 'how-it-works/security/', 'dark', 390)
+  const heading = page.locator('.sl-markdown-content h2#your-proposal-is-private')
+  await expect(heading).toBeVisible()
+  const items = page.locator('.sl-markdown-content ul li', { hasText: 'explicit access' })
+  await expect(items).toBeVisible()
+  await expect(page.getByText('does not read it, share it or use it to train any model')).toBeVisible()
+  await expect(page.locator('.sl-markdown-content a[href$="/privacy/#proposals"]')).toHaveCount(1)
   expect(errors).toEqual([])
 })
