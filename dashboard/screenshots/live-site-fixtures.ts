@@ -5,7 +5,7 @@
 
 import type { LiveData, LiveEvent } from '../src/worker/messages'
 
-export const liveUrl = 'wss://nibfin-live.tabacotaco.workers.dev/live'
+export const liveUrl = 'wss://live.nibfin.com/live'
 
 const owner = 'taco3064'
 const gh = 'https://github.com'

@@ -2,7 +2,7 @@
 
 How each command behaves, the Dashboard API and the Live Worker, and how to
 build and test them. For setup and everyday use, see
-the [website](https://taco3064.github.io/gh-nibfin/). Published versions are on
+the [website](https://nibfin.com/). Published versions are on
 the [Releases page](https://github.com/taco3064/gh-nibfin/releases); the
 previous implementation remains in the Git history at commit `5aad9ea`.
 
@@ -1316,7 +1316,7 @@ visitor at `wss://<worker>/live` (a WebSocket upgrade is required, otherwise
 token (Issues and Actions read) held only as the Worker secret
 `GITHUB_TOKEN`; the token never reaches a page, a message or the stored state.
 It never writes to GitHub. `.github/workflows/worker.yml` deploys it from
-`dashboard/src/worker/wrangler.jsonc` and sets the secret.
+`dashboard/src/worker/wrangler.jsonc` and sets the secret. The Worker is declared at the Custom Domain `live.nibfin.com`, and its workers.dev URL stays enabled.
 
 The station capacity comes from the shared Nibfin Worker instead of GitHub:
 each check sends `GET <url>/live` to it, without any credential and without
@@ -1445,10 +1445,10 @@ The same project holds the public site, an Astro and Starlight site in
 `src/assets` and `public/` with the Dashboard (whose entry is
 `src/dashboard/`). `npm run build` also writes it to the ignored
 `dashboard/dist-site/`, under the base path `WEBSITE_BASE` (default
-`/gh-nibfin/`) of the origin `WEBSITE_SITE` (default
-`https://taco3064.github.io`). Its Live page and the live summary on Home
+`/`) of the origin `WEBSITE_SITE` (default
+`https://nibfin.com`). Its Live page and the live summary on Home
 read the public live data Worker, read-only, at `WEBSITE_LIVE_URL` (default
-`wss://nibfin-live.tabacotaco.workers.dev/live`); the Live page reuses the
+`wss://live.nibfin.com/live`); the Live page reuses the
 Dashboard's repository view with its operations removed. `npm run build` and
 `npm run typecheck` first run `astro sync`, which generates the ignored `dashboard/.astro/` types that
 `tsc` checks the site with. `.github/workflows/website.yml` builds and deploys
@@ -1506,7 +1506,7 @@ endpoints in `dashboard/src/app/pages/`, and publishes it at the site root:
   page is one block, and blocks are separated by a blank line:
 
   ```text
-  <!-- page: https://taco3064.github.io/gh-nibfin/setup/stations/ -->
+  <!-- page: https://nibfin.com/setup/stations/ -->
   # <title>
 
   <description>
@@ -1551,7 +1551,7 @@ starts `go run -tags dashboardscreenshots . dashboard` on port 4790, which serve
 that folder instead of the embedded UI, with a mocked API, captures the pages
 at 375, 768, 1280 and 1920 px in the dark and light themes into the ignored
 `dashboard/.screenshots/`, and stops the server. It also builds the site and
-serves `dist-site/` with `vite preview` on port 4791 under `/gh-nibfin/`, and
+serves `dist-site/` with `vite preview` on port 4791 under `/`, and
 captures its pages, its mobile menu and its search the same way. It also checks
 every site page on a 390x844 phone screen, with collapsible blocks open: no
 sideways scroll, tables of three or more columns shown as one card per row, and
@@ -1591,7 +1591,7 @@ that Claude on the web, on the desktop and in the phone app shows in the chat.
 It reuses the Dashboard's components, but shows only three compact cards.
 `npm run build` writes it with `vite build --mode mcp-app`, after Astro has
 filled `dist-site/`, to `dist-site/mcp-app/dashboard.html`, which the site
-deploy publishes at `<site>/gh-nibfin/mcp-app/dashboard.html`. The Go binary
+deploy publishes at `<site>/mcp-app/dashboard.html`. The Go binary
 does not embed it. Its entry is `dashboard/mcp-app/dashboard.html` with
 `src/mcp-app/`; `npm run screenshots` builds it into `.screenshots-dist/`
 too (mode `mcp-app-screenshots`).

@@ -15,10 +15,10 @@ import { sentryIntegration } from './src/app/lib/sentry-integration.ts'
 import { tableCards } from './src/app/lib/table-cards.ts'
 import { siteDescription, siteTitle } from './src/app/llms/site.ts'
 
-const site = process.env.WEBSITE_SITE || 'https://taco3064.github.io'
-const base = process.env.WEBSITE_BASE || '/gh-nibfin/'
+const site = process.env.WEBSITE_SITE || 'https://nibfin.com'
+const base = process.env.WEBSITE_BASE || '/'
 // The public live data Worker the Live page and the Home summary read.
-const liveUrl = process.env.WEBSITE_LIVE_URL || 'wss://nibfin-live.tabacotaco.workers.dev/live'
+const liveUrl = process.env.WEBSITE_LIVE_URL || 'wss://live.nibfin.com/live'
 // The public Sentry DSN for browser errors (#481). Empty adds no Sentry code
 // and no source maps; GITHUB_SHA names the release when it is set.
 const sentryDsn = process.env.WEBSITE_SENTRY_DSN || ''

@@ -20,7 +20,7 @@ const screenshotsDir = fileURLToPath(new URL('./.screenshots-dist', import.meta.
 
 // The site build (astro build) empties and fills this folder; the MCP App
 // build writes its one file into it afterwards, to be published at
-// <site>/gh-nibfin/mcp-app/dashboard.html.
+// <site>/mcp-app/dashboard.html.
 const siteDir = fileURLToPath(new URL('./dist-site', import.meta.url))
 
 // The server replaces this placeholder with a fresh nonce per response; see

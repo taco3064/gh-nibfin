@@ -9,7 +9,7 @@ import { beforeSend, initSentry, sentryOptions } from './sentry'
 const config = {
   dsn: 'https://public@o1.ingest.sentry.io/2',
   release: 'a'.repeat(40),
-  siteUrl: 'https://taco3064.github.io/gh-nibfin/',
+  siteUrl: 'https://nibfin.com/',
 }
 
 function event(page: string | undefined, ...frames: string[]): ErrorEvent {
@@ -44,11 +44,10 @@ describe('sentryOptions', () => {
   it('allows only scripts under the site origin and base path', () => {
     const [pattern] = sentryOptions(config).allowUrls as RegExp[]
     expect(sentryOptions(config).allowUrls).toHaveLength(1)
-    expect(pattern.test('https://taco3064.github.io/gh-nibfin/_astro/page.js')).toBe(true)
-    expect(pattern.test('https://taco3064.github.io/other/_astro/page.js')).toBe(false)
-    expect(pattern.test('https://taco3064.github.io/gh-nibfin-x/page.js')).toBe(false)
-    expect(pattern.test('https://evil.example/https://taco3064.github.io/gh-nibfin/a.js')).toBe(false)
-    expect(pattern.test('https://taco3064xgithub.io/gh-nibfin/a.js')).toBe(false)
+    expect(pattern.test('https://nibfin.com/_astro/page.js')).toBe(true)
+    expect(pattern.test('https://nibfin.com.evil.example/a.js')).toBe(false)
+    expect(pattern.test('https://evil.example/https://nibfin.com/a.js')).toBe(false)
+    expect(pattern.test('https://nibfinxcom/a.js')).toBe(false)
   })
 
   it('drops the session integration and keeps the global error handlers', () => {
@@ -61,21 +60,21 @@ describe('sentryOptions', () => {
 
 describe('beforeSend', () => {
   it('keeps an event from the site', () => {
-    const site = event('https://taco3064.github.io/gh-nibfin/live/', 'https://taco3064.github.io/gh-nibfin/_astro/a.js', '<anonymous>')
+    const site = event('https://nibfin.com/live/', 'https://nibfin.com/_astro/a.js', '<anonymous>')
     expect(beforeSend(site)).toBe(site)
   })
 
   it.each([
-    ['localhost page', event('http://localhost:4321/gh-nibfin/')],
+    ['localhost page', event('http://localhost:4321/')],
     ['127.0.0.1 page', event('http://127.0.0.1:4321/')],
     ['[::1] page', event('http://[::1]:4321/')],
     ['file page', event('file:///tmp/index.html')],
-    ['localhost frame', event('https://taco3064.github.io/gh-nibfin/', 'http://localhost:4321/_astro/a.js')],
-    ['chrome extension frame', event('https://taco3064.github.io/gh-nibfin/', 'chrome-extension://abc/content.js')],
-    ['firefox extension frame', event('https://taco3064.github.io/gh-nibfin/', 'moz-extension://abc/content.js')],
-    ['safari extension frame', event('https://taco3064.github.io/gh-nibfin/', 'safari-web-extension://abc/c.js')],
-    ['old safari extension frame', event('https://taco3064.github.io/gh-nibfin/', 'safari-extension://abc/c.js')],
-    ['edge extension frame', event('https://taco3064.github.io/gh-nibfin/', 'ms-browser-extension://abc/c.js')],
+    ['localhost frame', event('https://nibfin.com/', 'http://localhost:4321/_astro/a.js')],
+    ['chrome extension frame', event('https://nibfin.com/', 'chrome-extension://abc/content.js')],
+    ['firefox extension frame', event('https://nibfin.com/', 'moz-extension://abc/content.js')],
+    ['safari extension frame', event('https://nibfin.com/', 'safari-web-extension://abc/c.js')],
+    ['old safari extension frame', event('https://nibfin.com/', 'safari-extension://abc/c.js')],
+    ['edge extension frame', event('https://nibfin.com/', 'ms-browser-extension://abc/c.js')],
   ])('drops a %s', (_name, dropped) => {
     expect(beforeSend(dropped)).toBeNull()
   })

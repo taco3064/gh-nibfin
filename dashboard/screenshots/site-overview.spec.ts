@@ -428,7 +428,7 @@ test('home live summary links the Live page', async ({ page }) => {
     await expect(summary.locator('[data-slot=live-connection]')).toHaveText('Live')
     await summary.screenshot({ path: `${outDir}site-home-live-${theme}-375.png` })
     await summary.getByRole('link', { name: 'See the live view' }).click()
-    await expect(page).toHaveURL(/\/gh-nibfin\/live\/$/)
+    await expect(page).toHaveURL(/^[^/]+\/\/[^/]+\/live\/$/)
     expect(errors).toEqual([])
   }
 })

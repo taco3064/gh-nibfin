@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { sentryIntegration } from './sentry-integration'
 
 const sha = '0123456789abcdef0123456789abcdef01234567'
-const siteUrl = 'https://taco3064.github.io/gh-nibfin/'
+const siteUrl = 'https://nibfin.com/'
 const dsn = 'https://public@o1.ingest.sentry.io/2'
 
 function setup(integration: ReturnType<typeof sentryIntegration>[number]) {

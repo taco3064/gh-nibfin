@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import { searchHead } from './search-head'
 
-const site = 'https://taco3064.github.io'
-const base = '/gh-nibfin/'
+const site = 'https://nibfin.com'
+const base = '/'
 
 const images = (url: string) => [
   { tag: 'meta', attrs: { property: 'og:image', content: url } },
@@ -15,12 +15,12 @@ const images = (url: string) => [
 
 describe('searchHead', () => {
   it.each([undefined, '', '   '])('adds only the share image for the verification code %j', (empty) => {
-    expect(searchHead({ site, base, googleSiteVerification: empty })).toEqual(images(`${site}/gh-nibfin/share-image.png`))
+    expect(searchHead({ site, base, googleSiteVerification: empty })).toEqual(images(`${site}/share-image.png`))
   })
 
   it('adds one verification tag with the trimmed code', () => {
     expect(searchHead({ site, base, googleSiteVerification: ' abc_123 \n' })).toEqual([
-      ...images(`${site}/gh-nibfin/share-image.png`),
+      ...images(`${site}/share-image.png`),
       { tag: 'meta', attrs: { name: 'google-site-verification', content: 'abc_123' } },
     ])
   })
