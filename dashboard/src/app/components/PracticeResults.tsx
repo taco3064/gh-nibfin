@@ -61,7 +61,7 @@ export function PracticeResults() {
         <Stat
           icon={Wrench}
           label="Found and fixed by itself"
-          definition="Failure reports Nibfin filed itself, closed as fixed. Requests Nibfin Plus opens for spec updates, website errors, CodeQL alerts, dependency vulnerabilities, dependency updates and language security updates are not counted."
+          definition="Failure reports Nibfin filed itself, closed as fixed. Requests Nibfin Plus opens for spec updates, website errors, CodeQL alerts, dependency vulnerabilities, dependency updates, language security updates and language version upgrades are not counted."
           slot="practice-failures"
           value={counts.failures}
         />

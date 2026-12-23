@@ -19,7 +19,7 @@ describe('PracticeResults', () => {
 
   it('names the Plus requests that are not counted, for failures and duplicates', async () => {
     const { practiceResultsText } = await import('./PracticeResults.text')
-    const named = 'Requests Nibfin Plus opens for spec updates, website errors, CodeQL alerts, dependency vulnerabilities, dependency updates and language security updates are not counted.'
+    const named = 'Requests Nibfin Plus opens for spec updates, website errors, CodeQL alerts, dependency vulnerabilities, dependency updates, language security updates and language version upgrades are not counted.'
     expect(html).toContain(named)
     expect(html).toContain('The same Plus requests are left out.')
     expect(html).not.toContain('Spec-update requests')

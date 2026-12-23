@@ -7,7 +7,7 @@ searchTitle: Connect deployments, failures and errors to Issues
 import { Card, CardGrid, Steps } from '@astrojs/starlight/components'
 import { SelfRepairFlow } from '@/app/components/SelfRepairFlow'
 
-Anything that opens a `request` Issue can start Nibfin. Nibfin Plus does it for eight common events, and you can also do it [without Plus](#without-plus).
+Anything that opens a `request` Issue can start Nibfin. Nibfin Plus does it for nine common events, and you can also do it [without Plus](#without-plus).
 
 <CardGrid>
   <Card title="Verification notice" icon="rocket">
@@ -34,6 +34,9 @@ Anything that opens a `request` Issue can start Nibfin. Nibfin Plus does it for 
   <Card title="Language security updates" icon="approve-check">
     A language security release opens a `request`. On after install. [What it reads](#language-security-updates).
   </Card>
+  <Card title="Language version upgrades" icon="random">
+    An older language line opens a `request`. On after install, notify by default. [How to decide](#language-version-upgrades).
+  </Card>
 </CardGrid>
 
 ## Nibfin Plus
@@ -42,7 +45,7 @@ Anything that opens a `request` Issue can start Nibfin. Nibfin Plus does it for 
 
 ### On right after install
 
-Four functions work as soon as you install Plus or add a repository to it.
+Five functions work as soon as you install Plus or add a repository to it.
 
 | Function | What is left to do |
 | --- | --- |
@@ -50,24 +53,25 @@ Four functions work as soon as you install Plus or add a repository to it.
 | [CodeQL alerts](#codeql-alerts) | On after install. Enable code scanning |
 | [Dependency vulnerabilities](#dependency-vulnerabilities) | On after install. Enable Dependabot alerts |
 | [Language security updates](#language-security-updates) | On after install. Nothing to do |
+| [Language version upgrades](#language-version-upgrades) | On after install: notify. Choose automatic or turn off |
 | [Dependency updates](#dependency-updates) | Off. Add the upgrade rule; needs tests on the default branch |
 | [Error self-repair](#error-self-repair) | Connect Sentry and choose a project |
 | [Notion sync](#from-notion) | Connect Notion and choose a page |
 | [Verification notice](#verification-notice) | Choose the target repository |
 | [Failure filing](#failure-filing) | Name the workflow |
 
-**Turn off one of those four:** an admin chooses **Turn off** in its section. It stays off until turned on.
+**Turn off one of those five:** an admin chooses **Turn off** in its section. It stays off until turned on.
 
 <details class="fold">
 <summary>Owners, removal, and what Plus does</summary>
 
 Nibfin Plus is a separate, optional GitHub App and Worker run by Nibfin's author. Anyone can install it.
 
-**Assigned, for those four:** the function's owner, meaning whoever added the repository or installed Plus, or later chose **Turn on** or **Take over**. [CodeQL differs](#codeql-alerts).
+**Assigned, for those five:** the function's owner, meaning whoever added the repository or installed Plus, or later chose **Turn on**, **Notify**, **Upgrade automatically** or **Take over**. [CodeQL differs](#codeql-alerts).
 
 Everyone who can read the repository's Issues sees the alert or release details, so on a public repository they are public. If unwanted, turn that alert function off.
 
-- **Installed before owners were recorded.** On a personal account, the account owner is the owner. In an organization, the function shows **Confirm** and waits until an admin chooses **Turn on** once.
+- **Installed before owners were recorded.** On a personal account, the account owner is the owner. In an organization, the function shows **Confirm** and waits until an admin chooses **Turn on** once. For Language version upgrades, the admin chooses **Notify** or **Upgrade automatically** once.
 - **The owner is no longer an admin.** Nothing is filed, and the function shows **Paused** after the next event. Another admin can choose **Take over**. It also resumes by itself if the owner is an admin again at a later event.
 - **Dependency updates** is assigned to the admin who turned it on. If that admin is no longer an admin of the repository, it pauses like the functions above, and another admin can take it over.
 - An open request keeps its Assignees when the owner changes.
@@ -534,6 +538,7 @@ Goals
 - Code adopts the style the new version recommends, even when the old style still works.
 - When the upgrade is done, no compatibility packages, old flags or aliases remain, and nothing passes by silencing warnings.
 - Documented behavior stays the same. Security and protocol fixes the new version brings are taken.
+- The language version the project declares is the latest long-term support line, or the latest stable line for a language without long-term support; when main dependencies do not support it yet, the latest compatible one. It changes only through a `Language version upgrade` request or when a person asks for it. An upgrade keeps the runtime's vendor; when that vendor's new version needs a paid license or is not offered, a person chooses the vendor.
 
 Method
 - A major version goes in order: add tests, upgrade, rewrite in batches, clean up. Each step is its own Issue and waits until the previous one is delivered. A step with nothing to do is skipped.
@@ -582,6 +587,49 @@ Timing and duplicates:
 - For a version line that is still supported, it asks to upgrade to the fixed version in the same line.
 - A separate **Language security updates: owner action** request covers declarations in `.github/workflows/`, a protected path Nibfin does not change, and end-of-life lines that need a new major version. It asks the repository owner to make the change or choose the new version line. It does not affect the other request, and each follows the same-title rule.
 - Every request reminds you that a production language version set outside the repository is yours to update as the repository owner.
+
+</details>
+
+## Language version upgrades
+
+On after install, as notify. When the repository declares a Node.js, PHP, .NET, Go, Python or Java line older than the target, Plus opens a `Language version upgrade: <language> <line>` `request`. The target is the latest long-term support line, or the latest stable line for PHP, Go and Python. There is one request per language and target, assigned to the function's [owner](#on-right-after-install). **Turn off** stops it and forgets which targets were raised.
+
+<details class="fold">
+<summary>Deciding on a request</summary>
+
+- By default the request has `pending` and waits for you. Remove `pending` to start the upgrade; close the Issue to decline it.
+- A target is raised once. A declined version is not raised again unless support for the line in use ends. Java is never raised again.
+- Changing the choice leaves open requests alone and raises nothing again.
+- Plus does not judge licenses. Whether a version needs a paid license is yours to decide.
+
+</details>
+
+<details class="fold">
+<summary>Automatic upgrades</summary>
+
+To choose **Upgrade automatically**:
+
+1. Add the [upgrade rule](#dependency-updates) to your Proposal and tick that it was added.
+2. Have the same test gate as [Dependency updates](#dependency-updates) (its step 1). Without the gate, the choice is refused.
+
+With automatic, the request has no `pending`, so planning starts at once. It still waits with `pending`, and says why in its body, when:
+
+- the repository has no test gate at that moment;
+- an older version is declared in `.github/workflows/` or `.nibfin/`;
+- several lines of the language are declared;
+- for Java, a vendor is Oracle or none can be seen.
+
+</details>
+
+<details class="fold">
+<summary>Where versions are read from, and what the request lists</summary>
+
+- Plus reads the same files as [Language security updates](#language-security-updates), plus Java versions in `pom.xml` and `build.gradle` or `build.gradle.kts`, the .NET project target framework, and `tools` in `.nibfin/settings.json`.
+- A declaration of only a line counts. `go.mod` counts its `toolchain` when present.
+- A new line becomes the target only once Plus has known it for 7 days.
+- Checks follow the [timing of Language security updates](#language-security-updates). No fixed delay is promised.
+- The request lists the current and target lines with end dates, the declaring files, and the files in protected paths a person changes first. For Java it also lists the vendor, with a license reminder and free OpenJDK builds such as Eclipse Temurin.
+- It also lists the language goal, with a reminder to add it to the Proposal, and a reminder about the production version.
 
 </details>
 
