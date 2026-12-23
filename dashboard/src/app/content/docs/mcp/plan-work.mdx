@@ -99,12 +99,12 @@ When a Proposal changes, every repository of the project receives a `repository_
 
 | Key | Content |
 | --- | --- |
-| `project` | The project's name |
+| `project` | An object with the project's `id` and `name` |
 | `version` | The new version |
 | `previous` | The version before it |
 | `added`, `changed`, `deleted` | The rule ids that changed |
-| `text` | The changed text |
-| `truncated` | Whether `text` was cut short |
+| `text` | Whether content without rule ids changed (`true` or `false`) |
+| `truncated` | Whether the id lists were cut to fit the event. Long lists are cut from their ends: deleted ids first, then changed, then added |
 
 A workflow that listens to `repository_dispatch` runs for every type unless it filters. Give the types it really wants. The workflow file must be on the default branch to run.
 
@@ -119,6 +119,6 @@ on:
 
 - Delivery happens at least once and may arrive out of order. Nothing resends a lost event, so go by `version`.
 - A workflow that prints the payload shows the project's name and ids to whoever reads its run log, which in a public repository is anyone.
-- Nibfin itself files nothing for these events. Nibfin Plus can ask for a repository to follow a new version: see [Specification sync](../../extended-uses/#specification-sync).
+- Nibfin itself files nothing for these events. You receive them with your own workflow.
 
 </details>

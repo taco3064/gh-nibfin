@@ -117,6 +117,11 @@ export const oldAnchors: Record<string, Record<string, string>> = {
     'privacy-of-a-proposal-in-the-worker': 'mcp/proposals#privacy-of-a-proposal-in-the-worker',
     'notifications-to-your-repositories': 'mcp/plan-work#notifications-to-your-repositories',
   },
+  'extended-uses': {
+    'specification-sync': 'mcp/proposals#state-the-impact-on-every-repository',
+    'from-a-worker-proposal': 'mcp/plan-work#notifications-to-your-repositories',
+    'from-notion': 'mcp/proposals#where-a-proposal-can-live',
+  },
   'mcp/plan-work': {
     'what-to-say': 'mcp/tools#what-to-say',
     tools: 'mcp/tools#all-tools',

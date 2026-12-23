@@ -243,7 +243,7 @@ function selfFoundFail(what: string): GitHubError {
 
 // readSelfFound reads the failure and duplicate counts: the closed requests
 // of the two Apps by close reason, less Plus's requests that are not failure
-// reports (spec updates, Website errors, CodeQL alerts, dependency and
+// reports (former spec updates, Website errors, CodeQL alerts, dependency and
 // language security and language version upgrade requests), which are found by their exact titles among
 // the candidates the title searches list, plus the fixed totals of the former per-user App.
 // The stored parts keep GitHub's own answers, without those totals. Every

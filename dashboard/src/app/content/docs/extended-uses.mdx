@@ -7,7 +7,7 @@ searchTitle: Connect deployments, failures and errors to Issues
 import { Card, CardGrid, Steps } from '@astrojs/starlight/components'
 import { SelfRepairFlow } from '@/app/components/SelfRepairFlow'
 
-Anything that opens a `request` Issue can start Nibfin. Nibfin Plus does it for nine common events, and you can also do it [without Plus](#without-plus).
+Anything that opens a `request` Issue can start Nibfin. Nibfin Plus does it for eight common events, and you can also do it [without Plus](#without-plus).
 
 <CardGrid>
   <Card title="Verification notice" icon="rocket">
@@ -15,9 +15,6 @@ Anything that opens a `request` Issue can start Nibfin. Nibfin Plus does it for 
   </Card>
   <Card title="Failure filing" icon="error">
     Each entry a workflow lists becomes a `request`. [Set it up](#failure-filing).
-  </Card>
-  <Card title="Specification sync" icon="document">
-    Changes open a `request`. Proposal source: on after install. Notion: connect it. [Set it up](#specification-sync).
   </Card>
   <Card title="Error self-repair" icon="setting">
     A new Sentry error becomes a `Website error` `request`. [Set it up](#error-self-repair).
@@ -45,29 +42,27 @@ Anything that opens a `request` Issue can start Nibfin. Nibfin Plus does it for 
 
 ### On right after install
 
-Five functions work as soon as you install Plus or add a repository to it.
+Four functions work as soon as you install Plus or add a repository to it.
 
 | Function | What is left to do |
 | --- | --- |
-| [Worker Proposal sync](#from-a-worker-proposal) | Nothing. On after install |
 | [CodeQL alerts](#codeql-alerts) | On after install. Enable code scanning |
 | [Dependency vulnerabilities](#dependency-vulnerabilities) | On after install. Enable Dependabot alerts |
 | [Language security updates](#language-security-updates) | On after install. Nothing to do |
 | [Language version upgrades](#language-version-upgrades) | On after install: notify. Choose automatic or turn off |
 | [Dependency updates](#dependency-updates) | Off. Add the upgrade rule; needs tests on the default branch |
 | [Error self-repair](#error-self-repair) | Connect Sentry and choose a project |
-| [Notion sync](#from-notion) | Connect Notion and choose a page |
 | [Verification notice](#verification-notice) | Choose the target repository |
 | [Failure filing](#failure-filing) | Name the workflow |
 
-**Turn off one of those five:** an admin chooses **Turn off** in its section. It stays off until turned on.
+**Turn off one of those four:** an admin chooses **Turn off** in its section. It stays off until turned on.
 
 <details class="fold">
 <summary>Owners, removal, and what Plus does</summary>
 
 Nibfin Plus is a separate, optional GitHub App and Worker run by Nibfin's author. Anyone can install it.
 
-**Assigned, for those five:** the function's owner, meaning whoever added the repository or installed Plus, or later chose **Turn on**, **Notify**, **Upgrade automatically** or **Take over**. [CodeQL differs](#codeql-alerts).
+**Assigned, for those four:** the function's owner, meaning whoever added the repository or installed Plus, or later chose **Turn on**, **Notify**, **Upgrade automatically** or **Take over**. [CodeQL differs](#codeql-alerts).
 
 Everyone who can read the repository's Issues sees the alert or release details, so on a public repository they are public. If unwanted, turn that alert function off.
 
@@ -219,44 +214,6 @@ A failed run with no usable list still gets one `request`.
 - A list that cannot be used (invalid, unknown version, expired or not downloadable) gets that request too, saying why.
 - Without a usable list, a run with a cancelled job is not filed when a newer run of the same workflow was created after this attempt started: it was interrupted, not failed.
 - A successful run without a list files nothing.
-
-</details>
-
-## Specification sync
-
-A changed Notion page or Worker Proposal (see [Nibfin MCP](../mcp/)) opens or updates one **Spec updated** `request`.
-
-### From Notion
-
-<Steps>
-
-1. On the installation's page, choose **Connect Notion** and authorize your own Notion.
-2. In Notion, share the page with that connection.
-3. In the repository's **Spec sync / Notion** section, pick **Your Notion connection**, paste the **Page** URL or id, and save.
-
-</Steps>
-
-<details class="fold">
-<summary>What it lists, Assignee, revoke and delete</summary>
-
-Saving is refused when the page is not shared with that connection.
-
-When the page changes, Plus opens a `request` titled **Spec updated**, or comments on the open one, so there is only one.
-
-It lists the changed rule ids (`R<section>.<number>`), or the headings of the changed sections when the text has no rule ids.
-
-A new request is assigned to you. If you are no longer an admin of the repository, nothing is filed for your mapping. Only you can **Revoke** your connection, which also deletes the mappings that use it. Any admin of the repository can **Delete page mapping**.
-
-</details>
-
-### From a Worker Proposal
-
-<details class="fold">
-<summary>What it does, and what the request lists</summary>
-
-On after install: each new Proposal version opens or updates the **Spec updated** `request`. To stop it, choose **Turn off** under **Spec sync / Worker Proposal**. See [owners and turning off](#on-right-after-install).
-
-It lists the added, changed and deleted rule ids and the project, and points to the version diff of [Nibfin MCP](../mcp/plan-work/#notifications-to-your-repositories).
 
 </details>
 
