@@ -1,6 +1,6 @@
 // Package nibfinapp is the shared Nibfin App and Worker that the Owner runs:
 // the Worker URL, App slug and client id built into gh nibfin, and the client
-// of the Worker (Proposal R1.1, R2.11, R5.80).
+// of the Worker (Proposal R1.1, R2.11, R2.18, R5.80).
 //
 // There are two sets of values: production, and staging for a test profile.
 // Only the profile's environment variable chooses between them; no command
@@ -23,7 +23,7 @@ type Values struct {
 
 var (
 	production = Values{
-		WorkerURL: "https://nibfin-worker.tabacotaco.workers.dev",
+		WorkerURL: "https://mcp.nibfin.com",
 		AppSlug:   "nibfin",
 		ClientID:  "Iv23liF4sfxzuBJwtGru",
 	}

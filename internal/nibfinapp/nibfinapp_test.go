@@ -10,13 +10,17 @@ import (
 
 	"github.com/taco3064/gh-nibfin/internal/op"
 	"github.com/taco3064/gh-nibfin/internal/profile"
+	"github.com/taco3064/gh-nibfin/internal/runners"
 )
 
 func TestValues(t *testing.T) {
 	t.Setenv(profile.Env, "")
-	if got := Current(); got != (Values{"https://nibfin-worker.tabacotaco.workers.dev", "nibfin", "Iv23liF4sfxzuBJwtGru"}) ||
+	if got := Current(); got != (Values{"https://mcp.nibfin.com", "nibfin", "Iv23liF4sfxzuBJwtGru"}) ||
 		InstallURL() != "https://github.com/apps/nibfin/installations/new" {
 		t.Errorf("production %+v %s", got, InstallURL())
+	}
+	if !runners.SameWorker("https://nibfin-worker.tabacotaco.workers.dev", Current().WorkerURL) {
+		t.Error("the former production URL no longer names the built-in Worker")
 	}
 	t.Setenv(profile.Env, "e2e")
 	if got := Current(); got != (Values{"https://nibfin-worker-staging.tabacotaco.workers.dev", "nibfin-staging", "Iv23likNwY8F0czSQXUJ"}) ||
@@ -51,7 +55,7 @@ func TestInstalled(t *testing.T) {
 		!reflect.DeepEqual(in.Pending(), []string{"actions: read", "issues: write", "event push"}) {
 		t.Errorf("%+v %v", in, err)
 	}
-	if want := "GET https://nibfin-worker.tabacotaco.workers.dev/installed?account=acme Bearer ghu_x"; (*sent)[0] != want {
+	if want := "GET https://mcp.nibfin.com/installed?account=acme Bearer ghu_x"; (*sent)[0] != want {
 		t.Errorf("sent %q", *sent)
 	}
 	serve(t, 200, `{"account":"acme","installed":false}`)
