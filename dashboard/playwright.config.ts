@@ -7,7 +7,7 @@ import { defineConfig, devices } from '@playwright/test'
 // captures the pages and stops both servers. (astro preview would detach.)
 const port = 4790
 const sitePort = 4791
-const siteBase = '/gh-nibfin/'
+const siteBase = '/'
 // site.spec.ts and the site-<group>.spec.ts files run against the site preview.
 const siteSpec = /site(-[a-z-]+)?\.spec\.ts$/
 // mcp-app.spec.ts runs the built MCP App file in a harness host page, which

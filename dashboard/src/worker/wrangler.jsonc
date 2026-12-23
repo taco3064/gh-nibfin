@@ -7,6 +7,11 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "nibfin-live",
+  // Production is served at the Custom Domain live.nibfin.com. Routes turn
+  // workers_dev off unless it is set, so it stays explicit to keep the
+  // workers.dev URL answering.
+  "routes": [{ "pattern": "live.nibfin.com", "custom_domain": true }],
+  "workers_dev": true,
   "main": "index.ts",
   "compatibility_date": "2026-11-20",
   "vars": { "NIBFIN_APP": "nibfin", "PLUS_APP": "nibfin-plus" },

@@ -7,7 +7,7 @@ export interface SentryConfig {
   dsn: string
   // The full commit SHA of the build, so a Sentry issue points to one build.
   release: string
-  // The site's own origin and base path, for example https://taco3064.github.io/gh-nibfin/.
+  // The site's own origin and base path, for example https://nibfin.com/.
   siteUrl: string
 }
 

@@ -11,7 +11,7 @@
   <a href="https://github.com/taco3064/gh-nibfin"><b>gh nibfin</b></a> ·
   <a href="https://github.com/taco3064/nibfin-e2e">e2e</a> ·
   <a href="https://github.com/taco3064/nibfin-plugin">Plus</a> ·
-  <a href="https://taco3064.github.io/gh-nibfin/">Website</a>
+  <a href="https://nibfin.com/">Website</a>
 </p>
 
 <p align="center">
@@ -40,7 +40,7 @@ its Live page.
 
 ## Documentation
 
-Usage, setup and how Nibfin works are on the [website](https://taco3064.github.io/gh-nibfin/).
+Usage, setup and how Nibfin works are on the [website](https://nibfin.com/).
 Details for contributors, such as each command's exact behaviour and the Dashboard API,
 are in [docs/reference.md](docs/reference.md).
 

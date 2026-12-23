@@ -5,7 +5,7 @@
 // llms-full.txt holds one block per docs page, blocks separated by a blank
 // line:
 //
-//   <!-- page: https://taco3064.github.io/gh-nibfin/setup/stations/ -->
+//   <!-- page: https://nibfin.com/setup/stations/ -->
 //   # <title>
 //
 //   <description>

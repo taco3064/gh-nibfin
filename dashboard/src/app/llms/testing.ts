@@ -9,8 +9,8 @@ import { pageUrl } from './url'
 
 const docs = fileURLToPath(new URL('../content/docs', import.meta.url))
 
-export const site = process.env.WEBSITE_SITE || 'https://taco3064.github.io'
-export const base = process.env.WEBSITE_BASE || '/gh-nibfin/'
+export const site = process.env.WEBSITE_SITE || 'https://nibfin.com'
+export const base = process.env.WEBSITE_BASE || '/'
 
 export function docsSources() {
   return readdirSync(docs, { recursive: true, encoding: 'utf8' })
