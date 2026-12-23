@@ -707,10 +707,25 @@ func (c Connection) Own() bool { return c.Kind == KindOwn }
 // before the shared Worker does; nibfin-host refuses it.
 func (c Connection) Stale() bool { return c.Installation <= 0 }
 
-// SameWorker reports whether two Worker URLs name one origin.
+// formerWorkerOrigins maps a former origin of the production Worker to its
+// current one. Both reach the same Worker and its data, so a station that
+// saved the former origin keeps working without rewriting its settings. The
+// table lives here because nibfinapp imports this package.
+var formerWorkerOrigins = map[string]string{
+	"https://nibfin-worker.tabacotaco.workers.dev": "https://mcp.nibfin.com",
+}
+
+// SameWorker reports whether two Worker URLs name one Worker: their origins
+// match after normalization (case, a trailing "/" and ":443" are ignored), or
+// one is the production Worker's former workers.dev origin and the other is
+// its current one.
 func SameWorker(a, b string) bool {
 	origin := func(s string) string {
-		return strings.TrimSuffix(strings.TrimSuffix(strings.ToLower(s), "/"), ":443")
+		o := strings.TrimSuffix(strings.TrimSuffix(strings.ToLower(s), "/"), ":443")
+		if cur, ok := formerWorkerOrigins[o]; ok {
+			return cur
+		}
+		return o
 	}
 	return origin(a) == origin(b)
 }
