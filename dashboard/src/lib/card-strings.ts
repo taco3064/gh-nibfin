@@ -3,8 +3,9 @@
 // under a stable key (Proposal R14.35). The cards show a translation that the
 // user's Claude passes in the opening tool's `labels` input, keyed by these
 // keys, and fall back to the English here. The build also writes this table
-// into the published view file, so the Worker can list it in its tool
-// descriptions; a new entry is published with no other change.
+// into the published view file, so the Worker can answer it through its
+// `card_text` tool (its tool descriptions do not list the strings); a new
+// entry is published with no other change.
 //
 // A `{name}` in a text stands for a value from the data (a count, a name, an
 // error). A translation keeps every `{name}` its English text has.
