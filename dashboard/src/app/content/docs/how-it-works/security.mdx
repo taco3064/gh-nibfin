@@ -266,3 +266,22 @@ Updates keep these settings; only `station remove claude --delete-login` deletes
   deletes the whole volume, these settings included.
 
 </details>
+
+## OpenSSF Scorecard
+
+Three OpenSSF Scorecard checks stay low on Nibfin's own four repositories because of how Nibfin delivers changes, who maintains it and which license it uses, not because a safeguard is missing.
+
+| Check | Why it stays low |
+| --- | --- |
+| Code-Review | The check counts an approval or a merge by a person other than the author, and reviews by bots or AI do not count. Most recent pull requests are opened and merged by Nibfin's bot, and the repository owner opens and merges a few maintenance ones, so no other person approves either kind. |
+| Contributors | The check counts contributors from different organizations. Nibfin is maintained by one person; the other contributors are automated accounts. |
+| CII-Best-Practices | The OpenSSF Best Practices badge is for free and open source software. Nibfin uses the Functional Source License (FSL-1.1-ALv2), so the badge does not apply under that license. |
+
+<details class="fold">
+<summary>What a change passes instead of a second person's approval</summary>
+
+Before the merge, a change Nibfin delivers passes an acceptance check and a review by [agents other than the one that wrote it](../stages/#the-stages), and the repository's declared quick checks. After the merge, the full tests run on the [verification line](../verification/).
+
+</details>
+
+See what the checks count in the [Scorecard documentation](https://github.com/ossf/scorecard/blob/main/docs/checks.md) and the badge's requirements in the [Best Practices criteria](https://www.bestpractices.dev/en/criteria/0).

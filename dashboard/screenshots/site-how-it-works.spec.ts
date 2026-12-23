@@ -60,7 +60,7 @@ test('how-it-works architecture diagram sits under its heading', async ({ page }
 // every section anchor still exists.
 const textDisclosurePages = [
   { key: 'stages', path: 'how-it-works/stages/', anchors: ['the-stages', 'token-usage', 'saving-tokens', 'traditional-mode'], hidden: 'Approved requirements are split into ordered Issues', list: 'ol > li', items: 5 },
-  { key: 'architecture', path: 'how-it-works/security/', anchors: ['architecture', 'security', 'who-can-start-work', 'your-proposal-is-private', 'the-claude-login-and-connectors', 'what-a-job-loads', 'pointing-the-agent-at-your-specification', 'limiting-connectors', 'what-keeps-or-removes-these-settings'], hidden: undefined, list: 'ul > li', items: 7 },
+  { key: 'architecture', path: 'how-it-works/security/', anchors: ['architecture', 'security', 'who-can-start-work', 'your-proposal-is-private', 'the-claude-login-and-connectors', 'what-a-job-loads', 'pointing-the-agent-at-your-specification', 'limiting-connectors', 'what-keeps-or-removes-these-settings', 'openssf-scorecard'], hidden: undefined, list: 'ul > li', items: 7 },
 ]
 
 for (const theme of themes) {
