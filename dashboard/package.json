@@ -12,7 +12,7 @@
     "lint:fix": "eslint . --fix",
     "test": "vitest run",
     "screenshots": "astro sync && tsc -b && vite build --mode screenshots && vite build --mode mcp-app-screenshots && astro build && playwright test --project chromium --project site --project mcp-app",
-    "sentry-sourcemaps": "sentry-cli sourcemaps inject dist-site && sentry-cli sourcemaps upload --release \"$GITHUB_SHA\" dist-site",
+    "sentry-sourcemaps": "sentry sourcemap upload dist-site --release \"$GITHUB_SHA\" --no-wait",
     "docs-screenshots": "astro sync && tsc -b && vite build --mode screenshots && vite build --mode mcp-app-screenshots && astro build && playwright test --project docs --project docs-cards"
   },
   "dependencies": {
@@ -47,7 +47,6 @@
     "@cloudflare/workers-types": "^5.20261125.1",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "1.66.0",
-    "@sentry/cli": "^3.8.2",
     "@stylistic/eslint-plugin": "^6.1.0",
     "@tailwindcss/vite": "^4.3.5",
     "@types/hast": "^3.0.5",
@@ -62,6 +61,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.0",
     "knip": "^6.56.0",
+    "sentry": "^4.8.0",
     "tailwindcss": "^4.3.5",
     "tw-animate-css": "^1.5.0",
     "typescript": "~7.0.2",
