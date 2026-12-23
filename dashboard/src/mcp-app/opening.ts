@@ -15,19 +15,19 @@ export const openingWaitMs = 3000
 // When the result does not arrive in time, or is an error, the name and the
 // arguments are kept without it, so the card has the right scope and reads
 // by itself.
-export function watchOpening(app: Pick<App, 'ontoolinput' | 'ontoolresult' | 'getHostContext'>): () => Promise<Opening | undefined> {
+export function watchOpening(app: Pick<App, 'addEventListener' | 'getHostContext'>): () => Promise<Opening | undefined> {
   // Arguments that arrive after the wait ended still reach the later reads.
   const args: Record<string, unknown> = {}
   // Only the first result counts; it may arrive before the wait starts.
   let first: { result: unknown } | undefined
   let arrived = () => {}
-  app.ontoolinput = (p) => {
+  app.addEventListener('toolinput', (p) => {
     Object.assign(args, p.arguments ?? {})
-  }
-  app.ontoolresult = (p) => {
+  })
+  app.addEventListener('toolresult', (p) => {
     first ??= { result: p.isError ? undefined : p.structuredContent }
     arrived()
-  }
+  })
   return () =>
     new Promise((resolve) => {
       const settle = () => {

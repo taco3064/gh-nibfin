@@ -4,11 +4,24 @@ import { openingWaitMs, watchOpening } from './opening'
 
 type App = Parameters<typeof watchOpening>[0]
 
-const fake = (tool?: string) =>
-  ({ getHostContext: () => (tool ? { toolInfo: { tool: { name: tool } } } : {}) }) as unknown as App & {
+type Listener = (p: never) => void
+
+// The fake records the listeners watchOpening registers; ontoolinput and
+// ontoolresult deliver a notification to them, as the host would.
+const fake = (tool?: string) => {
+  const listeners: Record<string, Listener[]> = {}
+  return {
+    addEventListener: (event: string, handler: Listener) => {
+      ;(listeners[event] ??= []).push(handler)
+    },
+    getHostContext: () => (tool ? { toolInfo: { tool: { name: tool } } } : {}),
+    ontoolinput: (p: { arguments?: Record<string, unknown> }) => listeners.toolinput?.forEach((h) => h(p as never)),
+    ontoolresult: (p: { isError?: boolean; structuredContent?: unknown }) => listeners.toolresult?.forEach((h) => h(p as never)),
+  } as unknown as App & {
     ontoolinput: (p: { arguments?: Record<string, unknown> }) => void
     ontoolresult: (p: { isError?: boolean; structuredContent?: unknown }) => void
   }
+}
 
 afterEach(() => {
   vi.useRealTimers()
