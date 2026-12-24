@@ -1463,7 +1463,9 @@ it to GitHub Pages.
 
 For search engines and link previews, every page has a title, description,
 canonical URL and Open Graph and Twitter tags, and the build writes
-`sitemap-index.xml`.
+`sitemap-index.xml`. It also writes `robots.txt`, which lets every crawler read
+the whole site and names that sitemap index under the build's `WEBSITE_SITE`
+and `WEBSITE_BASE`.
 
 - Each page's `description` frontmatter is a single line of 100 to 160
   characters that no other page uses; the build fails and names the pages
@@ -1501,11 +1503,13 @@ canonical URL and Open Graph and Twitter tags, and the build writes
   URLs, and that image's `og:image:width`, `og:image:height` and
   `og:image:alt`, in its frontmatter `head`.
 - `dashboard/src/app/search-output.test.ts` checks the built pages and sitemap
-  against the docs content folder, so a page cannot silently drop out. To test
+  against the docs content folder, so a page cannot silently drop out. It also
+  checks that `robots.txt` blocks no path and names that sitemap index. To test
   a build made with a verification code, set the same value for `npm test`.
 
 The site build also writes the site's text version for AI agents from the
-endpoints in `dashboard/src/app/pages/`, and publishes it at the site root:
+`llms*.txt.ts` endpoints in `dashboard/src/app/pages/`, and publishes it at the
+site root:
 
 - `llms.txt`: the Home page's title and the site's summary, then one
   `- [<title>](<absolute URL>): <description>` line per docs page.

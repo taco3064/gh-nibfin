@@ -1,6 +1,6 @@
 // What search engines and link previews read in the built site: every docs
-// page's head tags and the sitemap. CI builds before it tests, so the build
-// must be there; a local run without a build skips. A build with
+// page's head tags, the sitemap and robots.txt. CI builds before it tests, so
+// the build must be there; a local run without a build skips. A build with
 // WEBSITE_GOOGLE_SITE_VERIFICATION set is tested with the same value set.
 
 import { existsSync, readFileSync } from 'node:fs'
@@ -8,12 +8,13 @@ import { fileURLToPath } from 'node:url'
 
 import type { Element, Nodes } from 'hast'
 import { fromHtml } from 'hast-util-from-html'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { marketplaceUrl, pluginDirectoryUrl } from '@/app/lib/store-links'
 import { homeTitle, siteDescription, siteTitle } from '@/app/llms/site'
 import { base, docsSources, site } from '@/app/llms/testing'
 import { pageUrl } from '@/app/llms/url'
+import { GET as robotsTxt } from '@/app/pages/robots.txt'
 import { repos } from '@/worker/state'
 
 const dist = fileURLToPath(new URL('../../dist-site', import.meta.url))
@@ -86,6 +87,12 @@ describe.skipIf(!built && !process.env.CI)('built site for search engines', () =
   it('lists exactly the docs pages in the sitemap', () => {
     const listed = locations(`${dist}/sitemap-index.xml`).flatMap((sitemap) => locations(builtFile(sitemap)))
     expect(listed.sort()).toEqual(pages.map((p) => p.url).sort())
+  })
+
+  it('lets every crawler read the whole site and names its sitemap in robots.txt', () => {
+    const sitemap = `${root}sitemap-index.xml`
+    expect(readFileSync(builtFile(`${root}robots.txt`), 'utf8')).toBe(`User-agent: *\nAllow: /\n\nSitemap: ${sitemap}\n`)
+    expect(existsSync(builtFile(sitemap)), sitemap).toBe(true)
   })
 
   it.each(pages)('gives $url its head tags', ({ url, source, title, description, searchTitle }) => {
@@ -169,4 +176,14 @@ describe.skipIf(!built && !process.env.CI)('built site for search engines', () =
       sameAs: [marketplaceUrl, pluginDirectoryUrl, ...repos.map((repo) => `https://github.com/${repo}`)],
     })
   })
+})
+
+// The built-site tests above see only the origin and base path of that build.
+it('names the sitemap under another origin and base path in robots.txt', async () => {
+  vi.stubEnv('SITE', 'https://example.com')
+  vi.stubEnv('BASE_URL', '/docs/')
+  const response = await (robotsTxt as () => Response)()
+  vi.unstubAllEnvs()
+  expect(response.headers.get('Content-Type')).toBe('text/plain; charset=utf-8')
+  expect(await response.text()).toBe('User-agent: *\nAllow: /\n\nSitemap: https://example.com/docs/sitemap-index.xml\n')
 })
