@@ -1,6 +1,6 @@
 ---
 title: FAQ
-description: "Short answers on consent, Claude usage, failures, pausing, supported platforms, private repositories, languages, code and data, the AI used and price."
+description: "Short answers on consent, approval before merge, Claude usage, failures, pausing, platforms, private repositories, data, App permissions and price."
 searchTitle: "FAQ: consent, usage, data and price"
 ---
 
@@ -9,6 +9,10 @@ Short answers to common questions about Nibfin, each with a link to the full exp
 ## Consent: can Nibfin change my code on its own?
 
 Nibfin delivers only [Issues with the `scope` label, or Issues you published from a chat](../how-it-works/issues-and-labels/#automatic-and-manual-issues) after confirming them, and it plans a `request` into such Issues itself. The agent that writes the code [never accepts it](../how-it-works/stages/#the-stages), agents cannot change [protected paths](../setup/repository-settings/#protected-paths), and you can pause at any time.
+
+## Approval: can I require a person's approval before every merge?
+
+Yes: set a required approval in the default branch's ruleset, and Nibfin merges only after its own review passes and the approval is given. See [required reviews](../setup/repository-settings/#required-reviews).
 
 ## Claude usage: how much does it take?
 
@@ -49,6 +53,10 @@ Jobs run only on [stations](../setup/stations/) you or your team register. The N
 
 Nibfin uses Claude Code, the only supported provider, [with your own login](../setup/stations/#adding-a-station). You can [choose a station's model](../setup/stations/#choosing-a-stations-model).
 
+## Permissions: what do the GitHub Apps ask for?
+
+The Nibfin App and Nibfin Plus each ask for their own repository permissions, and only the Nibfin App asks for an organization one. See [GitHub permissions](../how-it-works/security/#github-permissions) for each one and its use.
+
 ## Price: what does Nibfin cost?
 
-The [Nibfin App](../quick-start/#2-install-the-nibfin-app) is on GitHub Marketplace's free plan. Claude usage goes through [your own subscription](../setup/stations/#what-more-concurrent-jobs-cost).
+The [Nibfin App](../quick-start/#2-install-the-nibfin-app) is on GitHub Marketplace's free plan, and [Nibfin Plus](../extended-uses/#nibfin-plus) is free too. Claude usage goes through [your own subscription](../setup/stations/#what-more-concurrent-jobs-cost).

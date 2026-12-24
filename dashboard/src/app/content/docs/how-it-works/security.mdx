@@ -1,6 +1,6 @@
 ---
 title: Security
-description: "The key points of Nibfin's architecture and security, and what a Job can reach through the Claude login and its connectors."
+description: "Nibfin's architecture and security, the GitHub permissions its two Apps ask for, and what a Job can reach through the Claude login and its connectors."
 searchTitle: Architecture and security of agent Jobs
 ---
 
@@ -104,6 +104,68 @@ Once a collaborator labels or assigns an outsider's Issue, the requirement inclu
 
 For the details, see the [gh nibfin reference](https://github.com/taco3064/gh-nibfin/blob/main/docs/reference.md)
 and the [Nibfin Core stages](https://github.com/taco3064/nibfin-core/blob/main/src/stages/README.md).
+
+## GitHub permissions
+
+Each App asks only for the permissions listed here, and neither asks for account permissions.
+
+- An account that installed an App earlier must [accept a new permission on GitHub](https://docs.github.com/en/apps/using-github-apps/approving-updated-permissions-for-a-github-app) before it applies. Until then the App keeps working with the permissions it had.
+- Nibfin Plus asks for no Administration permission.
+
+<details class="fold">
+<summary>Nibfin App: permissions and events</summary>
+
+| Permission | Applies to | Access | Used for |
+| --- | --- | --- | --- |
+| Actions | Repository | Read and write | Read workflow runs and logs, start the verification workflows, re-run failed jobs |
+| Administration | Repository | Read and write | `init`: the repository's pull request and merge settings and the default branch ruleset |
+| Commit statuses | Repository | Read and write | Read statuses; write the `Nibfin · verify` result |
+| Contents | Repository | Read and write | Read the code and settings, push branches, merge, and tell a project's repositories that its Proposal changed |
+| Issues | Repository | Read and write | Read and create Issues; write comments, labels and Assignees; close Issues |
+| Pull requests | Repository | Read and write | Open, review-comment on and merge pull requests, and read reviews |
+| Workflows | Repository | Read and write | `init`: the pull request that removes old Nibfin workflow files. GitHub also requires it for a push or merge that includes workflow file changes; Nibfin's agents [never change those files](../../setup/repository-settings/#protected-paths) |
+| Checks | Repository | Read-only | Read CI results |
+| Metadata | Repository | Read-only | Basic repository information |
+| Members | Organization | Read-only | Check that a user is an admin of the organization |
+
+For what `init` needs, see [Permissions for init](../../mcp/connect/#permissions-for-init). Members was added on 2026-12-24, so an organization that installed the App before then must accept it.
+
+| Event | Used for |
+| --- | --- |
+| `issues` | Start or continue work when an Issue is opened, closed, reopened, labelled or assigned |
+| `pull_request_review` | Continue after a review |
+| `workflow_run`, `check_suite`, `status` | Continue when CI or a verification step reports |
+| `push` | Continue after a change reaches the default branch |
+| `issue_comment`, `issue_dependencies`, `pull_request` | Received, but start no work |
+
+</details>
+
+<details class="fold">
+<summary>Nibfin Plus: permissions and events</summary>
+
+| Permission | Applies to | Access | Used for |
+| --- | --- | --- | --- |
+| Contents | Repository | Read and write | Read the Nibfin settings, the file list and version files. When verification is set up for Error self-repair, also read the list of files at a Sentry error's commit, to check that the error's source files exist there. GitHub requires write access to send `repository_dispatch` events; Plus puts no files in your repositories |
+| Issues | Repository | Read and write | Read Issues, and open and update `request` Issues |
+| Actions | Repository | Read-only | Read the runs, jobs and artifacts of the workflow set for Failure filing. When verification is set up for Error self-repair, also read the deploy workflow's runs, to check a Sentry error against the deployed build |
+| Code scanning alerts | Repository | Read-only | Read CodeQL alerts |
+| Commit statuses | Repository | Read-only | Receive the `Nibfin · verify` result |
+| Dependabot alerts | Repository | Read-only | Read Dependabot alerts |
+| Metadata | Repository | Read-only | Basic repository information |
+| Pull requests | Repository | Read-only | Find the pull request that brought in a CodeQL alert, to choose the Assignee |
+
+For how verification is set up, see [Error self-repair](../../extended-uses/#error-self-repair).
+
+| Event | Used for |
+| --- | --- |
+| `code_scanning_alert` | CodeQL alerts |
+| `dependabot_alert` | Dependency vulnerabilities |
+| `issues` | Verification notice for a repository without a verification line, when a delivered Issue closes |
+| `status` | Verification notice, and Dependency updates, after `Nibfin · verify` succeeds |
+| `workflow_run` | Failure filing, and Dependency updates where that workflow is the test gate |
+| `security_advisory` | A prompt to check for new language releases; its content is not read |
+
+</details>
 
 ## Your Proposal is private
 
@@ -281,9 +343,14 @@ Updates keep these settings; only `station remove claude --delete-login` deletes
 
 Three OpenSSF Scorecard checks stay low on Nibfin's own four repositories because of how Nibfin delivers changes, who maintains it and which license it uses.
 
+<details class="fold">
+<summary>Why each of the three checks stays low</summary>
+
 - **Code-Review:** The check counts an approval or a merge by a person other than the author, and reviews by bots or AI do not count. Most recent pull requests are opened and merged by Nibfin's bot, and the repository owner opens and merges a few maintenance ones, so no other person approves either kind.
 - **Contributors:** The check counts contributors from different organizations. Nibfin is maintained by one person; the other contributors are automated accounts.
 - **CII-Best-Practices:** The OpenSSF Best Practices badge is for free and open source software. Nibfin uses the Functional Source License (FSL-1.1-ALv2), so the badge does not apply under that license.
+
+</details>
 
 <details class="fold">
 <summary>What a change passes instead of a second person's approval</summary>

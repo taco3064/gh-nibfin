@@ -71,6 +71,8 @@ gh nibfin setup
 
 Choose the account and repositories on the install page and click **Install**; `setup` reads the installation back. For an organization, see [Organizations](../organization/).
 
+See [what each of the App's permissions is for](../how-it-works/security/#github-permissions).
+
 <details>
 <summary>What setup asks and does</summary>
 
@@ -115,6 +117,8 @@ gh nibfin init -R OWNER/REPO
 ```
 
 As the repository's admin, `init` also applies its labels, the pull request and merge settings, and a ruleset for the default branch. It writes no file, Secret or variable into the repository.
+
+To make every pull request wait for a person's approval, turn on [required reviews](../setup/repository-settings/#required-reviews).
 
 <details>
 <summary>If init stops with app_not_installed</summary>
