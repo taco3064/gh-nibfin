@@ -66,6 +66,7 @@ func writeNibfinHost(w io.Writer, n status.NibfinReport, h *op.NibfinHostReport)
 	}
 	for _, j := range h.Jobs {
 		fmt.Fprintf(w, "  job %s  %s  %s since %s%s\n", jobSubject(j.Repo, j.Issue, j.SHA), clean(j.Stage), clean(j.State), clean(j.StartedAt), heldCode(j.Code))
+		writeHeldReason(w, "    ", j.State, j.Reason)
 	}
 	writeErr(w, "nibfin-host", h.Error)
 }
@@ -75,6 +76,14 @@ func heldCode(code string) string {
 		return ""
 	}
 	return " (" + clean(code) + ")"
+}
+
+// writeHeldReason prints why a held job is held on its own line below the
+// job's, since it can be long. A job without a reason gets no line.
+func writeHeldReason(w io.Writer, indent, state, reason string) {
+	if state == "held" && reason != "" {
+		fmt.Fprintf(w, "%sreason: %s\n", indent, clean(reason))
+	}
 }
 
 // jobSubject is OWNER/REPO#N, OWNER/REPO@<commit> for a job about a commit,
@@ -208,6 +217,7 @@ func writeJobs(w io.Writer, is status.Issue) {
 			fmt.Fprintf(w, "    job %s %s on %s, %s to %s\n", clean(j.Stage), resultText(j.Result), clean(j.Host), clean(j.StartedAt), clean(j.EndedAt))
 		default:
 			fmt.Fprintf(w, "    job %s %s here since %s%s (log: gh nibfin dashboard)\n", clean(j.Stage), clean(j.State), clean(j.StartedAt), heldCode(j.Code))
+			writeHeldReason(w, "      ", j.State, j.Reason)
 		}
 	}
 	writeErr(w, "    jobs", is.JobsError)

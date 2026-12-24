@@ -17,6 +17,23 @@ const present = () => workerView()
 const unknown = () => personView({ host: hosts.machineStopped, repos: workerRepos })
 const absent = () => personView({ host: hosts.absent, repos: workerRepos })
 
+// heldReason is a held job's reason with markup and a long unbroken word.
+const heldReason = `GITHUB_READ_FAILED: GET https://api.github.com/repos/acme/app/issues/101/comments?per_page=100&page=2 answered 502 <b>Bad Gateway</b> ${'x'.repeat(90)}; check GitHub's status, then redo the job`
+
+// held is the person view whose first Issue also has a held job.
+const held = () =>
+  personView({
+    host: hosts.busy,
+    repos: workerRepos.map((r) => ({
+      ...r,
+      issues: r.issues.map((i) =>
+        i.url.endsWith('acme/app/issues/101')
+          ? { ...i, jobs: [{ stage: 'route', state: 'held', code: 'GITHUB_READ_FAILED', reason: heldReason, startedAt: new Date().toISOString(), id: '1c9f7d2f-5d2b-4a7f-8b4a-3a2c7a1dae22' }, ...(i.jobs as unknown[])] }
+          : i,
+      ),
+    })),
+  })
+
 async function open(page: Page, width: number, theme: Theme, result: unknown): Promise<Watch> {
   await page.setViewportSize({ width, height: 900 })
   await page.addInitScript(([k, t]) => localStorage.setItem(k, t), [storageKey, theme])
@@ -99,6 +116,19 @@ for (const theme of themes) {
       await expect(page.locator('[data-note=records-error]')).toBeVisible()
       await expectGutter(page)
       await shot(page, `worker-runner-absent-${width}-${theme}`)
+      await expectClean(w)
+    })
+
+    test(`nibfin-host, held job in the run history, ${width}px ${theme}`, async ({ page }) => {
+      const w = await open(page, width, theme, held())
+      await page.getByRole('button', { name: /^Run history of #101 / }).click()
+      const dialog = page.getByRole('dialog')
+      // The reason shows below the name that holds its code, as plain text.
+      await expect(dialog).toContainText('held GITHUB_READ_FAILED')
+      await expect(dialog).toContainText(`Reason: ${heldReason}`)
+      await expectGutter(page)
+      expect(await dialog.evaluate((d) => [d, ...d.querySelectorAll('*')].every((e) => e.scrollWidth <= e.clientWidth || getComputedStyle(e).overflowX === 'visible' || e.matches('.sr-only')))).toBe(true)
+      await shot(page, `worker-held-${width}-${theme}`, false)
       await expectClean(w)
     })
 

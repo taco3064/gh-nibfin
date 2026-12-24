@@ -952,6 +952,10 @@ type HostJob struct {
 	State     string
 	Code      string
 	StartedAt string
+	// Reason is why nibfin-host holds the job: the cause and the next step,
+	// as it wrote them. It is text from outside, so it is cleaned before it
+	// is shown.
+	Reason    string
 	Malformed bool
 }
 
@@ -974,6 +978,11 @@ func (j *HostJob) UnmarshalJSON(raw []byte) error {
 		if json.Unmarshal(v, dst) != nil {
 			j.Malformed = true
 		}
+	}
+	// The reason only explains a job, so one that is not a text is left out
+	// and never makes the job malformed.
+	if v, ok := f["reason"]; ok && json.Unmarshal(v, &j.Reason) != nil {
+		j.Reason = ""
 	}
 	return nil
 }

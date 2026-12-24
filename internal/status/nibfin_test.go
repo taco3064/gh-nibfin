@@ -545,6 +545,15 @@ func TestIssueJobsOrder(t *testing.T) {
 	}
 }
 
+// An Issue's held job keeps the reason this host reports for it.
+func TestIssueJobsReason(t *testing.T) {
+	host := &op.NibfinHostReport{Jobs: []op.HostJobReport{{ID: "a", Repo: "o/r", Issue: 1, Stage: "route", State: "held", Code: "C", Reason: "why; next", StartedAt: "2026-12-01T08:00:00Z"}}}
+	jobs, _ := IssueJobs(&NibfinReport{Path: PathWorker}, host, "O/R", 1)
+	if len(jobs) != 1 || jobs[0].Reason != "why; next" || jobs[0].Code != "C" {
+		t.Errorf("jobs = %+v", jobs)
+	}
+}
+
 // ecode is the code of e, "" for nil.
 func ecode(e *op.Error) string {
 	if e == nil {

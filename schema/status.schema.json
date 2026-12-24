@@ -132,6 +132,9 @@
         },
         "startedAt": {
           "type": "string"
+        },
+        "reason": {
+          "type": "string"
         }
       },
       "required": [
@@ -475,6 +478,9 @@
           "type": "string"
         },
         "id": {
+          "type": "string"
+        },
+        "reason": {
           "type": "string"
         }
       },

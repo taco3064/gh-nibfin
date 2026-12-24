@@ -924,7 +924,9 @@ The report holds:
   count (the field `slots`: each provider with the shared total, busy from
   nibfin-host's `status.json`) and its running and held
   jobs (job id, repository, Issue or commit, stage, provider, state, held
-  code, start; a `verify` job has no Issue or commit and names only its
+  code, start, and for a held job `reason`: why it is held and the next step,
+  on one line, absent when nibfin-host recorded none; a `verify` job has no
+  Issue or commit and names only its
   repository). A job whose fields are not valid is left out and counted in
   `nibfinHost.error`. `host.nibfinHost.verification` is this host's
   verification jobs (`{total, busy}`, from nibfin-host's `status.json`);
@@ -940,7 +942,8 @@ The report holds:
   a host's number of them. `queue.shared` and `hosts[].shared` are the
   concurrent jobs (`{total, busy}`) of the stations online and of each one;
 - on each Issue, `jobs`, newest first: this host's running and held jobs of
-  the Issue (with their job id, whose log the Dashboard opens) and the
+  the Issue (with their job id, whose log the Dashboard opens, and a held
+  job's `reason`, absent when nibfin-host recorded none) and the
   Worker's records of the Issue (`done`, with the result and host).
   `jobsError` says why records are missing. status reads no Actions runs:
   `runs` is empty, and only the
@@ -955,7 +958,9 @@ Worker does not report it; nothing is then shown, never 0. Verification jobs
 are never counted with the providers' jobs.
 
 The text output shows nibfin-host (service, image, link, `station: N concurrent
-jobs (automatic|fixed), B busy (claude b1)` and jobs; for
+jobs (automatic|fixed), B busy (claude b1)` and jobs (a held job with a
+recorded reason has a `reason: <text>` line below it, here and under its
+Issue); for
 an unknown host `nibfin-host: unknown: <code>: <message>`), each Worker with
 its queue, the queue's jobs, its diagnostics and registrations, the note,
 each Issue's jobs and, in the repository view, the registration and the last
@@ -1265,6 +1270,7 @@ Core.
   new `status.json` is sent as a `nibfinHost` event. A job that starts
   re-reads its Issue; a job that ends or changes state first re-reads the
   Workers once (a `nibfin` event), then its Issue, which gets the new record.
+  A held job whose reason alone changes re-reads only its Issue.
   When the feed ends the page says local changes are not live, with why; it is
   not restarted until the next stream. Without nibfin-host here nothing is
   followed; with a host that could not be read the page says why.

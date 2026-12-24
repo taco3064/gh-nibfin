@@ -270,8 +270,8 @@ export function workerLight(view: { nibfin?: NibfinReport; host: HostReport }): 
 
 // jobRun is a Nibfin job as a run of the Issue's run strip and history: a
 // done record concludes success, stopped (its Issue was closed while it ran)
-// or failure, a held job fails with its code, a running job runs. jobId opens
-// the local log of this host's jobs.
+// or failure, a held job fails with its code and keeps its reason, a running
+// job runs. jobId opens the local log of this host's jobs.
 export function jobRun(job: IssueJob, repo: string, text: CardText = englishText): Run {
   // A job without a start time comes from the Worker's queue, not from this
   // host: it has only its station, if the Worker named one.
@@ -291,5 +291,6 @@ export function jobRun(job: IssueJob, repo: string, text: CardText = englishText
     createdAt: job.startedAt ?? '',
     url: '',
     ...(job.id ? { jobId: job.id } : {}),
+    ...(job.state === 'held' && job.reason ? { reason: job.reason } : {}),
   }
 }

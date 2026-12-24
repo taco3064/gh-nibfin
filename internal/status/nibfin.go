@@ -192,6 +192,9 @@ type IssueJob struct {
 	StartedAt string `json:"startedAt"`
 	EndedAt   string `json:"endedAt,omitempty"`
 	ID        string `json:"id,omitempty"`
+	// Reason is why this host's nibfin-host holds the job, as
+	// host.nibfinHost.jobs[] gives it; a Worker record has none.
+	Reason string `json:"reason,omitempty"`
 }
 
 // Tests replace these.
@@ -487,7 +490,7 @@ func IssueJobs(n *NibfinReport, host *op.NibfinHostReport, repo string, number i
 	if host != nil {
 		for _, j := range host.Jobs {
 			if j.Issue == number && strings.EqualFold(j.Repo, repo) {
-				jobs = append(jobs, IssueJob{Stage: j.Stage, State: j.State, Code: j.Code, StartedAt: j.StartedAt, ID: j.ID})
+				jobs = append(jobs, IssueJob{Stage: j.Stage, State: j.State, Code: j.Code, StartedAt: j.StartedAt, ID: j.ID, Reason: j.Reason})
 			}
 		}
 	}

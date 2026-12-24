@@ -313,6 +313,40 @@ func TestVerifyJobReport(t *testing.T) {
 	}
 }
 
+// A held job's reason is outside text: it is reported on one line without
+// control or bidirectional characters, only for a held job, and never costs
+// the job its place in the report.
+func TestHeldJobReason(t *testing.T) {
+	long := strings.Repeat("x", 5000) + "; run it again"
+	for _, tc := range []struct {
+		state, reason, want string
+	}{
+		{"held", `"GITHUB_READ_FAILED: 502; retry"`, "GITHUB_READ_FAILED: 502; retry"},
+		{"held", `" a\r\nb\tc\u001b[31md\u0007e\u009bf\u2028g\u2029h\u0085i <b>j</b> "`, "a b c [31md e f g h i <b>j</b>"},
+		{"held", `"a \u202e \u2066b\u200f\u061c"`, "a b"},
+		{"held", `"` + long + `"`, long},
+		{"held", `" \n\u202e "`, ""},
+		{"held", `null`, ""},
+		{"held", `false`, ""},
+		{"running", `"left over"`, ""},
+	} {
+		st, err := runners.DecodeStatus([]byte(`{"jobs":[{"id":"` + jobA + `","repo":"o/r","issue":7,"stage":"route","state":"` + tc.state +
+			`","code":"GITHUB_READ_FAILED","startedAt":"2026-12-01T10:00:00Z","reason":` + tc.reason + `}]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := NibfinHostReport{}.withStatus(st)
+		if r.Error != nil || len(r.Jobs) != 1 || r.Jobs[0].Reason != tc.want || r.Jobs[0].Code != "GITHUB_READ_FAILED" {
+			t.Errorf("%s %s: jobs %+v, error %v", tc.state, tc.reason, r.Jobs, r.Error)
+			continue
+		}
+		b, err := json.Marshal(r.Jobs[0])
+		if err != nil || strings.Contains(string(b), `"reason"`) != (tc.want != "") {
+			t.Errorf("%s %s: json %s %v", tc.state, tc.reason, b, err)
+		}
+	}
+}
+
 func removeFile(path string) error { return os.Remove(path) }
 
 // hostJob decodes fields as status.json would list them.
