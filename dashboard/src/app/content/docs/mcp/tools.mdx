@@ -15,7 +15,7 @@ Open a group for sentences like these.
 
 | Say | Tools | Preview first |
 | --- | --- | --- |
-| "What should I do next?" / "What should I do next in OWNER/REPO?" (names at most 3 steps, most important first, or says there is nothing to do now: see [Next step: ask Claude what to do](../grow-your-helper/#next-step-ask-claude-what-to-do)) | `next_steps` | no |
+| "What should I do next?" / "What should I do next in OWNER/REPO?" (names at most 3 steps, most important first, a manual Issue you can do now among them, or says there is nothing to do now: see [Next step: ask Claude what to do](../grow-your-helper/#next-step-ask-claude-what-to-do)) | `next_steps` | no |
 
 </details>
 
@@ -26,7 +26,7 @@ Open a group for sentences like these.
 | --- | --- | --- |
 | "Show my Nibfin status" (opens the in-chat status card on Claude web, desktop and phone; text elsewhere) | `view_person` | no |
 | "Show my status card in Japanese" (a card's fixed text can be in the language you write in; Issue titles, names and comments stay as written) | `view_person`, `card_text` | no |
-| "Anything waiting for me?" | `view_person` | no |
+| "Anything waiting for me?" (also names [manual Issues](../../how-it-works/issues-and-labels/#automatic-and-manual-issues) you can do now) | `view_person` | no |
 | "What is Nibfin doing in OWNER/REPO?" (the card of that repository) / "Where is #123 stuck?" | `view_repo` | no |
 | "Is any Issue going round without being delivered?" (lists open Issues whose Deliver job succeeded two or more times in the last 24 hours without the Issue being delivered: yours, or those of a repository you name) | `view_person`, `view_repo` | no |
 | "How busy are my stations? What ran in the last day?" (the card shows running and queued jobs) | `view_hosts` | no |
@@ -79,7 +79,7 @@ Open a group for sentences like these.
 
 | Say | Tools | Preview first |
 | --- | --- | --- |
-| "How many tokens did OWNER/REPO use this week? Which stage used the most?" (a period of up to 7 days; to act on the answer, see [Saving tokens](../../how-it-works/stages/#saving-tokens)) | `usage_summary` | no |
+| "How many tokens did OWNER/REPO use this week? Which stage used the most?" (a repository or a whole project, over up to 7 days; to act on the answer, see [Saving tokens](../../how-it-works/stages/#saving-tokens)) | `usage_summary` | no |
 | "How many tokens did #123 use, and what did it deliver?" | `issue_usage` | no |
 
 </details>
@@ -163,13 +163,13 @@ Each group name leads to the sentences for it in [What to say](#what-to-say).
 
 | Group | Tools |
 | --- | --- |
-| [Guidance](#say-guidance) | `next_steps`: checks the App install, its coverage, `init`, your own online station, a Proposal, `pending` Issues waiting for you and the last 7 days' usage. It names at most 3 steps, each with a reason and a ready-to-use draft, or says there is nothing to do now. Read with your GitHub permissions; Nibfin stores nothing |
+| [Guidance](#say-guidance) | `next_steps`: checks the App install, its coverage, `init`, your own online station, a Proposal, `pending` Issues waiting for you, manual Issues you can do now and the last 7 days' usage. It names at most 3 steps, each with a reason and a ready-to-use draft, or says there is nothing to do now. Read with your GitHub permissions; Nibfin stores nothing |
 | [Account](#say-account) | `whoami`, `setup`, `stations`, `station_code`, `station_revoke`, `init`: see [Only on your own machine](../connect/#only-on-your-own-machine) |
 | [Issues](#say-issues) | `request`, `answer`, `exclusion`, `pause`, `resume` |
-| [Views](#say-views) | `view_person`, `view_repo`, `view_hosts`: your status, a repository and your stations, with a status card where Claude can show it. `view_hosts` also gives the last 24 hours' job counts by result, the newest jobs, and the jobs that did not succeed (or those you filter by repository, stage and result), 50 a page, each Issue job with its Issue's link. `view_delivered`: Issues delivered per day over up to 14 days, with a trend card where Claude can show it. `card_text`: the cards' fixed English text, which Claude translates when you write in another language |
+| [Views](#say-views) | `view_person`, `view_repo`, `view_hosts`: your status, a repository and your stations, with a status card where Claude can show it. `view_person` and its card also list your manual Issues. `view_hosts` also gives the last 24 hours' job counts by result, the newest jobs, and the jobs that did not succeed (or those you filter by repository, stage and result), 50 a page, each Issue job with its Issue's link. `view_delivered`: Issues delivered per day over up to 14 days, with a trend card where Claude can show it. `card_text`: the cards' fixed English text, which Claude translates when you write in another language |
 | [Proposals](#say-proposals) | `projects`, `project_create`, `project_rename`, `project_attach`, `project_detach`, `proposal_read`, `proposal_search`, `proposal_edit`, `proposal_versions`, `proposal_diff`, `proposal_export`, `import_proposal`: list and manage projects; read, search, edit, compare, export and import a Proposal, and read a version's impact. A long Proposal is imported in ordered parts (up to 64 of up to 32 KiB each, at most 1 MiB in all), and the whole preview, with the file's SHA-256, is shown before anything is written |
 | [Planning](#say-planning) | `scope_guide`, `repo_tree`, `repo_read`, `code_search`, `issue_search`, `publish_plan`, `publish_apply`: see [how planning runs](../plan-work/#plan-and-publish-work-in-a-chat) and [Code stays in the chat](../plan-work/#code-stays-in-the-chat) |
 | [Docs](#say-docs) | `docs_search`, `docs_read`: search these docs and read a page as text; Claude answers from them with links. They need [no sign-in](../connect/#sign-in). They read only the public docs and use none of your GitHub permissions |
-| [Usage](#say-usage) | `usage_summary`, `issue_usage`: a repository's token usage over up to 7 days by stage and role, with the Issues that used the most or had the highest retry share, and one Issue's usage and delivered results. Token counts only, read with your GitHub permissions |
+| [Usage](#say-usage) | `usage_summary`, `issue_usage`: a repository's or a whole project's token usage over up to 7 days by stage and role, with the Issues that used the most or had the highest retry share, and one Issue's usage and delivered results. Token counts only, read with your GitHub permissions |
 | [Quality](#say-quality) | `quality_guide`, `quality_metrics`, `issue_read`: the review method and report format, a repository's or project's numbers over up to 7 days against the previous period, and one Issue's text and comments. Read with your GitHub permissions; Nibfin stores nothing |
 | [Stations](#say-stations) | `host_upgrade`, `host_jobs`, `host_remove_provider`, `host_serve_installation`, `host_command`: see [Station commands from MCP](../connect/#station-commands-from-mcp) |

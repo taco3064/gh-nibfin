@@ -98,6 +98,11 @@ export const staticStrings = {
   'need.pending': 'Pending',
   'need.paused': 'Paused',
   'need.failed': 'Newest Job failed',
+  'manual.section': 'Only you can do',
+  'manual.heading': 'Only you can do ({count})',
+  'manual.ready': 'Can be done now',
+  'manual.waiting': 'Waiting. Open blockers: {count}',
+  'manual.dependents': 'Open Issues waiting for it: {count}',
   'bar.summary': '{label}: {segments}',
   'bar.segment': '{label} {count}',
 
@@ -112,6 +117,8 @@ export const staticStrings = {
   'note.stations': 'The stations could not be read: {error}',
   'note.someJobs': 'Some jobs were not read: {error}',
   'note.runningUnread': 'The running and queued jobs were not read.',
+  'note.manualUnread': 'Your manual Issues were not read: {error}',
+  'note.manualTruncated': 'More manual Issues may exist than were read.',
 
   // The Issue card.
   'issue.paused': 'Paused',

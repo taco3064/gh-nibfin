@@ -13,7 +13,7 @@ export interface InChatCardsProps {
 }
 
 const cards = [
-  { key: 'status', name: 'Status card', alt: 'The status card: the numbers of what you asked about and the Issues that need you.' },
+  { key: 'status', name: 'Status card', alt: 'The status card: the numbers of what you asked about, the Issues that need you and your manual Issues.' },
   { key: 'issue', name: 'Issue card', alt: 'The Issue card: its stage, open blockers and jobs, and a waiting choice to answer.' },
   { key: 'delivered', name: 'Delivered-trend card', alt: 'The delivered-trend card: Issues delivered per day as bars stacked by repository, with the period total.' },
 ] as const
