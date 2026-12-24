@@ -31,6 +31,26 @@ describe('checkLlmsFull', () => {
     expect(checkLlmsFull(block.replace('About A.', ''), [page])).toEqual([`${page.url}: the description is missing`])
   })
 
+  // A valid file of one page, filled up to the given number of UTF-8 bytes.
+  const sized = (bytes: number, fill = 'a') => {
+    const size = (text: string) => new TextEncoder().encode(text).byteLength
+    const room = bytes - size(pageBlock(page, ''))
+    return pageBlock(page, fill.repeat(Math.floor(room / size(fill))) + 'a'.repeat(room % size(fill)))
+  }
+  const tooLarge = "the file has 327681 bytes, over the limit of 327680; nibfin-core's docs tools refuse a larger file"
+
+  it('accepts a file of exactly the size limit and refuses one byte more', () => {
+    expect(checkLlmsFull(sized(327_680), [page])).toEqual([])
+    expect(checkLlmsFull(sized(327_681), [page])).toEqual([tooLarge])
+  })
+
+  it('counts the size in bytes, not characters, and lists it with other problems', () => {
+    const text = sized(327_681, '字')
+    expect(text.length).toBeLessThan(327_680)
+    const other = { ...page, url: 'https://example.com/b/' }
+    expect(checkLlmsFull(text, [page, other])).toEqual([tooLarge, `${other.url}: no page delimiter`])
+  })
+
   it.each([
     ["import Card from '@astrojs/starlight/components'", 'import or export'],
     ['export const a = 1', 'import or export'],

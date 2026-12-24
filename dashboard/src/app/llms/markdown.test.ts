@@ -54,6 +54,15 @@ describe('htmlToMarkdown', () => {
     expect(convert(html)).toBe('| A |\n| - |\n| 1 |\n\n![A view](https://example.com/site/a.webp)\n\n**More**\n\nText.')
   })
 
+  it('writes a table without padding its columns, keeping words and links', () => {
+    const html =
+      '<table><thead><tr><th>Command</th><th>What it does</th></tr></thead>' +
+      '<tbody><tr><td><a href="../x/">run</a></td><td>Runs a much longer thing.</td></tr><tr><td>ls</td><td></td></tr></tbody></table>'
+    expect(convert(html)).toBe(
+      '| Command | What it does |\n| - | - |\n| [run](https://example.com/site/x/) | Runs a much longer thing. |\n| ls | |',
+    )
+  })
+
   it('keeps each component’s text as its own block, inside an island or a list', () => {
     const text = (value: string) => `<div data-llms-text="${value}"></div>`
     expect(convert(`<astro-island>${text('- a&#10;- b')}</astro-island>\n${text('**c**')}`)).toBe('- a\n- b\n\n**c**')
