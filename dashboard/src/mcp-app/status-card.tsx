@@ -1,6 +1,7 @@
 // The status card (Proposal R14.19): the numbers the opening tool returned
 // and, for yourself or one repository, the Issues that need you, or for the
-// stations their running and queued jobs.
+// stations their running and queued jobs. For yourself it also lists your
+// manual Issues, the ones only a person can do.
 
 import { useEffect, useRef } from 'react'
 import { ChevronRight, CircleCheck, CircleDashed, PencilRuler, Rocket } from 'lucide-react'
@@ -13,6 +14,8 @@ import { waitingWords } from '@/lib/nibfin'
 import type { WorkerJob } from '@/lib/status'
 
 import { maxRows, needLabel, type CardData, type CardScope } from './cards'
+import { ManualSection } from './manual-section'
+import { rowClass } from './row'
 
 export function scopeTitle(scope: CardScope, text: CardText): string {
   if (scope.kind === 'repo') return scope.repo
@@ -56,9 +59,6 @@ function Numbers({ data }: { data: CardData }) {
   )
 }
 
-const rowClass =
-  'flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-md border border-border-subtle px-3 py-2 text-left hover:bg-accent'
-
 function IssueRows({ data, onOpen, focus }: { data: CardData; onOpen: (url: string) => void; focus?: string }) {
   const text = useCardText()
   const { t } = text
@@ -70,9 +70,11 @@ function IssueRows({ data, onOpen, focus }: { data: CardData; onOpen: (url: stri
     returned.current?.focus()
   }, [])
   if (rows.length === 0) {
+    // Above a list of manual Issues, "no Issue needs you" would be wrong.
+    if (data.manual?.issues.length) return null
     return (
       <p data-slot="no-needs" className="text-sm text-muted-foreground">
-        {data.complete ? t('status.noNeeds') : t('status.noNeedsRead')}
+        {data.complete && data.manual?.complete !== false ? t('status.noNeeds') : t('status.noNeedsRead')}
       </p>
     )
   }
@@ -161,6 +163,7 @@ export function StatusCard({ data, onOpen, focus }: { data: CardData; onOpen: (u
       <h2 className="text-base font-semibold break-words">{scopeTitle(scope, text)}</h2>
       <Numbers data={data} />
       {scope.kind === 'hosts' ? data.jobs && <JobRows jobs={data.jobs} /> : listIssues && <IssueRows data={data} onOpen={onOpen} focus={focus} />}
+      {scope.kind === 'person' && !!data.manual?.issues.length && <ManualSection issues={data.manual.issues} />}
     </section>
   )
 }

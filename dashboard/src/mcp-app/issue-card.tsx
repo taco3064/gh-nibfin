@@ -11,14 +11,13 @@ import { ExternalMark } from '@/components/issue/external-mark'
 import { NeedsPerson } from '@/components/issue/needs-person'
 import { AdviceBody, OptionList, RepairBadge, RepairSummary } from '@/components/issue/repair-dialog'
 import { RepairAnswer } from '@/components/issue/repair-inline'
-import { RunBars, RunLegend } from '@/components/issue/run-strip'
 import { StageTrack } from '@/components/issue/stage-track'
 import { tones, type Tone } from '@/components/issue/tones'
 import { useRepairTarget } from '@/components/issue/use-repair-target'
 import { Note } from '@/components/shell/note'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { blockersView, recentRuns, safeLink, stageOf } from '@/lib/issue'
+import { blockersView, safeLink, stageOf } from '@/lib/issue'
 import { stageWord, useCardText, type CardText } from '@/lib/card-text'
 import { stoppedByClose, waitingWords } from '@/lib/nibfin'
 import type { IssueJob, StatusIssue } from '@/lib/status'
@@ -100,19 +99,10 @@ function Jobs({ item }: { item: CardIssue }) {
   const { t } = text
   const { issue } = item
   const lines = jobLines(item, text)
-  // The bars are the finished and the running jobs; a queued job has not run.
-  const running: IssueJob[] = item.live
-    .filter((j) => j.state === 'running')
-    .map((j) => ({ stage: j.stage, state: 'running', ...(j.host ? { host: j.host } : {}) }))
-  const runs = recentRuns({ ...issue, jobs: [...finishedJobs(issue), ...running] }, 20, item.repo, text)
   const read = issue.jobs && !issue.jobsError
   return (
     <section aria-label={t('issue.jobs')} data-slot="jobs" className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h3 className="text-sm font-semibold">{t('issue.jobs')}</h3>
-        {runs.length > 0 && <RunBars number={issue.number} runs={runs} />}
-      </div>
-      {runs.length > 0 && <RunLegend />}
+      <h3 className="text-sm font-semibold">{t('issue.jobs')}</h3>
       {issue.jobsError && <p className="text-sm break-words text-danger">{t('issue.jobsFailed', { error: `${issue.jobsError.code}: ${issue.jobsError.message}` })}</p>}
       {!issue.jobsError && !issue.jobs && <p className="text-sm text-warning">{t('issue.jobsUnread')}</p>}
       {lines.length > 0 ? (

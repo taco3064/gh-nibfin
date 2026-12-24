@@ -9,6 +9,7 @@ import { needsYou, repairing } from '@/lib/person'
 import { ownerRepo, type ApiError, type StatusIssue, type WorkerJob } from '@/lib/status'
 
 import { deliveredCard, type DeliveredData } from './delivered'
+import { manualOf, type ManualList } from './manual'
 
 export type Rec = Record<string, unknown>
 
@@ -91,6 +92,9 @@ export interface CardData {
   jobs?: WorkerJob[]
   // notes name what was not read.
   notes: string[]
+  // manual are the user's manual Issues, on the user's own status card only;
+  // undefined when the Worker does not list them.
+  manual?: ManualList
   // delivered is set on the delivered-trend card only.
   delivered?: DeliveredData
 }
@@ -103,7 +107,7 @@ const sameRepo = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 const runningFirst = (jobs: WorkerJob[]) =>
   [...jobs].sort((a, b) => Number(b.state === 'running') - Number(a.state === 'running'))
 
-const errorWords = (e: unknown) => {
+export const errorWords = (e: unknown) => {
   const v = e as ApiError
   return `${v.code}: ${v.message}`
 }
@@ -212,8 +216,9 @@ function personCard(result: Rec, words: CardText): CardData {
   const summary = rec(result.summary)
   const user = text(result.user)
   const repos = list<Repository>(result.repos)
+  const { manual, notes } = manualOf(result, words)
   return withIssues(
-    { scope: { kind: 'person', ...(user ? { user } : {}) }, ...numbers(summary, summary.stations, undefined), notes: [] },
+    { scope: { kind: 'person', ...(user ? { user } : {}) }, ...numbers(summary, summary.stations, undefined), ...(manual ? { manual } : {}), notes },
     issuesOf(repos, result, words),
     result,
     words,

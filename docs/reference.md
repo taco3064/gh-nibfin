@@ -1616,9 +1616,18 @@ too (mode `mcp-app-screenshots`).
   total station jobs, queued jobs) and at most five Issues that need you: a
   waiting choice, other `pending` that Nibfin is not repairing, `pause`, or a
   failed newest job; the rest are counted. For stations it lists no Issues,
-  only running and queued jobs. Choosing an Issue replaces it with the
+  only running and queued jobs. Opened by `view_person`, it has a second
+  section for your **manual Issues** (`manualIssues`), apart from those that
+  need you and not counted with them. They keep the Worker's order, those that
+  can be done now first; at most five are listed and the rest are counted.
+  Each row shows the number, title, repository, whether it can be done now or
+  is waiting (with the number of open blockers, or paused or pending) and how
+  many open Issues wait for it, and opens its GitHub page through the host.
+  Without any, or with a Worker that does not send the field, there is no
+  section. A note says when they were not read (`manualIssuesError`) or more
+  may exist (`manualIssuesTruncated`). Choosing an Issue replaces it with the
   **Issue card**: title and link, stage, open blockers, running, queued and
-  newest finished jobs, and why it waits. The **delivered-trend card**, opened
+  newest finished jobs (as text, with no run bars), and why it waits. The **delivered-trend card**, opened
   by `view_delivered`, shows the period total and, below it, one bar per day of
   the period (1 to 14) stacked by repository, today or the period's last day
   last, with each day's total, weekday and date, a legend of the repositories'

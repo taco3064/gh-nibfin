@@ -177,15 +177,20 @@ describe('McpApp', () => {
     await m.unmount()
   })
 
-  it('names the run colors wherever it draws the run bars', async () => {
-    const run = (result: string) => ({ stage: 'deliver', state: 'done', result, endedAt: '2026-11-02T00:00:00Z' })
-    const { m } = await open(worker({ issues: [issue(2, { jobs: [run('success'), run('CI_FAILED')] }), issue(3)] }))
-    await click(m, (p) => p['data-open-issue'] === url(2))
-    expect(has(m, 'data-slot', 'run-legend')).toBe(true)
-    expect(m.text()).toContain('Succeeded')
-    await click(m, (p) => p['data-action'] === 'back')
-    await click(m, (p) => p['data-open-issue'] === url(3))
-    expect(has(m, 'data-slot', 'run-legend')).toBe(false)
+  it('draws no run bars or legend on the Issue card, and shows the newest finished job as text', async () => {
+    const run = (result: string, endedAt: string) => ({ stage: 'deliver', state: 'done', result, endedAt })
+    // An older Worker can still send several finished jobs.
+    const several = [run('CI_FAILED', '2026-11-01T00:00:00Z'), run('success', '2026-11-02T00:00:00Z')]
+    const { m } = await open(worker({ issues: [issue(2, { jobs: [several[1]] }), issue(3, { jobs: several })] }))
+    for (const n of [2, 3]) {
+      await click(m, (p) => p['data-open-issue'] === url(n))
+      expect(m.all((_, p) => p['data-run'] !== undefined)).toHaveLength(0)
+      expect(has(m, 'data-slot', 'run-legend')).toBe(false)
+      expect(m.all((_, p) => p['data-slot'] === 'job')).toHaveLength(1)
+      expect(m.text()).toContain('Succeeded')
+      expect(m.text()).not.toContain('CI_FAILED')
+      await click(m, (p) => p['data-action'] === 'back')
+    }
     await m.unmount()
   })
 

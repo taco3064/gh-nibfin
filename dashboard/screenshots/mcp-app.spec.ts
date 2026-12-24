@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 
 import { expect, test, type FrameLocator, type Page } from '@playwright/test'
 
-import { app, delivered, deliveredCases, fits, longLabels, noCollisions, noOverflow, open, themes, url } from './mcp-app-fixtures'
+import { app, delivered, deliveredCases, fits, longLabels, manualIssues, noCollisions, noOverflow, open, themes, url } from './mcp-app-fixtures'
 import { buildCardStrings } from '../src/lib/card-strings'
 
 import { outDir, widths } from './support'
@@ -143,6 +143,8 @@ for (const theme of themes) {
             await expect(frame.locator('[data-open-issue]')).toHaveCount(5)
             await expect(frame.locator('[data-slot="more"]')).toContainText('1 more')
           }
+          // Manual Issues are listed on the user's own card only.
+          await expect(frame.locator('[data-manual-issue]')).toHaveCount(tool === 'view_person' ? manualIssues.length : 0)
           await check(page, frame, `${tool}-${theme}-${width}`)
           expect(seen.requests).toEqual([])
           expect(seen.errors).toEqual([])
@@ -164,9 +166,7 @@ for (const theme of themes) {
           await expect(frame.locator('[data-card="issue"]')).toBeVisible()
           await expect(frame.locator('[data-slot="operation-inline"]')).toHaveCount(state === 'choose' ? 1 : 0)
           if (state === 'choose') await expect(frame.locator('[data-option="1"] [role="radio"]')).toBeChecked()
-          // Run bars always come with the legend that names their colors.
-          const bars = await frame.locator('[data-run]').count()
-          await expect(frame.locator('[data-slot="run-legend"]')).toHaveCount(bars > 0 ? 1 : 0)
+          await expect(frame.locator('[data-run], [data-slot="run-legend"]')).toHaveCount(0)
           await check(page, frame, `issue-${state}-${theme}-${width}`)
           await frame.locator('[data-action="back"]').click()
           await expect(frame.locator('[data-card="status"]')).toBeVisible()
@@ -271,6 +271,16 @@ test('a short status card leaves no blank space below it', async ({ page }) => {
   await fits(page, frame)
   expect(await frameHeight(page)).toBeLessThan(900)
   await shot(page, 'short-light-1280')
+})
+
+test('a manual Issue opens its GitHub page through the host, without an Issue card', async ({ page }) => {
+  const { frame, seen } = await open(page, 'view_person', {}, 'dark')
+  await frame.locator(`[data-manual-issue="${manualIssues[0].url}"]`).click()
+  const opened = await page.evaluate(() => (window as unknown as { nibfinOpenedLinks: string[] }).nibfinOpenedLinks)
+  expect(opened).toEqual([manualIssues[0].url])
+  await expect(frame.locator('[data-card="status"]')).toBeVisible()
+  await expect(frame.locator('[data-card="issue"]')).toHaveCount(0)
+  expect(seen.errors).toEqual([])
 })
 
 test('a link opens through the host, not by navigation', async ({ page }) => {

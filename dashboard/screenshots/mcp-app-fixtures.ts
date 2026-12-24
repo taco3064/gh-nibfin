@@ -21,7 +21,7 @@ export function issue(repo: string, number: number, title: string, over: Record<
     pending: false,
     createdAt: '2026-11-02T09:00:00Z',
     blockedBy: [],
-    jobs: [done('shape', 'success', '2026-11-20T08:00:00Z'), done('deliver', 'success', '2026-11-20T09:00:00Z')],
+    jobs: [done('deliver', 'success', '2026-11-20T09:00:00Z')],
     ...over,
   }
 }
@@ -59,6 +59,24 @@ export const issues = [
   issue(app, 30, 'Pause the nightly import', { pause: true, jobs: [done('deliver', 'ISSUE_CLOSED', '2026-11-22T09:00:00Z')] }),
   issue(app, 31, 'Export the report as CSV', { jobs: [done('deliver', 'CI_FAILED', '2026-11-21T09:00:00Z')], blockedBy: [{ repo: app, number: 30, title: 'Pause the nightly import', state: 'OPEN', url: url(app, 30) }] }),
   issue(app, 32, 'Add a dark theme to the invoice page'),
+]
+// The user's manual Issues, ready ones first as the Worker orders them.
+const manual = (n: number, title: string, openBlockers: number, blocking: number) => ({
+  repo: app,
+  number: n,
+  title,
+  url: url(app, n),
+  labels: [],
+  pause: false,
+  pending: false,
+  openBlockers,
+  blocking,
+  ready: openBlockers === 0,
+})
+export const manualIssues = [
+  manual(40, 'Add the payment provider secret to the repository', 0, 2),
+  manual(41, 'Approve the new privacy wording', 0, 1),
+  manual(42, 'Point the domain at the new host', 1, 3),
 ]
 const latestRun: Record<number, string> = { 30: 'stopped', 31: 'failed', 32: 'failed' }
 export const summaryOf = (repo: string, list: ReturnType<typeof issue>[]) => ({
@@ -128,6 +146,8 @@ export function worker(options: Options) {
           repos: [{ repo: app, permission: options.permission ?? 'WRITE', issues: listed }],
           liveJobs,
           truncated: false,
+          manualIssues,
+          manualIssuesTruncated: false,
           summary: { ...summaryOf(app, listed), stations: { busy: 1, total: 4 } },
         })
       case 'view_repo':
