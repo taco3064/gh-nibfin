@@ -60,7 +60,7 @@ test('how-it-works architecture diagram sits under its heading', async ({ page }
 // every section anchor still exists.
 const textDisclosurePages = [
   { key: 'stages', path: 'how-it-works/stages/', anchors: ['the-stages', 'token-usage', 'saving-tokens', 'traditional-mode'], hidden: 'Approved requirements are split into ordered Issues', list: 'ol > li', items: 5 },
-  { key: 'architecture', path: 'how-it-works/security/', anchors: ['architecture', 'security', 'who-can-start-work', 'your-proposal-is-private', 'the-claude-login-and-connectors', 'what-a-job-loads', 'pointing-the-agent-at-your-specification', 'limiting-connectors', 'what-keeps-or-removes-these-settings', 'openssf-scorecard'], hidden: undefined, list: 'ul > li', items: 7 },
+  { key: 'architecture', path: 'how-it-works/security/', anchors: ['architecture', 'security', 'who-can-start-work', 'github-permissions', 'your-proposal-is-private', 'the-claude-login-and-connectors', 'what-a-job-loads', 'pointing-the-agent-at-your-specification', 'limiting-connectors', 'what-keeps-or-removes-these-settings', 'openssf-scorecard'], hidden: undefined, list: 'ul > li', items: 7 },
 ]
 
 for (const theme of themes) {
@@ -158,12 +158,12 @@ test('every Verification anchor exists once and is outside a disclosure', async 
 test('the Claude login section folds advanced detail', async ({ page }) => {
   const errors = await open(page, 'how-it-works/security/', 'dark', 1280)
   const folded = page.locator('.sl-markdown-content details')
-  await expect(folded.locator('> summary')).toHaveText(['Read as text', 'What each credential can reach', 'What each person or App can start', 'Outsiders, spam and Discussions', 'Example rule in .rulesync/rules/', 'Example settings.json', 'Naming rules and caveats', 'A harmless warning in the Job log', 'How image updates, upgrade and station remove treat these settings', 'What a change passes instead of a second person’s approval'])
+  await expect(folded.locator('> summary')).toHaveText(['Read as text', 'What each credential can reach', 'What each person or App can start', 'Outsiders, spam and Discussions', 'Nibfin App: permissions and events', 'Nibfin Plus: permissions and events', 'Example rule in .rulesync/rules/', 'Example settings.json', 'Naming rules and caveats', 'A harmless warning in the Job log', 'How image updates, upgrade and station remove treat these settings', 'Why each of the three checks stays low', 'What a change passes instead of a second person’s approval'])
   for (const d of await folded.all()) await expect(d).not.toHaveAttribute('open')
   await expect(page.getByText('"deniedMcpServers": [')).toBeHidden()
-  await folded.nth(5).locator('> summary').focus()
+  await folded.nth(7).locator('> summary').focus()
   await page.keyboard.press('Enter')
-  await expect(folded.nth(5)).toHaveAttribute('open')
+  await expect(folded.nth(7)).toHaveAttribute('open')
   await expect(page.getByText('"deniedMcpServers": [')).toBeVisible()
   expect(errors).toEqual([])
 })

@@ -208,7 +208,10 @@ In traditional mode, Nibfin waits for the pull request's CI before the review an
 
 ### Protected paths
 
-Nibfin's agents never change these paths. Change them yourself, outside Nibfin.
+Nibfin's agents never change workflows, Nibfin's own settings, `.rulesync/`, CODEOWNERS files or your role skill files. Change them yourself, outside Nibfin.
+
+<details class="fold">
+<summary>The exact paths, and what happens on a change</summary>
 
 - `.github/workflows/`
 - `.nibfin.json`
@@ -216,9 +219,6 @@ Nibfin's agents never change these paths. Change them yourself, outside Nibfin.
 - `.rulesync/`
 - the CODEOWNERS files
 - the role skill files the base branch's `.nibfin/settings.json` names, wherever they are
-
-<details class="fold">
-<summary>What happens on a change</summary>
 
 Before it pushes, Deliver checks the branch. A change to a protected path stops it with `pending`, so the reviewed head always has the base branch's skills and agent instructions.
 
@@ -232,10 +232,15 @@ Node.js, Python and Go are built into every Job; anything else, such as a C comp
 
 Every Job runs in the Nibfin image, or in a project environment built on it. The image is Debian bookworm, for amd64 and arm64.
 
+<details class="fold">
+<summary>Versions and packages</summary>
+
 - **Node.js** is in the image.
 - **Node.js, Python and Go** versions come through [`tools`](#tools).
 - **Your project's packages** come from your own package manager.
 - **Anything else**, such as a C compiler, a JDK, Rust or a single-machine database for tests, goes in `.nibfin/Containerfile`.
+
+</details>
 
 ### The Containerfile
 
@@ -371,7 +376,7 @@ USER node
 
 [`gh nibfin init`](../../cli/#init) makes sure a repository ruleset protects the default branch, and requires CI checks only in traditional mode. The ruleset asks for:
 
-- a pull request before merging, with no approvals needed;
+- a pull request before merging, with 0 approvals by default ([raise it](#required-reviews) to require your approval);
 - stale approvals dismissed on push, and every conversation resolved;
 - no force pushes and no deletion.
 
@@ -394,6 +399,16 @@ Init adds your CI jobs as required status checks only when `.nibfin/settings.jso
 </details>
 
 ## Required reviews
+
+To make every pull request wait for a person's approval, require at least one approval in the ruleset for the default branch.
+
+1. In the repository's **Settings**, open **Rulesets**.
+2. Open the ruleset that applies to the default branch: "Nibfin protected default branch", which [`init`](../../cli/#init) creates, or your own.
+3. Under **Require a pull request before merging**, set the required approvals to 1 or more, then choose **Save changes**.
+
+- Running `init` again keeps your number.
+- Set it in a ruleset, not in classic branch protection. Nibfin cannot read approvals from classic branch protection, so the merge stays blocked.
+- A private repository on a plan [without rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets) cannot set this.
 
 When a ruleset on the base branch requires approving reviews, Nibfin waits for them after its own review, then merges.
 
