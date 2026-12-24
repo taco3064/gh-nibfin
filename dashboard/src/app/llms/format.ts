@@ -35,6 +35,11 @@ export function pageBlock({ url, title, description }: PageEntry, body: string):
   return `<!-- page: ${url} -->\n# ${title}\n\n${description}\n\n${body.trim()}\n`
 }
 
+// The largest llms-full.txt, in UTF-8 bytes, that nibfin-core's docs tools
+// read: they refuse a larger one. It must stay equal to docsMaxBytes in
+// nibfin-core's src/worker/docs.ts.
+const maxBytes = 320 * 1024
+
 const delimiter = /^<!-- page: (\S+) -->$/
 const fence = /^[\s>]*(?:(?:[-*+]|\d+\.)\s+)*(`{3,}|~{3,})/
 
@@ -68,11 +73,15 @@ function prose(lines: string[]): [number, string][] {
 
 /**
  * checkLlmsFull lists what is wrong with llms-full.txt for these pages: a
- * missing or repeated page, a block without its title or description, and MDX
- * or JSX source left in the text.
+ * missing or repeated page, a block without its title or description, MDX or
+ * JSX source left in the text, and a file too large for the docs tools.
  */
 export function checkLlmsFull(text: string, pages: PageEntry[]): string[] {
   const problems: string[] = []
+  const bytes = new TextEncoder().encode(text).byteLength
+  if (bytes > maxBytes) {
+    problems.push(`the file has ${bytes} bytes, over the limit of ${maxBytes}; nibfin-core's docs tools refuse a larger file`)
+  }
   const lines = text.split('\n')
   const at = new Map<string, number[]>()
   lines.forEach((line, i) => {

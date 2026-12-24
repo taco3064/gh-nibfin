@@ -67,7 +67,9 @@ export function serialize(children: RootContent[]): string {
       rule: '-',
       fences: true,
       resourceLink: true,
-      extensions: [gfmToMarkdown()],
+      // Table columns are not padded to one width: nibfin-core's docs tools
+      // refuse a file over a size limit, and the padding counted toward it.
+      extensions: [gfmToMarkdown({ tablePipeAlign: false })],
       handlers: { llmsText } as Record<string, Handle>,
     },
   ).trimEnd()

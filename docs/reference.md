@@ -1527,7 +1527,9 @@ site root:
 
   Every section heading in a body carries the anchor the site gives it, as in
   `## Add a station {#add-a-station}`, and links are absolute. No MDX import,
-  JSX or unevaluated expression remains; the build fails otherwise.
+  JSX or unevaluated expression remains; the build fails otherwise. Tables are
+  written without column padding. The build also fails when the file is larger
+  than the 320 KiB that the docs tools of nibfin-core accept.
 
 nibfin-core's docs tools parse `llms-full.txt` (Proposal R14.24), so changing
 its format is a contract change.
