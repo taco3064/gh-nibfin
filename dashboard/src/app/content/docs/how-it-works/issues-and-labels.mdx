@@ -88,7 +88,7 @@ gets `pending` and a comment that lists the steps.
 
 <Card title="In this section">
 
-Who runs an Issue, and the consent step before work for someone else starts. For Issues assigned to anyone other than the repository's owner.
+Who runs an Issue, and when Nibfin asks for consent before work starts: only when someone else assigned the Issue to a person who does not own the repository.
 
 </Card>
 
@@ -106,6 +106,15 @@ Only the first Assignee GitHub returns gets the Job.
 
 ### Consent before work starts
 
-Remove `pause` to go ahead. When the first Assignee does not own the Issue's repository, Nibfin
-adds `pause` before any work and asks them in a comment, once per Issue. Read the Issue, then
-remove the label or run `gh nibfin resume <issue>`. This step is about consent, not security.
+Nibfin asks for consent only when someone else assigned the Issue to its first Assignee, and
+that person does not own the repository.
+
+| How the first Assignee got the Issue | What Nibfin does |
+| --- | --- |
+| Someone else, or an App, assigned it to them | Adds `pause` before any work and asks them in a comment |
+| They assigned it to themself, including by publishing or filing it through Nibfin MCP | Starts directly |
+| Nibfin split it from a `request` assigned to them, and it is still assigned to them | Starts directly |
+
+The repository's owner is never asked. Each person is asked at most once per Issue. To go ahead,
+read the Issue, then remove `pause` or run `gh nibfin resume <issue>`. This step is about consent,
+not security.
