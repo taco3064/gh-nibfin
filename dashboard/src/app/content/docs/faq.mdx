@@ -33,6 +33,10 @@ Pick what you want to stop.
 | Stop everything and delete the data | Export your Proposals first, then remove the Nibfin App's installation. This deletes what the Worker keeps for it, Proposals included, except the daily counts: see [deleting your data](../privacy/#deleting-your-data). For every step, see [Remove Nibfin completely](../quick-start/#remove-nibfin-completely). |
 | Remove the plugin from Claude | Turn it off on claude.ai, or use `/plugin uninstall` if you [installed it in Claude Code](https://code.claude.com/docs/en/discover-plugins#manage-installed-plugins). This does not stop Nibfin's work; see [which plugin is which](../mcp/connect/#install-the-claude-code-plugin). |
 
+## Shutdown: what if the Nibfin service ends?
+
+If the service ends, your code, Issues and pull requests stay in your own GitHub repositories; automatic delivery and Nibfin MCP stop. We will announce it on this website at least 30 days before it stops, so you have time to [export the Proposals stored in the Nibfin Worker](../privacy/#proposals).
+
 ## Platforms: which operating systems and machines work?
 
 `gh nibfin` runs on the platforms that have an executable in the [latest Release](https://github.com/taco3064/gh-nibfin/releases/latest). It needs Podman, plus a `podman machine` on Windows and macOS: see [Get started](../quick-start/#1-install).
