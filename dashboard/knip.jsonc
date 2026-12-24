@@ -22,7 +22,7 @@
     "src/app/search-titles.ts!",
     // The breadcrumb JSON-LD, the fifth routeMiddleware entry.
     "src/app/breadcrumbs.ts!",
-    // The site's prerendered endpoints: llms.txt and llms-full.txt.
+    // The site's prerendered endpoints: llms.txt, llms-full.txt and robots.txt.
     "src/app/pages/**/*.ts!",
     // Imported only by astro.config.mjs, which production mode skips.
     "src/app/lib/sentry-integration.ts!",
