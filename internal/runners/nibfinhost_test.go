@@ -230,6 +230,27 @@ func TestDecodeStatusJobs(t *testing.T) {
 	}
 }
 
+// The reason is read apart from the checked fields: one that is not a text is
+// left out and leaves the job usable.
+func TestDecodeStatusJobReason(t *testing.T) {
+	for doc, want := range map[string]string{
+		`{"state":"held","reason":"CODE: cause; do this"}`: "CODE: cause; do this",
+		`{"state":"held"}`:                    "",
+		`{"state":"held","reason":null}`:      "",
+		`{"state":"held","reason":7}`:         "",
+		`{"state":"held","reason":{"a":"b"}}`: "",
+		`{"state":"held","reason":["x"]}`:     "",
+	} {
+		s, err := DecodeStatus([]byte(`{"jobs":[` + doc + `]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if j := s.Jobs[0]; j.Reason != want || j.Malformed || j.State != "held" {
+			t.Errorf("%s: %+v", doc, j)
+		}
+	}
+}
+
 func TestConvertAndEncodeTheSharedCount(t *testing.T) {
 	s, err := ParseSettings([]byte(`{"user":7,"providers":{"claude":{"slots":60,"model":"opus"},"codex":{"slots":0},"scripted":{"slots":9}}}`))
 	if err != nil {

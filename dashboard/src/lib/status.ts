@@ -39,6 +39,8 @@ export interface Run {
   // run of (jobRun), which links its local log through jobId instead.
   url: string
   jobId?: string
+  // reason is why a held job is held; only jobRun sets it.
+  reason?: string
 }
 
 // RepairState is the repair state of a pending Issue (Proposal R9.52):
@@ -147,6 +149,8 @@ export interface IssueJob {
   // not failed); code is a held job's.
   result?: string
   code?: string
+  // reason is why this host holds a held job, when nibfin-host recorded it.
+  reason?: string
   host?: string
   // startedAt is absent for a job of the Worker's queue, which gives none.
   startedAt?: string
@@ -260,6 +264,8 @@ export interface HostJob {
   provider?: string
   state: string
   code?: string
+  // reason is why a held job is held, when nibfin-host recorded it.
+  reason?: string
   startedAt: string
 }
 

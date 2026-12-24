@@ -10,8 +10,8 @@ import (
 
 // The local changes come from nibfin-host's own push feed (nibfin host
 // status --follow, Proposal R9.23): each new status.json is sent as a
-// nibfinHost event, and a job that starts, ends or changes state re-reads
-// its Issue. A job that ends or changes state also re-reads the Worker once,
+// nibfinHost event, and a job that starts, ends, changes state or is held
+// for a new reason re-reads its Issue. A job that ends or changes state also re-reads the Worker once,
 // so the Issue gets the Worker's new record. The feed is not restarted on a
 // timer; the next stream starts it again.
 
@@ -70,8 +70,9 @@ func (w *watcher) hostEnded(err error) {
 }
 
 // jobChanges compares two nibfin-host reports: the Issues (owner/repo#n,
-// lower case) whose jobs started, ended or changed state, and whether any
-// job ended or changed state.
+// lower case) whose jobs started, ended, changed state or code, or are held
+// for a new reason, and whether any job ended or changed state or code. A new
+// reason alone gives the Worker no new record to read.
 func jobChanges(prev, cur *op.NibfinHostReport) (keys []string, ended bool) {
 	before := map[string]op.HostJobReport{}
 	if prev != nil {
@@ -98,6 +99,8 @@ func jobChanges(prev, cur *op.NibfinHostReport) (keys []string, ended bool) {
 		case had && (b.State != j.State || b.Code != j.Code):
 			add(j)
 			ended = true
+		case had && b.Reason != j.Reason:
+			add(j)
 		}
 	}
 	for _, j := range before {

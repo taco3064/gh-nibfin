@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/taco3064/gh-nibfin/internal/repair"
 	"github.com/taco3064/gh-nibfin/internal/runners"
@@ -110,6 +111,9 @@ type HostJobReport struct {
 	State     string `json:"state"`
 	Code      string `json:"code,omitempty"`
 	StartedAt string `json:"startedAt"`
+	// Reason is why a held job is held, on one line: the cause and the next
+	// step. Absent when nibfin-host recorded none.
+	Reason string `json:"reason,omitempty"`
 }
 
 // The values a job field must have before it is reported or forms a link
@@ -153,7 +157,30 @@ func jobReport(j runners.HostJob) (HostJobReport, bool) {
 		return HostJobReport{}, false
 	}
 	r.StartedAt = t.UTC().Format(time.RFC3339)
+	if j.State == "held" {
+		r.Reason = oneLine(j.Reason)
+	}
 	return r, true
+}
+
+// oneLine makes outside text safe to show in a terminal or on a page: each
+// run of whitespace and control characters, line breaks included, becomes one
+// space, and the bidirectional controls, which can reorder the text a reader
+// sees, are removed. The text is not shortened, since a job's next step is at
+// its end.
+func oneLine(s string) string {
+	s = strings.Map(func(r rune) rune {
+		switch {
+		case unicode.Is(unicode.Bidi_Control, r):
+			return -1
+		case unicode.IsControl(r):
+			return ' '
+		}
+		return r
+	}, s)
+	// Fields splits at whitespace, the Unicode line and paragraph
+	// separators among it.
+	return strings.Join(strings.Fields(s), " ")
 }
 
 // providerPattern is a provider name as settings.json keys it.

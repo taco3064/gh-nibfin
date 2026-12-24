@@ -70,6 +70,7 @@ function RunRow({ run }: { run: Run }) {
           </a>
         ) : null}
       </div>
+      {run.reason && <p className="min-w-0 text-sm [overflow-wrap:anywhere]">{`Reason: ${run.reason}`}</p>}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
         <Badge variant="outline" className={tones[statusTone(run.status)]}>
           <span className="sr-only">Status: </span>

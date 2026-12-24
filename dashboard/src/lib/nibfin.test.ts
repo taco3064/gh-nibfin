@@ -283,6 +283,13 @@ describe('the health lights', () => {
 })
 
 describe('jobs as runs', () => {
+  it('keeps a held job reason apart from the run name', () => {
+    const held = jobRun({ stage: 'route', state: 'held', code: 'C', reason: 'cause; next step', startedAt: 't' }, 'o/r')
+    expect(held).toMatchObject({ name: 'route · held C · on this host', reason: 'cause; next step' })
+    expect(jobRun({ stage: 'route', state: 'held', code: 'C', startedAt: 't' }, 'o/r')).not.toHaveProperty('reason')
+    expect(jobRun({ stage: 'route', state: 'running', reason: 'stale', startedAt: 't' }, 'o/r')).not.toHaveProperty('reason')
+  })
+
   it('maps each job state', () => {
     expect(jobRun({ stage: 'shape', state: 'done', result: 'success', host: 'box', startedAt: 't' }, 'o/r')).toMatchObject({
       name: 'shape · success · on box',

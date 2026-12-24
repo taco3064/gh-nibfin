@@ -57,6 +57,35 @@ func TestStatusWorkerPersonText(t *testing.T) {
 	}
 }
 
+// A held job's reason is on its own line below the job's, in the host part and
+// under the Issue; a job without one, or a running job, gets no such line.
+func TestStatusHeldReasonText(t *testing.T) {
+	held := status.IssueJob{Stage: "route", State: "held", Code: "GITHUB_READ_FAILED", StartedAt: "s", Reason: "GitHub \x1b[31manswered\n502; retry"}
+	bare := status.IssueJob{Stage: "shape", State: "held", Code: "C", StartedAt: "s"}
+	running := status.IssueJob{Stage: "scope", State: "running", StartedAt: "s", Reason: "stale"}
+	var b strings.Builder
+	writeJobs(&b, status.Issue{Jobs: []status.IssueJob{held, bare, running}})
+	want := "    job route held here since s (GITHUB_READ_FAILED) (log: gh nibfin dashboard)\n" +
+		"      reason: GitHub [31manswered502; retry\n" +
+		"    job shape held here since s (C) (log: gh nibfin dashboard)\n" +
+		"    job scope running here since s (log: gh nibfin dashboard)\n"
+	if b.String() != want {
+		t.Errorf("issue jobs:\n%s\nwant:\n%s", b.String(), want)
+	}
+	b.Reset()
+	yes := true
+	writeNibfinHost(&b, status.NibfinReport{Host: op.HostPresent}, &op.NibfinHostReport{Installed: &yes, Jobs: []op.HostJobReport{
+		{Repo: "acme/app", Issue: 7, Stage: "route", State: "held", Code: "GITHUB_READ_FAILED", StartedAt: "s", Reason: "GitHub answered 502; retry"},
+		{Repo: "acme/app", Stage: "verify", State: "held", Code: "C", StartedAt: "s"},
+	}})
+	want = "  job acme/app#7  route  held since s (GITHUB_READ_FAILED)\n" +
+		"    reason: GitHub answered 502; retry\n" +
+		"  job acme/app  verify  held since s (C)\n"
+	if !strings.HasSuffix(b.String(), want) {
+		t.Errorf("host jobs:\n%s\nwant the end:\n%s", b.String(), want)
+	}
+}
+
 func TestStatusWorkerJobsText(t *testing.T) {
 	yes, no := true, false
 	wr := status.WorkerReport{

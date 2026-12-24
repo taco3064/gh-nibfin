@@ -139,6 +139,8 @@ func TestJobChanges(t *testing.T) {
 	b := op.HostJobReport{ID: "b", Repo: "o/r", SHA: "x", State: "running"}
 	held := a
 	held.State, held.Code = "held", "HOST_GIT_FAILED"
+	why, other := held, held
+	why.Reason, other.Reason = "one", "two"
 	for _, tc := range []struct {
 		name      string
 		prev, cur *op.NibfinHostReport
@@ -149,6 +151,8 @@ func TestJobChanges(t *testing.T) {
 		{"start", &op.NibfinHostReport{}, &op.NibfinHostReport{Jobs: []op.HostJobReport{a, b}}, 1, false},
 		{"held", &op.NibfinHostReport{Jobs: []op.HostJobReport{a}}, &op.NibfinHostReport{Jobs: []op.HostJobReport{held}}, 1, true},
 		{"commit job ends", &op.NibfinHostReport{Jobs: []op.HostJobReport{b}}, &op.NibfinHostReport{}, 0, true},
+		{"new reason", &op.NibfinHostReport{Jobs: []op.HostJobReport{why}}, &op.NibfinHostReport{Jobs: []op.HostJobReport{other}}, 1, false},
+		{"same reason", &op.NibfinHostReport{Jobs: []op.HostJobReport{why}}, &op.NibfinHostReport{Jobs: []op.HostJobReport{why}}, 0, false},
 		{"same", &op.NibfinHostReport{Jobs: []op.HostJobReport{a}}, &op.NibfinHostReport{Jobs: []op.HostJobReport{a}}, 0, false},
 	} {
 		keys, ended := jobChanges(tc.prev, tc.cur)
