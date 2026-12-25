@@ -93,6 +93,28 @@ function viewCommandData(): Plugin {
   }
 }
 
+// placeholderRule shortens the condition of the rule in Tailwind's base style
+// that colors placeholder text. The original names the Apple Pay button only to
+// tell Safari apart, which can be taken for payment code. Every current browser
+// passes the part that stays. The text replaced is the one the build makes from
+// Tailwind's style; should Tailwind change it, the page check fails the build
+// while the name is still there.
+function placeholderRule(): Plugin {
+  return {
+    name: 'nibfin-mcp-app-placeholder-rule',
+    transform(code, id) {
+      if (!/\.css(\?|$)/.test(id)) return
+      return {
+        code: code.replaceAll(
+          '(not ((-webkit-appearance: -apple-pay-button))) or (contain-intrinsic-size: 1px)',
+          '(contain-intrinsic-size: 1px)',
+        ),
+        map: null,
+      }
+    },
+  }
+}
+
 // pageCheck fails the build of the view, before the file is written, when the
 // page breaks a limit. It must come after viteSingleFile, which puts the
 // script and the style into the page in the same late step.
@@ -117,7 +139,7 @@ export default defineConfig(({ mode }) => {
   // Dashboard. It is never embedded by the Go binary.
   if (mode === 'mcp-app' || mode === 'mcp-app-screenshots') {
     return {
-      plugins: [viewCommandData(), react(), tailwindcss(), viteSingleFile(), pageCheck(), contractTag(), stringsTag()],
+      plugins: [viewCommandData(), react(), tailwindcss(), placeholderRule(), viteSingleFile(), pageCheck(), contractTag(), stringsTag()],
       // Imported JSON stays an object literal, not one long string.
       json: { stringify: false },
       resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },

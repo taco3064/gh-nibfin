@@ -9,7 +9,19 @@ export const maxLineLength = 2500
 // The Worker accepts a string table of at most this many characters.
 export const maxTableLength = 64 * 1024
 
-export const paymentTexts = ['credit card', 'credit_card', 'card number', 'payment', 'iban', 'currency code', 'currency_code']
+export const paymentTexts = [
+  'credit card', 'credit_card', 'card number', 'payment', 'iban', 'currency code', 'currency_code',
+  'apple-pay', 'apple pay', 'applepay', 'google pay', 'googlepay', 'paypal', 'stripe', 'checkout',
+  'cardholder', 'card-number', 'cardnumber', 'cc-number', 'cc-csc', 'cc-exp',
+]
+// The names of a card's security code are refused only as whole words, so a
+// name such as cvClass is allowed.
+export const paymentWords = ['cvv', 'cvc']
+// The letters of an embedded image can spell these by chance, anywhere in it.
+export const imageTexts = ['cvv', 'cvc', 'iban']
+
+// An embedded image; the group is its base64 text.
+const embeddedImage = /data:image\/[a-z+.-]+;base64,([A-Za-z0-9+/=]*)/g
 
 const sourceAddress = 'https://github.com/taco3064/gh-nibfin'
 
@@ -20,8 +32,9 @@ export function checkPage(html: string, contractVersion: number): string[] {
   const bytes = new TextEncoder().encode(html).length
   if (bytes > maxPageBytes) problems.push(`the page is ${bytes} bytes; the limit is ${maxPageBytes}`)
 
-  // An embedded image is one long run of letters, not code or wording.
-  const code = html.replace(/data:image\/[a-z+.-]+;base64,[A-Za-z0-9+/=]*/g, '')
+  // An embedded image is one long run of letters, not code or wording: it is
+  // left out here and searched only for the short card words.
+  const code = html.replace(embeddedImage, '')
   code.split('\n').forEach((line, i) => {
     if (line.length > maxLineLength) problems.push(`line ${i + 1} is ${line.length} characters long; the limit is ${maxLineLength}`)
   })
@@ -29,6 +42,13 @@ export function checkPage(html: string, contractVersion: number): string[] {
   const lower = code.toLowerCase()
   for (const text of paymentTexts) {
     if (lower.includes(text)) problems.push(`the page contains the text "${text}"`)
+  }
+  for (const word of paymentWords) {
+    if (new RegExp(`\\b${word}\\b`).test(lower)) problems.push(`the page contains the word "${word}"`)
+  }
+  const images = [...html.matchAll(embeddedImage)].map((m) => m[1].toLowerCase())
+  for (const text of imageTexts) {
+    if (images.some((image) => image.includes(text))) problems.push(`an embedded image contains the text "${text}"`)
   }
 
   // The bundler writes each module's path in a comment before its code.

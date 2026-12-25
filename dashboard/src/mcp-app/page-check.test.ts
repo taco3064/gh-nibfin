@@ -8,7 +8,7 @@ import { buildCardStrings } from '@/lib/card-strings'
 
 import { contractVersion } from './contract'
 import { runnableCommands } from './mcp-source'
-import { checkPage, maxLineLength, maxPageBytes, maxTableLength, paymentTexts } from './page-check'
+import { checkPage, imageTexts, maxLineLength, maxPageBytes, maxTableLength, paymentTexts, paymentWords } from './page-check'
 
 const meta = `<meta name="nibfin-mcp-app-contract" content="${contractVersion}">`
 const table = (text: string) => `<script type="application/json" id="nibfin-mcp-app-strings">${text}</script>`
@@ -45,6 +45,39 @@ describe('the limits of the published page', () => {
   it.each(paymentTexts)('names the text %s in any letter case', (text) => {
     expect(check(page({ script: `// src/a.ts\n"${text.toUpperCase()}"` }))).toEqual([`the page contains the text "${text}"`])
   })
+
+  it.each(paymentWords)('names the whole word %s in any letter case', (word) => {
+    expect(check(page({ script: `// src/a.ts\ncard.${word.toUpperCase()} = 1` }))).toEqual([`the page contains the word "${word}"`])
+  })
+
+  it.each(imageTexts)('names %s inside the text of an embedded image', (text) => {
+    const mixed = text[0].toUpperCase() + text.slice(1)
+    const script = `// src/a.ts\nconst logo = "data:image/png;base64,AAAA${mixed}AAAA"`
+    expect(check(page({ script }))).toEqual([`an embedded image contains the text "${text}"`])
+  })
+
+  it('allows a name that only holds a card word', () => {
+    expect(check(page({ script: '// src/a.ts\nconst cvClass = cvc2 + xcvv' }))).toEqual([])
+  })
+})
+
+// The plugin of the view's build with this name, as the config gives it.
+const viewPlugin = async (name: string) => {
+  const resolved = typeof config === 'function' ? await config({ mode: 'mcp-app', command: 'build' }) : await config
+  const plugin = (resolved.plugins ?? []).flat().find((p) => p && 'name' in p && p.name === name)
+  return plugin as unknown as { transform: (code: string, id: string) => { code: string } | undefined }
+}
+
+describe('the placeholder rule of the view', () => {
+  it('no longer names the Apple Pay button, and leaves other styles alone', async () => {
+    const { transform } = await viewPlugin('nibfin-mcp-app-placeholder-rule')
+    const css = (condition: string) => `@supports ${condition} {\n  ::placeholder {\n    color: currentColor;\n  }\n}`
+    const generated = css('(not ((-webkit-appearance: -apple-pay-button))) or (contain-intrinsic-size: 1px)')
+    expect(transform(generated, '/src/mcp-app/mcp-app.css')!.code).toBe(css('(contain-intrinsic-size: 1px)'))
+    const other = css('(color: red)')
+    expect(transform(other, '/src/mcp-app/mcp-app.css')!.code).toBe(other)
+    expect(transform(generated, '/src/mcp-app/App.tsx')).toBeUndefined()
+  })
 })
 
 describe('the command data of the view', () => {
@@ -52,9 +85,7 @@ describe('the command data of the view', () => {
     const file = fileURLToPath(new URL('../app/data/commands.json', import.meta.url))
     const source = readFileSync(file, 'utf8')
     const all = JSON.parse(source)
-    const resolved = typeof config === 'function' ? await config({ mode: 'mcp-app', command: 'build' }) : await config
-    const plugin = (resolved.plugins ?? []).flat().find((p) => p && 'name' in p && p.name === 'nibfin-mcp-app-commands')
-    const transform = (plugin as unknown as { transform: (code: string, id: string) => { code: string } | undefined }).transform
+    const { transform } = await viewPlugin('nibfin-mcp-app-commands')
     const reduced = JSON.parse(transform(source, file)!.code)
     expect(reduced.length).toBeLessThan(all.length)
     expect(runnableCommands(reduced)).toEqual(runnableCommands(all))
