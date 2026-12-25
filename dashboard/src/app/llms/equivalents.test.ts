@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import commands from '@/app/data/commands.json'
 import { sampleChangelog as changelog } from '@/app/lib/changelog-sample'
+import { caseSummary, selfRepairCase as steps } from '@/app/lib/self-repair-case'
 
 import { equivalents } from './equivalents'
 import { checkLlmsFull, pageBlock } from './format'
@@ -25,6 +26,7 @@ for (const file of pages) {
 }
 
 const modules = import.meta.glob<Record<string, unknown>>('../components/**/*.tsx')
+const props = { commands, changelog, steps, summary: caseSummary() }
 const page = { url: 'https://example.com/a/', title: 'A', description: 'About A.' }
 
 describe('component text equivalents', () => {
@@ -37,13 +39,13 @@ describe('component text equivalents', () => {
     expect(entry, `${name} is missing from equivalents.ts`).toBeDefined()
     const exports = await modules[`../components/${module}.tsx`]()
     expect(entry.component).toBe(exports[name])
-    const text = entry.text({ commands, changelog }, { pageUrl: page.url })
+    const text = entry.text(props, { pageUrl: page.url })
     expect(text.trim()).not.toBe('')
     expect(checkLlmsFull(pageBlock(page, text), [page])).toEqual([])
   })
 
   it('gives the command reference the anchors the page renders', () => {
-    const text = equivalents.CommandReference.text({ commands, changelog }, { pageUrl: page.url })
+    const text = equivalents.CommandReference.text(props, { pageUrl: page.url })
     expect(text).toContain('## gh nibfin station add {#station-add}')
     expect(text).toContain('### Arguments {#station-add-arguments}')
     expect(text).toContain('### Flags {#station-add-flags}')

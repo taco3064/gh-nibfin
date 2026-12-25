@@ -6,6 +6,7 @@ searchTitle: "AI agents that fix their own failures: live results"
 
 import { CardGrid, LinkCard } from '@astrojs/starlight/components'
 import { ratioText, usdText } from '@/app/lib/measured-results'
+import { caseSummary, selfRepairCase } from '@/app/lib/self-repair-case'
 import { PracticeResults } from '@/app/components/PracticeResults'
 import { SelfRepairCase } from '@/app/components/SelfRepairCase'
 
@@ -15,7 +16,7 @@ Nibfin finds, files and fixes its own failures, and these live numbers include t
 
 One real failure, from verification to its fix:
 
-<SelfRepairCase />
+<SelfRepairCase steps={selfRepairCase} summary={caseSummary()} />
 
 How Nibfin keeps many agents from running away is on the [home page](../#why-it-does-not-run-away).
 

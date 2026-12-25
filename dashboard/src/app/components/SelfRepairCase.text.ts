@@ -1,12 +1,12 @@
-import { caseSummary, caseTime, selfRepairCase } from '@/app/lib/self-repair-case'
+import { caseTime, type CaseStep } from '@/app/lib/self-repair-case'
 import { link, list, paragraph, serialize } from '@/app/llms/md'
 
-/** The real self-repair case: its opening line, then each step with its links. */
-export const selfRepairCaseText = () =>
+/** A real self-repair case: its summary line, then each step with its links. */
+export const selfRepairCaseText = ({ steps, summary }: { steps: CaseStep[]; summary: string }) =>
   serialize([
-    paragraph(caseSummary()),
+    paragraph(summary),
     list(
-      selfRepairCase.map((step) => [
+      steps.map((step) => [
         `${caseTime(step.at)}: ${step.title}.${step.detail ? ` ${step.detail}` : ''}`,
         ...step.links.flatMap((l) => [' ', link(l.label, l.href)]),
       ]),
