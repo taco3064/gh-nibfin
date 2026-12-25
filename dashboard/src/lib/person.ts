@@ -29,11 +29,17 @@ export function replaceIssue(view: PersonView, repo: string, issue: StatusIssue)
   return found ? { ...view, repos } : view
 }
 
-// needsYou reports whether an Issue waits on a person: it has pause, or
-// pending while Nibfin is not repairing it itself (Proposal R9.52). A
-// pending Issue whose repair state was not read still counts.
+// needsYou reports whether an Issue waits for an answer of the person: it has
+// pending while Nibfin is not repairing it itself (Proposal R9.52). A pending
+// Issue whose repair state was not read still counts.
 export function needsYou(issue: StatusIssue): boolean {
-  return issue.pause || (issue.pending && !repairing(issue))
+  return issue.pending && !repairing(issue)
+}
+
+// isPaused reports whether an Issue has pause and waits for no answer, so
+// that no Issue is counted both as waiting and as paused.
+export function isPaused(issue: StatusIssue): boolean {
+  return issue.pause && !needsYou(issue)
 }
 
 // repairing reports whether Core's repair stage works on a pending Issue.
@@ -67,13 +73,18 @@ export function stageCounts(view: PersonView): StageCounts {
   return out
 }
 
-// needsYouCount is the number of listed Issues that need a person.
+// needsYouCount is the number of listed Issues that wait for an answer.
 export function needsYouCount(view: PersonView): number {
   return listed(view).filter(needsYou).length
 }
 
-// repairingCount is the number of listed Issues Nibfin repairs itself and
-// that need no person: the pending Issues needsYouCount leaves out.
+// pausedCount is the number of listed Issues that are paused.
+export function pausedCount(view: PersonView): number {
+  return listed(view).filter(isPaused).length
+}
+
+// repairingCount is the number of listed Issues Nibfin repairs itself that
+// are not counted as paused either.
 export function repairingCount(view: PersonView): number {
   return listed(view).filter((i) => repairing(i) && !i.pause).length
 }
@@ -102,11 +113,16 @@ export function runCounts(view: PersonView): RunCounts {
   return out
 }
 
-// filterNeedsYou keeps only the Issues that need a person, and drops the
-// repositories left without one.
-export function filterNeedsYou(view: PersonView): PersonView {
+// IssueFilter names one of the two groups the person view can show alone.
+export type IssueFilter = 'waiting' | 'paused'
+
+const inFilter: Record<IssueFilter, (issue: StatusIssue) => boolean> = { waiting: needsYou, paused: isPaused }
+
+// filterIssues keeps only the Issues of one group, and drops the repositories
+// left without one.
+export function filterIssues(view: PersonView, filter: IssueFilter): PersonView {
   const repos = (view.repos ?? [])
-    .map((r) => ({ ...r, issues: (r.issues ?? []).filter(needsYou) }))
+    .map((r) => ({ ...r, issues: (r.issues ?? []).filter(inFilter[filter]) }))
     .filter((r) => r.issues.length > 0)
   return { ...view, repos }
 }

@@ -59,7 +59,7 @@ describe('manualOf', () => {
   it('leaves the automatic Issues and their completeness alone', () => {
     const data = cardData('view_person', answer({ manualIssues: null }, [paused]), {})
     expect(data.issues).toHaveLength(1)
-    expect(data.needs).toHaveLength(1)
+    expect(data.paused).toHaveLength(1)
     expect(data.complete).toBe(true)
   })
 

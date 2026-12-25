@@ -1089,6 +1089,10 @@ Light and System theme choice is the only thing it stores (in the browser).
 What the views show comes from `status` (see
 [nibfin-host and the Nibfin Worker](#nibfin-host-and-the-nibfin-worker)):
 
+- the Person view's Needs you tile shows two numbers: the Issues waiting for
+  you (`pending` that Nibfin is not repairing) and the paused ones (`pause`,
+  not counted as waiting). `Show waiting` and `Show paused` limit the list to
+  one group at a time;
 - the Person view's Station tile counts the station's concurrent jobs online and
   busy
   (unknown, with why, when the host could not be read), and each Issue's run
@@ -1619,12 +1623,18 @@ too (mode `mcp-app-screenshots`).
   tool that opened the view: yourself (`view_person`, also without a view
   tool), that repository (`view_repo`) or the stations (`view_hosts`). It
   shows the summary numbers that tool returns (open Issues by stage, busy and
-  total station jobs, queued jobs) and at most five Issues that need you: a
-  waiting choice, other `pending` that Nibfin is not repairing, `pause`, or a
-  failed newest job; the rest are counted. For stations it lists no Issues,
-  only running and queued jobs. Opened by `view_person`, it has a second
-  section for your **manual Issues** (`manualIssues`), apart from those that
-  need you and not counted with them. They keep the Worker's order, those that
+  total station jobs, queued jobs) and two sections of Issues, each with its
+  number in the heading. The first holds those that need you: a waiting
+  choice, other `pending` that Nibfin is not repairing, and, without `pause`
+  and not being repaired, a failed newest job. The second holds the paused
+  ones: `pause` without a `pending` that waits for you. The two list at most
+  five Issues together, those that need you first; the rest are counted, and a
+  section without Issues is not shown. With only paused Issues the card says
+  that no Issue needs you (that no Issue that was read needs you, after an
+  incomplete read), and says neither above a list of manual Issues. For
+  stations it lists no Issues, only running and queued jobs. Opened by
+  `view_person`, it has another section for your **manual Issues**
+  (`manualIssues`), apart from the other two and not counted with them. They keep the Worker's order, those that
   can be done now first; at most five are listed and the rest are counted.
   Each row shows the number, title, repository, whether it can be done now or
   is waiting (with the number of open blockers, or paused or pending) and how

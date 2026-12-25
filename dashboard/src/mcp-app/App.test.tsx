@@ -115,7 +115,7 @@ describe('McpApp', () => {
     expect(h).not.toMatch(/(min-)?h-(svh|dvh|screen)/)
   })
 
-  it('lists five Issues that need you, counts the rest, and switches to an Issue card and back without a call', async () => {
+  it('lists five Issues, counts the rest, and switches to an Issue card and back without a call', async () => {
     const { m, calls } = await open()
     expect(m.all((_, p) => p['data-open-issue'] !== undefined)).toHaveLength(5)
     expect(m.text()).toContain('2 more')

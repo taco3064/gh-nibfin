@@ -40,7 +40,7 @@ const local = fakeSource()
 const remote = fakeSource({ localData: false })
 
 describe('a source without local data (Proposal R14.17)', () => {
-  const tiles = <SummaryTiles data={person} needsYouOnly={false} onNeedsYouOnly={() => {}} />
+  const tiles = <SummaryTiles data={person} filter={null} onFilter={() => {}} />
 
   it('hides the station tile and its memory', () => {
     expect(withSource(local, tiles)).toContain('data-tile="station"')

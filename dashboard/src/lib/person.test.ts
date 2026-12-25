@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest'
 
 import {
   applyPersonChanges,
-  filterNeedsYou,
+  filterIssues,
+  isPaused,
   keepSelection,
   needsYou,
   needsYouCount,
+  pausedCount,
   repairing,
   repairingCount,
   replaceIssue,
@@ -116,12 +118,14 @@ describe('stageCounts', () => {
 })
 
 describe('needsYou', () => {
-  it('is pending or pause', () => {
-    expect(needsYou(issue('u', ['pause']))).toBe(true)
-    expect(needsYou(issue('u', ['pending']))).toBe(true)
-    expect(needsYou(issue('u', ['scope']))).toBe(false)
+  it('is pending; pause alone is paused, and no Issue is both', () => {
+    const groups = (labels: string[]) => [needsYou(issue('u', labels)), isPaused(issue('u', labels))]
+    expect(groups(['pause'])).toEqual([false, true])
+    expect(groups(['pending'])).toEqual([true, false])
+    expect(groups(['pending', 'pause'])).toEqual([true, false])
+    expect(groups(['scope'])).toEqual([false, false])
     const v = view([repo('a/x', [issue('u1', ['pause']), issue('u2', ['scope'])]), repo('a/y', [issue('u3', ['pending', 'pause'])])])
-    expect(needsYouCount(v)).toBe(2)
+    expect([needsYouCount(v), pausedCount(v)]).toEqual([1, 1])
   })
 
   const withRepair = (u: string, labels: string[], state: RepairState) => ({ ...issue(u, labels), repair: { state, reason: 'r' } })
@@ -131,8 +135,10 @@ describe('needsYou', () => {
     expect(needsYou(withRepair('u', ['pending'], 'act'))).toBe(true)
     // Not read yet, or the read failed: it still counts.
     expect(needsYou(issue('u', ['pending']))).toBe(true)
-    // A paused Issue waits on a person whatever its repair state.
-    expect(needsYou(withRepair('u', ['pending', 'pause'], 'repairing'))).toBe(true)
+    // While Nibfin repairs it, a paused Issue waits for no answer: it is paused.
+    expect(needsYou(withRepair('u', ['pending', 'pause'], 'repairing'))).toBe(false)
+    expect(isPaused(withRepair('u', ['pending', 'pause'], 'repairing'))).toBe(true)
+    expect(isPaused(withRepair('u', ['pending', 'pause'], 'choose'))).toBe(false)
     expect(repairing(withRepair('u', ['pending'], 'repairing'))).toBe(true)
     expect(repairing(withRepair('u', ['scope'], 'repairing'))).toBe(false)
   })
@@ -147,11 +153,11 @@ describe('needsYou', () => {
       ]),
       repo('a/y', [withRepair('u6', ['pending'], 'repairing')]),
     ])
-    expect(needsYouCount(v)).toBe(4)
-    expect(repairingCount(v)).toBe(2)
-    const f = filterNeedsYou(v)
+    expect([needsYouCount(v), pausedCount(v), repairingCount(v)]).toEqual([3, 1, 2])
+    const f = filterIssues(v, 'waiting')
     expect(f.repos!.map((r) => r.repo)).toEqual(['a/x'])
-    expect(f.repos![0].issues!.map((i) => i.url)).toEqual(['u2', 'u3', 'u4', 'u5'])
+    expect(f.repos![0].issues!.map((i) => i.url)).toEqual(['u2', 'u3', 'u4'])
+    expect(filterIssues(v, 'paused').repos!.flatMap((r) => r.issues!.map((i) => i.url))).toEqual(['u5'])
   })
 })
 
@@ -184,20 +190,18 @@ describe('runCounts', () => {
   })
 })
 
-describe('filterNeedsYou', () => {
-  it('keeps the Issues that need you and drops empty repositories', () => {
-    const v = view([
-      repo('a/x', [issue('u1', ['pause']), issue('u2', ['scope'])]),
-      repo('a/y', [issue('u3', ['scope'])]),
-      repo('a/z', null),
-      repo('a/w', [issue('u4', ['pending'])]),
-    ])
-    const f = filterNeedsYou(v)
-    expect(f.repos!.map((r) => [r.repo, r.issues!.map((i) => i.url)])).toEqual([
-      ['a/x', ['u1']],
-      ['a/w', ['u4']],
-    ])
+describe('filterIssues', () => {
+  const v = view([
+    repo('a/x', [issue('u1', ['pause']), issue('u2', ['scope'])]),
+    repo('a/y', [issue('u3', ['scope'])]),
+    repo('a/z', null),
+    repo('a/w', [issue('u4', ['pending'])]),
+  ])
+  const kept = (f: ReturnType<typeof filterIssues>) => f.repos!.map((r) => [r.repo, r.issues!.map((i) => i.url)])
+  it('keeps the Issues of one group and drops empty repositories', () => {
+    expect(kept(filterIssues(v, 'waiting'))).toEqual([['a/w', ['u4']]])
+    expect(kept(filterIssues(v, 'paused'))).toEqual([['a/x', ['u1']]])
     expect(v.repos![0].issues).toHaveLength(2)
-    expect(filterNeedsYou(view(null)).repos).toEqual([])
+    expect(filterIssues(view(null), 'paused').repos).toEqual([])
   })
 })

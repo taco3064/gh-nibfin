@@ -87,6 +87,7 @@ export const staticStrings = {
   'status.other': 'Other',
   'status.needs': 'Needs you',
   'status.needsCount': 'Needs you ({count})',
+  'status.pausedCount': 'Paused ({count})',
   'status.noNeeds': 'No Issue needs you.',
   'status.noNeedsRead': 'No Issue that was read needs you.',
   'status.moreIssues': '{count} more. Ask in the conversation to see them.',
