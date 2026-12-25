@@ -454,12 +454,12 @@ On after install. New alerts, and those already open when it starts to cover the
 
 ## Dependency updates
 
-Off by default. Once an admin turns it on, Plus opens one **Dependency updates** `request` at most every 30 days, assigned to that admin.
+Off by default. Once an admin turns it on, Plus opens one **Dependency updates** `request` at most every 30 days, assigned to that admin. See [three upgrades](../upgrade-cases/) from requests people opened.
 
 <Steps>
 
 1. Gate the default branch with tests: a `test` stage in [`verify`](../setup/repository-settings/#verify) in after-merge mode, or otherwise a [Failure filing](#failure-filing) workflow that succeeds on it. Without one, it cannot be turned on.
-2. Add the upgrade rule below to your project's Proposal, for example with [Nibfin MCP](../mcp/), and confirm on the settings page that it was added. The settings page shows the same English rule to copy.
+2. Add the upgrade rule below to your project's Proposal, for example with [Nibfin MCP](../mcp/), and confirm on the settings page, which shows the same English rule to copy, that it was added.
 3. Turn it on in its section. The settings page recommends Sonnet or above for the Scope stage.
 
 </Steps>

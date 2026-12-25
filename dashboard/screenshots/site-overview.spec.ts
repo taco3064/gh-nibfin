@@ -506,6 +506,7 @@ test('in practice links to Home instead of repeating the problem cards, and to i
   const content = page.locator('.sl-markdown-content')
   await expect(content.locator('article.card')).toHaveCount(0)
   await expect(content.locator('a[href$="/#why-it-does-not-run-away"]')).toHaveCount(1)
+  await expect(content.getByRole('link', { name: /Upgrade cases/ })).toHaveAttribute('href', /\/upgrade-cases\/$/)
   const measured = content.getByRole('link', { name: /Measured results/ })
   await expect(measured).toHaveAttribute('href', /\/measured-results\/$/)
   await expect(measured).toContainText('2.8 times as many lines changed')

@@ -1,0 +1,63 @@
+---
+title: Upgrade cases
+description: "Three old open source projects moved to current major versions, each from one request, and then checked against the old version's behaviour."
+searchTitle: "AI dependency upgrade cases: three open source projects"
+---
+
+import { SelfRepairCase } from '@/app/components/SelfRepairCase'
+import { ctfdCaseSummary, ctfdRepairCase } from '@/app/lib/ctfd-repair-case'
+
+One `request` each took three existing open source projects to current major versions, and the old version's behaviour was checked afterwards.
+
+| Project | Main versions, before and after | Issues from one request | Check against the old version |
+| --- | --- | --- | --- |
+| [nfex-tetris](https://github.com/taco3064/nfex-tetris): a Tetris game ([play it](https://taco3064.github.io/nfex-tetris/?lan=en)) | React 15 to 19, webpack 1 to 5 | [17](https://github.com/taco3064/nfex-tetris/issues/1) | [22 of 22 checks passed](https://github.com/taco3064/nfex-tetris#what-this-experiment-shows) |
+| [nfex-spring](https://github.com/taco3064/nfex-spring): a blog backend (REST and GraphQL) | Spring Boot 2.6 to 4.2, Gradle 7.4 to 9.9 | [14](https://github.com/taco3064/nfex-spring/issues/1) | [40 of 40 checks passed](https://github.com/taco3064/nfex-spring#what-this-experiment-shows) |
+| [nfex-ctfd](https://github.com/taco3064/nfex-ctfd): a platform for security competitions | Python 3.11 to 3.14, Flask 2 to 3, SQLAlchemy 1.4 to 2.1, Pydantic 1 to 2, marshmallow 2 to 4 | [41](https://github.com/taco3064/nfex-ctfd/issues/1) | [537 of 549 answers identical; the other 12 differ only in how the login redirect writes its return address](https://github.com/taco3064/nfex-ctfd#what-this-experiment-shows), and signing in leads to the same page |
+
+<details class="fold">
+<summary>Code moved to the new style</summary>
+
+- **nfex-tetris:** class components to hooks.
+- **nfex-spring:** Joda-Time to `java.time`, and a new security configuration.
+- **nfex-ctfd:** `Model.query` to `select()`, and typed models.
+
+Each repository describes the order: tests first, then upgrades, then rewrites, then clean-up.
+
+</details>
+
+## A failure found and fixed after the merge
+
+In nfex-ctfd, the tests on four databases ran after a merge and failed on PostgreSQL.
+
+<SelfRepairCase steps={ctfdRepairCase} summary={ctfdCaseSummary} />
+
+The error was already in the original version, and the author confirmed it on PostgreSQL. The new test only exposed it.
+
+## How to read these cases
+
+**12 differences.** In nfex-ctfd, 537 of 549 answers are identical. The other 12 differ only in how the login redirect writes its return address, and signing in leads to the same page.
+
+**Where a person stepped in:**
+
+- **nfex-tetris:** once, after a network failure stopped an Issue.
+- **nfex-spring:** once, after temporary files from the Gradle upgrade stopped an Issue. The work was also paused once to rename the repository.
+- **nfex-ctfd:** not in the code. A person raised the time limit of the MySQL tests and changed the order of the Issues to leave room for other projects.
+
+<details class="fold">
+<summary>Who made the checks, and what these cases cover</summary>
+
+- **The author's own checks.** The author recorded them from the old version. This is not an independent study.
+- **Hidden from Nibfin.** The checks were kept out of the repository, the Issues and the Proposal, so Nibfin could not see them.
+- **Not published.** The checks themselves are not public. Each repository's README states its result under What this experiment shows.
+- **People opened the requests.** Nibfin Plus did not. Each project's Proposal held the upgrade rules.
+- **Python only in nfex-ctfd.** The npm packages of its themes were not in scope.
+- **A small sample.** Three projects, one run each. All three are forks.
+
+</details>
+
+## Thanks to the original authors
+
+- [react-tetris](https://github.com/chvin/react-tetris) by Chvin, the origin of nfex-tetris.
+- [spring-boot-realworld-example-app](https://github.com/gothinkster/spring-boot-realworld-example-app) by Aisensiy and gothinkster, the origin of nfex-spring.
+- [CTFd](https://github.com/CTFd/CTFd) by Kevin Chung and the CTFd contributors, the origin of nfex-ctfd.
