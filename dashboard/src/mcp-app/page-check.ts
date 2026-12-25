@@ -11,6 +11,8 @@ export const maxTableLength = 64 * 1024
 
 export const paymentTexts = ['credit card', 'credit_card', 'card number', 'payment', 'iban', 'currency code', 'currency_code']
 
+const sourceAddress = 'https://github.com/taco3064/gh-nibfin'
+
 // checkPage returns what is wrong with the built page, nothing when it is fine.
 export function checkPage(html: string, contractVersion: number): string[] {
   const problems: string[] = []
@@ -37,7 +39,10 @@ export function checkPage(html: string, contractVersion: number): string[] {
   }
 
   const comment = /^<!doctype html>\s*<!--([\s\S]*?)-->/i.exec(html)?.[1] ?? ''
-  if (!comment.includes('https://github.com/taco3064/gh-nibfin') || !comment.includes('dashboard/src/mcp-app')) {
+  // A whole word must be the address: a longer address, or one that holds it,
+  // names another source. The comma that ends the clause is not part of it.
+  const namesSource = comment.split(/\s+/).some((word) => word.replace(/,$/, '') === sourceAddress)
+  if (!namesSource || !comment.includes('dashboard/src/mcp-app')) {
     problems.push('no comment right after the doctype says where the source of the page is')
   }
 

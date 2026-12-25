@@ -30,6 +30,8 @@ describe('the limits of the published page', () => {
     ['zod', page({ script: '// node_modules/zod/v4/core/core.js\nx' }), /holds the module node_modules\/zod/],
     ['the MCP SDK', page({ script: '// node_modules/@modelcontextprotocol/ext-apps/dist/src/app.js\nx' }), /holds the module/],
     ['no source comment', page({ note: '' }), /where the source/],
+    ['a longer repository name', page({ note: comment.replace('gh-nibfin,', 'gh-nibfin-other,') }), /where the source/],
+    ['the address inside another URL', page({ note: comment.replace('https://', 'https://example.com/?u=https://') }), /where the source/],
     ['no contract tag', page({ head: table('{}') }), /contract tag/],
     ['an old contract tag', page({ head: `${meta.replace(`"${contractVersion}"`, '"1"')}${table('{}')}` }), /contract tag/],
     ['no string table', page({ head: meta }), /no nibfin-mcp-app-strings/],
