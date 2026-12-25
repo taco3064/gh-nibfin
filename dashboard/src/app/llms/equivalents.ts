@@ -4,6 +4,7 @@
 
 import type { Command } from '@/lib/operation'
 import type { Changelog } from '@/app/lib/changelog'
+import type { CaseStep } from '@/app/lib/self-repair-case'
 
 import { ArchitectureDiagram } from '@/app/components/ArchitectureDiagram'
 import { architectureDiagramText } from '@/app/components/ArchitectureDiagram.text'
@@ -61,7 +62,7 @@ export interface TextContext {
 
 export interface Equivalent {
   component: unknown
-  text: (props: { commands: readonly Command[]; changelog: Changelog }, context: TextContext) => string
+  text: (props: { commands: readonly Command[]; changelog: Changelog; steps: CaseStep[]; summary: string }, context: TextContext) => string
 }
 
 export const equivalents: Record<string, Equivalent> = {
