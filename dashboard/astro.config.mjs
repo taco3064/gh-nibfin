@@ -128,6 +128,7 @@ export default defineConfig({
           items: [
             { label: 'In practice', slug: 'in-practice' },
             { label: 'Measured results', slug: 'measured-results' },
+            { label: 'Upgrade cases', slug: 'upgrade-cases' },
             { label: 'Live', slug: 'live' },
           ],
         },
