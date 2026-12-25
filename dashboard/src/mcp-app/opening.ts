@@ -1,7 +1,6 @@
 // The tool call that opened the MCP App view, as the host reports it.
 
-import type { App } from '@modelcontextprotocol/ext-apps'
-
+import type { HostApp } from './host-app'
 import type { Opening } from './mcp-source'
 
 // How long to wait for the result of the tool call that opened the view
@@ -15,7 +14,7 @@ export const openingWaitMs = 3000
 // When the result does not arrive in time, or is an error, the name and the
 // arguments are kept without it, so the card has the right scope and reads
 // by itself.
-export function watchOpening(app: Pick<App, 'addEventListener' | 'getHostContext'>): () => Promise<Opening | undefined> {
+export function watchOpening(app: Pick<HostApp, 'addEventListener' | 'getHostContext'>): () => Promise<Opening | undefined> {
   // Arguments that arrive after the wait ended still reach the later reads.
   const args: Record<string, unknown> = {}
   // Only the first result counts; it may arrive before the wait starts.

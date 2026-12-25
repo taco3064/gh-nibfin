@@ -10,6 +10,9 @@
     // The MCP App, built by Vite in the mcp-app mode into one HTML file.
     "mcp-app/dashboard.html!",
     "src/mcp-app/main.tsx!",
+    // The limits of the built view, imported only by vite.config.ts, which
+    // production mode skips.
+    "src/mcp-app/page-check.ts!",
     // Website pages: Astro's srcDir is src/app (astro.config.mjs).
     "src/app/content/docs/**/*.{md,mdx}!",
     // Starlight's routeMiddleware, named as a string in astro.config.mjs.

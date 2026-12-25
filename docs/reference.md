@@ -1619,6 +1619,31 @@ does not embed it. Its entry is `dashboard/mcp-app/dashboard.html` with
 `src/mcp-app/`; `npm run screenshots` builds it into `.screenshots-dist/`
 too (mode `mcp-app-screenshots`).
 
+- **Readable code.** Claude's connector directory refuses a page it cannot
+  read or that seems to take payments. Both MCP App modes therefore build the
+  script and style without minification and keep imported JSON as object
+  literals. A comment right after the doctype says what the page is and where
+  its source is. Of the command definition `src/app/data/commands.json`, only
+  the commands the view can run (`resume`) are put into the page; the committed
+  file, which the CLI reference and the website use, is not changed.
+- **Limits of the page.** `src/mcp-app/page-check.ts` runs inside the build and
+  fails it, writing no page, when the page: is over 1,500,000 bytes; has a line
+  over 2,500 characters (embedded `data:image` text not counted); contains
+  `credit card`, `credit_card`, `card number`, `payment`, `IBAN`,
+  `currency code` or `currency_code` in any letter case; holds a module of
+  `zod` or `@modelcontextprotocol`, or names no module at all (a minified
+  build); lacks the source comment; or lacks, in its head, the contract tag or
+  a string table that is valid JSON of at most 65,536 characters.
+- **The host connection.** `src/mcp-app/host-app.ts` speaks the part of the MCP
+  Apps protocol (2026-01-26) the view uses, as JSON-RPC over `postMessage` with
+  the parent window: the `ui/initialize` handshake and its `initialized`
+  notification, the opening tool's input and result, host context changes,
+  `tools/call` (60 seconds, started again on progress), `ui/open-link`,
+  `size-changed` when the content grows or shrinks, and answers to `ping` and
+  `ui/resource-teardown`. Other requests get "Method not found"; messages from
+  another window, or that are not JSON-RPC, are ignored. The page holds no SDK.
+  `@modelcontextprotocol/ext-apps` is a development dependency: its
+  `AppBridge` is the host of the screenshot harness.
 - **What it shows.** One card, with no tabs. The **status card** follows the
   tool that opened the view: yourself (`view_person`, also without a view
   tool), that repository (`view_repo`) or the stations (`view_hosts`). It
@@ -1696,7 +1721,8 @@ too (mode `mcp-app-screenshots`).
   `<head>` as `<script type="application/json" id="nibfin-mcp-app-strings">`:
   one JSON object of every key and its English text, with `<` written as
   `\u003c`. It is generated at build time by `stringsTag()` in
-  `vite.config.ts` from `buildCardStrings` in `src/lib/card-strings.ts`, so a
+  `vite.config.ts` from `buildCardStrings` in `src/lib/card-strings.ts`, on
+  several lines, so a
   new string is published with no other change. The Worker reads the table from
   the file it already fetches and answers it through `card_text`; the tool
   descriptions do not list the strings.
