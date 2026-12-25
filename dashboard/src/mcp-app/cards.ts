@@ -5,7 +5,7 @@
 // included (Proposal R14.17).
 
 import { englishText, type CardText } from '@/lib/card-text'
-import { needsYou, repairing } from '@/lib/person'
+import { isPaused, needsYou, repairing } from '@/lib/person'
 import { ownerRepo, type ApiError, type StatusIssue, type WorkerJob } from '@/lib/status'
 
 import { deliveredCard, type DeliveredData } from './delivered'
@@ -38,7 +38,8 @@ export function cardCall(opening: { tool: string; args: Rec } | undefined): Card
   return { tool, args }
 }
 
-// Need is why an Issue waits on the user, in the order the card lists them.
+// Need is why the card lists an Issue: it needs the user, or it is paused.
+// The order here is the order within each of the card's two sections.
 export type Need = 'choose' | 'pending' | 'paused' | 'failed'
 
 const needOrder: Record<Need, number> = { choose: 0, pending: 1, paused: 2, failed: 3 }
@@ -80,10 +81,12 @@ export interface CardData {
   stages?: StageNumbers
   stations?: { busy: number; total: number }
   queued?: number
-  // issues are all the Issues read; needs are those that wait on the user,
-  // in the order the card lists them.
+  // issues are all the Issues read; needs are those that need the user and
+  // paused those that are paused, each in the order the card lists them. No
+  // Issue is in both.
   issues: CardIssue[]
   needs: CardIssue[]
+  paused: CardIssue[]
   // complete is false when some Issues, or what says that one needs the
   // user, were not read: an empty list then does not mean none.
   complete: boolean
@@ -99,7 +102,7 @@ export interface CardData {
   delivered?: DeliveredData
 }
 
-// maxRows is the most Issues or jobs a status card lists (Proposal R14.19).
+// maxRows is the most Issues, over both sections, or jobs a status card lists (Proposal R14.19).
 export const maxRows = 5
 
 const sameRepo = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
@@ -121,10 +124,10 @@ export function canAnswer(permission: unknown): boolean {
 }
 
 function needOf(issue: StatusIssue, latestRun: unknown): Need | undefined {
-  const failed = latestRun === 'failed' && !repairing(issue)
-  if (!needsYou(issue) && !failed) return undefined
-  if (issue.pending && !repairing(issue)) return issue.repair?.state === 'choose' ? 'choose' : 'pending'
-  return issue.pause ? 'paused' : 'failed'
+  if (needsYou(issue)) return issue.repair?.state === 'choose' ? 'choose' : 'pending'
+  // A paused Issue is listed as paused, also when its newest Job failed.
+  if (isPaused(issue)) return 'paused'
+  return latestRun === 'failed' && !repairing(issue) ? 'failed' : undefined
 }
 
 interface Repository {
@@ -136,6 +139,7 @@ interface Repository {
 interface Issues {
   issues: CardIssue[]
   needs: CardIssue[]
+  paused: CardIssue[]
   complete: boolean
   notes: string[]
 }
@@ -168,13 +172,15 @@ function issuesOf(repos: Repository[], result: Rec, words: CardText): Issues {
       })
     }
   }
-  const needs = issues
+  const ordered = issues
     .filter((i) => i.need)
     .sort((a, b) => needOrder[a.need!] - needOrder[b.need!] || a.repo.localeCompare(b.repo, 'en', { sensitivity: 'base' }) || a.issue.number - b.issue.number)
+  const needs = ordered.filter((i) => i.need !== 'paused')
+  const paused = ordered.filter((i) => i.need === 'paused')
   const complete = notes.length === 0 && !jobsUnread
   if (jobsUnread) notes.push(words.t('note.jobsUnread'))
   if (recordsUnread) notes.push(words.t('note.recordsUnread', { error: errorWords(recordsUnread) }))
-  return { issues, needs, complete, notes }
+  return { issues, needs, paused, complete, notes }
 }
 
 // stagesOf are the open Issues by stage, when the summary gives them.
@@ -202,7 +208,7 @@ function numbers(summary: Rec, shared: unknown, queued: unknown): Pick<CardData,
 }
 
 // withIssues adds the notes of a read that lists Issues.
-function withIssues(card: Omit<CardData, 'issues' | 'needs' | 'complete'>, found: Issues, result: Rec, words: CardText): CardData {
+function withIssues(card: Omit<CardData, 'issues' | 'needs' | 'paused' | 'complete'>, found: Issues, result: Rec, words: CardText): CardData {
   const notes = [
     ...card.notes,
     ...(result.issuesError ? [words.t('note.issuesFailed', { error: errorWords(result.issuesError) })] : []),
@@ -267,6 +273,7 @@ function hostsCard(result: Rec, args: Rec, words: CardText): CardData {
     ...numbers({}, queue.shared, queue.queued),
     issues: [],
     needs: [],
+    paused: [],
     complete: true,
     ...(jobs ? { jobs } : {}),
     notes,
@@ -278,6 +285,6 @@ function hostsCard(result: Rec, args: Rec, words: CardText): CardData {
 export function cardData(tool: CardTool, result: Rec, args: Rec, words: CardText = englishText): CardData {
   if (tool === 'view_repo') return repoCard(result, args, words)
   if (tool === 'view_hosts') return hostsCard(result, args, words)
-  if (tool === 'view_delivered') return { scope: { kind: 'delivered' }, issues: [], needs: [], ...deliveredCard(result, args, new Date(), words) }
+  if (tool === 'view_delivered') return { scope: { kind: 'delivered' }, issues: [], needs: [], paused: [], ...deliveredCard(result, args, new Date(), words) }
   return personCard(result, words)
 }

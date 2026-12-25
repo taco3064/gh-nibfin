@@ -1,9 +1,9 @@
 // The status card (Proposal R14.19): the numbers the opening tool returned
-// and, for yourself or one repository, the Issues that need you, or for the
-// stations their running and queued jobs. For yourself it also lists your
+// and, for yourself or one repository, the Issues that need you and the paused
+// ones, or for the stations their running and queued jobs. For yourself it also lists your
 // manual Issues, the ones only a person can do.
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type Ref } from 'react'
 import { ChevronRight, CircleCheck, CircleDashed, PencilRuler, Rocket } from 'lucide-react'
 
 import { tones } from '@/components/issue/tones'
@@ -13,7 +13,7 @@ import { stageWord, useCardText, type CardText } from '@/lib/card-text'
 import { waitingWords } from '@/lib/nibfin'
 import type { WorkerJob } from '@/lib/status'
 
-import { maxRows, needLabel, type CardData, type CardScope } from './cards'
+import { maxRows, needLabel, type CardData, type CardIssue, type CardScope } from './cards'
 import { ManualSection } from './manual-section'
 import { rowClass } from './row'
 
@@ -59,60 +59,111 @@ function Numbers({ data }: { data: CardData }) {
   )
 }
 
-function IssueRows({ data, onOpen, focus }: { data: CardData; onOpen: (url: string) => void; focus?: string }) {
+// IssueSection lists the rows of one group under the group's full number; the
+// Issues of the group without a row are counted below them.
+function IssueSection({
+  slot,
+  name,
+  heading,
+  total,
+  rows,
+  person,
+  onOpen,
+  returned,
+  focus,
+}: {
+  slot: 'needs' | 'paused'
+  name: string
+  heading: string
+  total: number
+  rows: CardIssue[]
+  person: boolean
+  onOpen: (url: string) => void
+  returned: Ref<HTMLButtonElement>
+  focus?: string
+}) {
   const text = useCardText()
-  const { t } = text
-  const rows = data.needs.slice(0, maxRows)
-  const more = data.needs.length - rows.length
+  const more = total - rows.length
+  return (
+    <section aria-label={name} data-slot={slot} className="flex flex-col gap-2">
+      <h3 className="text-sm font-semibold break-words">{heading}</h3>
+      {rows.length > 0 && (
+        <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+          {rows.map((r) => (
+            <li key={r.issue.url}>
+              <button
+                type="button"
+                ref={r.issue.url === focus ? returned : undefined}
+                data-open-issue={r.issue.url}
+                className={rowClass}
+                onClick={() => onOpen(r.issue.url)}
+              >
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="text-sm font-medium break-words">
+                    <span className="text-muted-foreground tabular-nums">{`#${r.issue.number}`}</span> {r.issue.title}
+                  </span>
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <Badge variant="outline" data-need={r.need} className={r.need === 'failed' ? tones.danger : tones.warning}>
+                      {needLabel(r.need!, text)}
+                    </Badge>
+                    {person && <span className="text-xs break-all text-muted-foreground">{r.repo}</span>}
+                  </span>
+                </span>
+                <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {more > 0 && (
+        <p data-slot="more" className="text-sm text-muted-foreground">
+          {text.t('status.moreIssues', { count: more })}
+        </p>
+      )}
+    </section>
+  )
+}
+
+// NoNeeds says that no Issue needs the user. Above a list of manual Issues
+// that would be wrong, so it says nothing then.
+function NoNeeds({ data }: { data: CardData }) {
+  const { t } = useCardText()
+  if (data.manual?.issues.length) return null
+  return (
+    <p data-slot="no-needs" className="text-sm text-muted-foreground">
+      {data.complete && data.manual?.complete !== false ? t('status.noNeeds') : t('status.noNeedsRead')}
+    </p>
+  )
+}
+
+function IssueSections({ data, onOpen, focus }: { data: CardData; onOpen: (url: string) => void; focus?: string }) {
+  const { t } = useCardText()
   const returned = useRef<HTMLButtonElement>(null)
   // Back from an Issue card returns the focus to its row.
   useEffect(() => {
     returned.current?.focus()
   }, [])
-  if (rows.length === 0) {
-    // Above a list of manual Issues, "no Issue needs you" would be wrong.
-    if (data.manual?.issues.length) return null
-    return (
-      <p data-slot="no-needs" className="text-sm text-muted-foreground">
-        {data.complete && data.manual?.complete !== false ? t('status.noNeeds') : t('status.noNeedsRead')}
-      </p>
-    )
-  }
+  // The two sections share the rows, those that need the user first.
+  const needs = data.needs.slice(0, maxRows)
+  const shared = { person: data.scope.kind === 'person', onOpen, returned, focus }
   return (
-    <section aria-label={t('status.needs')} data-slot="needs" className="flex flex-col gap-2">
-      <h3 className="text-sm font-semibold">{t('status.needsCount', { count: data.needs.length })}</h3>
-      <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
-        {rows.map((r) => (
-          <li key={r.issue.url}>
-            <button
-              type="button"
-              ref={r.issue.url === focus ? returned : undefined}
-              data-open-issue={r.issue.url}
-              className={rowClass}
-              onClick={() => onOpen(r.issue.url)}
-            >
-              <span className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="text-sm font-medium break-words">
-                  <span className="text-muted-foreground tabular-nums">{`#${r.issue.number}`}</span> {r.issue.title}
-                </span>
-                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <Badge variant="outline" data-need={r.need} className={r.need === 'failed' ? tones.danger : tones.warning}>
-                    {needLabel(r.need!, text)}
-                  </Badge>
-                  {data.scope.kind === 'person' && <span className="text-xs break-all text-muted-foreground">{r.repo}</span>}
-                </span>
-              </span>
-              <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-            </button>
-          </li>
-        ))}
-      </ul>
-      {more > 0 && (
-        <p data-slot="more" className="text-sm text-muted-foreground">
-          {t('status.moreIssues', { count: more })}
-        </p>
+    <>
+      {data.needs.length > 0 ? (
+        <IssueSection slot="needs" name={t('status.needs')} heading={t('status.needsCount', { count: data.needs.length })} total={data.needs.length} rows={needs} {...shared} />
+      ) : (
+        <NoNeeds data={data} />
       )}
-    </section>
+      {data.paused.length > 0 && (
+        <IssueSection
+          slot="paused"
+          name={t('need.paused')}
+          heading={t('status.pausedCount', { count: data.paused.length })}
+          total={data.paused.length}
+          rows={data.paused.slice(0, maxRows - needs.length)}
+          {...shared}
+        />
+      )}
+    </>
   )
 }
 
@@ -162,7 +213,7 @@ export function StatusCard({ data, onOpen, focus }: { data: CardData; onOpen: (u
     <section data-card="status" data-scope={scope.kind} className="flex flex-col gap-3">
       <h2 className="text-base font-semibold break-words">{scopeTitle(scope, text)}</h2>
       <Numbers data={data} />
-      {scope.kind === 'hosts' ? data.jobs && <JobRows jobs={data.jobs} /> : listIssues && <IssueRows data={data} onOpen={onOpen} focus={focus} />}
+      {scope.kind === 'hosts' ? data.jobs && <JobRows jobs={data.jobs} /> : listIssues && <IssueSections data={data} onOpen={onOpen} focus={focus} />}
       {scope.kind === 'person' && !!data.manual?.issues.length && <ManualSection issues={data.manual.issues} />}
     </section>
   )

@@ -86,10 +86,10 @@ describe('the person card', () => {
       ['o/r', 3, 'choose'],
       ['o/r', 2, 'pending'],
       ['o/r', 7, 'pending'],
-      ['o/r', 1, 'paused'],
       ['o/r', 5, 'failed'],
     ])
-    expect(card.needs.length).toBeGreaterThan(maxRows)
+    expect(card.paused.map((i) => [i.issue.number, i.need])).toEqual([[1, 'paused']])
+    expect(card.needs.length + card.paused.length).toBeGreaterThan(maxRows)
     expect(card.issues).toHaveLength(8)
   })
 
@@ -99,8 +99,34 @@ describe('the person card', () => {
       { repos: [{ repo: 'o/r', permission: 'WRITE', issues: [issue(1), issue(2, { pause: true })] }], summary: summary({ issues: [{ repo: 'o/r', number: 1, latestRun: 'stopped' }, { repo: 'o/r', number: 2, latestRun: 'stopped' }] }) },
       {},
     )
-    expect(c.needs.map((i) => [i.issue.number, i.need])).toEqual([[2, 'paused']])
+    expect(c.needs).toEqual([])
+    expect(c.paused.map((i) => [i.issue.number, i.need])).toEqual([[2, 'paused']])
     expect([c.complete, c.notes]).toEqual([true, []])
+  })
+
+  it('lists each Issue once, by pause, pending, repair and newest Job', () => {
+    const rows: [Partial<StatusIssue>, string, string | undefined][] = [
+      [{ pause: true }, 'succeeded', 'paused'],
+      [{ pause: true }, 'failed', 'paused'],
+      [{ pending: true }, 'succeeded', 'pending'],
+      [{ pause: true, pending: true, repair: repair('choose') }, 'failed', 'choose'],
+      [{ pause: true, pending: true, repair: repair('act') }, 'succeeded', 'pending'],
+      [{ pause: true, pending: true, repair: repair('repairing') }, 'failed', 'paused'],
+      [{ pending: true, repair: repair('repairing') }, 'failed', undefined],
+      [{}, 'failed', 'failed'],
+    ]
+    const c = cardData(
+      'view_person',
+      {
+        repos: [{ repo: 'o/r', permission: 'WRITE', issues: rows.map(([over], n) => issue(n, over)) }],
+        summary: summary({ issues: rows.map(([, latestRun], number) => ({ repo: 'o/r', number, latestRun })) }),
+      },
+      {},
+    )
+    expect(c.issues.map((i) => i.need)).toEqual(rows.map(([, , need]) => need))
+    const numbers = (of: typeof c.needs) => of.map((i) => i.issue.number).sort()
+    expect(numbers(c.needs)).toEqual([2, 3, 4, 7])
+    expect(numbers(c.paused)).toEqual([0, 1, 5])
   })
 
   it('keeps the live jobs apart, running first, and sets who may answer', () => {
@@ -155,7 +181,7 @@ describe('the repository card', () => {
     )
     expect(c.scope).toEqual({ kind: 'repo', repo: 'o/r' })
     expect([c.stations, c.queued]).toEqual([{ busy: 1, total: 3 }, 2])
-    expect(c.needs.map((i) => i.need)).toEqual(['paused'])
+    expect([c.needs, c.paused.map((i) => i.need)]).toEqual([[], ['paused']])
   })
 
   it('labels a queue, a last Job and Issues that were not read', () => {

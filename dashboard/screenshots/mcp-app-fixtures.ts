@@ -54,11 +54,11 @@ export const issues = [
   })),
   issue(app, 28, 'Retry the flaky upload test', pending(app, 28, { state: 'repairing', reason: 'The CI run failed once.', done: 'Nibfin runs the check again.' })),
   issue(app, 29, 'Show the reason when a record is not read', { pending: true, labels: ['scope', 'pending'], pendingCommentError: { code: 'GITHUB_UNAVAILABLE', message: 'GitHub did not answer' } }),
-  // Needs the user because it is paused, not because its newest Job stopped as
-  // the Issue closed.
+  // Listed because it is paused, not because its newest Job stopped as the
+  // Issue closed.
   issue(app, 30, 'Pause the nightly import', { pause: true, jobs: [done('deliver', 'ISSUE_CLOSED', '2026-11-22T09:00:00Z')] }),
   issue(app, 31, 'Export the report as CSV', { jobs: [done('deliver', 'CI_FAILED', '2026-11-21T09:00:00Z')], blockedBy: [{ repo: app, number: 30, title: 'Pause the nightly import', state: 'OPEN', url: url(app, 30) }] }),
-  issue(app, 32, 'Add a dark theme to the invoice page'),
+  issue(app, 32, 'Add a dark theme to the invoice page', { pause: true }),
 ]
 // The user's manual Issues, ready ones first as the Worker orders them.
 const manual = (n: number, title: string, openBlockers: number, blocking: number) => ({
@@ -78,7 +78,7 @@ export const manualIssues = [
   manual(41, 'Approve the new privacy wording', 0, 1),
   manual(42, 'Point the domain at the new host', 1, 3),
 ]
-const latestRun: Record<number, string> = { 30: 'stopped', 31: 'failed', 32: 'failed' }
+const latestRun: Record<number, string> = { 30: 'stopped', 31: 'failed' }
 export const summaryOf = (repo: string, list: ReturnType<typeof issue>[]) => ({
   open: list.length + 3,
   stages: { shape: 3, deliver: list.length - 1, done: 1 },

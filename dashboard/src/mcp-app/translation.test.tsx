@@ -100,6 +100,7 @@ const labels = {
   'app.refresh': 'Aktualisieren',
   'badge.refreshOnly': 'Aktualisiert beim Klick',
   'status.needsCount': '{count} Issues brauchen Sie',
+  'status.pausedCount': '{count} angehalten',
   'need.choose': 'Wartet auf Ihre Wahl',
   'stage.deliver': 'Lieferung',
   'op.submit': 'Absenden',
@@ -114,7 +115,8 @@ describe('the translation of the cards', () => {
     const t = m.text()
     expect(t).toContain('Aktualisieren')
     expect(t).toContain('Aktualisiert beim Klick')
-    expect(t).toContain('3 Issues brauchen Sie')
+    expect(t).toContain('1 Issues brauchen Sie')
+    expect(t).toContain('2 angehalten')
     expect(t).toContain('Wartet auf Ihre Wahl')
     // A string without a translation stays English.
     expect(t).toContain('Paused')
@@ -128,7 +130,8 @@ describe('the translation of the cards', () => {
       expect(m.text()).toContain('Refresh')
       expect(m.text()).toContain('Updates on Refresh')
       // A translation that leaves out the count shows the English text, so the count shows.
-      expect(m.text()).toContain('Needs you (3)')
+      expect(m.text()).toContain('Needs you (1)')
+      expect(m.text()).toContain('Paused (2)')
       await m.unmount()
     }
   })
@@ -143,7 +146,7 @@ describe('the translation of the cards', () => {
     expect(m.text()).toContain('Lieferung')
     expect(m.text()).toContain('Aktualisieren')
     await click(m, (p) => p['data-action'] === 'back')
-    expect(m.text()).toContain('3 Issues brauchen Sie')
+    expect(m.text()).toContain('1 Issues brauchen Sie')
     expect(m.text()).toContain('Aktualisieren')
     // The first read and the Refresh call the opening tool with its arguments but `labels`.
     expect(calls).toEqual([

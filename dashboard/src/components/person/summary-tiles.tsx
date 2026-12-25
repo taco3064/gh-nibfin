@@ -24,7 +24,7 @@ import { useLocalData } from '@/lib/data-source'
 import { runBucketLabels } from '@/lib/issue'
 import { useLoading } from '@/lib/loading-context'
 import { localStation } from '@/lib/nibfin'
-import { needsYouCount, repairingCount, runCounts, stageCounts } from '@/lib/person'
+import { needsYouCount, pausedCount, repairingCount, runCounts, stageCounts, type IssueFilter } from '@/lib/person'
 import { gib, memoryView, usedFraction } from '@/lib/runner'
 import type { ApiError, PersonView } from '@/lib/status'
 
@@ -33,23 +33,24 @@ import { StackedBar } from './stacked-bar'
 export interface SummaryTilesProps {
   // data is the unfiltered read; the counts never follow the filter.
   data: PersonView
-  needsYouOnly: boolean
-  onNeedsYouOnly: (on: boolean) => void
+  // filter is the group the list is limited to, or null for all Issues.
+  filter: IssueFilter | null
+  onFilter: (filter: IssueFilter | null) => void
   // onShowStation opens the Station view; without it the Station tile only
   // says that this machine has no station.
   onShowStation?: () => void
 }
 
 // SummaryTiles heads the person view: the listed Issues by stage, those that
-// need the person, their runs' conclusions and this machine's station. Each
-// tile shows its own loading or error state.
-export function SummaryTiles({ data, needsYouOnly, onNeedsYouOnly, onShowStation }: SummaryTilesProps) {
+// wait for the person and the paused ones, their runs' conclusions and this
+// machine's station. Each tile shows its own loading or error state.
+export function SummaryTiles({ data, filter, onFilter, onShowStation }: SummaryTilesProps) {
   // The station tile is this machine's: a source without local data has none.
   const local = useLocalData()
   return (
     <div role="group" aria-label="Summary" className={`grid grid-cols-2 gap-3 ${local ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`} data-slot="summary">
       <IssuesTile data={data} />
-      <NeedsYouTile data={data} on={needsYouOnly} onChange={onNeedsYouOnly} />
+      <NeedsYouTile data={data} filter={filter} onFilter={onFilter} />
       <RunsTile data={data} />
       {local && <StationTile data={data} onShowStation={onShowStation} />}
     </div>
@@ -125,11 +126,11 @@ function IssuesTile({ data }: { data: PersonView }) {
   )
 }
 
-function NeedsYouTile({ data, on, onChange }: { data: PersonView; on: boolean; onChange: (on: boolean) => void }) {
+function NeedsYouTile({ data, filter, onFilter }: Pick<SummaryTilesProps, 'data' | 'filter' | 'onFilter'>) {
   const loading = useLoading()
-  const n = needsYouCount(data)
+  const waiting = needsYouCount(data)
+  const paused = pausedCount(data)
   const fixing = repairingCount(data)
-  const idle = n === 0 && !on
   return (
     <Tile title="Needs you" icon={Hand} tile="needs-you">
       {loading.has('repos') ? (
@@ -138,31 +139,53 @@ function NeedsYouTile({ data, on, onChange }: { data: PersonView; on: boolean; o
         <IssuesError error={data.issuesError} />
       ) : (
         <>
-          <Count value={n}>pending or paused</Count>
+          <Count value={waiting}>waiting for you</Count>
+          <Count value={paused}>paused</Count>
           {fixing > 0 && (
             <p className="text-xs text-muted-foreground" data-note="repairing">
               {`${fixing} repairing not counted: Nibfin is repairing ${fixing === 1 ? 'it' : 'them'} itself.`}
             </p>
           )}
-          <Toggle
-            variant="outline"
-            size="sm"
-            pressed={on}
-            onPressedChange={onChange}
-            disabled={idle}
-            className="h-auto min-h-8 w-full min-w-0 justify-center py-1 whitespace-normal"
-            data-action="needs-you"
-          >
-            {on ? 'Showing only these' : 'Show only these'}
-          </Toggle>
-          {idle && (
-            <p className="text-xs text-muted-foreground" data-slot="disabled-reason">
-              No Issue waits on you.
-            </p>
-          )}
+          <FilterToggle name="Show waiting" value="waiting" count={waiting} filter={filter} onFilter={onFilter} none="No Issue waits for you." />
+          {/* A waiting Issue may have pause too: it is counted as waiting. */}
+          <FilterToggle
+            name="Show paused"
+            value="paused"
+            count={paused}
+            filter={filter}
+            onFilter={onFilter}
+            none={waiting > 0 ? 'No other Issue is paused.' : 'No Issue is paused.'}
+          />
         </>
       )}
     </Tile>
+  )
+}
+
+// FilterToggle turns the list's filter to one group on or off. It is disabled,
+// with the reason, while the group is empty and not the one shown.
+function FilterToggle({ name, value, count, filter, onFilter, none }: Pick<SummaryTilesProps, 'filter' | 'onFilter'> & { name: string; value: IssueFilter; count: number; none: string }) {
+  const pressed = filter === value
+  const idle = count === 0 && !pressed
+  return (
+    <>
+      <Toggle
+        variant="outline"
+        size="sm"
+        pressed={pressed}
+        onPressedChange={(on) => onFilter(on ? value : null)}
+        disabled={idle}
+        className="h-auto min-h-8 w-full min-w-0 justify-center py-1 whitespace-normal"
+        data-action={`show-${value}`}
+      >
+        {name}
+      </Toggle>
+      {idle && (
+        <p className="text-xs text-muted-foreground" data-slot="disabled-reason">
+          {none}
+        </p>
+      )}
+    </>
   )
 }
 

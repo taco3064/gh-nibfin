@@ -6,11 +6,22 @@ import { Button } from '@/components/ui/button'
 import { SectionLoading } from '@/components/shell/section-loading'
 import { accessOf, type Change } from '@/lib/issue'
 import { useLoading } from '@/lib/loading-context'
-import { filterNeedsYou, keepSelection } from '@/lib/person'
+import { filterIssues, keepSelection, type IssueFilter } from '@/lib/person'
 import type { PersonView as PersonData } from '@/lib/status'
 
 import { RepoGroup } from './repo-group'
 import { SummaryTiles } from './summary-tiles'
+
+// filterLine names the filter that is on, above the list.
+const filterLine: Record<IssueFilter, (n: number) => string> = {
+  waiting: (n) => `Showing ${n} ${n === 1 ? 'Issue that waits' : 'Issues that wait'} for you`,
+  paused: (n) => `Showing ${n} paused ${n === 1 ? 'Issue' : 'Issues'}`,
+}
+
+const filterEmpty: Record<IssueFilter, string> = {
+  waiting: 'No listed Issue waits for you.',
+  paused: 'No listed Issue is paused.',
+}
 
 export interface PersonViewProps {
   data: PersonData
@@ -21,19 +32,20 @@ export interface PersonViewProps {
 
 // PersonView lists the open Issues with scope or request assigned to the
 // current gh account, grouped by repository in the order of the data, under
-// summary tiles. The Needs you tile limits the list to the Issues that wait on
-// a person (needsYou); the tiles always count the whole read.
+// summary tiles. The Needs you tile limits the list to the Issues that wait for
+// the person or to the paused ones; the tiles always count the whole read.
 export function PersonView({ data, onChanged, onShowStation }: PersonViewProps) {
   const loading = useLoading()
   const listing = loading.has('repos')
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
-  const [needsYouOnly, setNeedsYouOnly] = useState(false)
-  const shown = needsYouOnly ? filterNeedsYou(data) : data
-  // A new read, or turning the filter on, drops the selected Issues the
-  // list no longer shows, so bulk actions never act on hidden Issues.
-  const [seen, setSeen] = useState({ data, needsYouOnly })
-  if (seen.data !== data || seen.needsYouOnly !== needsYouOnly) {
-    setSeen({ data, needsYouOnly })
+  const [filter, setFilter] = useState<IssueFilter | null>(null)
+  const shown = filter ? filterIssues(data, filter) : data
+  // A new read, or turning on or switching the filter, drops the selected
+  // Issues the list no longer shows, so bulk actions never act on hidden
+  // Issues.
+  const [seen, setSeen] = useState({ data, filter })
+  if (seen.data !== data || seen.filter !== filter) {
+    setSeen({ data, filter })
     setSelected((prev) => keepSelection(prev, shown))
   }
 
@@ -78,7 +90,7 @@ export function PersonView({ data, onChanged, onShowStation }: PersonViewProps) 
           </p>
         )}
       </div>
-      <SummaryTiles data={data} needsYouOnly={needsYouOnly} onNeedsYouOnly={setNeedsYouOnly} onShowStation={onShowStation} />
+      <SummaryTiles data={data} filter={filter} onFilter={setFilter} onShowStation={onShowStation} />
       {data.issuesError && (
         <Note tone="danger" data-note="issues-error">
           Issue search failed: {data.issuesError.code}: {data.issuesError.message}
@@ -90,24 +102,19 @@ export function PersonView({ data, onChanged, onShowStation }: PersonViewProps) 
         </Note>
       )}
       {listing && <SectionLoading label="Reading your Issues…" data-loading="repos" />}
-      {needsYouOnly && !listing && (
+      {filter && !listing && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border-subtle bg-muted px-3 py-2 text-sm" data-slot="filter">
           <p role="status" className="min-w-0 break-words">
-            Showing {shownCount} {shownCount === 1 ? 'Issue that needs' : 'Issues that need'} you
+            {filterLine[filter](shownCount)}
           </p>
-          <Button variant="outline" size="sm" onClick={() => setNeedsYouOnly(false)} data-action="clear-filter">
+          <Button variant="outline" size="sm" onClick={() => setFilter(null)} data-action="clear-filter">
             Clear
           </Button>
         </div>
       )}
-      {needsYouOnly && !listing && repos.length === 0 && !data.issuesError && (
-        <p className="rounded-md border border-dashed border-border-subtle px-4 py-8 text-center text-sm text-muted-foreground" data-empty="needs-you">
-          No listed Issue waits on you.
-        </p>
-      )}
-      {!needsYouOnly && !listing && repos.length === 0 && !data.issuesError && (
-        <p className="rounded-md border border-dashed border-border-subtle px-4 py-8 text-center text-sm text-muted-foreground" data-empty="issues">
-          No open Issues with scope or request are assigned to you.
+      {!listing && repos.length === 0 && !data.issuesError && (
+        <p className="rounded-md border border-dashed border-border-subtle px-4 py-8 text-center text-sm text-muted-foreground" data-empty={filter ?? 'issues'}>
+          {filter ? filterEmpty[filter] : 'No open Issues with scope or request are assigned to you.'}
         </p>
       )}
       {chosen.length > 0 && (
