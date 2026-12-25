@@ -15,7 +15,7 @@ Open a group for sentences like these.
 
 | Say | Tools | Preview first |
 | --- | --- | --- |
-| "What should I do next?" / "What should I do next in OWNER/REPO?" (names at most 3 steps, most important first, a manual Issue you can do now among them, or says there is nothing to do now: see [Next step: ask Claude what to do](../grow-your-helper/#next-step-ask-claude-what-to-do)) | `next_steps` | no |
+| "What should I do next?" / "What should I do next in OWNER/REPO?" (names at most 3 steps, most important first: a `pending` Issue waiting for you, then a manual Issue you can do now, come before a missing Proposal; says when more may exist, or that there is nothing to do now: see [Next step: ask Claude what to do](../grow-your-helper/#next-step-ask-claude-what-to-do)) | `next_steps` | no |
 
 </details>
 
@@ -163,7 +163,7 @@ Each group name leads to the sentences for it in [What to say](#what-to-say).
 
 | Group | Tools |
 | --- | --- |
-| [Guidance](#say-guidance) | `next_steps`: checks the App install, its coverage, `init`, your own online station, a Proposal, `pending` Issues waiting for you, manual Issues you can do now and the last 7 days' usage. It names at most 3 steps, each with a reason and a ready-to-use draft, or says there is nothing to do now. Read with your GitHub permissions; Nibfin stores nothing |
+| [Guidance](#say-guidance) | `next_steps`: checks the App install, its coverage, `init`, your own online station, `pending` Issues waiting for you, manual Issues you can do now, a Proposal and the last 7 days' usage. It names at most 3 steps, each with a reason and a ready-to-use draft, or says there is nothing to do now. It says when more than those 3 may exist. Read with your GitHub permissions; Nibfin stores nothing |
 | [Account](#say-account) | `whoami`, `setup`, `stations`, `station_code`, `station_revoke`, `init`: see [Only on your own machine](../connect/#only-on-your-own-machine) |
 | [Issues](#say-issues) | `request`, `answer`, `exclusion`, `pause`, `resume` |
 | [Views](#say-views) | `view_person`, `view_repo`, `view_hosts`: your status, a repository and your stations, with a status card where Claude can show it. `view_person` and its card also list your manual Issues. `view_hosts` also gives the last 24 hours' job counts by result, the newest jobs, and the jobs that did not succeed (or those you filter by repository, stage and result), 50 a page, each Issue job with its Issue's link. `view_delivered`: Issues delivered per day over up to 14 days, with a trend card where Claude can show it. `card_text`: the cards' fixed English text, which Claude translates when you write in another language |

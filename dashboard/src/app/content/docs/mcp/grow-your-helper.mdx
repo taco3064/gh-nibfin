@@ -24,7 +24,7 @@ A step that needs a Secret becomes a manual Issue: see [Automatic and manual Iss
 
 ## Next step: ask Claude what to do
 
-Ask Claude "What should I do next?" at any point, during setup or after deliveries. It names at most 3 steps, each with a reason and a draft you can use as written, or says there is nothing to do now.
+Ask Claude "What should I do next?" at any point, during setup or after deliveries. It names at most 3 steps, each with a reason and a draft you can use as written, or says there is nothing to do now. When more than those 3 may exist, it says so.
 
 <details class="fold">
 <summary>What Claude checks, most important first</summary>
@@ -32,9 +32,9 @@ Ask Claude "What should I do next?" at any point, during setup or after deliveri
 1. The Nibfin App is installed and covers the repository.
 2. You ran `init`.
 3. You have an online station of your own.
-4. The project has a Proposal. Skip this step when your spec lives elsewhere.
-5. A `pending` Issue is waiting for your answer.
-6. A manual Issue can be done now.
+4. A `pending` Issue is waiting for your answer.
+5. A manual Issue can be done now.
+6. The project has a Proposal. Skip this step when your spec lives elsewhere.
 7. The last 7 days' usage: the same fix retried on several Issues, many retries, or one stage using most of the tokens.
 
 </details>
