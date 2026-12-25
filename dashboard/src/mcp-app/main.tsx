@@ -1,11 +1,10 @@
 // Entry of the MCP App View (Proposal R14.16): one self-contained HTML file
-// that Claude shows in the chat. It connects to the host with
-// @modelcontextprotocol/ext-apps and reads and writes only through the
-// host's tool calls (mcpSource). It makes no network request of its own and
-// contains no Sentry: an MCP App runs under a policy that allows no outside
-// connection. Nothing is stored; there is no localStorage.
+// that Claude shows in the chat. It connects to the host with its own small
+// module of the MCP Apps protocol (host-app.ts) and reads and writes only
+// through the host's tool calls (mcpSource). It makes no network request of
+// its own and contains no Sentry: an MCP App runs under a policy that allows
+// no outside connection. Nothing is stored; there is no localStorage.
 
-import { App } from '@modelcontextprotocol/ext-apps'
 import { createRoot } from 'react-dom/client'
 
 import commandFile from '@/app/data/commands.json'
@@ -17,14 +16,13 @@ import '@/styles/mcp-app.css'
 
 import { McpApp } from './App'
 import { contractVersion } from './contract'
+import { createHostApp, type HostContext } from './host-app'
 import { mcpSource } from './mcp-source'
 import { watchOpening } from './opening'
 
-type Context = ReturnType<App['getHostContext']>
-
 // applyHost follows the host: its light or dark theme, and its font when it
 // gives one (the brand fonts cannot load here).
-function applyHost(ctx: Context) {
+function applyHost(ctx: HostContext | undefined) {
   if (!ctx) return
   if (ctx.theme === 'light' || ctx.theme === 'dark') applyTheme(ctx.theme)
   const font = ctx.styles?.variables?.['--font-sans']
@@ -35,7 +33,7 @@ function applyHost(ctx: Context) {
 }
 
 async function start() {
-  const app = new App({ name: 'nibfin-dashboard', version: String(contractVersion) }, {})
+  const app = createHostApp({ name: 'nibfin-dashboard', version: String(contractVersion) })
   app.addEventListener('hostcontextchanged', () => applyHost(app.getHostContext()))
   const waitForOpening = watchOpening(app)
   await app.connect()

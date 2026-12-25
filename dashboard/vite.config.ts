@@ -9,6 +9,7 @@ import { defineConfig, type Plugin } from 'vite'
 
 import { buildCardStrings } from './src/lib/card-strings.ts'
 import { contractVersion } from './src/mcp-app/contract.ts'
+import { checkPage } from './src/mcp-app/page-check.ts'
 
 // The Go server embeds this folder. Its committed .gitignore keeps the folder
 // in Git without a build, so it must survive every build.
@@ -57,7 +58,8 @@ function contractTag(): Plugin {
 // descriptions do not list the strings. The table is built here from the same
 // module the view reads, so a new string is published with no other change.
 // The `<` of every text is written as \u003c, so no text can close the tag;
-// parsing the content gives the table.
+// parsing the content gives the table. It is written on several lines, because
+// the page has a limit on the length of a line (page-check.ts).
 function stringsTag(): Plugin {
   const commands = JSON.parse(readFileSync(fileURLToPath(new URL('./src/app/data/commands.json', import.meta.url)), 'utf8'))
   return {
@@ -66,10 +68,47 @@ function stringsTag(): Plugin {
       {
         tag: 'script',
         attrs: { type: 'application/json', id: 'nibfin-mcp-app-strings' },
-        children: JSON.stringify(buildCardStrings(commands)).replaceAll('<', '\\u003c'),
+        children: JSON.stringify(buildCardStrings(commands), null, 2).replaceAll('<', '\\u003c'),
         injectTo: 'head',
       },
     ],
+  }
+}
+
+// viewCommands are the commands the in-chat view can run (commandTable in
+// src/mcp-app/mcp-source.ts).
+const viewCommands = ['resume']
+
+// viewCommandData puts only those commands of the CLI's definition into the
+// view: the others' long help texts would be lines too long to read.
+function viewCommandData(): Plugin {
+  return {
+    name: 'nibfin-mcp-app-commands',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!id.endsWith('/src/app/data/commands.json')) return
+      const commands = JSON.parse(code) as { api?: string }[]
+      return { code: JSON.stringify(commands.filter((c) => viewCommands.includes(c.api ?? '')), null, 2), map: null }
+    },
+  }
+}
+
+// pageCheck fails the build of the view, before the file is written, when the
+// page breaks a limit. It must come after viteSingleFile, which puts the
+// script and the style into the page in the same late step.
+function pageCheck(): Plugin {
+  return {
+    name: 'nibfin-mcp-app-page-check',
+    // viteSingleFile inlines as a late plugin; this one must be late too.
+    enforce: 'post',
+    generateBundle: {
+      order: 'post',
+      handler(_options, bundle) {
+        const pages = Object.values(bundle).filter((f) => f.type === 'asset' && f.fileName.endsWith('.html'))
+        const problems = pages.length === 0 ? ['the build made no HTML page'] : pages.flatMap((p) => (p.type === 'asset' ? checkPage(String(p.source), contractVersion) : []))
+        if (problems.length > 0) this.error(`the in-chat view cannot be published:\n- ${problems.join('\n- ')}`)
+      },
+    },
   }
 }
 
@@ -78,9 +117,13 @@ export default defineConfig(({ mode }) => {
   // Dashboard. It is never embedded by the Go binary.
   if (mode === 'mcp-app' || mode === 'mcp-app-screenshots') {
     return {
-      plugins: [react(), tailwindcss(), viteSingleFile(), contractTag(), stringsTag()],
+      plugins: [viewCommandData(), react(), tailwindcss(), viteSingleFile(), pageCheck(), contractTag(), stringsTag()],
+      // Imported JSON stays an object literal, not one long string.
+      json: { stringify: false },
       resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
       build: {
+        // The page is published as readable code (page-check.ts).
+        minify: false,
         // The screenshots variant writes next to the harness host page.
         outDir: mode === 'mcp-app' ? siteDir : screenshotsDir,
         emptyOutDir: false,

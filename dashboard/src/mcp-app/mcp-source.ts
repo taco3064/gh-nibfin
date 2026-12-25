@@ -26,7 +26,8 @@ export interface ToolResult {
   content?: { type: string; text?: string }[]
 }
 
-// ToolApp is the part of the ext-apps App the source uses.
+// ToolApp is the part of the connection to the host (host-app.ts) the source
+// uses.
 export interface ToolApp {
   callServerTool(params: { name: string; arguments?: Record<string, unknown> }): Promise<ToolResult>
 }
