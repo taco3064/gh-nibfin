@@ -168,11 +168,11 @@ test('search finds a flag on the CLI commands page', async ({ page }) => {
   expect(errors).toEqual([])
 })
 
-test('search finds the connector settings on the Security page', async ({ page }) => {
+test('search finds an MCP server limit on the Security page', async ({ page }) => {
   const errors = await open(page, './', 'dark', 1280)
   await page.getByRole('button', { name: 'Search' }).click()
   const dialog = page.getByRole('dialog')
-  await dialog.getByRole('textbox', { name: 'Search' }).fill('deniedMcpServers')
+  await dialog.getByRole('textbox', { name: 'Search' }).fill('headersHelper')
   await expect(dialog.getByRole('link', { name: 'Security' }).first()).toBeVisible()
   expect(errors).toEqual([])
 })

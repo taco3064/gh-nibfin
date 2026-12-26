@@ -46,8 +46,8 @@ export const oldAnchors: Record<string, Record<string, string>> = {
     'the-claude-login-and-connectors': 'how-it-works/security#the-claude-login-and-connectors',
     'what-a-job-loads': 'how-it-works/security#what-a-job-loads',
     'pointing-the-agent-at-your-specification': 'how-it-works/security#pointing-the-agent-at-your-specification',
-    'limiting-connectors': 'how-it-works/security#limiting-connectors',
-    'what-keeps-or-removes-these-settings': 'how-it-works/security#what-keeps-or-removes-these-settings',
+    'limiting-connectors': 'how-it-works/security#what-a-job-loads',
+    'what-keeps-or-removes-these-settings': 'how-it-works/security#the-claude-login-and-connectors',
     collaborators: 'setup/teams-and-hosting#collaborators',
     joining: 'setup/teams-and-hosting#joining',
     'withdrawing-access': 'setup/teams-and-hosting#withdrawing-access',
@@ -95,6 +95,10 @@ export const oldAnchors: Record<string, Record<string, string>> = {
     'token-usage': 'how-it-works/stages#token-usage',
     architecture: 'how-it-works/security#architecture',
     security: 'how-it-works/security#security',
+  },
+  'how-it-works/security': {
+    'limiting-connectors': 'how-it-works/security#what-a-job-loads',
+    'what-keeps-or-removes-these-settings': 'how-it-works/security#the-claude-login-and-connectors',
   },
   'how-it-works/verification': {
     'codeql-alerts-become-requests': 'extended-uses#codeql-alerts',
