@@ -233,7 +233,7 @@ This is not a complete security boundary.
 - Commands Nibfin starts itself, such as tool installs, can still reach the login.
 - Other values in the `env` of your own Claude settings stay readable for the agent's commands.
 - Hooks in Claude settings that an organization manages on Anthropic's server still run.
-- What an agent does with the network is not covered, and neither are flaws in the kernel, Podman, `bubblewrap` or Claude Code.
+- What an agent does with the network is not covered, and neither are flaws in the kernel, Podman, Claude Code or the tools the protection is built on.
 
 ### Pointing the agent at your specification
 
