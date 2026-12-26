@@ -6,7 +6,7 @@ searchTitle: Connect Claude with MCP
 
 import { LinkCard, Steps } from '@astrojs/starlight/components'
 import { ClaudeRoutes } from '@/app/components/ClaudeRoutes'
-import { marketplaceUrl, pluginDirectoryUrl } from '@/app/lib/store-links'
+import { connectorDirectoryUrl, marketplaceUrl, pluginDirectoryUrl } from '@/app/lib/store-links'
 
 Add the connector in Claude or install the plugin in Claude Code, and sign in when a request needs your account.
 
@@ -43,6 +43,23 @@ A script or test can call the same `/mcp` URL with the Nibfin App user token tha
 
 ## Add the connector in Claude
 
+Add Nibfin from the Claude connector directory.
+
+<LinkCard title="Nibfin in the Claude connector directory" description="Add the Nibfin connector to Claude." href={connectorDirectoryUrl} />
+
+<Steps>
+
+1. On Team and Enterprise only, an Owner first adds Nibfin under **Organization settings > Connectors > Browse connectors**. Each member then takes the next two steps.
+2. Open the directory page, signed in to Claude.
+3. Choose **Connect** and follow the sign-in.
+
+</Steps>
+
+These steps follow Claude's [connector help page](https://support.claude.com/en/articles/11176164-use-connectors-to-extend-claude-s-capabilities).
+
+<details>
+<summary>Fallback: add a custom connector by URL</summary>
+
 Add a custom connector with this URL, exactly as written, with `/mcp`. The sign-in method is OAuth, and Claude connects from Anthropic's cloud.
 
 ```text
@@ -54,6 +71,8 @@ https://mcp.nibfin.com/mcp
 - A Free plan can have one custom connector.
 
 These steps follow Claude's [custom connector guide](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
+
+</details>
 
 ## Install the Claude Code plugin
 

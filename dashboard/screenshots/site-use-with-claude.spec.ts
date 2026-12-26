@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { marketplaceUrl, pluginDirectoryUrl } from '../src/app/lib/store-links'
+import { connectorDirectoryUrl, marketplaceUrl, pluginDirectoryUrl } from '../src/app/lib/store-links'
 import { diagramTests, expectNoPageScroll, open, outDir, themes } from './site-support'
 
 // The Use with Claude group of the website: its two diagrams, the parent page's
@@ -96,13 +96,20 @@ for (const theme of themes) {
     expect(errors).toEqual([])
   })
 
-  test(`connect links both listings and starts the install fallback closed ${theme}`, async ({ page }) => {
+  test(`connect links the listings and starts both fallbacks closed ${theme}`, async ({ page }) => {
     for (const width of [375, 1280]) {
       const errors = await open(page, 'mcp/connect/', theme, width)
-      for (const url of [pluginDirectoryUrl, marketplaceUrl]) await expect(page.locator(`main a[href="${url}"]`)).toBeVisible()
+      for (const url of [connectorDirectoryUrl, pluginDirectoryUrl, marketplaceUrl]) await expect(page.locator(`main a[href="${url}"]`)).toBeVisible()
       const fallback = page.locator('main details', { hasText: '/plugin install nibfin@nibfin' })
       await expect(fallback).toHaveCount(1)
       await expect(fallback).not.toHaveAttribute('open', '')
+      const custom = page.locator('main details', { has: page.getByText('Fallback: add a custom connector by URL') })
+      await expect(custom).toHaveCount(1)
+      await expect(custom).not.toHaveAttribute('open', '')
+      await custom.locator('> summary').focus()
+      await page.keyboard.press('Enter')
+      await expect(custom).toHaveAttribute('open', '')
+      await expect(custom.getByText('A Free plan can have one custom connector.')).toBeVisible()
       await expectNoPageScroll(page)
       await page.screenshot({ path: `${outDir}site-connect-listings-${theme}-${width}.png`, fullPage: true })
       expect(errors).toEqual([])

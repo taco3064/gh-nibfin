@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-import { marketplaceUrl, pluginDirectoryUrl } from '../src/app/lib/store-links'
+import { marketplaceUrl, connectorDirectoryUrl } from '../src/app/lib/store-links'
 import { event, liveData, longRepo, longTitle, runnerNames, trendCounts, withoutDays, withoutIssues, withoutJobs, withoutPracticeCounts } from './live-site-fixtures'
 import { expectNoPageScroll, mockWorker, open, outDir, themes, widths } from './site-support'
 
@@ -326,7 +326,7 @@ test('home badges link both public listings under the hero', async ({ page }) =>
       await expect(page.locator('.hero .actions a')).toHaveCount(2)
       const badges = page.locator('[data-slot=store-badges] a')
       await expect(badges).toHaveText(['Claude', 'GitHub'])
-      for (const [i, [name, href]] of [['Claude plugin directory', pluginDirectoryUrl], ['GitHub Marketplace', marketplaceUrl]].entries()) {
+      for (const [i, [name, href]] of [['Claude connector directory', connectorDirectoryUrl], ['GitHub Marketplace', marketplaceUrl]].entries()) {
         await expect(badges.nth(i)).toHaveAttribute('href', href!)
         await expect(badges.nth(i)).toHaveAttribute('title', name!)
         await expect(badges.nth(i)).toHaveAccessibleName(name!)

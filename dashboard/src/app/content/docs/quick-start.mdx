@@ -7,7 +7,7 @@ searchTitle: "Get started: run your first GitHub Issue"
 import { CardGrid, LinkCard } from '@astrojs/starlight/components'
 
 import { GetStartedFlow } from '@/app/components/GetStartedFlow'
-import { marketplaceUrl, pluginDirectoryUrl } from '@/app/lib/store-links'
+import { connectorDirectoryUrl, marketplaceUrl } from '@/app/lib/store-links'
 
 These five setup steps prepare one repository. After them, you run the first Issue on your own machine.
 
@@ -16,7 +16,7 @@ These five setup steps prepare one repository. After them, you run the first Iss
 Nibfin is also listed in these two places. You still set it up with the setup steps.
 
 <CardGrid>
-  <LinkCard title="Claude plugin directory" description="The Nibfin MCP plugin, to use Nibfin from Claude." href={pluginDirectoryUrl} />
+  <LinkCard title="Claude connector directory" description="The Nibfin connector, to plan work and follow delivery from Claude." href={connectorDirectoryUrl} />
   <LinkCard title="GitHub Marketplace" description="The Nibfin App, listed on the free plan." href={marketplaceUrl} />
 </CardGrid>
 

@@ -1,5 +1,6 @@
 // The built Home, Get started and Connect pages, and their blocks of
-// llms-full.txt, link to both public listings of Nibfin. CI builds before it
+// llms-full.txt, link to the connector directory and GitHub Marketplace; only
+// the plugin install on Connect links the plugin directory. CI builds before it
 // tests, so the build must be there; a local run without a build skips.
 
 import { existsSync, readFileSync } from 'node:fs'
@@ -12,11 +13,11 @@ import { describe, expect, it } from 'vitest'
 import { base, site } from '@/app/llms/testing'
 import { pageUrl } from '@/app/llms/url'
 
-import { marketplaceUrl, pluginDirectoryUrl } from './store-links'
+import { connectorDirectoryUrl, marketplaceUrl, pluginDirectoryUrl } from './store-links'
 
 const dist = fileURLToPath(new URL('../../../dist-site', import.meta.url))
 const full = `${dist}/llms-full.txt`
-const listings = [pluginDirectoryUrl, marketplaceUrl]
+const listings = [connectorDirectoryUrl, marketplaceUrl]
 const pages = ['index', 'quick-start', 'mcp/connect']
 
 const builtPage = (id: string) => readFileSync(`${dist}/${id === 'index' ? '' : `${id}/`}index.html`, 'utf8')
@@ -51,6 +52,27 @@ describe.skipIf(!built && !process.env.CI)('links to the public listings', () =>
   it('are each once in the text version of Home', () => {
     const text = textBlock('index')
     for (const url of listings) expect(text.split(url)).toHaveLength(2)
+  })
+
+  it.each(['index', 'quick-start'])('leave the plugin directory off the %s page and its text version', (id) => {
+    expect(hrefs(fromHtml(builtPage(id)))).not.toContain(pluginDirectoryUrl)
+    expect(textBlock(id)).not.toContain(pluginDirectoryUrl)
+  })
+
+  it('leads the connector on Connect with the directory, before the custom connector URL', () => {
+    const text = textBlock('mcp/connect')
+    const directory = text.indexOf(connectorDirectoryUrl)
+    expect(directory).toBeGreaterThanOrEqual(0)
+    expect(text.indexOf('https://mcp.nibfin.com/mcp')).toBeGreaterThan(directory)
+  })
+
+  it('links the plugin directory on Connect only in the plugin install section', () => {
+    const text = textBlock('mcp/connect')
+    const start = text.indexOf('# Install the Claude Code plugin')
+    const section = text.slice(start, text.indexOf('# Install the station plugin', start))
+    expect(start).toBeGreaterThanOrEqual(0)
+    expect(section).toContain(pluginDirectoryUrl)
+    expect(text.split(pluginDirectoryUrl)).toHaveLength(2)
   })
 
   it('leads the plugin install on Connect with the directory', () => {

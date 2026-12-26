@@ -62,9 +62,10 @@ test('the CLI page shows its usage and links to anchors that exist', async ({ pa
   expect(errors).toEqual([])
 })
 
-test('Support links to the repository Issues', async ({ page }) => {
+test('Support links to the repository Issues and the support email', async ({ page }) => {
   const errors = await open(page, 'support/', 'dark', 1280)
   await expect(page.locator('.sl-markdown-content a[href="https://github.com/taco3064/gh-nibfin/issues"]')).toBeVisible()
+  await expect(page.locator('.sl-markdown-content a[href="mailto:support@nibfin.com"]')).toBeVisible()
   expect(errors).toEqual([])
 })
 
