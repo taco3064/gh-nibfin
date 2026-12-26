@@ -71,7 +71,7 @@ for (const theme of themes) {
       await page.screenshot({ path: `${outDir}site-home-top-${theme}-${width}.png` })
       await page.screenshot({ path: `${outDir}site-home-full-${theme}-${width}.png`, fullPage: true })
     }
-    const badge = row.getByRole('link', { name: 'Claude plugin directory' })
+    const badge = row.getByRole('link', { name: 'Claude connector directory' })
     await badge.hover()
     await badge.focus()
     await row.screenshot({ path: `${outDir}site-home-badge-focus-${theme}.png` })

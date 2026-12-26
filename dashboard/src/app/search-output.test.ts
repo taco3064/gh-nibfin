@@ -10,7 +10,7 @@ import type { Element, Nodes } from 'hast'
 import { fromHtml } from 'hast-util-from-html'
 import { describe, expect, it, vi } from 'vitest'
 
-import { marketplaceUrl, pluginDirectoryUrl } from '@/app/lib/store-links'
+import { connectorDirectoryUrl, marketplaceUrl } from '@/app/lib/store-links'
 import { homeTitle, siteDescription, siteTitle } from '@/app/llms/site'
 import { base, docsSources, site } from '@/app/llms/testing'
 import { pageUrl } from '@/app/llms/url'
@@ -173,7 +173,7 @@ describe.skipIf(!built && !process.env.CI)('built site for search engines', () =
       applicationCategory: 'DeveloperApplication',
       operatingSystem: 'Linux, macOS, Windows',
       offers: { '@type': 'Offer', price: 0 },
-      sameAs: [marketplaceUrl, pluginDirectoryUrl, ...repos.map((repo) => `https://github.com/${repo}`)],
+      sameAs: [marketplaceUrl, connectorDirectoryUrl, ...repos.map((repo) => `https://github.com/${repo}`)],
     })
   })
 })

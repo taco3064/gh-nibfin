@@ -4,7 +4,7 @@
 import { defineRouteMiddleware } from '@astrojs/starlight/route-data'
 
 import { jsonLdTag } from '@/app/lib/json-ld'
-import { marketplaceUrl, pluginDirectoryUrl } from '@/app/lib/store-links'
+import { connectorDirectoryUrl, marketplaceUrl } from '@/app/lib/store-links'
 import { homeTitle, siteDescription } from '@/app/llms/site'
 import { pageUrl } from '@/app/llms/url'
 import { repos } from '@/worker/state'
@@ -26,6 +26,6 @@ export const onRequest = defineRouteMiddleware((context) => {
     applicationCategory: 'DeveloperApplication',
     operatingSystem,
     offers: { '@type': 'Offer', price: 0 },
-    sameAs: [marketplaceUrl, pluginDirectoryUrl, ...repos.map((repo) => `https://github.com/${repo}`)],
+    sameAs: [marketplaceUrl, connectorDirectoryUrl, ...repos.map((repo) => `https://github.com/${repo}`)],
   }))
 })
