@@ -30,7 +30,7 @@ Installing in an organization? See [Organizations](../organization/).
 - A Claude account for Claude Code, the agents' CLI.
   - A station's default number of concurrent jobs follows the machine's memory, not your Claude plan.
   - More concurrent jobs reach your plan's usage limit sooner. The Issue then waits in `pending` (`AGENT_USAGE_LIMIT`) and continues after the reset. `gh nibfin station add claude --jobs N` lowers the count; see [What more concurrent jobs cost](../setup/stations/#what-more-concurrent-jobs-cost).
-  - With a claude.ai subscription login, a Job loads every connector you connected on claude.ai without asking. See [The Claude login and connectors](../how-it-works/security/#the-claude-login-and-connectors).
+  - Jobs do not load the connectors you connected on claude.ai. See [The Claude login and connectors](../how-it-works/security/#the-claude-login-and-connectors).
 
 ## 1. Install
 
@@ -94,7 +94,7 @@ The station is installed on the Linux host, or in the default `podman machine` o
 
 - The default number of concurrent jobs follows the machine's memory, not your Claude plan.
 - More concurrent jobs reach your plan's usage limit sooner. The Issue then waits in `pending` (`AGENT_USAGE_LIMIT`) and continues after the reset. Add `--jobs N` to lower the count; see [What more concurrent jobs cost](../setup/stations/#what-more-concurrent-jobs-cost).
-- With a claude.ai subscription login, a Job loads every connector you connected on claude.ai without asking. See [The Claude login and connectors](../how-it-works/security/#the-claude-login-and-connectors).
+- Jobs do not load the connectors you connected on claude.ai. See [The Claude login and connectors](../how-it-works/security/#the-claude-login-and-connectors).
 
 `station add` also asks you to log in to Claude when you are not logged in yet. gh nibfin stores no provider token.
 

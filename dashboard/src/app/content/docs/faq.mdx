@@ -51,7 +51,7 @@ Node.js, Python and Go are built in, and others, such as a JDK or Rust, go in [`
 
 ## Code and data: where do they run and stay?
 
-Jobs run only on [stations](../setup/stations/) you or your team register. The Nibfin Worker [keeps what it needs](../privacy/#what-the-worker-keeps) to dispatch Jobs and serve Nibfin MCP, including Proposals stored there, but [never your code, Issue bodies or Claude login](../privacy/#what-the-worker-does-not-keep). With a claude.ai subscription login, Jobs load every connector you connected on claude.ai and use it without asking: see [connectors](../how-it-works/security/#the-claude-login-and-connectors).
+Jobs run only on [stations](../setup/stations/) you or your team register. The Nibfin Worker [keeps what it needs](../privacy/#what-the-worker-keeps) to dispatch Jobs and serve Nibfin MCP, including Proposals stored there, but [never your code, Issue bodies or Claude login](../privacy/#what-the-worker-does-not-keep). Jobs do not load the connectors you connected on claude.ai, and the agent's commands cannot read your Claude login: see [the Claude login and connectors](../how-it-works/security/#the-claude-login-and-connectors).
 
 ## AI: which one does it use?
 

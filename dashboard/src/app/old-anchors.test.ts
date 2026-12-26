@@ -37,6 +37,14 @@ describe('old anchor forwarding', () => {
     expect(visit(page, '#containerfile-support')).toBe(`${base}setup/repository-settings/#the-containerfile`)
   })
 
+  it('forwards the removed connector sections from Setup and from Security itself', () => {
+    const security = `${base}how-it-works/security/`
+    for (const page of ['setup', 'how-it-works/security']) {
+      expect(visit(page, '#limiting-connectors')).toBe(`${security}#what-a-job-loads`)
+      expect(visit(page, '#what-keeps-or-removes-these-settings')).toBe(`${security}#the-claude-login-and-connectors`)
+    }
+  })
+
   it('forwards a section that became a page without a fragment', () => {
     expect(visit('setup', '#stations')).toBe(`${base}setup/stations/`)
   })
