@@ -111,9 +111,15 @@ func TestAddLimitedStationNoPrompt(t *testing.T) {
 	if len(side.codes) != 1 || n.read(t, hostFile(n, "host-keys/"+connID)) == "" || !strings.Contains(n.read(t, hostFile(n, "settings.json")), `"limited":true`) {
 		t.Error("the station is not set up and connected")
 	}
-	if !strings.Contains(notesOf(r), "verification work of the named repositories waits") {
-		t.Errorf("notes %v", r[ResultNotes])
+	// The remedy is one this station accepts: station add with the code.
+	const remedy = "gh nibfin station add claude --code CODE --verification-jobs N"
+	waits := func(notes string) {
+		t.Helper()
+		if !strings.Contains(notes, "verification work of the named repositories waits") || !strings.Contains(notes, remedy) {
+			t.Errorf("notes %q", notes)
+		}
 	}
+	waits(notesOf(r))
 
 	// login claude on that station needs no gh sign-in, and without a
 	// terminal shows the address and takes the code.
@@ -123,6 +129,21 @@ func TestAddLimitedStationNoPrompt(t *testing.T) {
 	}
 	if got := strings.Join(kinds(in.steps), ","); got != StepOpenURL+","+StepCodeRequested+","+StepSucceeded {
 		t.Errorf("login steps %s", got)
+	}
+
+	// A second run plans with the same note.
+	again, err := addLimited(StationAddParams{}).Plan(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waits(strings.Join(again.Notes, " "))
+
+	two := 2
+	if _, _, err := Run(ctx, addLimited(StationAddParams{VerificationJobs: &two}), &yes{}); err != nil {
+		t.Fatalf("the remedy: %v", err)
+	}
+	if v, _, _ := n.settings(t).VerificationSlots(); v != 2 || len(side.codes) != 1 {
+		t.Errorf("verification jobs %d, codes %d", v, len(side.codes))
 	}
 }
 

@@ -264,16 +264,18 @@ const codeUnused = "the station is already registered, so the code was not used 
 
 // connectNotes warn that a host without verification jobs gets no work from
 // a hosting connection; on one with named repositories only the verification
-// work waits.
+// work waits. Such a station refuses station add without a code, so its remedy
+// gives the code again, which a registered station does not spend. CODE stands
+// in for the value, which is never repeated.
 func connectNotes(set *runners.HostSettings, limited bool) []string {
-	if n, has, ok := set.VerificationSlots(); has && ok && n == 0 {
-		what := "the connection gets no work"
-		if limited {
-			what = "the verification work of the named repositories waits"
-		}
-		return []string{"this host has 0 verification jobs, so " + what + "; set them with gh nibfin station add claude --verification-jobs N"}
+	if n, has, ok := set.VerificationSlots(); !has || !ok || n != 0 {
+		return nil
 	}
-	return nil
+	const none = "this host has 0 verification jobs, so "
+	if limited {
+		return []string{none + "the verification work of the named repositories waits; set them with gh nibfin station add claude --code CODE --verification-jobs N, where CODE is the code this station was set up with"}
+	}
+	return []string{none + "the connection gets no work; set them with gh nibfin station add claude --verification-jobs N"}
 }
 
 // Apply writes the key before settings.json names the connection, because
