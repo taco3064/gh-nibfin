@@ -19,14 +19,14 @@ Installing in an organization? See [Organizations](../organization/).
 
 ## Requirements
 
-- A Claude account, for the connector and for Claude Code, the agents' CLI on your station.
+- A Claude account, for the connector and for Claude Code, the agents' CLI on your [station](../how-it-works/#key-terms).
   - A station's default number of concurrent jobs follows the machine's memory, not your Claude plan.
   - More concurrent jobs reach your plan's usage limit sooner. The Issue then waits in `pending` (`AGENT_USAGE_LIMIT`) and continues after the reset. `gh nibfin station add claude --jobs N` lowers the count; see [What more concurrent jobs cost](../setup/stations/#what-more-concurrent-jobs-cost).
   - Jobs do not load the connectors you connected on claude.ai. See [The Claude login and connectors](../how-it-works/security/#the-claude-login-and-connectors).
 - Admin access to the repository you prepare, or an admin who installs the Nibfin App on it.
 - For step 4, a machine that stays on, with:
   - The [GitHub CLI](https://cli.github.com/), logged in with `gh auth login` as the GitHub account you use for the connector.
-  - [Podman](https://podman.io/docs/installation). On Windows and macOS, also a `podman machine` (`podman machine init`); your [station](../how-it-works/#key-terms) runs in that machine.
+  - [Podman](https://podman.io/docs/installation). On Windows and macOS, also a `podman machine` (`podman machine init`); your station runs in that machine.
 
 ## 1. Add the Nibfin connector
 
