@@ -100,6 +100,9 @@ type routeFixture struct {
 func useRoute(t *testing.T, f *routeFixture) *routeFixture {
 	t.Helper()
 	oldC, oldP, oldW := readCaller, probeHost, sharedWorker
+	oldL := findLimited
+	findLimited = func(context.Context) op.LimitedStation { return op.LimitedStation{} }
+	t.Cleanup(func() { findLimited = oldL })
 	t.Cleanup(func() { readCaller, probeHost, sharedWorker = oldC, oldP, oldW })
 	readCaller = func(context.Context) (op.Caller, error) { return f.caller, f.callerErr }
 	probeHost = func(_ context.Context, user int64) nibfinProbe {

@@ -182,15 +182,22 @@ func (s *status) ReadBack(ctx context.Context, _ op.Plan) (op.Result, error) {
 			return nil, err
 		}
 		host = parts[0]
-	} else if host, _ = defaultHost(); host == "" {
-		return nil, op.Errorf(op.CodeAuthUnavailable, "gh has no default host; run gh auth login")
+	}
+	lim := findLimited(ctx)
+	if lim.Found {
+		return s.readLimited(ctx, lim), nil
+	}
+	if s.p.Repo == "" {
+		if host, _ = defaultHost(); host == "" {
+			return nil, lim.Explain(op.Errorf(op.CodeAuthUnavailable, "gh has no default host; run gh auth login"))
+		}
 	}
 	c, err := newREST(host)
 	if err != nil {
-		return nil, op.Errorf(op.CodeAuthUnavailable, "cannot use the gh login for %s: %v", host, err)
+		return nil, lim.Explain(op.Errorf(op.CodeAuthUnavailable, "cannot use the gh login for %s: %v", host, err))
 	}
 	r := &reader{c: c, host: host}
-	rt := route(ctx)
+	rt := userRoute(ctx)
 
 	var view builder
 	var pr *progress

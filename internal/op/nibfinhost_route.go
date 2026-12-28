@@ -133,7 +133,8 @@ func StationAdd(p StationAddParams) Operation {
 }
 
 // StationRemove is the entry point of station remove. It manages the gh user's
-// nibfin-host on this host and stops with no_stations when there is none.
+// nibfin-host on this host, or the station limited to named repositories
+// without reading a gh user, and stops with no_stations when there is none.
 func StationRemove(p StationRemoveParams) Operation {
 	return &router{name: "station remove", choose: func(ctx context.Context) (Operation, error) {
 		if _, ok := lookupProvider(p.Provider); !ok {
@@ -142,10 +143,14 @@ func StationRemove(p StationRemoveParams) Operation {
 		if Nibfin == nil {
 			return nil, errNoLookup()
 		}
-		Checking(ctx, "gh account")
-		c, err := Nibfin.Caller(ctx)
-		if err != nil {
-			return nil, err
+		lim := FindLimitedStation(ctx)
+		c := Caller{ID: lim.User}
+		if !lim.Found {
+			Checking(ctx, "gh account")
+			var err error
+			if c, err = Nibfin.Caller(ctx); err != nil {
+				return nil, lim.Explain(err)
+			}
 		}
 		h, err := detectHost(ctx)
 		if err != nil {
@@ -159,7 +164,7 @@ func StationRemove(p StationRemoveParams) Operation {
 			return nil, err
 		}
 		if !own {
-			return nil, Errorf(CodeNoStations, "no nibfin-host%s for %s on %s; add a station first: gh nibfin station add %s", ofProfile(), c.Login, h.Describe(), p.Provider)
+			return nil, Errorf(CodeNoStations, "no nibfin-host%s for %s on %s; add a station first: gh nibfin station add %s", ofProfile(), c.name(), h.Describe(), p.Provider)
 		}
 		return &hostRemove{p: p, host: h, caller: c}, nil
 	}}

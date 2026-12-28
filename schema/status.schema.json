@@ -585,6 +585,9 @@
         },
         "buildError": {
           "$ref": "#/$defs/op.Error"
+        },
+        "limited": {
+          "type": "boolean"
         }
       },
       "required": [

@@ -72,6 +72,10 @@ type NibfinHostReport struct {
 	// valid.
 	Jobs  []HostJobReport `json:"jobs"`
 	Error *Error          `json:"error,omitempty"`
+
+	// linkID is the connection whose link is the station's, "" for the
+	// default one.
+	linkID string
 }
 
 // HostLink is nibfin-host's connection to its Worker.
@@ -376,6 +380,11 @@ func (n *nfHost) baseReport() NibfinHostReport {
 		return r
 	}
 	r.Image, r.Worker, r.Name = set.Image, set.Worker, set.Name
+	// A station limited to named repositories has no default connection, so
+	// its Worker and link are those of its only connection.
+	if conns, err := set.Connections(); err == nil && set.Worker == "" && len(conns) == 1 && conns[0].Limited {
+		r.Worker, r.linkID = conns[0].Worker, conns[0].ID
+	}
 	names := set.ProviderNames()
 	for _, name := range names {
 		r.Slots = append(r.Slots, HostSlot{Provider: name, Total: set.Count()})
@@ -392,8 +401,14 @@ func (n *nfHost) baseReport() NibfinHostReport {
 func (r NibfinHostReport) withStatus(st runners.HostStatus) NibfinHostReport {
 	r.Slots = append([]HostSlot{}, r.Slots...)
 	r.Jobs = []HostJobReport{}
-	if st.Worker.State != "" {
-		r.Link = &HostLink{State: st.Worker.State, Since: st.Worker.Since}
+	state, since := st.Worker.State, st.Worker.Since
+	if r.linkID != "" {
+		// A connection has a state only, without the time it became so.
+		c, _ := st.Connection(r.linkID)
+		state, since = c.Worker.State, ""
+	}
+	if state != "" {
+		r.Link = &HostLink{State: state, Since: since}
 	}
 	if r.Name == "" {
 		r.Name = st.Name

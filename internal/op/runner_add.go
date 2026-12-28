@@ -27,6 +27,9 @@ type StationAddParams struct {
 	// sure the provider is on the station and connects the station to that installation as a hosting
 	// connection. The code is never part of a plan or an error.
 	Code string `json:"code,omitempty"`
+	// CodeFromStdin says the code was read from standard input, so no command
+	// line shown to the person repeats it.
+	CodeFromStdin bool `json:"-"`
 	// VerificationJobs sets how many verification jobs the host's
 	// nibfin-host runs at once, apart from the providers' jobs; nil keeps the
 	// current count.
@@ -324,7 +327,10 @@ func StationAddCommand(p StationAddParams) string {
 	if p.VerificationJobs != nil {
 		parts = append(parts, "--verification-jobs", strconv.Itoa(*p.VerificationJobs))
 	}
-	if p.Code != "" {
+	switch {
+	case p.CodeFromStdin:
+		parts = append(parts, "--code", "-")
+	case p.Code != "":
 		parts = append(parts, "--code", shellWord(p.Code))
 	}
 	return strings.Join(parts, " ")

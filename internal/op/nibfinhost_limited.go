@@ -1,6 +1,9 @@
 package op
 
 import (
+	"context"
+	"fmt"
+
 	"github.com/taco3064/gh-nibfin/internal/profile"
 	"github.com/taco3064/gh-nibfin/internal/runners"
 )
@@ -100,4 +103,50 @@ func (n *nfHost) loginGuard(code parsedCode) error {
 		}
 	}
 	return nil
+}
+
+// LimitedStation is what a command finds on this host, before it reads any gh
+// user, about a station limited to named repositories. Such a station is used
+// with its own user id, whether or not gh is signed in.
+type LimitedStation struct {
+	Found bool
+	// User and Installation are those of the station's connection.
+	User         int64
+	Installation int64
+	// unread says why the stations of a host that is there could not be read.
+	unread error
+}
+
+// FindLimitedStation looks for that station. It never starts a podman machine
+// and returns no error of its own: a command that finds none goes on as it
+// would without the lookup.
+func FindLimitedStation(ctx context.Context) LimitedStation {
+	h, err := detectHost(ctx)
+	if err != nil {
+		if Code(err) == CodePodmanFailed {
+			return LimitedStation{unread: err}
+		}
+		return LimitedStation{}
+	}
+	if h.NeedsStart() {
+		return LimitedStation{unread: fmt.Errorf("%s is stopped; start it (podman machine start) and run the command again", h.Describe())}
+	}
+	inv, err := runners.ReadHosts(ctx, h)
+	if err != nil {
+		return LimitedStation{unread: fmt.Errorf("%s: %w", h.Describe(), err)}
+	}
+	in, ok := limitedStation(inv)
+	if !ok {
+		return LimitedStation{}
+	}
+	return LimitedStation{Found: true, User: in.User, Installation: limitedConnections(in)[0].Installation}
+}
+
+// Explain adds to a failed gh sign-in that the station on this host could not
+// be read, which might have needed no sign-in. The error keeps its code.
+func (l LimitedStation) Explain(err error) error {
+	if err == nil || l.unread == nil {
+		return err
+	}
+	return &Error{Code: Code(err), Err: fmt.Errorf("%w; the station on this machine could not be read: %v", err, l.unread)}
 }
