@@ -16,7 +16,9 @@ Your work runs only on your own station; the Nibfin Worker only wakes it, and th
 <summary>Read as text</summary>
 
 - **The App.** All users share one Nibfin App on GitHub, run by Nibfin's operator.
-  [`gh nibfin setup`](../../cli/#setup) installs it on your account or organization.
+  It is installed on your account or organization
+  [from the link Claude gives](../../quick-start/#2-install-the-nibfin-app), and
+  [`gh nibfin setup`](../../cli/#setup) reports the installation.
   GitHub sends the events of the repositories where it is installed to the Nibfin
   Worker as signed webhooks. Nibfin writes its comments, labels and pull requests as
   the App's bot, `<slug>[bot]`.

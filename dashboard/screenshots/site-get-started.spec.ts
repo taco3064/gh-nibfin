@@ -16,7 +16,7 @@ test('the rounded-border scan exempts only the Expressive Code frame', async ({ 
   expect(errors).toEqual([])
 })
 
-// Get started shows its setup-step diagram, Organizations its three-step one,
+// Get started shows its setup-step diagram, Organizations its four-step one,
 // and every collapsible block starts closed.
 for (const [path, diagram] of [
   ['quick-start/', 'get-started'],
@@ -50,11 +50,12 @@ test('quick-start/ ends with the full-removal section', async ({ page }) => {
   expect(errors).toEqual([])
 })
 
-test('quick-start/ links both public listings', async ({ page }) => {
+test('quick-start/ links the connector directory and not GitHub Marketplace', async ({ page }) => {
   for (const theme of themes) {
     for (const width of [375, 768, 1280, 1920]) {
       const errors = await open(page, 'quick-start/', theme, width)
-      for (const url of [connectorDirectoryUrl, marketplaceUrl]) await expect(page.locator(`main a[href="${url}"]`)).toBeVisible()
+      await expect(page.locator(`main a[href="${connectorDirectoryUrl}"]`)).toBeVisible()
+      await expect(page.locator(`main a[href="${marketplaceUrl}"]`)).toHaveCount(0)
       await expectNoPageScroll(page)
       await page.screenshot({ path: `${outDir}site-quick-start-listings-${theme}-${width}.png`, fullPage: true })
       expect(errors).toEqual([])

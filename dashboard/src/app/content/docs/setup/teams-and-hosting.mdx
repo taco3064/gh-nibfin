@@ -29,19 +29,16 @@ Each collaborator runs Nibfin on their own station, and Issues whose first Assig
 1. **The collaborator gets write access** to the repository, so Issues can be
    assigned to them.
 
-2. **An admin of the repository installs the Nibfin App** on it, once, with
-   [`gh nibfin setup`](../../cli/#setup) or the install link that `init` prints with
-   `app_not_installed`.
+2. **An admin installs the Nibfin App** on it, once, from the link Claude gives.
+   For an organization, see [Organizations](../../organization/).
 
-3. **The collaborator adds their station and registers the repository:**
+3. **The collaborator [adds the connector](../../quick-start/#1-add-the-nibfin-connector)
+   and has Claude run `init`** for the repository. Without admin rights on the
+   repository, `init` changes none of its settings; it only registers.
 
-   ```sh
-   gh nibfin station add claude
-   gh nibfin init -R OWNER/REPO
-   ```
-
-   Without admin rights on the repository, `init` changes none of its settings; it
-   only registers.
+4. **The collaborator [adds their own station](../../quick-start/#4-add-a-station).**
+   One who already has a station for another account or organization runs
+   `gh nibfin station add claude` again.
 
 </Steps>
 

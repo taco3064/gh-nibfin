@@ -27,8 +27,11 @@ export const oldAnchors: Record<string, Record<string, string>> = {
     'containerfile-support': 'setup/repository-settings#the-containerfile',
   },
   'quick-start': {
-    '4-log-in': 'quick-start#3-add-a-station',
-    '5-prepare-the-repository': 'quick-start#4-prepare-the-repository',
+    '1-install': 'quick-start#4-add-a-station',
+    '3-add-a-station': 'quick-start#4-add-a-station',
+    '4-log-in': 'quick-start#4-add-a-station',
+    '4-prepare-the-repository': 'quick-start#3-prepare-the-repository',
+    '5-prepare-the-repository': 'quick-start#3-prepare-the-repository',
     '6-let-only-collaborators-open-issues': 'quick-start#5-let-only-collaborators-open-issues',
     '6-run-the-first-issue': 'quick-start#run-the-first-issue',
     '7-run-the-first-issue': 'quick-start#run-the-first-issue',

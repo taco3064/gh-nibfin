@@ -18,10 +18,10 @@ describe('GetStartedFlow', () => {
 
   it('lists the five setup steps in order', () => {
     expect(listOf(html)).toEqual([
-      '1. Install gh nibfin',
+      '1. Add the Nibfin connector',
       '2. Install the Nibfin App',
-      '3. Add a station',
-      '4. Prepare the repository',
+      '3. Prepare the repository',
+      '4. Add a station',
       '5. Collaborators only',
     ])
   })
@@ -32,9 +32,14 @@ describe('GetStartedFlow frequencies', () => {
   const items = [...html.match(/<ol class="sr-only">(.*?)<\/ol>/)![1].matchAll(/<li>(.*?)<\/li>/g)].map((m) => text(m[1]))
 
   it('marks each step with how often it is done', () => {
-    const marks = ['Once per machine', 'Once per account or organization', 'Once per machine', 'Once per repository', 'Once per repository']
+    const marks = ['Once per person', 'Once per account or organization', 'Once per repository', 'Once per machine', 'Once per repository']
     marks.forEach((mark, i) => expect(items[i]).toContain(mark))
     expect(html).not.toContain('Run the first Issue')
+  })
+
+  it('says who does each step', () => {
+    const actors = ['you, in Claude', 'Claude links; you install', 'Claude runs init; you confirm', 'you, in your own terminal', 'an admin, on GitHub']
+    actors.forEach((actor, i) => expect(items[i]).toContain(actor))
   })
 })
 
@@ -46,7 +51,12 @@ describe('OrganizationFlow', () => {
     expect(html).toContain('data-diagram="organization"')
   })
 
-  it('lists the three steps in order', () => {
-    expect(listOf(html)).toEqual(['An admin installs the App', 'Each member adds a station', 'Each member runs init'])
+  it('lists the four steps in order', () => {
+    expect(listOf(html)).toEqual([
+      'An admin installs the App',
+      'Each member adds the connector',
+      'Each member has Claude run init',
+      'Each member adds a station',
+    ])
   })
 })

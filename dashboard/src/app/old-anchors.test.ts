@@ -45,6 +45,17 @@ describe('old anchor forwarding', () => {
     }
   })
 
+  it('forwards the setup steps of Get started that moved or changed number', () => {
+    const start = `${base}quick-start/`
+    for (const old of ['#1-install', '#3-add-a-station', '#4-log-in']) {
+      expect(visit('quick-start', old)).toBe(`${start}#4-add-a-station`)
+    }
+    for (const old of ['#4-prepare-the-repository', '#5-prepare-the-repository']) {
+      expect(visit('quick-start', old)).toBe(`${start}#3-prepare-the-repository`)
+    }
+    expect(visit('quick-start', '#2-install-the-nibfin-app', ['2-install-the-nibfin-app'])).toBeUndefined()
+  })
+
   it('forwards a section that became a page without a fragment', () => {
     expect(visit('setup', '#stations')).toBe(`${base}setup/stations/`)
   })

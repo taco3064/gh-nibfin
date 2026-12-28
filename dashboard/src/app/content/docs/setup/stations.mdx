@@ -15,7 +15,7 @@ On Linux nibfin-host is a systemd user service on the host. On Windows and macOS
 
 ## Adding a station
 
-Run [`gh nibfin station add claude`](../../cli/#station-add) to add a provider to your station on this machine. Install the Nibfin App with [`gh nibfin setup`](../../quick-start/#2-install-the-nibfin-app) first.
+Run [`gh nibfin station add claude`](../../cli/#station-add) to add a provider to your station on this machine. First do [steps 1 to 3 of Get started](../../quick-start/#1-add-the-nibfin-connector) with Claude, and [install gh nibfin](../../quick-start/#4-add-a-station).
 
 <Steps>
 
@@ -42,7 +42,7 @@ An option you do not give keeps its last value; the first run uses the defaults.
 - A GitHub account has **one station per machine**. Each GitHub user on a machine has their own, and they never replace each other.
 - A station has **one number of concurrent jobs**.
 - The first run installs nibfin-host and registers the station with the Nibfin Worker. The station gets its own key, which stays on the machine.
-- The station works on Issues whose first Assignee is you, in every repository you registered with [`init`](../../cli/#init). With no registered repository yet, it is installed but not started, and connects when `init` runs.
+- The station works on Issues whose first Assignee is you, in every repository you registered with [`init`](../../cli/#init). With no registered repository yet, it is installed but not started: have Claude run `init`, then run `station add` again.
 - No Issue or repository setting chooses the provider.
 
 </details>
