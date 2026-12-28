@@ -236,10 +236,18 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			"station, installing the station when there is none, with the same options as without\n" +
 			"--code. Then it registers the station under its name with the code, keeps the key only in\n" +
 			"host-keys/hosting-<installation id> (mode 0600), adds one hosting connection to\n" +
-			"settings.json and restarts nibfin-host. That connection runs verification jobs only; your\n" +
-			"own connections and settings are kept. It refuses an installation the station already serves\n" +
-			"as yours. When a run lost the key (the code is then spent), the admin revokes the station\n" +
-			"(gh nibfin station revoke) and gives a new code.",
+			"settings.json and restarts nibfin-host. For a code without repositories that connection runs\n" +
+			"verification jobs only. Your own connections and settings are kept. It refuses an\n" +
+			"installation the station already serves as yours. When a run lost the key (the code is then spent), the admin revokes the station\n" +
+			"(gh nibfin station revoke) and gives a new code.\n\n" +
+			"A code with named repositories, <installation id>.<user id>.<code>, needs no gh sign-in and\n" +
+			"no App authorization: the station is named after the host and your system user's uid, and\n" +
+			"its connection runs every job of those repositories in the number --jobs gives. The customer\n" +
+			"then signs in with gh nibfin login claude. One system user holds one customer's login, so\n" +
+			"such a code is refused on a station with another connection or a system user with another\n" +
+			"station, and that system user then takes no other station add or installation. With\n" +
+			"--no-prompt and no login the station is set up and connected, and the command ends with\n" +
+			"login_needed; agent jobs that arrive before the login stop and mark their Issue pending.",
 		RunE: func(c *cobra.Command, args []string) error {
 			// An empty value would read as the option not given.
 			if c.Flags().Changed("jobs") && addJobs == "" {
@@ -282,7 +290,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 
 	stationAdd.Flags().Var(&addVerification, "verification-jobs", "verification jobs the station runs at once, apart from the concurrent jobs (default 1 on a new station; without the flag the current count is kept)")
 	declareParam(stationAdd, "verification-jobs", "verificationJobs")
-	stationAdd.Flags().StringVar(&addCode, "code", "", "one-time registration code of an installation's admin: after making sure the provider is on the station, register the station in that installation for verification jobs")
+	stationAdd.Flags().StringVar(&addCode, "code", "", "one-time registration code of an installation's admin: after making sure the provider is on the station, register the station in that installation, for verification jobs or, when the code names repositories, for all their jobs")
 	declareParam(stationAdd, "code", "code")
 	stationAdd.Flags().BoolVar(&addNoPrompt, "no-prompt", false, "never start the Nibfin App authorization or a provider login: stop with auth_unavailable or login_needed and the command to run in your own terminal")
 	addYesFlag(stationAdd, &addYes)
@@ -297,6 +305,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 	const ownerNote = "\n\nIt acts on the Nibfin App's installation on your account, or with --org on that of an\norganization you are an admin of, and needs the Nibfin App's authorization (gh nibfin setup).\nWhere the App is not installed it stops with app_not_installed and the install link."
 
 	var codeOrg string
+	var codeRepos []string
 	var codeYes bool
 	hostCode := &cobra.Command{
 		Use:   "code",
@@ -305,11 +314,19 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			"<installation id>.<code>, with its expiry and the command the hosting operator runs. The\n" +
 			"code works once, within one hour. It is\n" +
 			"shown only in this result: gh nibfin stores it nowhere. The operator does not need to be a\n" +
-			"member of your organization. A station registered with it runs verification jobs only." + ownerNote,
+			"member of your organization. A station registered with a code without repositories runs\n" +
+			"verification jobs only.\n\n" +
+			"--repo OWNER/REPO, which can be repeated, limits the code to repositories you registered\n" +
+			"with gh nibfin init; the code is then <installation id>.<your user id>.<code>. The station\n" +
+			"registered with it runs every job of those repositories and no others, with the customer's\n" +
+			"own Claude login, and once it is registered their agent jobs go only to such stations and\n" +
+			"wait while these are offline. The operator needs no gh sign-in, and runs the command as a\n" +
+			"system user that has no other station." + ownerNote,
 		RunE: func(c *cobra.Command, _ []string) error {
-			return run(c, ops.HostCode(setup.HostCodeParams{Org: codeOrg}), codeYes)
+			return run(c, ops.HostCode(setup.HostCodeParams{Org: codeOrg, Repos: codeRepos}), codeYes)
 		},
 	}
+	hostCode.Flags().StringArrayVar(&codeRepos, "repo", nil, "limit the code to this repository, OWNER/REPO, which you registered; repeat for several")
 	declareArgs(hostCode)
 	declareAPI(hostCode, "station-code")
 	addHostOrgFlag(hostCode, &codeOrg)
@@ -321,7 +338,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 		Short: "List the stations registered to the Nibfin Worker",
 		Long: "List every station registered in the installation: <user id>:<name>, the login that\n" +
 			"registered it (or created its code), code or gh for how it registered, online or offline,\n" +
-			"and when it was created. It only reads." + ownerNote,
+			"when it was created, and the repositories of a station limited to them. It only reads." + ownerNote,
 		RunE: func(c *cobra.Command, _ []string) error {
 			_, res, err := op.ReadBack(c.Context(), ops.HostList(setup.HostListParams{Org: listOrg}))
 			if err != nil {
@@ -397,7 +414,9 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 		Long: "Log in to a provider for your station on this host, in the Nibfin image.\n\n" +
 			"Only the providers of your gh user's station on this host are offered, and the login runs\n" +
 			"that nibfin-host's image. Without such a provider it stops with no_stations: add it first\n" +
-			"with gh nibfin station add claude.",
+			"with gh nibfin station add claude. On a station set up with a code with named repositories\n" +
+			"it needs no gh sign-in. Without a terminal it prints the URL to open and reads the pasted\n" +
+			"code from stdin.",
 		RunE: func(c *cobra.Command, args []string) error {
 			p := op.LoginParams{}
 			if len(args) == 1 {

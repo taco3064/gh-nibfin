@@ -12,7 +12,7 @@ previous implementation remains in the Git history at commit `5aad9ea`.
 gh nibfin setup [--org ORG] [--yes]
 gh nibfin station add claude [--jobs N|auto] [--memory SIZE|auto | --dedicated] [--verification-jobs N] [--code CODE] [--no-prompt] [--json] [--yes]
 gh nibfin station remove claude [--delete-login] [--json] [--yes]
-gh nibfin station code [--org ORG] [--yes]
+gh nibfin station code [--org ORG] [--repo OWNER/REPO]... [--yes]
 gh nibfin station list [--org ORG] [--json]
 gh nibfin station revoke <user id>:<name> [--org ORG] [--yes]
 gh nibfin login [claude]
@@ -65,7 +65,9 @@ removing `pending` makes Core run the Issue once more (R4.52).
 of each command is tracked as a scope Issue in this repository.
 
 `-R, --repo` defaults to the current directory's repository; for `status` it
-selects the repository view instead (see [Status](#status)). A changing
+selects the repository view instead (see [Status](#status)). `station code
+--repo` is another option, without a short form or a default (see
+[Hosting](#hosting)). A changing
 command shows its plan and asks to confirm; `--yes` skips the question.
 The plan lists every item the command considers, marking `[no change]` for
 those already in place and `[after start]` for those only known while it
@@ -205,6 +207,8 @@ uses these (Proposal R5.21, R14.3, R14.14, R14.15):
   need not parse the message.
 - `station add --no-prompt` stops with `auth_unavailable` or `login_needed`
   instead of prompting; see [Station](#station).
+- `login claude` prints the URL to open and reads the pasted code from stdin;
+  see [Login](#login).
 - On a Linux host the [MCP command relay](#commands-from-mcp-linux) runs the commands MCP relays through these, as a plan and with `--yes` only for an apply, never prompting.
 
 ## Init
@@ -472,7 +476,8 @@ other:
 
 - `~/.local/share/nibfin/host/U` (under `XDG_DATA_HOME` when set) is its
   `NIBFIN_HOST_DIR`: `settings.json` (`worker`, `installation`, `user`,
-  `name`, `image`, `connections`, the station's concurrent jobs (`slots`),
+  `name`, `image`, `connections` (`limited` is gh's own field: the connection
+  came from a code with named repositories), the station's concurrent jobs (`slots`),
   `jobsAuto` (gh's own field: the count is automatic), `providers` in order
   (entries carry no job count; a file still in the old form, with a count per
   provider, is read as their sum and written back in the current form),
@@ -530,7 +535,8 @@ the start are applied (both previewed, and shown as no change on a rerun) and
 the command stops after the start. Without `--no-prompt`, logins behave as
 before: without a terminal they print `open <URL>`, `enter code <CODE>` and the
 paste prompt on stderr and read the code from stdin. The flag has no Dashboard
-field.
+field. With a code that names repositories a missing login does not stop before
+the writes; see [Hosting an installation](#hosting-an-installation).
 
 A station registered with a Worker from before the shared one is registered
 again by `station add`, with the latest image: its old connections leave
@@ -688,9 +694,11 @@ result. A rerun after an interruption removes what is left.
 
 ## Hosting
 
-An installation's admin can let a hosting operator run its verification work on
-the operator's station (Proposal R5.97, R5.99, R5.102). Every command here is
-also in the Dashboard's Station view and runs the same operation.
+An installation's admin can let a hosting operator run its verification work, or
+every job of named repositories, on the operator's station (Proposal R5.97,
+R5.99, R5.100, R5.102). Every command here is also in the Dashboard's Station
+view and runs the same operation; only `station code --repo` is on the command
+line alone.
 
 ### The admin's commands
 
@@ -704,10 +712,19 @@ admin (`NOT_ADMIN` otherwise). Without the App installed there they stop with
   `<installation id>.<code>`, with its expiry and the operator's command line.
   The code works once, within one hour. It is shown only in that result: gh
   nibfin stores it nowhere. A lost code expires by itself; create another.
+- `station code --repo OWNER/REPO`, repeatable, limits the code to
+  repositories you registered with `gh nibfin init`; one you have not
+  registered is refused before the plan is confirmed. The code is shown as
+  `<installation id>.<your user id>.<code>`. Its station runs every job of
+  those repositories and no others, with the customer's own Claude login; once
+  it is registered their agent jobs go only to such stations and wait while
+  these are offline. The list never grows. When the Worker does not confirm the
+  names, the command ends with `worker_error` and shows no code.
 - `station list` prints every station registered in the installation, one per line:
   `<user id>:<name>`, the login that registered it (or created its code),
-  `code` or `gh`, `online` or `offline`, and when it was created. `--json`
-  prints them as `hosts`. It changes nothing.
+  `code` or `gh`, `online` or `offline`, when it was created and, for a station
+  limited to repositories, `repositories` with their names. `--json` prints them
+  as `hosts` (`repos` only for a limited station). It changes nothing.
 - `station revoke <user id>:<name>` revokes one: its key stops working and its
   unfinished jobs are queued again. A station that is already gone needs no
   change. Revoking this machine's own station stops that link until
@@ -732,12 +749,14 @@ the connection it:
    any token;
 2. keeps the key only in `host-keys/hosting-<installation id>` (mode 0600);
 3. adds `{id, kind, worker, installation, user}` to `connections` in
-   `settings.json`, with id `hosting-<installation id>` and kind `hosting`;
+   `settings.json`, with id `hosting-<installation id>` and kind `hosting`
+   (and `limited` for a code with named repositories);
 4. restarts nibfin-host; running jobs keep running.
 
 A connection of kind `own` is another installation of the station's own user
 and takes every job; one of kind `hosting` takes only verification jobs, in
-this station's verification jobs: with 0 of them it gets no work. The other
+this station's verification jobs: with 0 of them it gets no work. A code with
+named repositories is the exception, [below](#a-code-with-named-repositories). The other
 connections, providers, settings and image are kept. The read-back also reports
 the connection's link, or `not reported` with an image that does not serve
 connections (`gh nibfin upgrade`).
@@ -748,6 +767,39 @@ code registered the host, the code is spent and the name is taken: the admin
 revokes that station (`station revoke`) and creates a new code. A revoked
 station registers again with a new code.
 
+#### A code with named repositories
+
+The code `<installation id>.<user id>.<code>` sets up a station for one customer
+on a system user that has no `gh` sign-in:
+`gh extension install taco3064/gh-nibfin`, then
+`gh nibfin station add claude --code CODE [--jobs N]`, then
+`gh nibfin login claude`, where the customer signs in.
+
+- No GitHub sign-in and no App authorization is asked for, and no installation
+  is read. The station belongs to the user id in the code, and a new one is
+  named `<host name>-<machine hash>-u<system user's uid>`, so that the
+  customers of one machine get different names.
+- Its connection is marked `limited` and runs every job of the named
+  repositories, in the number that `--jobs` gives. With 0 verification jobs only
+  their verification work waits. It installs no MCP command relay.
+- One system user holds one customer's Claude login. So such a code is refused,
+  before anything is written, on a station with another connection and on a
+  system user with another station. Afterwards that system user takes no
+  `station add` without such a code, and no further installation: `init` says
+  so in a note and does the rest of its work. Every customer needs a system
+  user of its own, also for codes from the same admin.
+- A code already used by this station changes nothing: the repositories stay as
+  registered. To change them, the admin revokes the station and gives a new
+  code. When `claude` is logged in already, a note says that the customer's jobs
+  will use that login.
+- Without `--no-prompt` the login comes first, in the terminal or by URL and
+  stdin. With `--no-prompt` and no login, the station is set up and connected
+  and the command ends with `login_needed`, exit code 1 and the `command`
+  `gh nibfin login claude`; any other failure is reported instead. An agent job
+  that arrives before the login stops and marks its Issue `pending`, as on any
+  station without a login.
+- `upgrade`, `station remove` and `status` still need a `gh` user.
+
 `station remove` of the last provider revokes and removes its
 hosting connections; connecting again takes a new code.
 
@@ -755,7 +807,8 @@ hosting connections; connecting again takes a new code.
 
 `gh nibfin login [claude]` logs a provider CLI in where the station runs.
 It offers only the providers on the gh user's nibfin-host on
-this host, and runs that nibfin-host's image. Without a nibfin-host, without
+this host, and runs that nibfin-host's image. On a station of a code with named
+repositories it uses that station and needs no `gh` sign-in. Without a nibfin-host, without
 any provider, or without the named one, it stops with `no_stations`
 before it creates a volume or runs a container (add jobs first with
 `station add`).
@@ -1409,6 +1462,10 @@ image digest the full e2e run verified, and publishes the files as a Release
 
 A pinned build uses only that digest in `station add` and `upgrade`, and
 `status`'s `latestImage` is the pinned image. The digest is still verified with `gh attestation verify`.
+Without a `gh` login, where that command exits with status 4, gh nibfin reads
+the digest's attestations from GitHub's public API without a credential and
+runs the same verification on them with `--bundle`; when they cannot be read,
+the image is `image_unverified`.
 A build without a pinned digest (`go build`, `gh extension install .`, the CI
 builds) is a development build and takes the latest signed `main` image from
 GHCR, as before (R8.38).

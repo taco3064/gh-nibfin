@@ -186,7 +186,7 @@ func TestCommandSchemaOfTheCLI(t *testing.T) {
 
 	add := byPath["station add"]
 	wantFlags := []dashboard.Flag{
-		{Name: "code", Type: "string", Usage: "one-time registration code of an installation's admin: after making sure the provider is on the station, register the station in that installation for verification jobs", Param: "code"},
+		{Name: "code", Type: "string", Usage: "one-time registration code of an installation's admin: after making sure the provider is on the station, register the station in that installation, for verification jobs or, when the code names repositories, for all their jobs", Param: "code"},
 		{Name: "dedicated", Type: "bool", Default: "false", Usage: "this host only runs Nibfin: set no memory limit", Param: "dedicated"},
 		{Name: "jobs", Type: "string", Usage: "the station's concurrent jobs, a COUNT from 1 to 64 or auto; without the flag the current count is kept, and a new station's is automatic", Param: "jobs"},
 		{Name: "json", Type: "bool", Default: "false", Usage: "print the result as JSON"},
