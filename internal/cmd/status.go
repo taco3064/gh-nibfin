@@ -25,6 +25,11 @@ func writeStatus(w io.Writer, r op.Result) {
 	} else {
 		fmt.Fprintf(w, "latest image: %s\n", shortImage(latest.Ref))
 	}
+	// A station limited to named repositories has no Issues to show; the
+	// note above says so.
+	if n.Limited {
+		return
+	}
 
 	if repo, ok := r["repo"].(string); ok {
 		fmt.Fprintf(w, "\n%s\n", clean(repo))

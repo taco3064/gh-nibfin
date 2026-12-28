@@ -4,6 +4,7 @@
 package cmd
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -247,7 +248,9 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			"such a code is refused on a station with another connection or a system user with another\n" +
 			"station, and that system user then takes no other station add or installation. With\n" +
 			"--no-prompt and no login the station is set up and connected, and the command ends with\n" +
-			"login_needed; agent jobs that arrive before the login stop and mark their Issue pending.",
+			"login_needed; agent jobs that arrive before the login stop and mark their Issue pending.\n\n" +
+			"--code - reads the code from standard input, one line, so that it shows in no process list:\n" +
+			"use it on a shared machine. On a terminal it asks for the code.",
 		RunE: func(c *cobra.Command, args []string) error {
 			// An empty value would read as the option not given.
 			if c.Flags().Changed("jobs") && addJobs == "" {
@@ -267,12 +270,25 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			if err := op.CheckStationAdd(p); err != nil {
 				return err
 			}
+			var rest *bufio.Reader
+			if addCode == "-" {
+				var err error
+				if p.Code, rest, err = stdinCode(stdin, stderr, addNoPrompt); err != nil {
+					return err
+				}
+				p.CodeFromStdin = true
+			}
 			if addNoPrompt {
 				// Neither a terminal nor an interactor: the authorization and the
 				// login can only stop the run, never ask.
 				p.NoPrompt = true
 			} else {
 				p.Terminal, p.Interact = loginIO(stdin, stdout, stderr)
+				// A pasted login code comes from what follows the line
+				// already read.
+				if i, ok := p.Interact.(*interactor); ok && rest != nil {
+					i.in = rest
+				}
 				quietTerminal(p.Terminal, *jsonOut)
 			}
 			return run(c, ops.StationAdd(p), addYes)
@@ -290,7 +306,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 
 	stationAdd.Flags().Var(&addVerification, "verification-jobs", "verification jobs the station runs at once, apart from the concurrent jobs (default 1 on a new station; without the flag the current count is kept)")
 	declareParam(stationAdd, "verification-jobs", "verificationJobs")
-	stationAdd.Flags().StringVar(&addCode, "code", "", "one-time registration code of an installation's admin: after making sure the provider is on the station, register the station in that installation, for verification jobs or, when the code names repositories, for all their jobs")
+	stationAdd.Flags().StringVar(&addCode, "code", "", "one-time registration code of an installation's admin (on the command line, - reads it from standard input): after making sure the provider is on the station, register the station in that installation, for verification jobs or, when the code names repositories, for all their jobs")
 	declareParam(stationAdd, "code", "code")
 	stationAdd.Flags().BoolVar(&addNoPrompt, "no-prompt", false, "never start the Nibfin App authorization or a provider login: stop with auth_unavailable or login_needed and the command to run in your own terminal")
 	addYesFlag(stationAdd, &addYes)
@@ -394,6 +410,10 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			"command relay of a Linux host is removed too.\n\n" +
 			"Without a station of yours on this host it stops with no_stations; add one first with\n" +
 			"gh nibfin station add claude. On a stopped podman machine it stops with machine_stopped.\n\n" +
+			"A station set up with a code with named repositories needs no gh sign-in; it is removed as\n" +
+			"the station's user, whether or not gh is signed in. When the Worker cannot be told, it is\n" +
+			"still removed from this machine, and the command fails saying that the installation's admin\n" +
+			"has to revoke it.\n\n" +
 			"--json prints one JSON object on stdout: {plan, result} on success, {code, message, plan} on\n" +
 			"failure.",
 		RunE: func(c *cobra.Command, args []string) error {
@@ -559,6 +579,8 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 		"\n\nOn a Linux host it also installs or aligns the MCP command relay (a systemd user path unit that\n" +
 		"watches nibfin-host's commands directory), restarting nibfin-host once no job runs when it\n" +
 		"changed what nibfin-host declares; an aligned relay changes nothing." +
+		"\n\nA station set up with a code with named repositories needs no gh sign-in, has no relay\n" +
+		"and has no pending permissions checked, whether or not gh is signed in." +
 		"\n\n--json prints one JSON object on stdout: {plan, result} on success, {code, message, plan} on\n" +
 		"failure."
 
@@ -581,7 +603,10 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 			"Without -R (the person view): your open scope or request Issues across\n" +
 			"repositories, with pause/pending, the pending comment, blockers and Nibfin jobs.\n" +
 			"With -R (the repository view): all open Issues of that repository the same way,\n" +
-			"whether the repository is registered with a Worker and its last Nibfin job.",
+			"whether the repository is registered with a Worker and its last Nibfin job.\n\n" +
+			"A station set up with a code with named repositories needs no gh sign-in. Whether or not\n" +
+			"gh is signed in, both views then show only this machine, its station, the Worker's build\n" +
+			"and the latest image.",
 		RunE: func(c *cobra.Command, _ []string) error {
 			// Without -R the person view needs no repository.
 			var r string

@@ -10,7 +10,7 @@ previous implementation remains in the Git history at commit `5aad9ea`.
 
 ```
 gh nibfin setup [--org ORG] [--yes]
-gh nibfin station add claude [--jobs N|auto] [--memory SIZE|auto | --dedicated] [--verification-jobs N] [--code CODE] [--no-prompt] [--json] [--yes]
+gh nibfin station add claude [--jobs N|auto] [--memory SIZE|auto | --dedicated] [--verification-jobs N] [--code CODE|-] [--no-prompt] [--json] [--yes]
 gh nibfin station remove claude [--delete-login] [--json] [--yes]
 gh nibfin station code [--org ORG] [--repo OWNER/REPO]... [--yes]
 gh nibfin station list [--org ORG] [--json]
@@ -376,6 +376,11 @@ authorization; without one, a note says to run `gh nibfin setup`.
 
 On a Linux host `upgrade` also installs or aligns the [MCP command relay](#commands-from-mcp-linux); a missing or outdated relay changes `commands/runner.json`, which restarts nibfin-host once no job runs, and an aligned one changes nothing.
 
+On a [station of a code with named repositories](#a-code-with-named-repositories)
+`upgrade` needs no `gh` sign-in and uses the station's user, whether or not `gh`
+is signed in. It installs no relay, makes no Worker request and, in place of the
+pending permissions, gives a note that they are not checked there.
+
 A plan with nothing to apply writes nothing. The read-back checks the image and
 nibfin-host's settings, unit, service and running image.
 
@@ -466,7 +471,9 @@ machine. The station belongs to the user, not to a repository.
 `station remove` needs nibfin-host settings for the gh user on this host;
 without them it stops with `no_stations` (add a station first:
 `gh nibfin station add claude`), and on a stopped podman machine with
-`machine_stopped`. A failed install, a station that is not running as asked and
+`machine_stopped`. A [station of a code with named
+repositories](#a-code-with-named-repositories) needs no `gh` sign-in and is
+removed as the station's user. A failed install, a station that is not running as asked and
 a failed removal are `station_install_failed`, `station_missing` and
 `station_remove_failed`.
 
@@ -732,6 +739,13 @@ admin (`NOT_ADMIN` otherwise). Without the App installed there they stop with
 
 ### Hosting an installation
 
+`--code -` reads the code from standard input, one line, without surrounding
+whitespace; later lines stay for a pasted login code. It keeps the code out of
+process lists, so prefer it to `--code CODE` on a shared machine. On a terminal
+it asks for the code on stderr. An empty line or no input stops with
+`invalid_argument` before any write, and so does `--no-prompt` on a terminal. A
+command line that the output suggests then holds `--code -`.
+
 `gh nibfin station add claude --code CODE` makes sure the provider is on
 your station and then connects the station to the installation that issued the
 code. The add part follows the same rules and options as without `--code`: it
@@ -798,10 +812,19 @@ on a system user that has no `gh` sign-in:
   `gh nibfin login claude`; any other failure is reported instead. An agent job
   that arrives before the login stops and marks its Issue `pending`, as on any
   station without a login.
-- `upgrade`, `station remove` and `status` still need a `gh` user.
+- `upgrade`, `station remove` and `status` need no `gh` sign-in either. They use
+  the station's user whether or not `gh` is signed in, and do not change that
+  sign-in. When the host cannot be read, they go on as on any other station, and
+  a failed sign-in says why the station could not be read.
 
 `station remove` of the last provider revokes and removes its
-hosting connections; connecting again takes a new code.
+hosting connections; connecting again takes a new code. On a station of named
+repositories the connection leaves `settings.json` last, so running it again
+finishes a removal that stopped. When the Worker cannot be told, everything on
+the machine is still removed, the key included, and the command exits with 1:
+the installation's admin then runs
+`gh nibfin station revoke <user id>:<name>` (with `--org` for an organization).
+A rerun that finds the key already deleted says to check `station list`.
 
 ## Login
 
@@ -930,6 +953,20 @@ shows its own `<code>: <message>`, and the rest of the report is still
 printed. Only an invalid `-R` (`invalid_repo`) or no gh login
 (`auth_unavailable`) fails the command. `--json` prints the same report as a
 JSON object.
+
+On a [station of a code with named repositories](#a-code-with-named-repositories)
+status needs no `gh` sign-in, and reports the same whether or not `gh` is signed
+in: the host, memory, logins, the station's jobs and counts, the link of its
+connection, the Worker's build and the latest image, with a note
+(`nibfin.note`). It reads no Issues, registrations, repository permissions or
+Worker queue, so the Dashboard's person view and repository list on that system
+user are empty. In `--json`, `nibfin.limited` is true, `nibfin.source` is `host`
+and `nibfin.workers` has one entry with the Worker's URL and the installation.
+Every part that was not read has the `auth_unavailable` error "not read on a
+station of named repositories, where gh nibfin status uses no GitHub account":
+that entry's `reposError`, `queueError` and `statusError`, `nibfinReposError`,
+`userError` and `issuesError` without `-R`, and `issuesError`, `permissionError`
+(with `permission` null), `registeredError` and `lastJobError` with it.
 
 ### nibfin-host and the Nibfin Worker
 
