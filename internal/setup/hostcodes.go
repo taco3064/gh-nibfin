@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -34,6 +35,9 @@ type RegisteredHost struct {
 	Code      bool   `json:"code"`
 	Online    bool   `json:"online"`
 	CreatedAt string `json:"createdAt"`
+	// Repos are the repositories a station registered with a code that names
+	// them is limited to; none for any other station.
+	Repos []string `json:"repos,omitempty"`
 }
 
 // ID is <user id>:<name>, which names the host to revoke.
@@ -57,7 +61,11 @@ func onlineWord(online bool) string {
 // Line describes the host after its id: who registered it, how, whether it
 // is connected and when it was created.
 func (h RegisteredHost) Line() string {
-	return h.Login + ", " + h.how() + ", " + onlineWord(h.Online) + ", created " + h.CreatedAt
+	line := h.Login + ", " + h.how() + ", " + onlineWord(h.Online) + ", created " + h.CreatedAt
+	if len(h.Repos) > 0 {
+		line += ", repositories " + strings.Join(h.Repos, ", ")
+	}
+	return line
 }
 
 // plainWord reports whether s has no space or control character, so it can
@@ -69,20 +77,35 @@ func plainWord(s string) bool {
 // maxRegistrationCode bounds the registration code the Worker may return.
 const maxRegistrationCode = 256
 
-// createCode is POST /hosts/codes. A lost answer leaves only a code nobody
-// has seen, which expires unused, so it is retried like any other call.
-func (w ownerWorker) createCode(ctx context.Context) (code, expiresAt string, err error) {
-	var r struct {
-		Code      string `json:"code"`
-		ExpiresAt string `json:"expires_at"`
+// newCode is the Worker's answer to a creation: repos are the repositories it
+// limited the code to.
+type newCode struct {
+	Code      string   `json:"code"`
+	ExpiresAt string   `json:"expires_at"`
+	Repos     []string `json:"repos"`
+}
+
+// createCode is POST /hosts/codes, limited to repos when there are any. A lost
+// answer leaves only a code nobody has seen, which expires unused, so it is
+// retried like any other call.
+func (w ownerWorker) createCode(ctx context.Context, repos []string) (newCode, error) {
+	var body any
+	if len(repos) > 0 {
+		body = map[string][]string{"repos": repos}
 	}
-	if err := w.call(ctx, http.MethodPost, "/hosts/codes", &r); err != nil {
-		return "", "", err
+	var r newCode
+	if err := w.send(ctx, http.MethodPost, "/hosts/codes", body, &r); err != nil {
+		return newCode{}, err
 	}
 	if _, err := time.Parse(time.RFC3339, r.ExpiresAt); err != nil || !plainWord(r.Code) || len(r.Code) > maxRegistrationCode {
-		return "", "", op.Errorf(op.CodeWorkerError, "Nibfin Worker %s/hosts/codes returned no usable code and expiry", w.base)
+		return newCode{}, op.Errorf(op.CodeWorkerError, "Nibfin Worker %s/hosts/codes returned no usable code and expiry", w.base)
 	}
-	return r.Code, r.ExpiresAt, nil
+	// A Worker that does not limit the code answers an ordinary one, which
+	// must not be handed out as limited.
+	if len(repos) > 0 && !sameRepos(repos, r.Repos) {
+		return newCode{}, op.Errorf(op.CodeWorkerError, "Nibfin Worker %s/hosts/codes did not confirm the named repositories; it may not support codes with named repositories yet. The code is not shown and expires unused", w.base)
+	}
+	return r, nil
 }
 
 // hosts is GET /hosts, every host registered to the Worker.
@@ -95,6 +118,8 @@ func (w ownerWorker) hosts(ctx context.Context) ([]RegisteredHost, error) {
 			Code      *bool  `json:"code"`
 			Online    *bool  `json:"online"`
 			CreatedAt string `json:"created_at"`
+			// Repos is given only for a limited station.
+			Repos []string `json:"repos"`
 		} `json:"hosts"`
 	}
 	if err := w.call(ctx, http.MethodGet, "/hosts", &r); err != nil {
@@ -106,10 +131,11 @@ func (w ownerWorker) hosts(ctx context.Context) ([]RegisteredHost, error) {
 	out := []RegisteredHost{}
 	for _, h := range *r.Hosts {
 		_, err := time.Parse(time.RFC3339, h.CreatedAt)
-		if h.UserID <= 0 || !hostNamePattern.MatchString(h.Name) || !plainWord(h.Login) || h.Code == nil || h.Online == nil || err != nil {
+		badRepo := slices.ContainsFunc(h.Repos, func(r string) bool { return !op.ValidRepo(r) })
+		if h.UserID <= 0 || !hostNamePattern.MatchString(h.Name) || !plainWord(h.Login) || h.Code == nil || h.Online == nil || err != nil || badRepo {
 			return nil, op.Errorf(op.CodeWorkerError, "Nibfin Worker %s/hosts returned a host it cannot have registered: %d:%q", w.base, h.UserID, h.Name)
 		}
-		out = append(out, RegisteredHost{UserID: h.UserID, Name: h.Name, Login: h.Login, Code: *h.Code, Online: *h.Online, CreatedAt: h.CreatedAt})
+		out = append(out, RegisteredHost{UserID: h.UserID, Name: h.Name, Login: h.Login, Code: *h.Code, Online: *h.Online, CreatedAt: h.CreatedAt, Repos: h.Repos})
 	}
 	return out, nil
 }
@@ -139,6 +165,9 @@ type HostCodeParams struct {
 	// Org is the organization whose installation is meant, which the caller
 	// is an admin of; "" is the caller's own account.
 	Org string `json:"org,omitempty"`
+	// Repos limit the code to these repositories. Only the command line sets
+	// them, so the Dashboard's request has no such field.
+	Repos []string `json:"-"`
 }
 
 // HostListParams are the inputs of station list.
@@ -165,8 +194,13 @@ type ownerWorker struct {
 // call sends one request under the installation with the App user token,
 // authorizing again without a person when it is refused.
 func (w ownerWorker) call(ctx context.Context, method, path string, out any) error {
+	return w.send(ctx, method, path, nil, out)
+}
+
+// send is call with a request body; a nil body sends none.
+func (w ownerWorker) send(ctx context.Context, method, path string, body, out any) error {
 	_, err := appauth.With(ctx, w.gh, appauth.IO{}, func(token string) error {
-		return nibfinapp.Send(ctx, method, w.path+path, token, nil, out)
+		return nibfinapp.Send(ctx, method, w.path+path, token, body, out)
 	})
 	return err
 }
@@ -213,6 +247,11 @@ type hostCode struct {
 	code string
 	// expires is the code's expiry as the Worker answered it.
 	expires string
+	// repos are the repositories to name, and after Apply those names as the
+	// Worker spells them; userID is the caller's, which the shown code then
+	// carries.
+	repos  []string
+	userID int64
 }
 
 // HostCode is gh nibfin station code: it creates a one-time registration code
@@ -220,15 +259,30 @@ type hostCode struct {
 func HostCode(p HostCodeParams) op.Operation { return &hostCode{p: p} }
 
 func (c *hostCode) step() op.Step {
+	detail := "one-time, valid for one hour; it is shown once and gh nibfin stores it nowhere"
+	if len(c.repos) > 0 {
+		detail += limitedDetail(c.repos)
+	}
 	return op.Step{ID: idHostCode, Action: "create registration code", Target: c.w.base,
-		Detail: "one-time, valid for one hour; it is shown once and gh nibfin stores it nowhere", Current: "none", Next: "created"}
+		Detail: detail, Current: "none", Next: "created"}
 }
 
 func (c *hostCode) Plan(ctx context.Context) (op.Plan, error) {
 	plan := op.Plan{Operation: "station code", Steps: []op.Step{}, Confirm: true}
 	var err error
+	if c.repos, err = namedRepos(c.p.Repos); err != nil {
+		return plan, err
+	}
 	if c.w, err = ownedInstallation(ctx, c.p.Org); err != nil {
 		return plan, err
+	}
+	if len(c.repos) > 0 {
+		if err = c.w.checkRegistered(ctx, c.repos); err != nil {
+			return plan, err
+		}
+		if _, c.userID, err = ReadUser(ctx, c.w.gh); err != nil {
+			return plan, err
+		}
 	}
 	plan.Steps = append(plan.Steps, c.step())
 	op.Checked(ctx, plan.Steps...)
@@ -237,9 +291,15 @@ func (c *hostCode) Plan(ctx context.Context) (op.Plan, error) {
 
 func (c *hostCode) Apply(ctx context.Context, _ op.Plan) error {
 	return op.Track(ctx, c.step(), func() error {
-		var err error
-		c.code, c.expires, err = c.w.createCode(ctx)
-		return err
+		r, err := c.w.createCode(ctx, c.repos)
+		if err != nil {
+			return err
+		}
+		c.code, c.expires = r.Code, r.ExpiresAt
+		if len(c.repos) > 0 {
+			c.repos = r.Repos
+		}
+		return nil
 	})
 }
 
@@ -251,13 +311,23 @@ func (c *hostCode) ReadBack(context.Context, op.Plan) (op.Result, error) {
 	}
 	var checks op.Checks
 	checks.Set(c.step(), true, "created, expires "+c.expires, "")
-	// The operator enters only the code, so it names its installation.
-	code := c.w.installation() + "." + c.code
+	// The operator enters only the code, so it names its installation, and a
+	// code with named repositories the user id its station belongs to.
+	code := c.w.installation() + "."
+	if len(c.repos) > 0 {
+		code += strconv.FormatInt(c.userID, 10) + "."
+	}
+	code += c.code
 	r := op.Result{"worker": c.w.base, "code": code, "expiresAt": c.expires}
-	return checks.Fill(r, []string{
+	notes := []string{
 		"Registration code (one-time, expires " + c.expires + "): " + code,
 		"On the hosting operator's machine: gh nibfin station add claude --code " + code,
-	}, nil), nil
+	}
+	if len(c.repos) > 0 {
+		r["repos"] = c.repos
+		notes = append(notes, "Run it as a system user that has no other station; the customer then signs in there with gh nibfin login claude.")
+	}
+	return checks.Fill(r, notes, nil), nil
 }
 
 type hostList struct {

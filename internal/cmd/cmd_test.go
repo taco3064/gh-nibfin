@@ -119,7 +119,7 @@ func TestFlagPlacement(t *testing.T) {
 	want := map[string][]string{
 		"station add":    {"code", "dedicated", "jobs", "json", "memory", "no-prompt", "verification-jobs", "yes"},
 		"station remove": {"delete-login", "json", "yes"},
-		"station code":   {"org", "yes"},
+		"station code":   {"org", "repo", "yes"},
 		"station list":   {"json", "org"},
 		"station revoke": {"org", "yes"},
 		"login":          {},
@@ -144,7 +144,9 @@ func TestFlagPlacement(t *testing.T) {
 		if !reflect.DeepEqual(got, flags) {
 			t.Errorf("%s flags = %v, want %v", path, got, flags)
 		}
-		if r := c.Flags().Lookup("repo"); r != nil && r.Shorthand != "R" {
+		// station code's --repo can be repeated and names the repositories of a
+		// code, not the one a command acts on, so it has no short form.
+		if r := c.Flags().Lookup("repo"); r != nil && r.Shorthand != "R" && path != "station code" {
 			t.Errorf("%s: --repo shorthand = %q", path, r.Shorthand)
 		}
 	}
