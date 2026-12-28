@@ -2,6 +2,7 @@ package op
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -29,6 +30,11 @@ const actDeleteVolume = "delete volume"
 // when no other station needs them. settings.json stays without providers,
 // with the host user's own connections, which a later station add registers
 // again. A hosting connection is removed, since only a new code renews it.
+//
+// The connection of a station limited to named repositories is removed last:
+// until then it marks the station as one that needs no gh sign-in, so a rerun
+// can finish a removal that stopped. Such a station is also removed from the
+// machine when the Worker cannot be told.
 type hostRemove struct {
 	p      StationRemoveParams
 	prov   provider
@@ -44,6 +50,12 @@ type hostRemove struct {
 	// and revoked the keys Apply revoked, kept in memory for ReadBack.
 	conns   []revocation
 	revoked map[string]string
+	// untold is why the Worker was not told of the limited connection's
+	// removal, and untoldStep that connection's key item.
+	untold     error
+	untoldStep string
+	// notes are the plan's notes.
+	notes []string
 	// wrote is true once Apply wrote anything.
 	wrote bool
 	// stopped is true once Apply stopped nibfin-host. Its "wait" item ran
@@ -86,6 +98,9 @@ func revocations(set *runners.HostSettings) ([]revocation, error) {
 	return out, nil
 }
 
+// dropStepID is the item that removes a limited connection from settings.json.
+func (v revocation) dropStepID() string { return idConnection + ":" + v.conn.ID }
+
 func removeSettingsStep(p string) Step {
 	return Step{ID: idSettings, Action: "remove provider", Target: p}
 }
@@ -107,7 +122,7 @@ func (r *hostRemove) Plan(ctx context.Context) (Plan, error) {
 		return plan, err
 	}
 	if r.cur == nil {
-		return plan, Errorf(CodeNoStations, "no nibfin-host for %s on %s; add a station first: gh nibfin station add %s", r.caller.Login, where, p.name)
+		return plan, Errorf(CodeNoStations, "no nibfin-host for %s on %s; add a station first: gh nibfin station add %s", r.caller.name(), where, p.name)
 	}
 	conv := r.cur.Clone()
 	conv.Convert()
@@ -118,6 +133,11 @@ func (r *hostRemove) Plan(ctx context.Context) (Plan, error) {
 	// installed: a rerun finishes it.
 	count := conv.Count()
 	unfinished := count == 0 && (in.HasUnit || in.Running() || in.Key)
+	// So did one that still lists a limited connection, with or without its
+	// key.
+	if count == 0 && len(limitedConnections(in)) > 0 {
+		unfinished = true
+	}
 	// So did one that stopped before it removed the slice.
 	if count == 0 && r.lastStation() && r.sliceLeft() {
 		unfinished = true
@@ -156,6 +176,7 @@ func (r *hostRemove) Plan(ctx context.Context) (Plan, error) {
 		return plan, Errorf(CodeNoStations, "no %s on the station on %s; add it first: gh nibfin station add %s", p.name, where, p.name)
 	}
 	r.revoked = map[string]string{}
+	r.conns, r.notes, r.untold, r.untoldStep = nil, nil, nil, ""
 	r.next = conv.Clone()
 	r.next.RemoveProvider(p.name)
 	total := r.next.Count()
@@ -199,6 +220,13 @@ func (r *hostRemove) Plan(ctx context.Context) (Plan, error) {
 		}
 		plan.Steps = append(plan.Steps, steps...)
 	}
+	for _, v := range r.conns {
+		if v.conn.Limited {
+			plan.Steps = append(plan.Steps, Step{ID: v.dropStepID(), Action: "remove connection", Target: "settings.json connections",
+				Detail: "the hosting connection " + v.conn.ID + " leaves settings.json", Current: "present", Next: "absent"})
+		}
+	}
+	plan.Notes = r.notes
 	Checked(ctx, plan.Steps...)
 	r.steps = plan.Steps
 	plan.ReadOnly = len(plan.Changes()) == 0
@@ -234,7 +262,10 @@ func (r *hostRemove) zeroSteps(ctx context.Context, in runners.HostInstance) ([]
 			s.Action, s.Next = "delete host key", "deleted"
 			s.Detail = n.dir() + "/" + v.keyFile() + " is for a Worker gh nibfin no longer uses; it is not revoked there"
 		}
-		if v.hosting {
+		if v.conn.Limited && !has && !v.stale {
+			r.notes = append(r.notes, fmt.Sprintf("the host key of this station is already deleted, so it is unknown whether the Nibfin Worker was told; the installation's admin checks gh nibfin station list and revokes %d:%s if it is still listed", r.caller.ID, r.cur.Name))
+		}
+		if v.hosting && !v.conn.Limited {
 			s.Detail += "; the hosting connection " + v.conn.ID + " leaves settings.json"
 		}
 		steps = append(steps, s)
@@ -340,6 +371,10 @@ func (r *hostRemove) Apply(ctx context.Context, plan Plan) error {
 				return nil
 			}
 		default:
+			if v, ok := r.dropped(s.ID); ok {
+				fn = func() error { return r.dropConnection(ctx, v.conn.ID) }
+				break
+			}
 			v, ok := r.revocation(s.ID)
 			if !ok {
 				return Errorf(CodeInvalidArgument, "unknown station remove step %q %q", s.Action, s.Target)
@@ -347,11 +382,23 @@ func (r *hostRemove) Apply(ctx context.Context, plan Plan) error {
 			fn = func() error { return r.revoke(ctx, v) }
 		}
 		r.wrote = true
-		if err := Track(ctx, s, fn); err != nil {
+		// A Worker that could not be told fails its item, and the rest of
+		// the removal goes on.
+		if err := Track(ctx, s, fn); err != nil && (r.untold == nil || !errors.Is(err, r.untold)) {
 			return err
 		}
 	}
-	return nil
+	return r.untold
+}
+
+// dropped is the limited connection the item id removes from settings.json.
+func (r *hostRemove) dropped(id string) (revocation, bool) {
+	for _, v := range r.conns {
+		if v.conn.Limited && v.dropStepID() == id {
+			return v, true
+		}
+	}
+	return revocation{}, false
 }
 
 func (r *hostRemove) revocation(id string) (revocation, bool) {
@@ -366,7 +413,8 @@ func (r *hostRemove) revocation(id string) (revocation, bool) {
 // revoke revokes one connection's key under its installation (the Worker
 // requeues the host's unfinished jobs), removes the job containers left after
 // the wait, and deletes the key file. A hosting connection then leaves
-// settings.json.
+// settings.json; a limited one leaves it with its own, later item, and its
+// key is deleted even when the Worker could not be told.
 func (r *hostRemove) revoke(ctx context.Context, v revocation) error {
 	n := r.n
 	var key string
@@ -380,10 +428,14 @@ func (r *hostRemove) revoke(ctx context.Context, v revocation) error {
 		return err
 	}
 	if key != "" && !v.stale {
-		if err := Nibfin.RevokeSelf(ctx, v.installation, key); err != nil {
+		switch err := Nibfin.RevokeSelf(ctx, v.installation, key); {
+		case err == nil:
+			r.revoked[v.stepID()] = key
+		case !v.conn.Limited || ctx.Err() != nil || Code(err) == CodeCancelled:
 			return err
+		default:
+			r.untold, r.untoldStep = r.notTold(err, key), v.stepID()
 		}
-		r.revoked[v.stepID()] = key
 	}
 	if _, err := n.script(ctx, CodeStationRemoveFailed, "remove the jobs left by "+runners.HostName(r.caller.ID), nfLeftoverScript, nil, "", runners.JobLabel(r.caller.ID)); err != nil {
 		return err
@@ -392,9 +444,34 @@ func (r *hostRemove) revoke(ctx context.Context, v revocation) error {
 		_, err = n.script(ctx, CodeStationRemoveFailed, "delete the host key", nfKeyDeleteScript, nil, "")
 		return err
 	}
-	if _, err = n.script(ctx, CodeStationRemoveFailed, "delete the key of the connection "+v.conn.ID, nfConnectionKeyDeleteScript, nil, "", v.conn.ID); err != nil || !v.hosting {
+	if _, err = n.script(ctx, CodeStationRemoveFailed, "delete the key of the connection "+v.conn.ID, nfConnectionKeyDeleteScript, nil, "", v.conn.ID); err != nil {
 		return err
 	}
+	if v.conn.Limited {
+		if r.untoldStep == v.stepID() {
+			return r.untold
+		}
+		return nil
+	}
+	if !v.hosting {
+		return nil
+	}
+	return r.dropConnection(ctx, v.conn.ID)
+}
+
+// notTold is the error of a removal the Worker does not know of. The key never
+// appears in it.
+func (r *hostRemove) notTold(cause error, key string) error {
+	code := Code(cause)
+	if code == "" {
+		code = CodeWorkerError
+	}
+	return Errorf(code, "the station is removed from this machine, but the Nibfin Worker could not be told: %s. The installation's admin still has to revoke it: gh nibfin station revoke %d:%s (with --org for an organization)",
+		strings.ReplaceAll(cause.Error(), key, "***"), r.caller.ID, r.cur.Name)
+}
+
+// dropConnection removes the connection id from settings.json.
+func (r *hostRemove) dropConnection(ctx context.Context, id string) error {
 	fresh, err := loadHost(ctx, r.host, r.caller.ID)
 	if err != nil {
 		return err
@@ -404,10 +481,10 @@ func (r *hostRemove) revoke(ctx context.Context, v revocation) error {
 		return err
 	}
 	next := set.Clone()
-	if err := next.RemoveConnection(v.conn.ID); err != nil {
+	if err := next.RemoveConnection(id); err != nil {
 		return err
 	}
-	return n.write(ctx, CodeStationRemoveFailed, "settings.json", next.Encode(), "")
+	return r.n.write(ctx, CodeStationRemoveFailed, "settings.json", next.Encode(), "")
 }
 
 // ReadBack reads the remaining slots per provider (Proposal R5.32) and, at
@@ -420,7 +497,7 @@ func (r *hostRemove) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 		return nil, Errorf(CodeInvalidArgument, "station remove reads back only a plan it made")
 	}
 	res := Result{"host": r.host.Describe(), "provider": r.prov.name}
-	fail := func(err error) (Result, error) { return checks.Fill(res, nil, err), err }
+	fail := func(err error) (Result, error) { return checks.Fill(res, plan.Notes, err), err }
 	n, err := loadHost(ctx, r.host, r.caller.ID)
 	if err != nil {
 		return fail(err)
@@ -485,8 +562,20 @@ func (r *hostRemove) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 			}
 			set(s, !as.Present, entryState(as), "the autostart entry is still registered")
 		default:
+			if v, ok := r.dropped(s.ID); ok {
+				listed, err := hasConnection(in.Settings, v.conn.ID)
+				if err != nil {
+					return fail(err)
+				}
+				set(s, !listed, presence(listed), "settings.json still lists the connection")
+				continue
+			}
 			v, ok := r.revocation(s.ID)
 			if !ok {
+				continue
+			}
+			if s.ID == r.untoldStep {
+				set(s, false, "not revoked at the Worker", "the Nibfin Worker could not be told")
 				continue
 			}
 			gone := !in.Key
@@ -496,12 +585,13 @@ func (r *hostRemove) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 					return fail(err)
 				}
 				gone = key == ""
-				if v.hosting && gone && in.Settings != nil {
-					conns, err := in.Settings.Connections()
+				// A limited connection leaves with its own item.
+				if v.hosting && !v.conn.Limited && gone {
+					listed, err := hasConnection(in.Settings, v.conn.ID)
 					if err != nil {
 						return fail(err)
 					}
-					gone = !slices.ContainsFunc(conns, func(c runners.Connection) bool { return c.ID == v.conn.ID })
+					gone = !listed
 				}
 			}
 			if key := r.revoked[s.ID]; gone && key != "" {
@@ -514,11 +604,23 @@ func (r *hostRemove) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 			set(s, gone, map[bool]string{true: s.Next, false: "still accepted or present"}[gone], "the host key is still present or accepted by the Worker")
 		}
 	}
-	checks.Fill(res, nil, nil)
+	checks.Fill(res, plan.Notes, nil)
 	if len(missing) > 0 {
 		return res, Errorf(CodeNotApplied, "not in place after station remove: %s", strings.Join(missing, ", "))
 	}
 	return res, nil
+}
+
+// hasConnection reports whether s, which may be nil, lists the connection id.
+func hasConnection(s *runners.HostSettings, id string) (bool, error) {
+	if s == nil {
+		return false, nil
+	}
+	conns, err := s.Connections()
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(conns, func(c runners.Connection) bool { return c.ID == id }), nil
 }
 
 // relayLeft reports whether anything of the MCP command relay is on the host;

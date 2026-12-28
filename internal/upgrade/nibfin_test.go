@@ -82,7 +82,9 @@ func (s *fakeSide) Host(context.Context, int64) (nibfinHost, error) {
 
 func useSide(t *testing.T, s *fakeSide) {
 	t.Helper()
-	oldSide, oldLatest := newSide, latestImage
+	oldSide, oldLatest, oldLimited := newSide, latestImage, findLimited
+	findLimited = func(context.Context) op.LimitedStation { return op.LimitedStation{} }
+	t.Cleanup(func() { findLimited = oldLimited })
 	newSide = func() (side, error) { return s, nil }
 	latestImage = func(context.Context) (string, string, error) { return newRef, latestCommit, nil }
 	t.Cleanup(func() { newSide, latestImage = oldSide, oldLatest })

@@ -118,6 +118,15 @@ func (s realSide) Pending(ctx context.Context) ([]string, error) {
 	return notes, err
 }
 
+// findLimited looks for a station limited to named repositories, and findHost
+// reads a user's nibfin-host, neither with a gh sign-in; tests replace them.
+var (
+	findLimited = op.FindLimitedStation
+	findHost    = realSide{}.Host
+)
+
+const limitedNote = "This station serves named repositories, so permissions an installation has yet to accept are not checked here. The installation's admin sees them with gh nibfin upgrade under a system user without such a station."
+
 // hosted is upgrade; it keeps what Plan read for Apply and ReadBack.
 type hosted struct {
 	p Params
@@ -133,37 +142,55 @@ const idImage = "image"
 
 const noStation = "this machine has no station, so there is nothing to update here; add one with gh nibfin station add claude"
 
-// find reads this host's nibfin-host of the gh user and returns the pending
-// permissions' notes. A station that cannot be run on the latest image stops
-// upgrade before any write.
+// find reads this host's nibfin-host and returns the notes on pending
+// permissions. A station limited to named repositories is read by its own user
+// id, any other by the gh user's. A station that cannot be run on the latest
+// image stops upgrade before any write.
 func (u *hosted) find(ctx context.Context) ([]string, error) {
+	lim := findLimited(ctx)
+	if lim.Found {
+		h, err := findHost(ctx, lim.User)
+		if err != nil {
+			return nil, err
+		}
+		return []string{limitedNote}, u.use(h)
+	}
 	op.Checking(ctx, "gh account")
 	s, err := newSide()
 	if err != nil {
-		return nil, err
+		return nil, lim.Explain(err)
 	}
 	a, err := s.Account(ctx)
 	if err != nil {
-		return nil, err
+		return nil, lim.Explain(err)
 	}
 	h, err := s.Host(ctx, a.ID)
 	if err != nil {
 		return nil, err
 	}
-	// A nibfin-host that station remove took to 0 slots is not installed
-	// again.
-	if h != nil && h.Installed() {
-		stale, err := h.Stale()
-		if err != nil {
-			return nil, err
-		}
-		if stale {
-			return nil, op.Errorf(op.CodeInvalidArgument, "this station is registered with a Worker gh nibfin no longer uses; run gh nibfin station add claude")
-		}
-		u.run = h
+	if err := u.use(h); err != nil {
+		return nil, err
 	}
 	op.Checking(ctx, "permissions of the Nibfin App")
 	return s.Pending(ctx)
+}
+
+// use takes h, which may be nil, as the nibfin-host to upgrade.
+func (u *hosted) use(h nibfinHost) error {
+	// A nibfin-host that station remove took to 0 slots is not installed
+	// again.
+	if h == nil || !h.Installed() {
+		return nil
+	}
+	stale, err := h.Stale()
+	if err != nil {
+		return err
+	}
+	if stale {
+		return op.Errorf(op.CodeInvalidArgument, "this station is registered with a Worker gh nibfin no longer uses; run gh nibfin station add claude")
+	}
+	u.run = h
+	return nil
 }
 
 func (u *hosted) Plan(ctx context.Context) (op.Plan, error) {

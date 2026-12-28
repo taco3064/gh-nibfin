@@ -108,9 +108,10 @@ func (u *HostUpgradeNibfin) Plan(ctx context.Context, ref string) ([]Step, error
 	setOK := u.next.Equal(u.cur)
 	unitOK := in.HasUnit && in.Unit == unit
 	// The relay is aligned with the station that has providers; a station
-	// restarts to declare a changed one.
+	// restarts to declare a changed one. A station limited to named
+	// repositories has no relay.
 	u.relay = relayPlan{}
-	if u.cur.Count() > 0 {
+	if u.cur.Count() > 0 && len(limitedConnections(runners.HostInstance{Settings: u.cur})) == 0 {
 		if u.relay, err = n.planRelay(ctx); err != nil {
 			return nil, err
 		}

@@ -52,7 +52,8 @@ type NibfinReport struct {
 	// has the gh user's nibfin-host. HostError says why it is unknown.
 	Host      string    `json:"host"`
 	HostError *op.Error `json:"hostError,omitempty"`
-	// Note says, on the gist source, why the job records are not read.
+	// Note says, on the gist source or for a limited station, what is not
+	// read and why.
 	Note string `json:"note,omitempty"`
 	// Error is a routing failure.
 	Error *op.Error `json:"error,omitempty"`
@@ -62,6 +63,9 @@ type NibfinReport struct {
 	// reports none; BuildError says why it is unknown.
 	Build      string    `json:"build,omitempty"`
 	BuildError *op.Error `json:"buildError,omitempty"`
+	// Limited is true for a station limited to named repositories, which is
+	// reported without any GitHub account; Note says what is not read.
+	Limited bool `json:"limited,omitempty"`
 }
 
 // WorkerReport is one Nibfin Worker as status read it.
@@ -281,12 +285,23 @@ type routing struct {
 	// callerOK is whether caller was read.
 	callerOK bool
 	probe    nibfinProbe
+	// installation is that of a limited station's connection.
+	installation int64
 }
 
-// route reads the gh user and this host's nibfin-host, and decides the
+// route looks for a station limited to named repositories, which is read
+// without a gh user, and otherwise routes by the gh user.
+func route(ctx context.Context) *routing {
+	if lim := findLimited(ctx); lim.Found {
+		return limitedRoute(ctx, lim)
+	}
+	return userRoute(ctx)
+}
+
+// userRoute reads the gh user and this host's nibfin-host, and decides the
 // source: the user's nibfin-host here (source host), else the Worker without
 // a host key (source gist).
-func route(ctx context.Context) *routing {
+func userRoute(ctx context.Context) *routing {
 	rt := &routing{report: NibfinReport{Path: PathWorker, Source: SourceGist, Host: op.HostUnknown}}
 	c, err := readCaller(ctx)
 	if err != nil {
@@ -338,6 +353,10 @@ func (rt *routing) readWorkers(ctx context.Context) {
 	rt.report.Workers = []WorkerReport{}
 	build, err := w.Build(ctx)
 	rt.report.Build, rt.report.BuildError = build, op.AsError(err)
+	if rt.report.Limited {
+		rt.limitedWorker(w)
+		return
+	}
 	var installations []nibfinapp.UserInstallation
 	var listErr error
 	if rt.callerOK {
