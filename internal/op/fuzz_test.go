@@ -78,19 +78,19 @@ func FuzzParseIssueRefs(f *testing.F) {
 
 func FuzzParseCode(f *testing.F) {
 	for _, s := range []string{
-		"123.abc_-X", "0.x", "012.x", "123.", ".x", "123.a.b",
+		"123.abc_-X", "0.x", "012.x", "123.", ".x", "123.a.b", "123.42.x", "123.0.x", "1.2.3.x",
 		"1." + strings.Repeat("a", 257), "", "-1.x", "１２.ü",
 	} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
-		n, code, err := parseCode(s)
+		c, err := parseCode(s)
 		if err != nil {
 			wantInvalidArgument(t, err)
 			return
 		}
-		if n <= 0 || !codePattern.MatchString(code) {
-			t.Fatalf("accepted %q as %d, %q", s, n, code)
+		if c.installation <= 0 || c.user < 0 || !codePattern.MatchString(c.code) {
+			t.Fatalf("accepted %q as %+v", s, c)
 		}
 	})
 }

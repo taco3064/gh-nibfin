@@ -107,12 +107,24 @@ func StationAdd(p StationAddParams) Operation {
 		if Nibfin == nil {
 			return nil, errNoLookup()
 		}
-		Checking(ctx, "gh account")
-		c, err := Nibfin.Caller(ctx)
-		if err != nil {
-			return nil, err
+		var code parsedCode
+		if p.Code != "" {
+			var err error
+			if code, err = parseCode(p.Code); err != nil {
+				return nil, err
+			}
 		}
-		add := &hostAdd{runnerAdd: base, caller: c, ensure: p.Code != ""}
+		// A code with named repositories is for a machine whose operator has
+		// no gh sign-in: it says which GitHub user id the station belongs to.
+		c := Caller{ID: code.user}
+		if !code.limited() {
+			Checking(ctx, "gh account")
+			var err error
+			if c, err = Nibfin.Caller(ctx); err != nil {
+				return nil, err
+			}
+		}
+		add := &hostAdd{runnerAdd: base, caller: c, ensure: p.Code != "", code: code}
 		if p.Code == "" {
 			return add, nil
 		}
@@ -155,8 +167,10 @@ func StationRemove(p StationRemoveParams) Operation {
 
 // hostLogin is login's rule: the providers on the gh user's
 // nibfin-host on this host are the ones login acts on (Proposal R5.34), and
-// the login runs that nibfin-host's image. Without a nibfin-host, or without
-// the named provider on it (or any, without one), it is no_stations.
+// the login runs that nibfin-host's image. A station for a registration code
+// with named repositories is used without reading a gh user (Proposal R5.102).
+// Without a nibfin-host, or without the named provider on it (or any, without
+// one), it is no_stations.
 func (l *login) hostLogin(ctx context.Context) (map[string]bool, error) {
 	if Nibfin == nil {
 		return nil, errNoLookup()
@@ -164,14 +178,17 @@ func (l *login) hostLogin(ctx context.Context) (map[string]bool, error) {
 	if l.nf != nil {
 		return l.nf, nil
 	}
-	c, err := Nibfin.Caller(ctx)
+	inv, err := readHosts(ctx, l.host)
 	if err != nil {
 		return nil, err
 	}
-	n, err := loadHost(ctx, l.host, c.ID)
-	if err != nil {
+	var c Caller
+	if h, ok := limitedStation(inv); ok {
+		c.ID = h.User
+	} else if c, err = Nibfin.Caller(ctx); err != nil {
 		return nil, err
 	}
+	n := &nfHost{h: l.host, user: c.ID, inv: inv}
 	set, err := n.settings()
 	if err != nil {
 		return nil, err
@@ -189,7 +206,7 @@ func (l *login) hostLogin(ctx context.Context) (map[string]bool, error) {
 		if l.p.Provider != "" {
 			what, add = l.p.Provider+" jobs", l.p.Provider
 		}
-		return nil, Errorf(CodeNoStations, "no %s%s for %s on %s; add a station first: gh nibfin station add %s", what, ofProfile(), c.Login, l.host.Describe(), add)
+		return nil, Errorf(CodeNoStations, "no %s%s for %s on %s; add a station first: gh nibfin station add %s", what, ofProfile(), c.name(), l.host.Describe(), add)
 	}
 	if l.ref == "" {
 		l.ref = set.Image

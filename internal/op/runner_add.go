@@ -281,7 +281,7 @@ func (a *runnerAdd) promptStop(plan Plan) error {
 	}
 	var auth bool
 	var logins []string
-	for _, s := range plan.Changes() {
+	for _, s := range Appliable(plan.Steps) {
 		switch {
 		case s.ID == idAuth:
 			auth = true

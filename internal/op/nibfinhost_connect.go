@@ -22,9 +22,11 @@ type hostConnect struct {
 	host   runnerHost
 	caller Caller
 	n      *nfHost
-	// installation and code are the parts of --code.
+	// installation and code are the parts of --code; limited is true when
+	// the code names repositories.
 	installation int64
 	code         string
+	limited      bool
 	// conn is the connection to this installation: the stored one, or the
 	// one to add. name is the name the host registers under.
 	conn runners.Connection
@@ -39,15 +41,45 @@ const (
 	idConnection = "connection"
 )
 
-// parseCode splits <installation id>.<registration code>, as gh nibfin station
-// code shows it. The error never repeats the value.
-func parseCode(s string) (int64, string, error) {
-	id, code, ok := strings.Cut(s, ".")
-	n, err := strconv.ParseInt(id, 10, 64)
-	if !ok || err != nil || n <= 0 || strconv.FormatInt(n, 10) != id || !codePattern.MatchString(code) {
-		return 0, "", Errorf(CodeInvalidArgument, "--code is not <installation id>.<code> as gh nibfin station code shows it")
+// parsedCode is a registration code as gh nibfin station code shows it.
+type parsedCode struct {
+	installation int64
+	// user is the GitHub user id of the admin who created a code that is
+	// limited to repositories; 0 for a code without repositories.
+	user int64
+	code string
+}
+
+// limited reports whether the code names repositories.
+func (c parsedCode) limited() bool { return c.user > 0 }
+
+// parseCode splits <installation id>.<code>, or for a code that names
+// repositories <installation id>.<user id>.<code>. The Worker's code has no
+// dot, so the two forms cannot be confused. The error never repeats the value.
+func parseCode(s string) (parsedCode, error) {
+	bad := func() (parsedCode, error) {
+		return parsedCode{}, Errorf(CodeInvalidArgument, "--code is not <installation id>.<code>, or <installation id>.<user id>.<code> for a code with named repositories, as gh nibfin station code shows it")
 	}
-	return n, code, nil
+	parts := strings.Split(s, ".")
+	if len(parts) != 2 && len(parts) != 3 {
+		return bad()
+	}
+	ids := make([]int64, len(parts)-1)
+	for i, id := range parts[:len(parts)-1] {
+		n, err := strconv.ParseInt(id, 10, 64)
+		if err != nil || n <= 0 || strconv.FormatInt(n, 10) != id {
+			return bad()
+		}
+		ids[i] = n
+	}
+	c := parsedCode{installation: ids[0], code: parts[len(parts)-1]}
+	if len(ids) == 2 {
+		c.user = ids[1]
+	}
+	if !codePattern.MatchString(c.code) {
+		return bad()
+	}
+	return c, nil
 }
 
 // codePattern is a registration code the Worker may issue.
@@ -60,7 +92,15 @@ func (c *hostConnect) keyStep() Step {
 
 func (c *hostConnect) connectionStep() Step {
 	return Step{ID: idConnection, Action: "add connection", Target: "settings.json connections",
-		Detail: fmt.Sprintf("{id: %s, kind: %s, worker: %s, installation: %d, user: %d}; verification jobs only; every other connection and setting is kept", c.conn.ID, c.conn.Kind, c.conn.Worker, c.conn.Installation, c.conn.User), Next: "present"}
+		Detail: fmt.Sprintf("{id: %s, kind: %s, worker: %s, installation: %d, user: %d}; %s; every other connection and setting is kept", c.conn.ID, c.conn.Kind, c.conn.Worker, c.conn.Installation, c.conn.User, connectionRuns(c.conn)), Next: "present"}
+}
+
+// connectionRuns says which jobs a hosting connection takes.
+func connectionRuns(c runners.Connection) string {
+	if c.Limited {
+		return "runs every job of the named repositories"
+	}
+	return "verification jobs only"
 }
 
 func (c *hostConnect) serviceStep() Step {
@@ -113,12 +153,20 @@ func (c *hostConnect) Plan(ctx context.Context) (Plan, error) {
 		return plan, errStopped(h, ", then run gh nibfin station add again")
 	}
 	c.host = h
-	if c.installation, c.code, err = parseCode(c.p.Code); err != nil {
+	code, err := parseCode(c.p.Code)
+	if err != nil {
 		return plan, err
 	}
-	Checking(ctx, "gh account")
-	if c.caller, err = Nibfin.Caller(ctx); err != nil {
-		return plan, err
+	c.installation, c.code, c.limited = code.installation, code.code, code.limited()
+	// A code with named repositories says whose station this is, so no gh
+	// sign-in is read.
+	if c.limited {
+		c.caller = Caller{ID: code.user}
+	} else {
+		Checking(ctx, "gh account")
+		if c.caller, err = Nibfin.Caller(ctx); err != nil {
+			return plan, err
+		}
 	}
 	if c.n, err = loadHost(ctx, h, c.caller.ID); err != nil {
 		return plan, err
@@ -129,7 +177,7 @@ func (c *hostConnect) Plan(ctx context.Context) (Plan, error) {
 	}
 	in, _ := c.n.inst()
 	if !in.HasUnit || set == nil || set.Name == "" {
-		return plan, Errorf(CodeNoStations, "no nibfin-host%s for %s on %s; add a station first: gh nibfin station add claude", ofProfile(), c.caller.Login, h.Describe())
+		return plan, Errorf(CodeNoStations, "no nibfin-host%s for %s on %s; add a station first: gh nibfin station add claude", ofProfile(), c.caller.name(), h.Describe())
 	}
 	stale, err := staleSettings(set)
 	if err != nil {
@@ -145,7 +193,7 @@ func (c *hostConnect) Plan(ctx context.Context) (Plan, error) {
 		return plan, Errorf(CodeInvalidArgument, "this station already serves that installation as yours")
 	}
 	if !present {
-		conn = runners.Connection{ID: hostingConnectionID(c.installation), Kind: runners.KindHosting, Worker: url, Installation: c.installation, User: c.caller.ID}
+		conn = runners.Connection{ID: hostingConnectionID(c.installation), Kind: runners.KindHosting, Worker: url, Installation: c.installation, User: c.caller.ID, Limited: c.limited}
 		for _, x := range conns {
 			if strings.EqualFold(x.ID, conn.ID) {
 				return plan, Errorf(CodeInvalidArgument, "%s/settings.json already has a connection %s, to %s; remove it before connecting", c.n.dir(), x.ID, x.Worker)
@@ -202,16 +250,28 @@ func (c *hostConnect) Plan(ctx context.Context) (Plan, error) {
 	plan.Steps = append(plan.Steps, svc)
 	Checked(ctx, plan.Steps...)
 	if v := c.p.VerificationJobs; v == nil || *v == 0 {
-		plan.Notes = connectNotes(set)
+		plan.Notes = connectNotes(set, c.limited)
+	}
+	if c.limited && key.NoChange {
+		plan.Notes = append(plan.Notes, codeUnused)
 	}
 	return plan, nil
 }
 
+// codeUnused says that a code with named repositories did nothing on a
+// station that is registered already.
+const codeUnused = "the station is already registered, so the code was not used and its repositories stay as registered; to change them, the admin revokes the station and gives a new code"
+
 // connectNotes warn that a host without verification jobs gets no work from
-// a hosting connection.
-func connectNotes(set *runners.HostSettings) []string {
+// a hosting connection; on one with named repositories only the verification
+// work waits.
+func connectNotes(set *runners.HostSettings, limited bool) []string {
 	if n, has, ok := set.VerificationSlots(); has && ok && n == 0 {
-		return []string{"this host has 0 verification jobs, so the connection gets no work; set them with gh nibfin station add claude --verification-jobs N"}
+		what := "the connection gets no work"
+		if limited {
+			what = "the verification work of the named repositories waits"
+		}
+		return []string{"this host has 0 verification jobs, so " + what + "; set them with gh nibfin station add claude --verification-jobs N"}
 	}
 	return nil
 }
@@ -326,7 +386,10 @@ func (c *hostConnect) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 		notes = append(notes, "a nibfin-host image that does not serve connections does not report the link; gh nibfin upgrade updates the image")
 	}
 	if set != nil {
-		notes = append(notes, connectNotes(set)...)
+		notes = append(notes, connectNotes(set, c.limited)...)
+	}
+	if k, ok := findID(plan.Steps, idConnectKey); ok && k.NoChange && c.limited {
+		notes = append(notes, codeUnused)
 	}
 	checks.Fill(r, notes, nil)
 	if !present || !accepted || !in.Running() {

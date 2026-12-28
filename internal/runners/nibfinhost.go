@@ -697,6 +697,10 @@ type Connection struct {
 	Worker       string `json:"worker"`
 	Installation int64  `json:"installation,omitempty"`
 	User         int64  `json:"user"`
+	// Limited is true when the registration code named repositories, so the
+	// connection runs one customer's jobs. It is gh nibfin's own field, as
+	// jobsAuto is; nibfin-host ignores it.
+	Limited bool `json:"limited,omitempty"`
 }
 
 // Own reports whether the connection is another installation of the host's
