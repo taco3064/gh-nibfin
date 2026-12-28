@@ -40,7 +40,7 @@ export const architecture: DiagramSpec = {
     { from: 'worker', to: 'nibfin-host', label: 'Jobs, short-lived tokens' },
     { from: 'nibfin-host', to: 'worker', label: 'connects out' },
     { from: 'job', to: 'repo', label: 'pushes and pull requests' },
-    { from: 'cli', to: 'app', label: 'setup installs' },
+    { from: 'cli', to: 'app', label: 'setup reports' },
     { from: 'login', to: 'job', label: 'mounted' },
     { from: 'repo', to: 'app', label: 'events' },
     { from: 'cli', to: 'nibfin-host', label: 'station add installs' },

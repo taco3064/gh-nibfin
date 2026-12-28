@@ -1,7 +1,8 @@
-// The built Home, Get started and Connect pages, and their blocks of
-// llms-full.txt, link to the connector directory and GitHub Marketplace; only
-// the plugin install on Connect links the plugin directory. CI builds before it
-// tests, so the build must be there; a local run without a build skips.
+// The built Home and Connect pages, and their blocks of llms-full.txt, link to
+// the connector directory and GitHub Marketplace. Get started links only the
+// connector directory, the one route to install Nibfin. Only the plugin install
+// on Connect links the plugin directory. CI builds before it tests, so the build
+// must be there; a local run without a build skips.
 
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -18,7 +19,11 @@ import { connectorDirectoryUrl, marketplaceUrl, pluginDirectoryUrl } from './sto
 const dist = fileURLToPath(new URL('../../../dist-site', import.meta.url))
 const full = `${dist}/llms-full.txt`
 const listings = [connectorDirectoryUrl, marketplaceUrl]
-const pages = ['index', 'quick-start', 'mcp/connect']
+const pages = [
+  { id: 'index', linked: listings, absent: [] },
+  { id: 'quick-start', linked: [connectorDirectoryUrl], absent: [marketplaceUrl] },
+  { id: 'mcp/connect', linked: listings, absent: [] },
+]
 
 const builtPage = (id: string) => readFileSync(`${dist}/${id === 'index' ? '' : `${id}/`}index.html`, 'utf8')
 
@@ -40,12 +45,16 @@ const built = existsSync(full)
 if (!built && !process.env.CI) console.warn('Store links output test skipped: run "npm run build" first.')
 
 describe.skipIf(!built && !process.env.CI)('links to the public listings', () => {
-  it.each(pages)('are on the %s page and in its text version', (id) => {
+  it.each(pages)('are the expected ones on the $id page and in its text version', ({ id, linked, absent }) => {
     const links = hrefs(fromHtml(builtPage(id)))
     const text = textBlock(id)
-    for (const url of listings) {
+    for (const url of linked) {
       expect(links).toContain(url)
       expect(text).toContain(url)
+    }
+    for (const url of absent) {
+      expect(links).not.toContain(url)
+      expect(text).not.toContain(url)
     }
   })
 

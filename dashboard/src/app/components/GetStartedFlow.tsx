@@ -13,7 +13,7 @@ export function GetStartedFlow() {
   )
 }
 
-/** The three steps of installing Nibfin in an organization. */
+/** The four steps of installing Nibfin in an organization. */
 export function OrganizationFlow() {
   return (
     <Diagram

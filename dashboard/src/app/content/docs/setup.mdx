@@ -19,14 +19,14 @@ You run three things so that Nibfin works on your Issues.
   <Card title="Repository settings">
     The per-repository rules in `.nibfin/settings.json`, the Job environment and reviews.
 
-    `gh nibfin init -R OWNER/REPO`
+    For a new repository, say to Claude: "Set up Nibfin in OWNER/REPO".
 
     [Repository settings](repository-settings/)
   </Card>
   <Card title="Team">
     Each collaborator runs their own station, and a hosting operator can run your verification work.
 
-    `gh nibfin station add claude`, then `gh nibfin init`
+    Each collaborator adds the connector, has Claude run `init`, then adds their own station.
 
     [Teams and hosting](teams-and-hosting/)
   </Card>

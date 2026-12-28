@@ -1,6 +1,6 @@
 ---
 title: Organizations
-description: Install the Nibfin App on a GitHub organization once, let each member add a station, and manage who hosts verification work.
+description: "Install the Nibfin App on a GitHub organization once. Then each member adds the connector, has Claude run init and adds a station of their own."
 searchTitle: Set up a GitHub organization
 ---
 
@@ -8,56 +8,39 @@ import { Steps } from '@astrojs/starlight/components';
 
 import { OrganizationFlow } from '@/app/components/GetStartedFlow'
 
-An organization's admin installs the shared Nibfin App once, then each member adds a station and runs `init`.
+An organization's admin installs the shared Nibfin App once. Then each member adds the connector, has Claude run `init` and adds a station.
 
 <OrganizationFlow />
 
 ## Who can install it
 
-Only an **active admin** of the organization runs [`gh nibfin setup --org ORG`](../cli/#setup), with their own gh login. `setup` never switches the gh account; log in as the admin first.
-
-<details>
-<summary>Who is refused</summary>
-
-Before it changes anything, `setup` reads the gh login's membership of the organization:
-
-- A member who is not an admin, an admin whose invitation is still pending, or someone outside the organization is refused with `not_org_admin`.
-- A gh login that cannot read the membership is refused with `scope_missing`. Add the scope and run it again:
-
-  ```sh
-  gh auth refresh -s read:org
-  ```
-
-</details>
+Only an **active admin** (owner) of the organization installs the App. When an install check refuses an account, look up its code in [common failure codes](../cli/#common-failure-codes).
 
 ## Set it up
 
+On Claude Team and Enterprise, an Owner [adds the connector](../mcp/connect/#add-the-connector-in-claude) first.
+
 <Steps>
 
-1. **An admin installs the App,** once per organization:
+1. **An admin installs the App,** once per organization. The admin
+   [adds the connector](../quick-start/#1-add-the-nibfin-connector) and asks Claude
+   to set up a repository. Then they
+   [install the App](../quick-start/#2-install-the-nibfin-app) from the link Claude
+   gives.
 
-   ```sh
-   gh nibfin setup --org ORG
-   ```
+2. **Each member adds the connector** and signs in with their own GitHub account.
 
-   It opens the App's install page: choose the organization and the repositories
-   the App covers, then click **Install**.
+3. **Each member has Claude run `init`** for the repositories they work on: see
+   [Prepare the repository](../quick-start/#3-prepare-the-repository).
 
-2. **Each member adds a station** on their own machine:
-
-   ```sh
-   gh nibfin station add claude
-   ```
-
-3. **Each member runs `init`** in the repositories they work on:
-
-   ```sh
-   gh nibfin init -R ORG/REPO
-   ```
+4. **Each member adds a station** in their own terminal: see
+   [Add a station](../quick-start/#4-add-a-station). A member who already has a
+   station for another account or organization runs `gh nibfin station add claude`
+   again.
 
 </Steps>
 
-An Issue runs on the station of its first Assignee. Running `setup --org ORG` again only reports. You can also run `setup` from the [Dashboard](../setup/dashboard/).
+An Issue runs on the station of its first Assignee.
 
 ## Hosting
 
