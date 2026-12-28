@@ -63,6 +63,11 @@ func setup(t *testing.T, reg *fakeRegistry, gh *ghCall) {
 	t.Cleanup(srv.Close)
 	oldReg, oldClient, oldExec := registry, httpClient, execGH
 	t.Cleanup(func() { registry, httpClient, execGH = oldReg, oldClient, oldExec })
+	// A gh that needs a login makes verify read the public attestations, which
+	// this server does not have; a test that serves them replaces apiBase.
+	oldBase := apiBase
+	t.Cleanup(func() { apiBase = oldBase })
+	apiBase = srv.URL
 	registry, httpClient = srv.URL, srv.Client()
 	execGH = func(_ context.Context, args ...string) (stdout, stderr bytes.Buffer, err error) {
 		gh.args = args

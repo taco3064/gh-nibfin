@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"os/exec"
 	"regexp"
 	"strings"
@@ -186,20 +187,39 @@ type verified struct {
 	} `json:"verificationResult"`
 }
 
-// verify runs gh attestation verify with the user's own gh login and returns
-// the verified attestations.
+// needsLogin reports whether gh exited because it has no login.
+func needsLogin(err error) bool {
+	var exit *exec.ExitError
+	return errors.As(err, &exit) && exit.ExitCode() == 4
+}
+
+// verifyError is the failure of a gh attestation verify run.
+func verifyError(ref string, stderr bytes.Buffer, err error) error {
+	msg := strings.TrimSpace(stderr.String())
+	if needsLogin(err) && msg == "" {
+		msg = "gh is not logged in; run gh auth login"
+	}
+	if msg == "" {
+		msg = err.Error()
+	}
+	return op.Errorf(op.CodeImageUnverified, "verify the attestation of %s: %s", ref, msg)
+}
+
+// verify runs gh attestation verify and returns the verified attestations. It
+// uses the user's own gh login, and without one the public attestations of the
+// same digest, checked against the same repository, workflow, ref and runner.
 func verify(ctx context.Context, ref string) ([]verified, error) {
 	stdout, stderr, err := execGH(ctx, verifyArgs(ref)...)
+	if err != nil && needsLogin(err) {
+		file, readErr := publicBundle(ctx, ref)
+		if readErr != nil {
+			return nil, op.Errorf(op.CodeImageUnverified, "%w; %v", verifyError(ref, stderr, err), readErr)
+		}
+		defer os.Remove(file)
+		stdout, stderr, err = execGH(ctx, append(verifyArgs(ref), "--bundle", file)...)
+	}
 	if err != nil {
-		msg := strings.TrimSpace(stderr.String())
-		var exit *exec.ExitError
-		if errors.As(err, &exit) && exit.ExitCode() == 4 && msg == "" {
-			msg = "gh is not logged in; run gh auth login"
-		}
-		if msg == "" {
-			msg = err.Error()
-		}
-		return nil, op.Errorf(op.CodeImageUnverified, "verify the attestation of %s: %s", ref, msg)
+		return nil, verifyError(ref, stderr, err)
 	}
 	var results []verified
 	if err := json.Unmarshal(bytes.TrimSpace(stdout.Bytes()), &results); err != nil {
