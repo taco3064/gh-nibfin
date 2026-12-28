@@ -231,6 +231,11 @@ func TestLimitedStationStaysAlone(t *testing.T) {
 			t.Errorf("init %d: %v %v %v", installation, err, steps, j.Notes())
 		}
 	}
+	// A gh user without a station here is not told to add one.
+	j := JoinStation(7, 99, nil, nil)
+	if _, err := j.Plan(ctx); err != nil || !strings.Contains(strings.Join(j.Notes(), " "), "one customer's login") || strings.Contains(strings.Join(j.Notes(), " "), "station add") {
+		t.Errorf("init of another user: %v %v", err, j.Notes())
+	}
 	if n.read(t, hostFile(n, "settings.json")) != before {
 		t.Error("settings.json changed")
 	}
