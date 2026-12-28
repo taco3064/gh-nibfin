@@ -26,7 +26,7 @@ type codeAdd struct {
 // Plan only reads.
 func (c *codeAdd) Plan(ctx context.Context) (Plan, error) {
 	// The code is checked before anything is read or confirmed.
-	installation, _, err := parseCode(c.conn.p.Code)
+	code, err := parseCode(c.conn.p.Code)
 	if err != nil {
 		return Plan{Operation: "station add", Steps: []Step{}, Confirm: true}, err
 	}
@@ -37,7 +37,7 @@ func (c *codeAdd) Plan(ctx context.Context) (Plan, error) {
 	c.addPlan, c.connPlan = plan, Plan{}
 	if !c.stationReady() {
 		// There is no unit or settings.json to plan the connection from.
-		item := Step{ID: idConnection, Action: "add connection", Target: "installation " + strconv.FormatInt(installation, 10),
+		item := Step{ID: idConnection, Action: "add connection", Target: "installation " + strconv.FormatInt(code.installation, 10),
 			Detail: "registered by the code after the station is installed", Next: "present", AfterStart: true}
 		plan.Steps = append(append([]Step{}, plan.Steps...), item)
 		Checked(ctx, item)
@@ -124,13 +124,25 @@ func (c *codeAdd) ReadBackAfterApplyError() bool { return c.added }
 // The items and notes of both are reported, and the add's error comes first.
 func (c *codeAdd) ReadBack(ctx context.Context, _ Plan) (Result, error) {
 	r, err := c.add.ReadBack(ctx, c.addPlan)
+	// The login a run told never to prompt left to the person is what it
+	// ends with only when nothing else failed.
+	var needed error
+	if Code(err) == CodeLoginNeeded {
+		needed, err = err, nil
+	}
 	// Without an Apply, the connection's plan is the one Plan made.
 	if !c.connected && c.added || c.connPlan.Steps == nil {
+		if err == nil {
+			err = needed
+		}
 		return r, err
 	}
 	cr, cerr := c.conn.ReadBack(ctx, c.connPlan)
 	if err == nil {
 		err = cerr
+	}
+	if err == nil {
+		err = needed
 	}
 	return mergeResults(r, cr), err
 }

@@ -1,6 +1,9 @@
 package op
 
-import "context"
+import (
+	"context"
+	"strconv"
+)
 
 // Nibfin is how the nibfin-host operations reach what internal/setup knows:
 // the current gh user, the shared Nibfin Worker, and the latest attested
@@ -53,8 +56,17 @@ type NibfinSide interface {
 	RevokeSelf(ctx context.Context, installation int64, key string) error
 }
 
-// Caller is the current gh user.
+// Caller is the current gh user. For a registration code with named
+// repositories it is the admin who created the code, known only by id.
 type Caller struct {
 	Login string
 	ID    int64
+}
+
+// name is how a message names the caller.
+func (c Caller) name() string {
+	if c.Login != "" {
+		return c.Login
+	}
+	return "GitHub user " + strconv.FormatInt(c.ID, 10)
 }

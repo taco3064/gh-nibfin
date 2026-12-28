@@ -303,6 +303,11 @@ func (j *StationJoin) Plan(ctx context.Context) ([]Step, error) {
 	if err != nil {
 		return nil, Errorf(CodeInvalidArgument, "%s/settings.json: %v; fix or delete it, then run the command again", n.dir(), err)
 	}
+	// A customer's Claude login is shared by every station of the system
+	// user, so none of them takes another installation (Proposal R5.100).
+	if sharesCustomerLogin(n.inv) {
+		return j.none(customerLoginTaken)
+	}
 	if stale {
 		return j.none("this machine's station is registered with a Worker gh nibfin no longer uses; run gh nibfin station add claude")
 	}

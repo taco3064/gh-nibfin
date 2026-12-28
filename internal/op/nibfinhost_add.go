@@ -27,6 +27,14 @@ type hostAdd struct {
 	// ensure is set for the registration code form: the connection that
 	// follows puts the station into the boot targets and restarts it.
 	ensure bool
+	// code is the parsed --code, the zero value without one.
+	code parsedCode
+	// loginBlocked is set when a run told never to prompt sets up a station
+	// for a code with named repositories and leaves the login to the person.
+	loginBlocked *Blocked
+	// limitedNotes are the notes of a code with named repositories that the
+	// result repeats.
+	limitedNotes []string
 
 	// What Plan read and decided, which Apply and ReadBack use.
 	stopped bool
@@ -98,6 +106,17 @@ func verificationState(set *runners.HostSettings) string {
 		return fmt.Sprintf("%d (default)", runners.DefaultVerificationSlots)
 	}
 	return fmt.Sprint(n)
+}
+
+// userName adds the system user's uid to the host's name: the customers of one
+// machine, each under a system user of its own, may hold codes of one admin,
+// whose stations need different names (at most 64 characters).
+func userName(name string, pr hostProbe) (string, error) {
+	uid, err := strconv.ParseUint(pr.uid, 10, 32)
+	if err != nil {
+		return "", Errorf(CodeStationInstallFailed, "the station host did not report the system user's uid to name the station by")
+	}
+	return name + "-u" + strconv.FormatUint(uid, 10), nil
 }
 
 // registerName is the name the host registers under: the host name and a hash
@@ -175,6 +194,9 @@ func (a *hostAdd) planRunning(ctx context.Context) ([]Step, []string, error) {
 	if a.cur, err = n.settings(); err != nil {
 		return nil, nil, err
 	}
+	if err := n.loginGuard(a.code); err != nil {
+		return nil, nil, err
+	}
 	pr, err := a.probe(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -227,12 +249,18 @@ func (a *hostAdd) planRunning(ctx context.Context) ([]Step, []string, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	a.planLimitedLogin(logins)
 	steps = append(steps, logins...)
 	reported := len(steps)
 
 	name, err := registerName(pr)
 	if err != nil {
 		return nil, nil, err
+	}
+	if a.code.limited() {
+		if name, err = userName(name, pr); err != nil {
+			return nil, nil, err
+		}
 	}
 	if a.cur != nil && a.cur.Name != "" {
 		name = a.cur.Name
@@ -283,9 +311,13 @@ func (a *hostAdd) planRunning(ctx context.Context) ([]Step, []string, error) {
 		// installations.
 		unit.NoChange = false
 	}
-	relay, err := n.planRelay(ctx)
-	if err != nil {
-		return nil, nil, err
+	// A station for a code with named repositories takes no commands: a
+	// hosting connection carries none.
+	var relay relayPlan
+	if !a.code.limited() {
+		if relay, err = n.planRelay(ctx); err != nil {
+			return nil, nil, err
+		}
 	}
 	a.relay = relay
 	notes = append(notes, relay.notes...)
@@ -330,7 +362,35 @@ func (a *hostAdd) planRunning(ctx context.Context) ([]Step, []string, error) {
 	steps = append(steps, others...)
 	Checked(ctx, steps[reported:]...)
 	a.steps = steps
-	return steps, append(notes, a.budget.notes(a.count)...), nil
+	return steps, append(append(notes, a.limitedNotes...), a.budget.notes(a.count)...), nil
+}
+
+// planLimitedLogin handles the login of a station for a code with named
+// repositories: it notes a login that is there before the customer's
+// connection, and in a run told never to prompt it leaves a missing login to
+// the person, so the rest is applied.
+func (a *hostAdd) planLimitedLogin(logins []Step) {
+	a.loginBlocked, a.limitedNotes = nil, nil
+	if !a.code.limited() {
+		return
+	}
+	connected := false
+	if a.cur != nil {
+		conns, err := a.cur.Connections()
+		connected = err == nil && slices.ContainsFunc(conns, func(c runners.Connection) bool { return c.Limited })
+	}
+	for i, s := range logins {
+		if s.ID != loginStep(a.prov).ID {
+			continue
+		}
+		switch {
+		case s.NoChange && !connected:
+			a.limitedNotes = append(a.limitedNotes, a.prov.name+" is already logged in on this system user, and the customer's jobs will use that login; if it is not the customer's, the customer runs gh nibfin login "+a.prov.name)
+		case !s.NoChange && a.p.NoPrompt:
+			a.loginBlocked = &Blocked{Code: CodeLoginNeeded, Next: "gh nibfin login " + a.prov.name}
+			logins[i].Blocked = a.loginBlocked
+		}
+	}
 }
 
 // runsSettings reports whether the status is of a nibfin-host that runs set's
@@ -558,6 +618,8 @@ func (a *hostAdd) change(set *runners.HostSettings) error {
 // and plans each one's registration: the default connection's item is
 // host-key, every further one has its key and connection items. It sets
 // a.places, a.next and a.unit.
+// A station for a code with named repositories has none of its own: no
+// installation is read and no authorization is planned.
 func (a *hostAdd) planRegistrations(ctx context.Context) ([]Step, []string, error) {
 	n := a.n
 	base := &runners.HostSettings{}
@@ -585,6 +647,12 @@ func (a *hostAdd) planRegistrations(ctx context.Context) ([]Step, []string, erro
 	a.next = work
 	if err := a.change(work); err != nil {
 		return nil, nil, err
+	}
+
+	if a.code.limited() {
+		unit, err := n.unitFor(a.ref, work)
+		a.unit = unit
+		return nil, notes, err
 	}
 
 	var targets []int64
@@ -685,7 +753,7 @@ func (a *hostAdd) Apply(ctx context.Context, plan Plan) error {
 	if a.host == nil || (a.n == nil && !a.stopped) {
 		return Errorf(CodeInvalidArgument, "station add applies only a plan it made")
 	}
-	steps := plan.Changes()
+	steps := Appliable(plan.Steps)
 	if err := a.applyHostSteps(ctx, steps); err != nil {
 		return err
 	}
@@ -708,7 +776,7 @@ func (a *hostAdd) Apply(ctx context.Context, plan Plan) error {
 		if err := a.promptStop(full); err != nil {
 			return err
 		}
-		steps = Changes(running)
+		steps = Appliable(running)
 	}
 	byID := map[string]Step{}
 	var logins []Step
@@ -1043,13 +1111,14 @@ func (a *hostAdd) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 	if st, ok := n.status(ctx); ok {
 		r["link"] = st.Worker.State
 	}
-	notes := a.budget.notes(a.count)
+	notes := append(append([]string{}, a.limitedNotes...), a.budget.notes(a.count)...)
 	if !connected && !a.ensure {
 		notes = append([]string{connectsOnInit}, notes...)
 	}
 	checks.Fill(r, notes, nil)
+	// A login left to the person is reported after every other failure.
 	switch {
-	case !in2:
+	case !in2 && a.loginBlocked == nil:
 		return r, Errorf(CodeNotLoggedIn, "%s is not logged in after station add", a.prov.name)
 	case !svcOK || !unitOK || !relayOK || !keyOK || !jobsOK || !instanceOK:
 		return r, Errorf(CodeStationMissing, "nibfin-host is not running with %s and %d concurrent jobs registered with %s after station add", a.prov.name, a.count, Nibfin.WorkerURL())
@@ -1061,6 +1130,8 @@ func (a *hostAdd) ReadBack(ctx context.Context, plan Plan) (Result, error) {
 		return r, Errorf(CodeStationMissing, "settings.json does not have %d verification jobs after station add", *a.p.VerificationJobs)
 	case !codexOK:
 		return r, Errorf(CodeStationMissing, "the Codex leftovers (the codex entry in settings.json or the nibfin-home-codex volume) are still in place after station add")
+	case !in2:
+		return r, ErrorWithCommand(a.loginBlocked.Code, a.loginBlocked.Next, "%s is not logged in: the station is set up; log in in your own terminal: run %s", a.prov.name, a.loginBlocked.Next)
 	}
 	return r, nil
 }
