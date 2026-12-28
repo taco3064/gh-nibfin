@@ -112,7 +112,12 @@ func writeWorkers(w io.Writer, n status.NibfinReport) {
 		fmt.Fprintf(w, "Nibfin Worker %s%s\n", clean(n.Workers[0].URL), build)
 		writeErr(w, "  build", n.BuildError)
 	}
-	for _, wr := range n.Workers {
+	// A limited station reads nothing of its installation.
+	installations := n.Workers
+	if n.Limited {
+		installations = nil
+	}
+	for _, wr := range installations {
 		switch {
 		case wr.Owner != "":
 			fmt.Fprintf(w, "installation %d (%s)\n", wr.Installation, clean(wr.Owner))
