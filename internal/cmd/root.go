@@ -179,7 +179,7 @@ func newRoot(stdin io.Reader, stdout, stderr io.Writer, jsonOut *bool) *cobra.Co
 		Long: "Add a provider to your station on this host (the Linux host, or the podman machine VM) and\n" +
 			"set the station's concurrent jobs and the machine's resource budget:\n\n" +
 			"  station add claude [--jobs N|auto] [--memory SIZE|auto | --dedicated]\n" +
-			"                             [--verification-jobs N] [--code CODE] [--no-prompt] [--json]\n\n" +
+			"                             [--verification-jobs N] [--code CODE|-] [--no-prompt] [--json]\n\n" +
 			"The station is the nibfin-host of your gh user, which belongs to you and not to a\n" +
 			"repository. A provider is added after the ones the station already has. station add\n" +
 			"registers the station with the shared Nibfin Worker, with the Nibfin App's authorization (it\n" +
