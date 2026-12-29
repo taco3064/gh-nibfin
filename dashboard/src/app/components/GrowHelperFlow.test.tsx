@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { text } from '@/lib/testing'
 
 import { GrowHelperFlow } from './GrowHelperFlow'
+import { growHelperFlowText } from './GrowHelperFlow.text'
 
 describe('GrowHelperFlow', () => {
   const html = renderToStaticMarkup(<GrowHelperFlow />)
@@ -25,6 +26,14 @@ describe('GrowHelperFlow', () => {
       'Write a Proposal',
       'Plan and publish',
     ])
+  })
+
+  it('says the Proposal can be written later', () => {
+    expect(items[6]).toContain('now or later')
+    for (const output of [text(html), growHelperFlowText()]) {
+      expect(output).toContain('now or later')
+      expect(output).toContain('You can write the Proposal later')
+    }
   })
 
   it('marks who does each step', () => {

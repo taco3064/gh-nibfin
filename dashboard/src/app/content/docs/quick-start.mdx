@@ -9,7 +9,9 @@ import { LinkCard } from '@astrojs/starlight/components'
 import { GetStartedFlow } from '@/app/components/GetStartedFlow'
 import { connectorDirectoryUrl } from '@/app/lib/store-links'
 
-Five setup steps take you to a prepared repository, and Claude guides you from the first one.
+You describe the work to Claude, and Nibfin turns it into GitHub Issues and [delivers](../how-it-works/#key-terms) them as merged pull requests, on a machine of yours.
+
+Five setup steps take you there, and Claude guides you from the first one.
 
 Step 4 needs a machine that stays on, with the GitHub CLI (`gh`) and Podman. The other steps need only Claude and a browser.
 
@@ -20,9 +22,6 @@ Installing in an organization? See [Organizations](../organization/).
 ## Requirements
 
 - A Claude account, for the connector and for Claude Code, the agents' CLI on your [station](../how-it-works/#key-terms).
-  - A station's default number of concurrent jobs follows the machine's memory, not your Claude plan.
-  - More concurrent jobs reach your plan's usage limit sooner. The Issue then waits in `pending` (`AGENT_USAGE_LIMIT`) and continues after the reset. `gh nibfin station add claude --jobs N` lowers the count; see [What more concurrent jobs cost](../setup/stations/#what-more-concurrent-jobs-cost).
-  - Jobs do not load the connectors you connected on claude.ai. See [The Claude login and connectors](../how-it-works/security/#the-claude-login-and-connectors).
 - Admin access to the repository you prepare, or an admin who installs the Nibfin App on it.
 - For step 4, a machine that stays on, with:
   - The [GitHub CLI](https://cli.github.com/), logged in with `gh auth login` as the GitHub account you use for the connector.
@@ -50,7 +49,9 @@ Once per repository, by each person who runs Issues there. Claude runs `init`, w
 
 As the repository's admin, `init` also applies its labels, the pull request and merge settings, and a ruleset for the default branch. It writes no file, Secret or variable into the repository.
 
-To make every pull request wait for a person's approval, turn on [required reviews](../setup/repository-settings/#required-reviews).
+**Nibfin merges on its own** once its own [review](../how-it-works/#key-terms) passes, unless you require a person's approval: see [Required reviews](../setup/repository-settings/#required-reviews).
+
+Nothing restores the settings `init` changes automatically. Its preview shows the current values, so in an existing repository, note them before you confirm. See [what to undo](#remove-nibfin-completely).
 
 <details>
 <summary>If init stops with app_not_installed</summary>
@@ -125,7 +126,9 @@ Not a setup step, but we recommend [the `nibfin` plugin](../mcp/connect/#install
 
 After the setup steps, say to Claude "Plan this for OWNER/REPO and publish the Issues: …". Confirm the plan, then the publish preview. See [plan and publish work in a chat](../mcp/plan-work/#plan-and-publish-work-in-a-chat).
 
-Nibfin then shapes the Issue, delivers it as a pull request, reviews and merges it (see [Key terms](../how-it-works/#key-terms)), and closes it with `delivered`.
+An existing project can start right away, without a Proposal. We recommend writing one first for longer development, or when you plan many Issues at once.
+
+Nibfin then shapes the Issue, delivers it as a pull request and reviews it (see [Key terms](../how-it-works/#key-terms)). It merges the pull request, after a person's approval if you require one, and closes the Issue with `delivered`.
 
 <details>
 <summary>Start on GitHub, watch or stop work</summary>
