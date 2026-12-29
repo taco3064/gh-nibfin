@@ -41,7 +41,7 @@ On Claude Team and Enterprise, an Owner [adds the connector](../mcp/connect/#add
 
 Once per account or organization, by its owner. Open the install link Claude gives, choose the account and repositories, click **Install**, then tell Claude to continue.
 
-See [what each of the App's permissions is for](../how-it-works/security/#github-permissions). For an organization, see [Organizations](../organization/).
+See [what each of the App's permissions is for](../how-it-works/security/#github-permissions).
 
 ## 3. Prepare the repository
 
@@ -158,8 +158,22 @@ To stop an Issue, run `gh nibfin pause <issue>`; `gh nibfin resume <issue>` cont
 Nothing restores your earlier settings automatically, so you remove Nibfin by hand, in this order.
 
 1. **Export your [Proposals](../how-it-works/#key-terms).** Use the `proposal_export` tool or `/nibfin:edit-proposal`. Removing the App deletes them; see [Proposals](../privacy/#proposals).
-2. **Remove the Nibfin App installation** in GitHub's [installed GitHub Apps](https://github.com/settings/installations) settings (an organization has the same page in its own settings). Nibfin then deletes everything it keeps for that installation, projects and Proposals included, except the daily usage counts. See [deleting your data](../privacy/#deleting-your-data).
-3. **Remove the Nibfin MCP plugin or connector and sign out.** Turn the connector off or disconnect it on claude.ai, or run `/plugin uninstall` for `nibfin` and `nibfin-station` in Claude Code. Signing out deletes the sign-in Nibfin keeps; revoking the App under Settings > Applications > Authorized GitHub Apps deletes all of them. See [MCP sign-ins](../privacy/#nibfin-mcp-sign-ins) and [connecting Claude](../mcp/connect/).
+2. **Remove the Nibfin App installation** in GitHub's [installed GitHub Apps](https://github.com/settings/installations) settings (an organization has the same page in its own settings).
+
+   <details>
+   <summary>What this deletes</summary>
+
+   Nibfin then deletes everything it keeps for that installation, projects and Proposals included, except the daily usage counts. See [deleting your data](../privacy/#deleting-your-data).
+
+   </details>
+3. **Remove the Nibfin MCP plugin or connector and sign out.** Turn the connector off or disconnect it on claude.ai, or run `/plugin uninstall` for `nibfin` and `nibfin-station` in Claude Code.
+
+   <details>
+   <summary>What signing out deletes</summary>
+
+   Signing out deletes the sign-in Nibfin keeps; revoking the App under Settings > Applications > Authorized GitHub Apps deletes all of them. See [MCP sign-ins](../privacy/#nibfin-mcp-sign-ins) and [connecting Claude](../mcp/connect/).
+
+   </details>
 4. **If you installed Nibfin Plus, uninstall it** on the same GitHub page, and in Sentry if you connected it. That deletes what Plus keeps for the installation. See [Nibfin Plus](../extended-uses/#nibfin-plus).
 5. **On every machine with a station, run `gh nibfin station remove claude --delete-login`.** It waits for running Jobs, stops the station, revokes its keys and deletes the Claude login.
 
