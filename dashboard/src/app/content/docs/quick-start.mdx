@@ -117,13 +117,22 @@ Once per repository, by an admin. On GitHub, open the repository's Settings, fin
 
 An Issue's text is the agent's requirement: see [who can start work](../how-it-works/security/#security).
 
+## Add the recommended plugin
+
+Not a setup step, but we recommend [the `nibfin` plugin](../mcp/connect/#install-the-claude-code-plugin): you need it to draft a [Proposal](../how-it-works/#key-terms) from existing code, create a repository, or change protected files or repository settings other than those `init` sets.
+
 ## Run the first Issue
 
 After the setup steps, say to Claude "Plan this for OWNER/REPO and publish the Issues: …". Confirm the plan, then the publish preview. See [plan and publish work in a chat](../mcp/plan-work/#plan-and-publish-work-in-a-chat).
 
+Nibfin then shapes the Issue, delivers it as a pull request, reviews and merges it (see [Key terms](../how-it-works/#key-terms)), and closes it with `delivered`.
+
+<details>
+<summary>Start on GitHub, watch or stop work</summary>
+
 You can also start work on GitHub: add the [`scope` label](../how-it-works/#key-terms) to an Issue. Its first Assignee must have a station and have registered the repository.
 
-Nibfin then shapes the Issue, delivers it as a pull request, reviews and merges it (see [Key terms](../how-it-works/#key-terms)), and closes it with `delivered`. Watch it with:
+Watch it with:
 
 ```sh
 gh nibfin status -R OWNER/REPO
@@ -131,6 +140,8 @@ gh nibfin dashboard
 ```
 
 To stop an Issue, run `gh nibfin pause <issue>`; `gh nibfin resume <issue>` continues it.
+
+</details>
 
 ### Next
 

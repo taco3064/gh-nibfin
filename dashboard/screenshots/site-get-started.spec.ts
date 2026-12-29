@@ -67,5 +67,8 @@ test('quick-start/ links its first uses of the core terms to Key terms', async (
   const errors = await open(page, 'quick-start/', 'dark', 1280)
   const links = page.locator('.sl-markdown-content a[href$="how-it-works/#key-terms"]')
   expect(await links.count()).toBeGreaterThanOrEqual(4)
+  // The count alone would not notice the plugin section's first "Proposal".
+  const plugin = page.locator('.sl-markdown-content .sl-heading-wrapper:has(> #add-the-recommended-plugin) + p')
+  await expect(plugin.locator('a[href$="how-it-works/#key-terms"]')).toHaveText('Proposal')
   expect(errors).toEqual([])
 })

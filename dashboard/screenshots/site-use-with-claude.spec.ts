@@ -12,7 +12,7 @@ import { diagramTests, expectNoPageScroll, open, outDir, themes } from './site-s
 const phone = { width: 390, height: 844 }
 
 diagramTests('mcp/connect/', [{ name: 'claude-routes', caption: 'How Claude reaches Nibfin', items: 6, first: 'Claude Code plugin', shown: ['LR', 'TB', 'stacked'] }])
-diagramTests('mcp/grow-your-helper/', [{ name: 'grow-helper', caption: 'From an empty account to the first delivered Issue', items: 6, first: 'Create a repository', shown: ['LR', 'TB', 'stacked'] }])
+diagramTests('mcp/grow-your-helper/', [{ name: 'grow-helper', caption: 'From an empty account to the first delivered Issue', items: 8, first: 'Create a repository', shown: ['LR', 'TB', 'stacked'] }])
 diagramTests('mcp/plan-work/', [{ name: 'chat-plan', caption: 'Plan and publish in a chat', items: 6, first: 'Discuss', shown: ['LR', 'TB', 'stacked'] }])
 
 test('what to say covers every listed tool and each tool group links to its block', async ({ page }) => {
@@ -96,20 +96,15 @@ for (const theme of themes) {
     expect(errors).toEqual([])
   })
 
-  test(`connect links the listings and starts both fallbacks closed ${theme}`, async ({ page }) => {
+  test(`connect links both directories and starts the plugin fallback closed ${theme}`, async ({ page }) => {
     for (const width of [375, 1280]) {
       const errors = await open(page, 'mcp/connect/', theme, width)
-      for (const url of [connectorDirectoryUrl, pluginDirectoryUrl, marketplaceUrl]) await expect(page.locator(`main a[href="${url}"]`)).toBeVisible()
+      for (const url of [connectorDirectoryUrl, pluginDirectoryUrl]) await expect(page.locator(`main a[href="${url}"]`)).toBeVisible()
+      await expect(page.locator(`main a[href="${marketplaceUrl}"]`)).toHaveCount(0)
       const fallback = page.locator('main details', { hasText: '/plugin install nibfin@nibfin' })
       await expect(fallback).toHaveCount(1)
       await expect(fallback).not.toHaveAttribute('open', '')
-      const custom = page.locator('main details', { has: page.getByText('Fallback: add a custom connector by URL') })
-      await expect(custom).toHaveCount(1)
-      await expect(custom).not.toHaveAttribute('open', '')
-      await custom.locator('> summary').focus()
-      await page.keyboard.press('Enter')
-      await expect(custom).toHaveAttribute('open', '')
-      await expect(custom.getByText('A Free plan can have one custom connector.')).toBeVisible()
+      await expect(page.locator('main')).not.toContainText(/custom connector/i)
       await expectNoPageScroll(page)
       await page.screenshot({ path: `${outDir}site-connect-listings-${theme}-${width}.png`, fullPage: true })
       expect(errors).toEqual([])

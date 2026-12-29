@@ -14,21 +14,32 @@ describe('GrowHelperFlow', () => {
     expect(html).toContain('data-diagram="grow-helper"')
   })
 
-  it('lists the six steps in order', () => {
+  it('lists the eight steps in order', () => {
     expect(items.map((item) => item.split(':')[0])).toEqual([
-      '1. Create a repository',
-      '2. Add the Nibfin App',
-      '3. Run init',
-      '4. Write a Proposal',
-      '5. Set up a station',
-      '6. Plan and publish',
+      'Create a repository',
+      'Add the Nibfin connector',
+      'Install the Nibfin App',
+      'Prepare the repository',
+      'Add a station',
+      'Collaborators only',
+      'Write a Proposal',
+      'Plan and publish',
     ])
   })
 
   it('marks who does each step', () => {
-    const marks = [['Your Claude Code', 'Only you'], ['Your Claude Code', 'Only you'], ['Your Claude Code'], ['Your Claude Code'], ['Only you'], ['Your Claude Code', 'Only you']]
-    marks.forEach((names, i) => names.forEach((name) => expect(items[i]).toContain(name)))
-    expect(items[2]).not.toContain('Only you')
-    expect(items[4]).not.toContain('Your Claude Code')
+    // The marks only: the details name Claude too.
+    const marks = items.map((item) => item.match(/Who does it: ([^.]*)\./)![1].split('; '))
+    expect(marks).toEqual([
+      ['Claude Code plugin'],
+      ['Only you'],
+      ['Claude', 'Only you'],
+      ['Claude'],
+      ['Only you'],
+      ['Only you'],
+      ['Claude', 'Claude Code plugin'],
+      ['Claude'],
+    ])
+    expect(items[0]).toContain('you on GitHub, or Claude Code with the plugin')
   })
 })

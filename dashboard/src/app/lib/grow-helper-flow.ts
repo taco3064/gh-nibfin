@@ -1,20 +1,24 @@
-import { Bot, FolderPlus, FolderGit2, FileText, Rocket, ServerCog, User, Sparkles } from 'lucide-react'
+import { Bot, Cloud, FileText, FolderGit2, FolderPlus, Puzzle, Rocket, ServerCog, Sparkles, User, Users } from 'lucide-react'
 
 import type { DiagramSpec } from '@/app/components/diagram'
 
-// Who does each step of the route from an empty account to the first delivered Issue.
+// Who does each step of the route from an empty account to the first delivered
+// Issue. The five setup steps carry the names and order Get started gives them.
 const kinds: NonNullable<DiagramSpec['kinds']> = [
-  { id: 'claude', title: 'Your Claude Code', description: 'Claude Code with the Nibfin MCP plugin does it.', icon: Sparkles, tone: 'primary' },
-  { id: 'you', title: 'Only you', description: 'GitHub sign-in, App consent, Secrets, Claude sign-in and the first station add.', icon: User, tone: 'warning' },
+  { id: 'claude', title: 'Claude', description: 'Claude does it in the chat and writes only after you confirm.', icon: Sparkles, tone: 'primary' },
+  { id: 'you', title: 'Only you', description: 'Sign-ins, App consent, your own terminal and GitHub settings.', icon: User, tone: 'warning' },
+  { id: 'plugin', title: 'Claude Code plugin', description: 'Claude can do this part only in Claude Code with the nibfin plugin.', icon: Puzzle, tone: 'info' },
 ]
 
 const steps: DiagramSpec['nodes'] = [
-  { id: 'repo', title: '1. Create a repository', detail: 'Claude creates it; you sign in to GitHub', icon: FolderPlus, kinds: ['claude', 'you'] },
-  { id: 'app', title: '2. Add the Nibfin App', detail: 'Claude gets the link; you consent on GitHub', icon: Bot, kinds: ['claude', 'you'] },
-  { id: 'init', title: '3. Run init', detail: 'Claude runs it', icon: FolderGit2, kinds: ['claude'] },
-  { id: 'proposal', title: '4. Write a Proposal', detail: 'Claude drafts it with the plugin skills', icon: FileText, kinds: ['claude'] },
-  { id: 'station', title: '5. Set up a station', detail: 'You run the first station add and sign in to Claude', icon: ServerCog, kinds: ['you'] },
-  { id: 'plan', title: '6. Plan and publish', detail: 'Claude plans; you confirm the preview', icon: Rocket, kinds: ['claude', 'you'] },
+  { id: 'repo', title: 'Create a repository', detail: 'you on GitHub, or Claude Code with the plugin', icon: FolderPlus, kinds: ['plugin'] },
+  { id: 'connector', title: 'Add the Nibfin connector', detail: 'you, in Claude', icon: Cloud, kinds: ['you'] },
+  { id: 'app', title: 'Install the Nibfin App', detail: 'Claude links; you install', icon: Bot, kinds: ['claude', 'you'] },
+  { id: 'init', title: 'Prepare the repository', detail: 'Claude runs init; you confirm', icon: FolderGit2, kinds: ['claude'] },
+  { id: 'station', title: 'Add a station', detail: 'you, in your own terminal', icon: ServerCog, kinds: ['you'] },
+  { id: 'collaborators', title: 'Collaborators only', detail: 'an admin, on GitHub', icon: Users, kinds: ['you'] },
+  { id: 'proposal', title: 'Write a Proposal', detail: 'in the chat; drafting from code needs the plugin', icon: FileText, kinds: ['claude', 'plugin'] },
+  { id: 'plan', title: 'Plan and publish', detail: 'Claude plans; you confirm', icon: Rocket, kinds: ['claude'] },
 ]
 
 export const growHelperFlow: DiagramSpec = {
@@ -28,5 +32,5 @@ export const growHelperFlow: DiagramSpec = {
 // The figure's title and description, shared with the site's text version.
 export const growHelperCaption = {
   title: 'From an empty account to the first delivered Issue',
-  description: 'Six steps, each marked as done by your Claude Code, by you only, or split between the two.',
+  description: 'Create a repository, take the five setup steps, write a Proposal, then plan and publish. Each step is marked as done by Claude, only by you, or by Claude only with the plugin.',
 }

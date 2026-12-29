@@ -1,5 +1,5 @@
-// The built Home and Connect pages, and their blocks of llms-full.txt, link to
-// the connector directory and GitHub Marketplace. Get started links only the
+// The built Home page, and its block of llms-full.txt, links to the connector
+// directory and GitHub Marketplace. Get started and Connect link only the
 // connector directory, the one route to install Nibfin. Only the plugin install
 // on Connect links the plugin directory. CI builds before it tests, so the build
 // must be there; a local run without a build skips.
@@ -22,7 +22,7 @@ const listings = [connectorDirectoryUrl, marketplaceUrl]
 const pages = [
   { id: 'index', linked: listings, absent: [] },
   { id: 'quick-start', linked: [connectorDirectoryUrl], absent: [marketplaceUrl] },
-  { id: 'mcp/connect', linked: listings, absent: [] },
+  { id: 'mcp/connect', linked: [connectorDirectoryUrl], absent: [marketplaceUrl] },
 ]
 
 const builtPage = (id: string) => readFileSync(`${dist}/${id === 'index' ? '' : `${id}/`}index.html`, 'utf8')
@@ -63,16 +63,17 @@ describe.skipIf(!built && !process.env.CI)('links to the public listings', () =>
     for (const url of listings) expect(text.split(url)).toHaveLength(2)
   })
 
-  it.each(['index', 'quick-start'])('leave the plugin directory off the %s page and its text version', (id) => {
+  it.each(['index', 'quick-start', 'mcp', 'mcp/grow-your-helper'])('leave the plugin directory off the %s page and its text version', (id) => {
     expect(hrefs(fromHtml(builtPage(id)))).not.toContain(pluginDirectoryUrl)
     expect(textBlock(id)).not.toContain(pluginDirectoryUrl)
   })
 
-  it('leads the connector on Connect with the directory, before the custom connector URL', () => {
+  it('leads Connect with the connector directory and gives no custom connector steps', () => {
     const text = textBlock('mcp/connect')
     const directory = text.indexOf(connectorDirectoryUrl)
     expect(directory).toBeGreaterThanOrEqual(0)
-    expect(text.indexOf('https://mcp.nibfin.com/mcp')).toBeGreaterThan(directory)
+    expect(text.indexOf(pluginDirectoryUrl)).toBeGreaterThan(directory)
+    expect(text).not.toMatch(/custom connector/i)
   })
 
   it('links the plugin directory on Connect only in the plugin install section', () => {
