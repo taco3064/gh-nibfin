@@ -35,6 +35,30 @@ test('what to say covers every listed tool and each tool group links to its bloc
   expect(errors).toEqual([])
 })
 
+test('the parent page opens with what the reader can do from Claude', async ({ page }) => {
+  const errors = await open(page, 'mcp/', 'dark', 1280)
+  const lead = page.locator('.sl-markdown-content > p').first()
+  await expect(lead).toContainText('From Claude, you can set up Nibfin')
+  await expect(lead).toContainText('GitHub account')
+  await expect(lead).not.toContainText('gh nibfin')
+  await expect(lead).not.toContainText('Dashboard')
+  expect(errors).toEqual([])
+})
+
+test('connecting an existing repository is not listed as a plugin task', async ({ page }) => {
+  const errors = await open(page, 'mcp/tools/', 'dark', 1280)
+  const row = page.locator('main details.fold tbody tr', { hasText: '/nibfin:start-project' })
+  await expect(row).not.toContainText('Connect this repository')
+  await expect(row.locator('a[href="#say-account"]')).toContainText('Set up Nibfin in OWNER/REPO')
+  expect(errors).toEqual([])
+})
+
+test('grow your helper says the Proposal can be written later', async ({ page }) => {
+  const errors = await open(page, 'mcp/grow-your-helper/', 'dark', 1280)
+  await expect(page.locator('.sl-markdown-content > ol > li', { hasText: 'Write a Proposal.' })).toContainText('now or later')
+  expect(errors).toEqual([])
+})
+
 test('the sidebar lists the five subpages in order', async ({ page }) => {
   const errors = await open(page, 'mcp/tools/', 'dark', 1280)
   const group = page.locator('nav.sidebar details', { has: page.locator('> summary', { hasText: 'Use with Claude' }) })

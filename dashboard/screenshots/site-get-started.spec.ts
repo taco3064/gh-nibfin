@@ -34,8 +34,29 @@ test('quick-start/ drops the first Issue from its steps and links the usage and 
   const errors = await open(page, 'quick-start/', 'dark', 390)
   await expect(page.locator('figure[data-diagram="get-started"]')).not.toContainText('Run the first Issue')
   await expect(page.locator('main h2', { hasText: 'Run the first Issue' })).toHaveText('Run the first Issue')
-  await expect(page.locator('main a[href$="/setup/stations/#what-more-concurrent-jobs-cost"]').first()).toBeVisible()
-  await expect(page.locator('main a[href$="/how-it-works/security/#the-claude-login-and-connectors"]').first()).toBeVisible()
+  // Each note stands once, in step 4 and in no collapsible block.
+  const step = page.locator('main .sl-heading-wrapper:has(> [id="4-add-a-station"]) ~ ul').first()
+  for (const href of ['/setup/stations/#what-more-concurrent-jobs-cost', '/how-it-works/security/#the-claude-login-and-connectors']) {
+    const link = page.locator(`main a[href$="${href}"]`)
+    await expect(link).toHaveCount(1)
+    await expect(link).toBeVisible()
+    await expect(step.locator(`a[href$="${href}"]`)).toHaveCount(1)
+  }
+  expect((await page.locator('.sl-markdown-content').textContent())!.split('AGENT_USAGE_LIMIT')).toHaveLength(2)
+  await expect(step).toContainText('AGENT_USAGE_LIMIT')
+  expect(errors).toEqual([])
+})
+
+test('quick-start/ says what Nibfin does, when it merges and that a Proposal can wait', async ({ page }) => {
+  const errors = await open(page, 'quick-start/', 'dark', 390)
+  const content = page.locator('.sl-markdown-content')
+  await expect(content.locator('> p').first()).toContainText('Nibfin turns it into GitHub Issues and delivers them as merged pull requests')
+  // Direct children of the content, so neither note is in a collapsible block.
+  const merge = content.locator('> p', { hasText: 'Nibfin merges on its own' })
+  await expect(merge).toBeVisible()
+  await expect(merge.locator('a[href$="/setup/repository-settings/#required-reviews"]')).toBeVisible()
+  await expect(content.locator('> p', { hasText: 'Nothing restores the settings' })).toContainText('preview shows the current values')
+  await expect(content.locator('> p', { hasText: 'can start right away, without a Proposal' })).toBeVisible()
   expect(errors).toEqual([])
 })
 

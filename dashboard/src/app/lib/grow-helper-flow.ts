@@ -17,7 +17,7 @@ const steps: DiagramSpec['nodes'] = [
   { id: 'init', title: 'Prepare the repository', detail: 'Claude runs init; you confirm', icon: FolderGit2, kinds: ['claude'] },
   { id: 'station', title: 'Add a station', detail: 'you, in your own terminal', icon: ServerCog, kinds: ['you'] },
   { id: 'collaborators', title: 'Collaborators only', detail: 'an admin, on GitHub', icon: Users, kinds: ['you'] },
-  { id: 'proposal', title: 'Write a Proposal', detail: 'in the chat; drafting from code needs the plugin', icon: FileText, kinds: ['claude', 'plugin'] },
+  { id: 'proposal', title: 'Write a Proposal', detail: 'now or later, in the chat; drafting from code needs the plugin', icon: FileText, kinds: ['claude', 'plugin'] },
   { id: 'plan', title: 'Plan and publish', detail: 'Claude plans; you confirm', icon: Rocket, kinds: ['claude'] },
 ]
 
@@ -32,5 +32,5 @@ export const growHelperFlow: DiagramSpec = {
 // The figure's title and description, shared with the site's text version.
 export const growHelperCaption = {
   title: 'From an empty account to the first delivered Issue',
-  description: 'Create a repository, take the five setup steps, write a Proposal, then plan and publish. Each step is marked as done by Claude, only by you, or by Claude only with the plugin.',
+  description: 'Create a repository, take the five setup steps, write a Proposal, then plan and publish. You can write the Proposal later; write it first for longer development or many Issues at once. Each step is marked as done by Claude, only by you, or by Claude only with the plugin.',
 }
