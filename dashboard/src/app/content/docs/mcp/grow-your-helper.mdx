@@ -1,24 +1,29 @@
 ---
 title: Grow your helper
-description: Go from an empty GitHub account to your first delivered Issue with Claude Code, then tune Nibfin with usage and quality tools and your own conventions.
-searchTitle: Set up Nibfin with Claude Code from scratch and tune it
+description: Go from an empty GitHub account to your first delivered Issue with Claude, then tune Nibfin with usage and quality tools and your own conventions.
+searchTitle: Set up Nibfin with Claude from scratch and tune it
 ---
 
 import { LinkCard, CardGrid } from '@astrojs/starlight/components'
 import { GrowHelperFlow } from '@/app/components/GrowHelperFlow'
 
-Your own Claude Code does most of the route from an empty account to the first delivered Issue; you do only the steps that need you. Nibfin offers no template repository: you start from your own repository, new or existing.
+Claude does most of the route from an empty account to the first delivered Issue; you do only the steps that need you. Nibfin offers no template repository: you start from your own repository, new or existing.
 
 <GrowHelperFlow />
 
 ## The route, step by step
 
-1. **Create a repository.** Claude creates it; you sign in to GitHub first. Prerequisites are in [Requirements](../../quick-start/#requirements) and [Connect](../connect/#install-the-claude-code-plugin).
-2. **Add the Nibfin App.** Claude gets the install link; you give consent on GitHub. See [Install the Nibfin App](../../quick-start/#2-install-the-nibfin-app).
-3. **Run `init`.** Claude runs it through MCP without a station: see [Permissions for init](../connect/#permissions-for-init).
-4. **Write a Proposal.** Claude drafts it with the plugin skills: see [Proposals](../proposals/).
-5. **Set up a station.** You run the first `station add` in your own terminal and sign in to Claude: see [Only on your own machine](../connect/#only-on-your-own-machine). The [station plugin](../connect/#install-the-station-plugin) covers the rest.
-6. **Plan and publish.** Claude plans in the chat; you confirm the manifest and the publish preview: see [Plan and publish work in a chat](../plan-work/#plan-and-publish-work-in-a-chat).
+1. **Create a repository.** Skip this when you have one. Create it yourself on GitHub, or have Claude Code do it, which needs the plugin. The connector alone cannot create a repository.
+2. **Set up Nibfin.** Take the setup steps of Get started in order:
+   1. [Add the Nibfin connector](../../quick-start/#1-add-the-nibfin-connector): only you, in Claude.
+   2. [Install the Nibfin App](../../quick-start/#2-install-the-nibfin-app): Claude gives the link; only you can install it, on GitHub.
+   3. [Prepare the repository](../../quick-start/#3-prepare-the-repository): Claude runs `init` after you confirm.
+   4. [Add a station](../../quick-start/#4-add-a-station): only you, in your own terminal.
+   5. [Let only collaborators open Issues](../../quick-start/#5-let-only-collaborators-open-issues): only an admin, on GitHub.
+3. **Write a Proposal.** Claude writes it with you in the chat; drafting it from existing code needs the plugin. Skip it when your spec lives elsewhere. See [Proposals](../proposals/).
+4. **Plan and publish.** Claude plans in the chat; you confirm the plan and the publish preview. See [Plan and publish work in a chat](../plan-work/#plan-and-publish-work-in-a-chat).
+
+We recommend adding the Claude Code plugin for the parts that need it: see [Install the Claude Code plugin](../connect/#install-the-claude-code-plugin).
 
 A step that needs a Secret becomes a manual Issue: see [Automatic and manual Issues](../../how-it-works/issues-and-labels/#automatic-and-manual-issues).
 
@@ -39,7 +44,7 @@ Ask Claude "What should I do next?" at any point, during setup or after deliveri
 
 </details>
 
-A draft is a sentence for your Claude Code, a maintenance PR you merge, or a link or command for your own terminal. The check is read-only, uses your GitHub permissions and stores nothing. See [what to say](../tools/#say-guidance).
+A draft is a sentence for Claude in this chat or for your Claude Code, a maintenance PR you merge, or a link or command for your own terminal. The check is read-only, uses your GitHub permissions and stores nothing. See [what to say](../tools/#say-guidance).
 
 ## After the first delivery: find what to adjust
 
