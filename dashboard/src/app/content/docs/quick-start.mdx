@@ -76,7 +76,7 @@ Then add your station, from any directory:
 gh nibfin station add claude
 ```
 
-It asks before it installs, then authorizes the Nibfin App once more, with a code on GitHub's device page, and signs in to Claude. Both sign-ins are separate from the connector's sign-in, and gh nibfin stores no provider token.
+It asks before it installs. Then it signs in to Claude. After that, it authorizes the Nibfin App once more, with a code on GitHub's device page. A sign-in that is already in place is not asked for again. Both sign-ins are separate from the connector's sign-in, and gh nibfin stores no provider token.
 
 Step 3 registered you, so the station connects by itself. Already have a station, and the new repository is in another account or organization? Run `gh nibfin station add claude` again.
 
