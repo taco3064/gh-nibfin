@@ -53,6 +53,8 @@ A station's **concurrent jobs** is the number of agent Jobs it runs at once, use
 
 An automatic count is recomputed when the budget changes. `--jobs N` fixes it and `--jobs auto` makes it automatic again.
 
+A station that serves several accounts shares this one number between them. A Job without a free place waits on the station.
+
 A machine has **one resource budget**, shared by every station of the same system user, such as stations of other GitHub accounts and test profiles. Each station computes its automatic count from the whole budget, so when several stations share a machine, give each one its own `--jobs`.
 
 - **Memory.** By default the budget is the total memory less 4 GiB or 25% of it, whichever is larger, with no swap. `--memory SIZE` (at least 2G, such as `12G`) sets it, `--memory auto` returns to the default, and `--dedicated`, for a machine that only runs Nibfin, keeps nothing back and sets no memory limit.

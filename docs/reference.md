@@ -1017,7 +1017,11 @@ The report holds:
   code, start, and for a held job `reason`: why it is held and the next step,
   on one line, absent when nibfin-host recorded none; a `verify` job has no
   Issue or commit and names only its
-  repository). A job whose fields are not valid is left out and counted in
+  repository). `waitingJobs` are the jobs the station holds but has not
+  started because it has no free place, with the same fields; their state is
+  `waiting`, their start is when they arrived, they are not in `jobs` or in
+  any busy count, and the field is absent when there is none. A job whose
+  fields are not valid is left out and counted in
   `nibfinHost.error`. `host.nibfinHost.verification` is this host's
   verification jobs (`{total, busy}`, from nibfin-host's `status.json`);
 - in `nibfin.workers`, each report: the Worker's URL, `installation`, owner,
@@ -1030,7 +1034,15 @@ The report holds:
   [The offline limit](#the-offline-limit)). `queue.verification` is the
   Worker's verification jobs (`{total, busy}`), and `hosts[].verification`
   a host's number of them. `queue.shared` and `hosts[].shared` are the
-  concurrent jobs (`{total, busy}`) of the stations online and of each one;
+  concurrent jobs (`{total, busy}`) of the stations online and of each one.
+  These are the numbers of the installation's account. `hosts[].jobLimit` is
+  the whole station's job limit over all the accounts it serves, and
+  `hosts[].sharesPlaces` says whether another account shares its places; both
+  are absent when the station is offline or has not sent them, and from an
+  earlier Worker. `queue.sharedStations` lists the online stations with shared
+  places (`name`, `login`, `shared` and `jobLimit` as far as known) and is
+  absent without any. To count over several accounts, add up the busy jobs of
+  a shared station and count its `jobLimit` once;
 - on each Issue, `jobs`, newest first: this host's running and held jobs of
   the Issue (with their job id, whose log the Dashboard opens, and a held
   job's `reason`, absent when nibfin-host recorded none) and the
@@ -1057,7 +1069,12 @@ each Issue's jobs and, in the repository view, the registration and the last
 job. When reported, the nibfin-host block adds
 `verification jobs: B busy of T` after the provider jobs, and the Worker's
 `queue:` line ends with `; concurrent jobs: B busy of T` and
-`; verification jobs: B busy of T`.
+`; verification jobs: B busy of T`. The nibfin-host block prints each waiting
+job as `waiting since <time>: waits for a free place on this station`. Below
+the `queue:` line, each shared station has a line such as
+`station box: 3 busy of 4 concurrent jobs for this account; places shared with
+another account; job limit of the whole station: 5`, without the parts that are
+not known.
 
 #### Queued and running jobs
 
@@ -1066,7 +1083,10 @@ On the host source, `jobs` of a Worker lists every job in its queue
 including those on an offline host. Each has `repo`, `issue` or `sha` (a
 `verify` job has neither and names only its repository), `stage` and `state` (`queued` or `running`); a running job adds `host` (the
 host's name) and `online`. `waiting` is the code of why the job waits: every
-queued job has one, and so does a running job whose host is offline.
+queued job has one, and so does a running job whose host is offline. A queued
+job with `STATION_FULL` is held by a station that has no free place for it yet;
+it adds `station`, that station's name, and has no `host` or `online`. The name
+is left out when the Worker sends none or one that is not well formed.
 
 | `waiting` | In the text and the Dashboard |
 | --- | --- |
@@ -1075,6 +1095,7 @@ queued job has one, and so does a running job whose host is offline.
 | `NO_FREE_SLOT` | waits for a free job on a connected station |
 | `HOST_OFFLINE` | waits for this station to come back, or to be taken back after the offline limit |
 | `NEXT_EVENT` | starts with the next event the Worker handles |
+| `STATION_FULL` | waits for a free place on this station (the text shows `queued on <station>: …`) |
 
 A later Worker may add codes; an unknown one is shown as the code. `--json`
 holds only the code. The text lists the jobs below the Worker's `queue:` line:
@@ -1200,7 +1221,11 @@ What the views show comes from `status` (see
   memory), this host's nibfin-host (link, image), each provider's login and
   one card per concurrent job: idle, busy with the Issue, stage and time of its job and
   an Open log action, or offline when the service is not active or not
-  connected. It shows each Worker's queue and hosts online, with the queued
+  connected. It counts the jobs waiting for a free place apart from the busy
+  ones, and says when another account shares the station's places, as does the
+  Person view's Station tile. A Worker's card lists its shared stations with the
+  job limit of each whole station, and a job waiting for a free place shows its
+  station's name. It shows each Worker's queue and hosts online, with the queued
   and running jobs (repository and Issue or commit, the repository alone for a
   `verify` job, stage, state, host with
   online or offline, and the waiting reason in words) and a warning per
@@ -1361,10 +1386,17 @@ Core.
 
 - **Local Jobs.** With this host's nibfin-host the server follows
   nibfin-host's own push feed (`nibfin host status --follow`, no timer). Each
-  new `status.json` is sent as a `nibfinHost` event. A job that starts
+  new `status.json` is sent as a `nibfinHost` event. A job that starts at once
   re-reads its Issue; a job that ends or changes state first re-reads the
   Workers once (a `nibfin` event), then its Issue, which gets the new record.
-  A held job whose reason alone changes re-reads only its Issue.
+  The same happens when a job begins to wait for a free place, starts after
+  waiting or is stopped while waiting. A held job whose reason alone changes
+  re-reads only its Issue. When a waiting job starts, the Worker read can
+  arrive just before the station's own message to the Worker: the Concurrent
+  jobs card then shows the job as running while the Worker card still shows it
+  as queued on the station, until the next read of the Workers (another local
+  job change that reads them, a full read, Refresh, or at the latest the end of
+  this job).
   When the feed ends the page says local changes are not live, with why; it is
   not restarted until the next stream. Without nibfin-host here nothing is
   followed; with a host that could not be read the page says why.
@@ -1397,8 +1429,8 @@ session never goes in the URL) answers `text/event-stream`. Each event is one
 - `checked` `{at}`: every check succeeded and found nothing new up to `at`;
 - `nibfinHost` `{watching, nibfinHost, error}`: whether nibfin-host's feed is
   followed, its new report (as `host.nibfinHost`) or why it is not followed;
-- `nibfin` `{nibfin}`: the Workers read again after a job ended (as
-  `nibfin` in the snapshot);
+- `nibfin` `{nibfin}`: the Workers read again after a local job ended, changed
+  state or began to wait for a free place (as `nibfin` in the snapshot);
 - `error` `{source, error}`: a failed GitHub check (`github`) or read
   (`status`). A first read that fails as a command, such as no gh login, ends
   the stream with this frame.
@@ -1751,7 +1783,9 @@ too (mode `mcp-app-screenshots`).
   tool that opened the view: yourself (`view_person`, also without a view
   tool), that repository (`view_repo`) or the stations (`view_hosts`). It
   shows the summary numbers that tool returns (open Issues by stage, busy and
-  total station jobs, queued jobs) and two sections of Issues, each with its
+  total station jobs, queued jobs), says when another account shares some of
+  those places (for stations it also names each shared station with its job
+  limit, at most five, and counts the rest) and shows two sections of Issues, each with its
   number in the heading. The first holds those that need you: a waiting
   choice, other `pending` that Nibfin is not repairing, and, without `pause`
   and not being repaired, a failed newest job. The second holds the paused

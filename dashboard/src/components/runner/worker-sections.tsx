@@ -11,7 +11,7 @@ import type { Change } from '@/lib/issue'
 import { LoadingContext } from '@/lib/loading-context'
 import { providerTitle } from '@/lib/login'
 import type { Values } from '@/lib/operation'
-import { hostWorker, jobStates, localStation, recordsNote, stationJobs, verificationSlots, waitingWords, issueClosedWords, stoppedByClose, type StationJobs, type VerificationSlots } from '@/lib/nibfin'
+import { hostWorker, jobStates, localStation, recordsNote, sharedPlacesWords, sharesStationPlaces, stationJobs, verificationSlots, waitingWords, issueClosedWords, stoppedByClose, type StationJobs, type VerificationSlots } from '@/lib/nibfin'
 import { elapsed, slotIssueView, type Label, type SlotIssueView } from '@/lib/runner'
 import type { HostJob, HostSlot, NibfinHostReport, NibfinReport, PersonView, ProviderReport, WorkerJob, WorkerRecord, WorkerReport } from '@/lib/status'
 import { cn, formatTime } from '@/lib/utils'
@@ -19,6 +19,7 @@ import { cn, formatTime } from '@/lib/utils'
 import { ConcurrencyChart } from './concurrency-chart'
 import { ErrorText, HostCard, Tag } from './host-card'
 import { JobLogDialog } from './job-log-dialog'
+import { SharedStations } from './shared-stations'
 import { StateRing } from './state-ring'
 import { useNow } from './use-now'
 import { useSlotIssue } from './use-slot-issue'
@@ -62,7 +63,9 @@ export function WorkerSections({ data, open, has }: { data: PersonView; open?: O
           never starts the machine.
         </Note>
       )}
-      {localData && station && (station.total > 0 || station.jobs.length > 0) && <JobsCard station={station} now={now} githubHost={data.githubHost} />}
+      {localData && station && (station.total > 0 || station.jobs.length > 0 || station.waiting > 0) && (
+        <JobsCard station={station} shared={sharesStationPlaces(data)} now={now} githubHost={data.githubHost} />
+      )}
       {localData &&
         local.kind !== 'unknown' &&
         providers.map((p) => (
@@ -235,7 +238,7 @@ function ProviderSection({
 
 // JobsCard is the station's concurrent jobs, which its providers share: busy
 // of total, a ring per job and the running jobs.
-function JobsCard({ station, now, githubHost }: { station: StationJobs; now: number; githubHost: string }) {
+function JobsCard({ station, shared, now, githubHost }: { station: StationJobs; shared: boolean; now: number; githubHost: string }) {
   return (
     <Card className="gap-4 border-border-subtle py-4" data-card="station" role="region" aria-labelledby="station-jobs-title">
       <CardHeader className="px-4 sm:px-6">
@@ -254,7 +257,15 @@ function JobsCard({ station, now, githubHost }: { station: StationJobs; now: num
           </p>
           <Tag slot="jobs-auto" label={{ text: station.auto ? 'Automatic' : 'Fixed', tone: 'neutral' }} />
           {!station.online && <Tag slot="station-state" icon={ServerOff} label={{ text: 'Offline', tone: 'warning' }} />}
+          {station.waiting > 0 && (
+            <Tag slot="jobs-waiting" icon={Clock} label={{ text: `${station.waiting} ${station.waiting === 1 ? 'job waits' : 'jobs wait'} for a free place`, tone: 'neutral' }} />
+          )}
         </div>
+        {shared && (
+          <p className="text-sm break-words text-muted-foreground" data-slot="shared-places">
+            {sharedPlacesWords}
+          </p>
+        )}
         <div className="flex flex-wrap gap-2" aria-hidden="true" data-slot="job-rings">
           {jobStates(station.total, station.busy, station.online).map((state, i) => (
             <StateRing key={i} state={state} />
@@ -438,6 +449,7 @@ function WorkerCard({ worker: w, n, first, open, has }: { worker: WorkerReport; 
           w.queueError && <ErrorText error={w.queueError} />
         )}
         {first && n?.buildError && <ErrorText error={n.buildError} />}
+        <SharedStations stations={q?.sharedStations ?? []} id={`shared-${w.installation ?? w.url}`} />
         <QueueJobs jobs={w.jobs ?? []} id={`jobs-${w.installation ?? w.url}`} />
         {w.jobsError && <ErrorText error={w.jobsError} />}
         {(w.diagnostics ?? []).map((d) => (
@@ -487,6 +499,7 @@ function QueueJob({ job: j }: { job: WorkerJob }) {
         </p>
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <Tag slot="job-state" icon={j.state === 'running' ? LoaderCircle : Clock} label={j.state === 'running' ? { text: 'Running', tone: 'info' } : { text: 'Queued', tone: 'neutral' }} />
+          {j.station && <Tag slot="job-station" icon={Server} label={{ text: j.station, tone: 'neutral' }} />}
           {j.host && (
             <Tag
               slot="job-host"

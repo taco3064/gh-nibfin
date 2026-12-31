@@ -62,6 +62,7 @@ export const staticStrings = {
   'job.queuedFor': 'Queued: {reason}',
   'job.queuedOn': 'Queued on {host}',
   'job.queuedForOn': 'Queued: {reason} on {host}',
+  'job.queuedAt': 'Queued on {station}: {reason}',
   'job.succeeded': 'Succeeded',
   'job.failed': 'Failed',
   'job.failedWith': 'Failed: {result}',
@@ -73,6 +74,7 @@ export const staticStrings = {
   'wait.NO_FREE_SLOT': 'waits for a free job on a connected station',
   'wait.HOST_OFFLINE': 'waits for this station to come back, or to be taken back after the offline limit',
   'wait.NEXT_EVENT': 'starts with the next event the Worker handles',
+  'wait.STATION_FULL': 'waits for a free place on this station',
 
   // The status card.
   'status.hostsOf': 'Stations of {owner}',
@@ -82,6 +84,10 @@ export const staticStrings = {
   'status.open': 'Open Issues',
   'status.busy': 'Station jobs busy',
   'status.busyValue': '{busy} of {total}',
+  'status.sharedPlaces': 'Some of these places are shared with another account.',
+  'status.sharedStation': '{station}: shared with another account. Job limit of the whole station: {limit}',
+  'status.sharedStationNoLimit': '{station}: shared with another account.',
+  'status.moreStations': '{count} more stations share their places.',
   'status.queued': 'Queued jobs',
   'status.byStage': 'Open Issues by stage',
   'status.other': 'Other',

@@ -6,7 +6,7 @@
 // status.NibfinReport, status.WorkerReport, status.WorkerQueue,
 // status.WorkerHost, status.WorkerRecord, status.WorkerJob,
 // status.WorkerDiagnostic, status.Registration, status.IssueJob,
-// op.HostReport, op.HostInfo, op.MemoryReport, op.BudgetReport, op.ProviderReport,
+// status.SharedStation, op.HostReport, op.HostInfo, op.MemoryReport, op.BudgetReport, op.ProviderReport,
 // op.NibfinHostReport, op.HostLink, op.HostSlot, op.HostJobReport and
 // op.Error); follow that file when it changes.
 
@@ -253,7 +253,7 @@ export interface HostSlotCount {
   busy: number
 }
 
-// HostJob is one running or held job of nibfin-host (op.HostJobReport).
+// HostJob is one running, held or waiting job of nibfin-host (op.HostJobReport).
 // Its id opens the job's log.
 export interface HostJob {
   id: string
@@ -289,6 +289,9 @@ export interface NibfinHostReport {
   // verification is absent when nibfin-host reports none.
   verification?: HostSlotCount
   jobs: HostJob[] | null
+  // waitingJobs are held by the station but not started, for want of a free
+  // place; absent when there is none.
+  waitingJobs?: HostJob[]
   error?: ApiError
 }
 
@@ -324,6 +327,19 @@ export interface WorkerQueue {
   shared?: HostSlotCount
   // verification is absent when the Worker reports none.
   verification?: HostSlotCount
+  // sharedStations are the online stations whose places another account
+  // shares.
+  sharedStations?: SharedStation[]
+}
+
+// SharedStation is a station whose places another account shares
+// (status.SharedStation): shared is this account's jobs on it, jobLimit the
+// limit of the whole station over all accounts.
+export interface SharedStation {
+  name: string
+  login?: string
+  shared?: HostSlotCount
+  jobLimit?: number
 }
 
 // WorkerHost is one host registered with a Worker (status.WorkerHost).
@@ -337,6 +353,10 @@ export interface WorkerHost {
   busy: number
   // verification is the host's number of verification slots.
   verification?: number
+  // jobLimit is the whole station's job limit and sharesPlaces whether another
+  // account shares its places; absent when the Worker does not say.
+  jobLimit?: number
+  sharesPlaces?: boolean
 }
 
 // WorkerRecord is one job a Worker finished in the last 24 hours
@@ -365,6 +385,8 @@ export interface WorkerJob {
   host?: string
   online?: boolean
   waiting?: string
+  // station holds a queued job that has no free place there yet.
+  station?: string
 }
 
 // WorkerDiagnostic is something a Worker found wrong in a registered

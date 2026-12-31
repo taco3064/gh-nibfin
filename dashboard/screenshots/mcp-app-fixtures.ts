@@ -130,13 +130,26 @@ export interface Options {
   // short is a repository with one Issue only.
   short?: boolean
   delivered?: DeliveredCase
+  // shared makes the station's places shared with another account and adds a
+  // job that waits for a free place on it.
+  shared?: boolean
 }
+
+// longStation is a station's name with no place to break it.
+export const longStation = 'build-workstation-in-the-second-floor-meeting-room-x64'
+const fullJob = { repo: app, issue: 27, stage: 'deliver', state: 'queued', waiting: 'STATION_FULL', station: longStation }
 
 // worker is the fictional Worker: the result of each tool the view calls. An
 // answered Issue loses its pending.
 export function worker(options: Options) {
   let listed = options.short ? issues.slice(4, 5) : issues
   let answered: string | undefined
+  // The shared variant only adds to the answers, so the website's card images,
+  // made without it, stay as they are.
+  const sharing = options.shared ? { sharesPlaces: true } : {}
+  const jobs = options.shared ? [fullJob, ...liveJobs] : liveJobs
+  const counts = { ...queue, ...sharing }
+  const hosts = [{ name: longStation, online: true, shared: { total: 4, busy: 3 }, jobLimit: 5, ...sharing }]
   return (name: string, args: Record<string, unknown>) => {
     const ok = (structuredContent: unknown) => ({ structuredContent })
     switch (name) {
@@ -144,16 +157,16 @@ export function worker(options: Options) {
         return ok({
           user: 'octo-dev',
           repos: [{ repo: app, permission: options.permission ?? 'WRITE', issues: listed }],
-          liveJobs,
+          liveJobs: jobs,
           truncated: false,
           manualIssues,
           manualIssuesTruncated: false,
-          summary: { ...summaryOf(app, listed), stations: { busy: 1, total: 4 } },
+          summary: { ...summaryOf(app, listed), stations: { busy: 1, total: 4, ...sharing } },
         })
       case 'view_repo':
-        return ok({ repo: args.repo, issues: listed, permission: options.permission ?? 'WRITE', liveJobs, summary: summaryOf(app, listed), health: { worker: { answered: true, queue } } })
+        return ok({ repo: args.repo, issues: listed, permission: options.permission ?? 'WRITE', liveJobs: jobs, summary: summaryOf(app, listed), health: { worker: { answered: true, queue: counts } } })
       case 'view_hosts':
-        return ok({ owner: 'acme', installation: 2, queue, jobs: liveJobs })
+        return ok({ owner: 'acme', installation: 2, queue: counts, jobs, ...(options.shared ? { hosts } : {}) })
       case 'view_delivered':
         return ok(delivered(options.delivered ?? 'week'))
       case 'exclusion':

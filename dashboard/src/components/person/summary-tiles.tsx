@@ -23,7 +23,7 @@ import { Toggle } from '@/components/ui/toggle'
 import { useLocalData } from '@/lib/data-source'
 import { runBucketLabels } from '@/lib/issue'
 import { useLoading } from '@/lib/loading-context'
-import { localStation } from '@/lib/nibfin'
+import { localStation, sharedPlacesWords, sharesStationPlaces } from '@/lib/nibfin'
 import { needsYouCount, pausedCount, repairingCount, runCounts, stageCounts, type IssueFilter } from '@/lib/person'
 import { gib, memoryView, usedFraction } from '@/lib/runner'
 import type { ApiError, PersonView } from '@/lib/status'
@@ -262,6 +262,11 @@ function StationTile({ data, onShowStation }: { data: PersonView; onShowStation?
           <CircleDot aria-hidden="true" className="size-3.5 self-center text-success" />
           <span className="font-heading text-2xl font-semibold text-foreground tabular-nums">{local.total}</span> concurrent {local.total === 1 ? 'job' : 'jobs'} ·{' '}
           <span className="font-semibold text-foreground tabular-nums">{local.busy}</span> busy{!local.online && ' · offline'}
+        </p>
+      )}
+      {local.kind === 'station' && local.total > 0 && sharesStationPlaces(data) && (
+        <p className="text-xs break-words text-muted-foreground" data-slot="shared-places">
+          {sharedPlacesWords}
         </p>
       )}
       <MemoryUsed data={data} />

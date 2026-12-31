@@ -14,7 +14,8 @@ export type LiveEvent =
   | { event: 'issue'; at: string; repo: string; issue: StatusIssue }
   | { event: 'checked'; at: string }
   // nibfinHost is whether nibfin-host's feed is followed and its new report;
-  // nibfin the Workers read again after a job ended.
+  // nibfin the Workers read again after a local job ended, changed state or
+  // began to wait for a free place.
   | { event: 'nibfinHost'; watching: boolean; nibfinHost?: NibfinHostReport; error?: ApiError }
   | { event: 'nibfin'; nibfin: NibfinReport }
   | { event: 'error'; source: 'github' | 'status'; error: ApiError }
