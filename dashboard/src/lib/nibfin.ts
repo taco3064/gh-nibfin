@@ -61,13 +61,15 @@ export function hostOnline(nh: NibfinHostReport): boolean {
 // StationJobs are the station's concurrent jobs, which all its providers
 // share (Proposal R5.79): the count, whether it is automatic, how many are
 // busy as reported (more than the total after the count was lowered below
-// the running jobs) and the running agent jobs in start order.
+// the running jobs), the running agent jobs in start order and how many agent
+// jobs wait for a free place.
 export interface StationJobs {
   total: number
   busy: number
   auto: boolean
   online: boolean
   jobs: HostJob[]
+  waiting: number
 }
 
 // stationJobs reads them. A report without the shared count is a station
@@ -76,8 +78,26 @@ export function stationJobs(nh: NibfinHostReport): StationJobs {
   const jobs = (nh.jobs ?? [])
     .filter((j) => j.state === 'running' && !uncountedStages.has(j.stage))
     .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt))
-  return { total: nh.shared?.total ?? 0, busy: nh.shared?.busy ?? 0, auto: nh.jobsAuto === true, online: hostOnline(nh), jobs }
+  const waiting = (nh.waitingJobs ?? []).filter((j) => !uncountedStages.has(j.stage)).length
+  return { total: nh.shared?.total ?? 0, busy: nh.shared?.busy ?? 0, auto: nh.jobsAuto === true, online: hostOnline(nh), jobs, waiting }
 }
+
+// sharesStationPlaces is whether another account shares the places of this
+// machine's station, as a Worker read with its host key says. An admin's answer
+// can list another member's station of the same name, so where both the
+// station's owner and the user are known they must be the same account.
+export function sharesStationPlaces(view: { nibfin?: NibfinReport; host: HostReport; user?: string }): boolean {
+  const n = view.nibfin
+  const name = view.host.nibfinHost?.name
+  if (n?.source !== 'host' || !name) return false
+  const user = view.user?.toLowerCase()
+  return (n.workers ?? []).some((w) =>
+    (w.hosts ?? []).some((h) => h.online && h.sharesPlaces === true && h.name === name && (!h.login || !user || h.login.toLowerCase() === user)),
+  )
+}
+
+// sharedPlacesWords says that another account shares a station's places.
+export const sharedPlacesWords = 'Places shared with another account.'
 
 // jobStates is one state per concurrent job, the busy ones first; every one
 // is offline on a station that is not online.

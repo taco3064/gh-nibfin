@@ -19,11 +19,12 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { blockersView, safeLink, stageOf } from '@/lib/issue'
 import { stageWord, useCardText, type CardText } from '@/lib/card-text'
-import { stoppedByClose, waitingWords } from '@/lib/nibfin'
+import { stoppedByClose } from '@/lib/nibfin'
 import type { IssueJob, StatusIssue } from '@/lib/status'
 import { cn, formatTime } from '@/lib/utils'
 
 import type { CardIssue } from './cards'
+import { jobWords } from './job-words'
 
 function Blockers({ issue, complete }: { issue: StatusIssue; complete: boolean }) {
   const { t } = useCardText()
@@ -68,18 +69,8 @@ function finishedLook(result: string | undefined, text: CardText): Pick<JobLine,
 function jobLines(item: CardIssue, text: CardText): JobLine[] {
   const lines: JobLine[] = item.live.map((j) => {
     const stage = stageWord(text, j.stage)
-    if (j.state === 'running') {
-      return { stage, words: j.host ? text.t('job.runningOn', { host: j.host }) : text.t('job.running'), tone: 'info', icon: LoaderCircle }
-    }
-    const reason = j.waiting ? waitingWords(j.waiting, text) : undefined
-    const words = reason
-      ? j.host
-        ? text.t('job.queuedForOn', { reason, host: j.host })
-        : text.t('job.queuedFor', { reason })
-      : j.host
-        ? text.t('job.queuedOn', { host: j.host })
-        : text.t('job.queued')
-    return { stage, words, tone: 'neutral', icon: Clock }
+    const words = jobWords(j, text)
+    return j.state === 'running' ? { stage, words, tone: 'info', icon: LoaderCircle } : { stage, words, tone: 'neutral', icon: Clock }
   })
   const last = finishedJobs(item.issue)[0]
   if (last) {

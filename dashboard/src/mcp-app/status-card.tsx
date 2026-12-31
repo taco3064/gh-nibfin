@@ -10,10 +10,11 @@ import { tones } from '@/components/issue/tones'
 import { StackedBar } from '@/components/person/stacked-bar'
 import { Badge } from '@/components/ui/badge'
 import { stageWord, useCardText, type CardText } from '@/lib/card-text'
-import { waitingWords } from '@/lib/nibfin'
+
 import type { WorkerJob } from '@/lib/status'
 
 import { maxRows, needLabel, type CardData, type CardIssue, type CardScope } from './cards'
+import { jobWords } from './job-words'
 import { ManualSection } from './manual-section'
 import { rowClass } from './row'
 
@@ -44,6 +45,7 @@ function Numbers({ data }: { data: CardData }) {
           {queued !== undefined && <Figure slot="queued" term={t('status.queued')} value={String(queued)} />}
         </dl>
       )}
+      <Sharing data={data} />
       {stages && (
         <StackedBar
           label={t('status.byStage')}
@@ -56,6 +58,32 @@ function Numbers({ data }: { data: CardData }) {
         />
       )}
     </>
+  )
+}
+
+// Sharing says that another account shares some of the places counted above,
+// and for the stations card names each such station with its job limit.
+function Sharing({ data }: { data: CardData }) {
+  const { t } = useCardText()
+  if (!data.sharing) return null
+  const stations = data.scope.kind === 'hosts' ? data.sharing.stations : []
+  const rows = stations.slice(0, maxRows)
+  const more = stations.length - rows.length
+  if (!data.stations && rows.length === 0) return null
+  return (
+    <div data-slot="sharing" className="flex min-w-0 flex-col gap-1 text-sm break-words text-muted-foreground">
+      {data.stations && <p data-slot="shared-places">{t('status.sharedPlaces')}</p>}
+      {rows.length > 0 && (
+        <ul className="m-0 flex list-none flex-col gap-1 p-0">
+          {rows.map((s, i) => (
+            <li key={i} data-slot="shared-station" className="break-words [overflow-wrap:anywhere]">
+              {s.limit === undefined ? t('status.sharedStationNoLimit', { station: s.name }) : t('status.sharedStation', { station: s.name, limit: s.limit })}
+            </li>
+          ))}
+        </ul>
+      )}
+      {more > 0 && <p data-slot="more-stations">{t('status.moreStations', { count: more })}</p>}
+    </div>
   )
 }
 
@@ -167,11 +195,6 @@ function IssueSections({ data, onOpen, focus }: { data: CardData; onOpen: (url: 
   )
 }
 
-function jobLine(j: WorkerJob, text: CardText): string {
-  if (j.state === 'running') return j.host ? text.t('job.runningOn', { host: j.host }) : text.t('job.running')
-  return j.waiting ? text.t('job.queuedFor', { reason: waitingWords(j.waiting, text) }) : text.t('job.queued')
-}
-
 function JobRows({ jobs }: { jobs: WorkerJob[] }) {
   const text = useCardText()
   const { t } = text
@@ -193,7 +216,7 @@ function JobRows({ jobs }: { jobs: WorkerJob[] }) {
             <span className="font-medium break-all">{`${j.repo}${j.issue === undefined ? '' : `#${j.issue}`} · ${stageWord(text, j.stage)}`}</span>
             <span className="flex">
               <Badge variant="outline" className={`${j.state === 'running' ? tones.info : tones.neutral} whitespace-normal`}>
-                {jobLine(j, text)}
+                {jobWords(j, text)}
               </Badge>
             </span>
           </li>

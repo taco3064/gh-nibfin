@@ -80,6 +80,10 @@ export interface CardData {
   scope: CardScope
   stages?: StageNumbers
   stations?: { busy: number; total: number }
+  // sharing is set when another account shares some of the stations' places;
+  // its stations are the online ones the answer names, with the job limit of
+  // the whole station where it gives one.
+  sharing?: { stations: { name: string; limit?: number }[] }
   queued?: number
   // issues are all the Issues read; needs are those that need the user and
   // paused those that are paused, each in the order the card lists them. No
@@ -200,6 +204,19 @@ function stationsOf(shared: unknown): { busy: number; total: number } | undefine
   return busy === undefined || total === undefined ? undefined : { busy, total }
 }
 
+// sharingOf reads whether places are shared from counts, the answer's numbers
+// over its stations, and from hosts, its station list. Only the value true
+// counts.
+function sharingOf(counts: unknown, hosts?: unknown): Pick<CardData, 'sharing'> {
+  const stations = list(hosts).flatMap((h) => {
+    const { name, online, sharesPlaces, jobLimit } = rec(h)
+    if (online !== true || sharesPlaces !== true || typeof name !== 'string' || !name) return []
+    const limit = num(jobLimit)
+    return [{ name, ...(limit !== undefined && limit >= 0 ? { limit } : {}) }]
+  })
+  return stations.length > 0 || rec(counts).sharesPlaces === true ? { sharing: { stations } } : {}
+}
+
 function numbers(summary: Rec, shared: unknown, queued: unknown): Pick<CardData, 'stages' | 'stations' | 'queued'> {
   const stages = stagesOf(summary)
   const stations = stationsOf(shared)
@@ -224,7 +241,7 @@ function personCard(result: Rec, words: CardText): CardData {
   const repos = list<Repository>(result.repos)
   const { manual, notes } = manualOf(result, words)
   return withIssues(
-    { scope: { kind: 'person', ...(user ? { user } : {}) }, ...numbers(summary, summary.stations, undefined), ...(manual ? { manual } : {}), notes },
+    { scope: { kind: 'person', ...(user ? { user } : {}) }, ...numbers(summary, summary.stations, undefined), ...sharingOf(summary.stations), ...(manual ? { manual } : {}), notes },
     issuesOf(repos, result, words),
     result,
     words,
@@ -246,6 +263,7 @@ function repoCard(result: Rec, args: Rec, words: CardText): CardData {
     {
       scope: { kind: 'repo', repo },
       ...numbers(rec(result.summary), queue.shared, queue.queued),
+      ...sharingOf(queue),
       notes: [
         ...(worker.answered === false && worker.error ? [words.t('note.queueUnread', { error: errorWords(worker.error) })] : []),
         ...(result.lastJobError ? [words.t('note.lastJob', { error: errorWords(result.lastJobError) })] : []),
@@ -271,6 +289,7 @@ function hostsCard(result: Rec, args: Rec, words: CardText): CardData {
   return {
     scope: { kind: 'hosts', ...(owner ? { owner } : {}) },
     ...numbers({}, queue.shared, queue.queued),
+    ...sharingOf(queue, result.hosts),
     issues: [],
     needs: [],
     paused: [],
