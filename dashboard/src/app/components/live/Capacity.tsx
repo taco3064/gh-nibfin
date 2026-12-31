@@ -93,44 +93,52 @@ function Card({ card }: { card: RunnerCard }) {
 // Capacity shows one card per concurrent job of the Owner's online
 // stations, busy or idle, with the counts, the stations not connected and the
 // queue. A busy card shows its repository, Issue and stage when the data has
-// them. Station names are never shown: the data has none.
-export function Capacity({ runners }: { runners?: LiveRunners }) {
+// them. Station names are never shown: the data has none. While updating, the
+// old content is not shown but keeps its room, so nothing below it moves.
+export function Capacity({ runners, updating = false }: { runners?: LiveRunners; updating?: boolean }) {
   if (!runners) return <p className="m-0 text-sm text-muted-foreground">Waiting for live data…</p>
   const cards = runnerCards(runners)
   const counts = capacityCounts(runners, cards)
   const parts = [`${counts.total} ${counts.total === 1 ? 'job' : 'jobs'}`, `${counts.busy} busy`, `${counts.idle} idle`]
   return (
-    <div className="flex flex-col gap-3" data-slot="capacity">
-      <div className="flex flex-col gap-1">
-        <p className="m-0 text-sm font-medium" data-slot="capacity-counts">
-          {parts.join(' · ')}
-        </p>
-        <p className="m-0 text-sm text-muted-foreground">More concurrent jobs work more Issues in parallel.</p>
-        <p className="m-0 text-sm text-muted-foreground" data-slot="queue">
-          {runners.queued} queued · {runners.running} running
-        </p>
+    <div className="grid grid-cols-1" data-slot="capacity">
+      <div className={cn('col-start-1 row-start-1 flex min-w-0 flex-col gap-3', updating && 'invisible')} aria-hidden={updating || undefined}>
+        <div className="flex flex-col gap-1">
+          <p className="m-0 text-sm font-medium" data-slot="capacity-counts">
+            {parts.join(' · ')}
+          </p>
+          <p className="m-0 text-sm text-muted-foreground">More concurrent jobs work more Issues in parallel.</p>
+          <p className="m-0 text-sm text-muted-foreground" data-slot="queue">
+            {runners.queued} queued · {runners.running} running
+          </p>
+        </div>
+        {runners.error && (
+          <Note tone="warning" data-note="runners-error">
+            The station capacity could not be read: {runners.error.code}: {runners.error.message}
+          </Note>
+        )}
+        {counts.offlineHosts > 0 && (
+          <p className="m-0 flex items-center gap-2 text-sm text-muted-foreground" data-slot="offline-hosts">
+            <WifiOff aria-hidden="true" className="size-4 shrink-0" />
+            {counts.offlineHosts} {counts.offlineHosts === 1 ? 'station is' : 'stations are'} offline; their jobs are not counted.
+          </p>
+        )}
+        {cards.length === 0 ? (
+          <p className="m-0 rounded-md border border-dashed border-border-subtle px-4 py-6 text-center text-sm text-muted-foreground" data-empty="runners">
+            No station is online.
+          </p>
+        ) : (
+          <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 xl:grid-cols-3">
+            {cards.map((c) => (
+              <Card key={c.key} card={c} />
+            ))}
+          </ul>
+        )}
       </div>
-      {runners.error && (
-        <Note tone="warning" data-note="runners-error">
-          The station capacity could not be read: {runners.error.code}: {runners.error.message}
-        </Note>
-      )}
-      {counts.offlineHosts > 0 && (
-        <p className="m-0 flex items-center gap-2 text-sm text-muted-foreground" data-slot="offline-hosts">
-          <WifiOff aria-hidden="true" className="size-4 shrink-0" />
-          {counts.offlineHosts} {counts.offlineHosts === 1 ? 'station is' : 'stations are'} offline; their jobs are not counted.
+      {updating && (
+        <p className="col-start-1 row-start-1 m-0 text-sm text-muted-foreground" data-slot="capacity-waiting">
+          Waiting for the current data…
         </p>
-      )}
-      {cards.length === 0 ? (
-        <p className="m-0 rounded-md border border-dashed border-border-subtle px-4 py-6 text-center text-sm text-muted-foreground" data-empty="runners">
-          No station is online.
-        </p>
-      ) : (
-        <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 xl:grid-cols-3">
-          {cards.map((c) => (
-            <Card key={c.key} card={c} />
-          ))}
-        </ul>
       )}
     </div>
   )

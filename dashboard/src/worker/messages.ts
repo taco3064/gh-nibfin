@@ -1,6 +1,8 @@
 // The public live data the Worker serves, and the events it sends. Each
 // event is one WebSocket text message holding the event's JSON, the same
 // JSON the local Dashboard stream (GET /api/live) sends as a data: frame.
+// A new connection first gets the stored checked or errors, then the stored
+// snapshot; a checked or error after that snapshot answers a check.
 // This file holds types only, so the page can import type it.
 
 // ApiError is the schema's op.Error.

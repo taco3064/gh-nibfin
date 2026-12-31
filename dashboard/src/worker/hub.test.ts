@@ -107,16 +107,16 @@ describe('hub', () => {
     await hub.alarm()
     const b = new FakeSocket()
     await hub.connect(b)
-    expect(kinds(b)).toEqual(['snapshot', 'checked'])
-    expect(b.events()[1]).toEqual({ event: 'checked', at: new Date(t0).toISOString() })
+    expect(kinds(b)).toEqual(['checked', 'snapshot'])
+    expect(b.events()[0]).toEqual({ event: 'checked', at: new Date(t0).toISOString() })
 
     fake.fail(issuesPath(cli), 500, 'Server Error')
     tick()
     await hub.alarm()
     const c = new FakeSocket()
     await hub.connect(c)
-    expect(kinds(c)).toEqual(['snapshot', 'error'])
-    expect(c.events()[1]).toMatchObject({ event: 'error', source: 'github', error: { code: 'github_api_failed' } })
+    expect(kinds(c)).toEqual(['error', 'snapshot'])
+    expect(c.events()[0]).toMatchObject({ event: 'error', source: 'github', error: { code: 'github_api_failed' } })
   })
 
   it('broadcasts the same snapshot text to every page on a change, and only checked otherwise', async () => {

@@ -37,7 +37,7 @@ for (const theme of themes) {
   // tallest state the page shows with data.
   test(`home fits four phone screens with stale live data ${theme}`, async ({ page }) => {
     const worker = await mockWorker(page)
-    worker.greeting = [worker.greeting[0]!, event({ event: 'checked', at: new Date(Date.now() - 10 * 60_000).toISOString() })]
+    worker.greeting = [event({ event: 'checked', at: new Date(Date.now() - 10 * 60_000).toISOString() }), worker.greeting[1]!]
     const errors = await openHome(page, theme, worker)
     await expect(page.locator('[data-slot=live-summary]')).toContainText('Stale: over 5 minutes old')
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(4 * phone.height)

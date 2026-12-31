@@ -58,16 +58,19 @@ function errorEvents(errors: ApiError[]): LiveEvent[] {
 
 export function createHub({ store, github, owner, apps, now }: HubDeps) {
   return {
-    // connect greets a newly accepted socket with the stored snapshot, then
-    // checked with the last good time or the current errors, and starts
-    // polling when it was stopped.
+    // connect greets a newly accepted socket with checked with the last good
+    // time or the current errors, then the stored snapshot, and starts polling
+    // when it was stopped. The order is part of the contract with the page: a
+    // checked or error before the first snapshot is stored status, one after it
+    // answers a check. Each event is a message of its own, so the status also
+    // tells the page how old the data is before the data arrives.
     async connect(socket: Socket): Promise<void> {
       const stored = await store.load()
       const state = stored ? loadedState(stored) : undefined
       if (state) {
         const errors = currentErrors(state)
         const status: LiveEvent[] = errors.length > 0 ? errorEvents(errors) : state.okAt !== null ? [{ event: 'checked', at: iso(state.okAt) }] : []
-        send(socket, [...snapshot(state), ...status])
+        send(socket, [...status, ...snapshot(state)])
       }
       if ((await store.getAlarm()) === null) await store.setAlarm(now())
     },
