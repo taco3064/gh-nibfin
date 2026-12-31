@@ -124,7 +124,7 @@ export function NibfinHostState({ n, nh, open }: { n?: NibfinReport; nh?: Nibfin
         : { text: 'Connecting to the Worker', tone: 'warning' }
   return (
     <div className="flex flex-col gap-1.5" data-slot="nibfin-host">
-      <p className="text-sm text-muted-foreground">
+      <p className="text-sm wrap-anywhere text-muted-foreground">
         nibfin-host {nh.name && <span className="font-medium text-foreground">{nh.name}</span>}
       </p>
       <div className="flex flex-wrap items-center gap-1.5">
@@ -487,6 +487,10 @@ function QueueJobs({ jobs, id }: { jobs: WorkerJob[]; id: string }) {
   )
 }
 
+// A station's or host's name may have no place to break it, so its tag gives
+// up the badge's fixed width and wraps the name anywhere.
+const longNameTag = 'max-w-full shrink wrap-anywhere [&>svg]:shrink-0'
+
 // QueueJob is one job: what it is about, its stage and state, a running
 // job's host and, while it waits, why.
 function QueueJob({ job: j }: { job: WorkerJob }) {
@@ -499,9 +503,10 @@ function QueueJob({ job: j }: { job: WorkerJob }) {
         </p>
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <Tag slot="job-state" icon={j.state === 'running' ? LoaderCircle : Clock} label={j.state === 'running' ? { text: 'Running', tone: 'info' } : { text: 'Queued', tone: 'neutral' }} />
-          {j.station && <Tag slot="job-station" icon={Server} label={{ text: j.station, tone: 'neutral' }} />}
+          {j.station && <Tag slot="job-station" className={longNameTag} icon={Server} label={{ text: j.station, tone: 'neutral' }} />}
           {j.host && (
             <Tag
+              className={longNameTag}
               slot="job-host"
               icon={j.online ? Server : ServerOff}
               label={j.online ? { text: `${j.host} · online`, tone: 'success' } : { text: `${j.host} · offline`, tone: 'warning' }}

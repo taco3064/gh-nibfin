@@ -136,7 +136,7 @@ export interface Options {
 }
 
 // longStation is a station's name with no place to break it.
-export const longStation = 'build-workstation-in-the-second-floor-meeting-room-x64'
+export const longStation = 'build_workstation_in_the_second_floor_meeting_room_x64'
 const fullJob = { repo: app, issue: 27, stage: 'deliver', state: 'queued', waiting: 'STATION_FULL', station: longStation }
 
 // worker is the fictional Worker: the result of each tool the view calls. An
