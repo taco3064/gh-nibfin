@@ -28,12 +28,12 @@ export function LivePage() {
   const { status, source } = useLiveRepoSource(feed.data, feed.checkedAt)
   return (
     <div className="not-content flex flex-col gap-10" data-slot="live-page">
-      <LiveStatus feed={feed} />
+      <LiveStatus feed={feed} updating={feed.updating} />
       <Section id="live-summary" title="Summary">
         <SummaryPanel data={feed.data} />
       </Section>
       <Section id="live-capacity" title="Capacity">
-        <Capacity runners={feed.data?.runners} />
+        <Capacity runners={feed.data?.runners} updating={feed.updating} />
       </Section>
       <Section id="live-repos" title="Repositories">
         <RepoView status={status} source={source} listReading={feed.connection !== 'closed' && !feed.data} readOnly graphFrame={GraphFold} />

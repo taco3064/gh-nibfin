@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react'
 
 import type { ApiError, LiveData, LiveEvent } from '@/worker/messages'
+import { checkEnded, checkLimitMs, messageApplied, socketOpened } from './live-updating'
 
 export type Connection = 'connecting' | 'open' | 'closed'
 
@@ -20,6 +21,11 @@ export interface LiveFeedState {
   // first.
   errors: ApiError[]
   closeReason?: string
+  // part is what an open socket still waits for: the stored greeting, then
+  // the answer of its first check. It is absent once that wait is over.
+  part?: 'greeting' | 'check'
+  // updating says that the data is old and current data is on its way.
+  updating?: boolean
 }
 
 export const initialFeed: LiveFeedState = { connection: 'connecting', errors: [] }
@@ -96,15 +102,19 @@ export function useLiveFeed(url: string): LiveFeedState {
       socket = ws
       ws.onopen = () => {
         attempt = 0
-        setState((s) => ({ ...s, connection: 'open', closeReason: undefined }))
+        const now = Date.now()
+        setState((s) => socketOpened({ ...s, connection: 'open', closeReason: undefined }, now))
       }
       ws.onmessage = (m: MessageEvent) => {
-        if (typeof m.data === 'string') setState((s) => reduceLive(s, m.data as string))
+        if (typeof m.data !== 'string') return
+        const message = m.data
+        const now = Date.now()
+        setState((s) => messageApplied(reduceLive(s, message), parseEvent(message), now))
       }
       ws.onclose = (c: CloseEvent) => {
         if (socket !== ws || stopped) return
         socket = null
-        setState((s) => ({ ...s, connection: 'closed', closeReason: c.reason || undefined }))
+        setState((s) => checkEnded({ ...s, connection: 'closed', closeReason: c.reason || undefined }))
         timer = setTimeout(connect, reconnectDelay(attempt++))
       }
     }
@@ -122,5 +132,12 @@ export function useLiveFeed(url: string): LiveFeedState {
       socket = null
     }
   }, [url])
+  // The wait of each socket has a time limit, from its opening to the answer.
+  const waiting = state.part !== undefined
+  useEffect(() => {
+    if (!waiting) return
+    const limit = setTimeout(() => setState(checkEnded), checkLimitMs)
+    return () => clearTimeout(limit)
+  }, [waiting])
   return state
 }

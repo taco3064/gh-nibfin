@@ -74,7 +74,7 @@ for (const theme of themes) {
 for (const theme of themes) {
   test(`live page delivered trend and capacity ${theme}`, async ({ page }) => {
     const worker = await mockWorker(page)
-    worker.greeting = [event({ event: 'snapshot', at: '2026-11-25T08:00:00Z', result: liveData(128, 57, true) }), event({ event: 'checked', at: new Date().toISOString() })]
+    worker.greeting = [event({ event: 'checked', at: new Date().toISOString() }), event({ event: 'snapshot', at: '2026-11-25T08:00:00Z', result: liveData(128, 57, true) })]
     for (const width of widths) {
       const errors = await open(page, 'live/', theme, width, worker)
       const trend = page.locator('[data-slot=summary] [data-slot=delivered-trend]')
@@ -128,7 +128,7 @@ test('live page marks failed reads on a phone with the graph closed', async ({ p
 
 test('live page without job details keeps the busy text', async ({ page }) => {
   const worker = await mockWorker(page)
-  worker.greeting = [event({ event: 'snapshot', at: '2026-11-25T08:00:00Z', result: withoutJobs(liveData()) }), event({ event: 'checked', at: new Date().toISOString() })]
+  worker.greeting = [event({ event: 'checked', at: new Date().toISOString() }), event({ event: 'snapshot', at: '2026-11-25T08:00:00Z', result: withoutJobs(liveData()) })]
   for (const theme of themes) {
     for (const width of widths) {
       const errors = await open(page, 'live/', theme, width, worker)
@@ -148,7 +148,7 @@ test('live page without job details keeps the busy text', async ({ page }) => {
 test('live page without a trend shows no chart', async ({ page }) => {
   const worker = await mockWorker(page)
   const data = withoutDays(liveData())
-  worker.greeting = [event({ event: 'snapshot', at: '2026-11-25T08:00:00Z', result: data }), event({ event: 'checked', at: new Date().toISOString() })]
+  worker.greeting = [event({ event: 'checked', at: new Date().toISOString() }), event({ event: 'snapshot', at: '2026-11-25T08:00:00Z', result: data })]
   for (const theme of themes) {
     for (const width of widths) {
       const errors = await open(page, 'live/', theme, width, worker)
@@ -406,16 +406,67 @@ test('live page without data, stale and before a check', async ({ page }) => {
   expect(errors).toEqual([])
 
   const stale = await mockWorker(page)
-  stale.greeting = [event({ event: 'snapshot', at: '2026-11-25T08:00:00Z', result: liveData() }), event({ event: 'checked', at: '2026-11-25T08:00:00Z' })]
+  stale.greeting = [event({ event: 'checked', at: '2026-11-25T08:00:00Z' }), event({ event: 'snapshot', at: '2026-11-25T08:00:00Z', result: liveData() })]
   errors = await open(page, 'live/', 'light', 768, stale)
+  await expect(page.locator('[data-slot=updating]')).toBeVisible()
+  stale.send(event({ event: 'error', source: 'github', error: { code: 'github_api_failed', message: 'GET search/issues: HTTP 502' } }))
+  await expect(page.locator('[data-slot=updating]')).toHaveCount(0)
   await expect(page.locator('[data-slot=freshness]')).toContainText('Stale: over 5 minutes old')
+  await expect(page.locator('[data-slot=runner-card]').first()).toBeVisible()
   await page.screenshot({ path: `${outDir}site-live-stale-light-768.png` })
   expect(errors).toEqual([])
 
   const unchecked = await mockWorker(page)
-  unchecked.greeting = [event({ event: 'snapshot', at: '2026-11-25T08:00:00Z', result: liveData() })]
+  unchecked.greeting = [event({ event: 'snapshot', at: new Date().toISOString(), result: liveData() })]
   errors = await open(page, 'live/', 'dark', 768, unchecked)
   await expect(page.locator('[data-slot=unconfirmed]')).toHaveText('Not confirmed by a GitHub check yet')
+  expect(errors).toEqual([])
+})
+
+for (const theme of themes) {
+  test(`live page updating old data, then current ${theme}`, async ({ page }) => {
+    const worker = await mockWorker(page)
+    const data = liveData()
+    const none = { ...data, runners: { online: 0, total: 0, slots: [], queued: 0, running: 0 } }
+    worker.greeting = [event({ event: 'checked', at: '2026-11-25T08:00:00Z' }), event({ event: 'snapshot', at: '2026-11-25T08:00:00Z', result: none })]
+    for (const width of [390, ...widths]) {
+      const errors = await open(page, 'live/', theme, width, worker)
+      const status = page.locator('[data-slot=live-status] [role=status]')
+      const capacity = page.locator('[data-slot=capacity]')
+      await expect(status).toContainText('Updating: getting the current data…')
+      await expect(status.getByText('Stale', { exact: false })).toBeHidden()
+      await expect(capacity.locator('[data-slot=capacity-waiting]')).toHaveText('Waiting for the current data…')
+      await expect(capacity.getByText('No station is online.')).toBeHidden()
+      const below = () => page.locator('#live-repos').evaluate((h) => h.getBoundingClientRect().top + window.scrollY)
+      await page.waitForTimeout(800)
+      const top = await below()
+      await expectNoPageScroll(page)
+      await page.screenshot({ path: `${outDir}site-live-updating-${theme}-${width}.png` })
+      await capacity.screenshot({ path: `${outDir}site-live-updating-capacity-${theme}-${width}.png` })
+
+      // A check that found nothing changed answers with checked alone.
+      worker.send(event({ event: 'checked', at: new Date().toISOString() }))
+      await expect(page.locator('[data-slot=updating]')).toHaveCount(0)
+      await expect(page.locator('[data-slot=freshness]')).toContainText('Current')
+      await expect(capacity.getByText('No station is online.')).toBeVisible()
+      await expect(capacity.locator('[data-slot=capacity-waiting]')).toHaveCount(0)
+      expect(await below()).toBe(top)
+      await page.screenshot({ path: `${outDir}site-live-updated-current-${theme}-${width}.png` })
+      expect(errors).toEqual([])
+    }
+  })
+}
+
+test('live page stops updating after a minute without an answer', async ({ page }) => {
+  await page.clock.install()
+  const worker = await mockWorker(page)
+  worker.greeting = [event({ event: 'checked', at: '2026-11-25T08:00:00Z' }), event({ event: 'snapshot', at: '2026-11-25T08:00:00Z', result: liveData() })]
+  const errors = await open(page, 'live/', 'dark', 1280, worker)
+  await expect(page.locator('[data-slot=updating]')).toBeVisible()
+  await page.clock.fastForward(61_000)
+  await expect(page.locator('[data-slot=updating]')).toHaveCount(0)
+  await expect(page.locator('[data-slot=freshness]')).toContainText('Stale: over 5 minutes old')
+  await expect(page.locator('[data-slot=runner-card]').first()).toBeVisible()
   expect(errors).toEqual([])
 })
 
@@ -541,7 +592,7 @@ test('in practice shows Nibfin results and one real case', async ({ page }) => {
 
 test('in practice shows not read yet when the Worker lacks the new counts', async ({ page }) => {
   const worker = await mockWorker(page)
-  worker.greeting = [event({ event: 'snapshot', at: '2026-11-25T08:00:00Z', result: withoutPracticeCounts(liveData()) }), event({ event: 'checked', at: new Date().toISOString() })]
+  worker.greeting = [event({ event: 'checked', at: new Date().toISOString() }), event({ event: 'snapshot', at: '2026-11-25T08:00:00Z', result: withoutPracticeCounts(liveData()) })]
   const errors = await open(page, 'in-practice/', 'dark', 1280, worker)
   const results = page.locator('[data-slot=practice-results]')
   await expect(results.locator('[data-slot=practice-delivered] [data-slot=rolling-number]')).toHaveAttribute('data-value', '57')

@@ -34,16 +34,28 @@ function ConnectionBadge({ feed }: { feed: LiveFeedState }) {
 }
 
 // LiveStatus shows the connection, the time of the last good GitHub check
-// with its freshness, and why the data may be out of date.
-export function LiveStatus({ feed }: { feed: LiveFeedState }) {
+// with its freshness, and why the data may be out of date. While updating, it
+// says that current data is on its way instead of judging the old time.
+export function LiveStatus({ feed, updating = false }: { feed: LiveFeedState; updating?: boolean }) {
   const error = feed.errors[0]
   return (
     <div className="flex flex-col gap-2" data-slot="live-status">
       <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <ConnectionBadge feed={feed} />
+        {updating && (
+          <Badge variant="outline" data-slot="updating" className={tones.neutral}>
+            <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />
+            Updating: getting the current data…
+          </Badge>
+        )}
         {feed.checkedAt !== undefined ? (
-          <FreshnessIndicator readAt={Date.parse(feed.checkedAt)} />
+          // Stays mounted while hidden, so it already says Stale, and never
+          // Current first, when an update of old data fails.
+          <div hidden={updating}>
+            <FreshnessIndicator readAt={Date.parse(feed.checkedAt)} />
+          </div>
         ) : (
+          !updating &&
           feed.data && (
             <Badge variant="outline" data-slot="unconfirmed" className={tones.warning}>
               <ShieldQuestion aria-hidden="true" />

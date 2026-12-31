@@ -40,11 +40,12 @@ export function sitePages(): { name: string; path: string }[] {
     .sort((a, b) => a.path.localeCompare(b.path))
 }
 
-// Worker is the mocked live stream: each connection gets greeting, and
-// send reaches every open one.
+// Worker is the mocked live stream: each connection gets greeting, the stored
+// status and then the snapshot as the real Worker sends them, and send reaches
+// every open one.
 export class Worker {
   sockets: WebSocketRoute[] = []
-  greeting: string[] = [event({ event: 'snapshot', at: '2026-11-25T08:00:00Z', result: liveData() }), event({ event: 'checked', at: new Date().toISOString() })]
+  greeting: string[] = [event({ event: 'checked', at: new Date().toISOString() }), event({ event: 'snapshot', at: '2026-11-25T08:00:00Z', result: liveData() })]
   send(message: string) {
     for (const ws of this.sockets) ws.send(message)
   }

@@ -1438,7 +1438,8 @@ one page or many. When anything changed, every page receives the same message.
 Each WebSocket text message is one event of the [Live updates](#live-updates)
 format: `snapshot` `{at, result}`, `checked` `{at}` and `error`
 `{source: "github", error}`; `issue` and `podman` are not sent. A new page
-first gets the last snapshot, then `checked` or the last errors. A failed
+first gets the stored `checked` or the last errors, then the last snapshot; a
+`checked` or `error` after that snapshot answers a check. A failed
 check keeps the last good data, sends `error` and stops the `checked` time.
 Before the secret is set, pages get `auth_unavailable` and no request is made.
 

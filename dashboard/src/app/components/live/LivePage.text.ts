@@ -6,6 +6,9 @@ import { liveStatusBlocks, summaryBlocks } from './live.text'
 export const livePageText = () =>
   serialize([
     ...liveStatusBlocks(),
+    paragraph(
+      'When the page connects and the stored data is over 5 minutes old, the status line says Updating and Capacity says it is waiting for the current data. This lasts until the first GitHub check answers, at most a minute.',
+    ),
     heading(2, 'Summary', 'live-summary'),
     ...summaryBlocks(),
     heading(2, 'Capacity', 'live-capacity'),
