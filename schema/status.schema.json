@@ -303,6 +303,12 @@
             "$ref": "#/$defs/op.HostJobReport"
           }
         },
+        "waitingJobs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/op.HostJobReport"
+          }
+        },
         "error": {
           "$ref": "#/$defs/op.Error"
         }
@@ -947,6 +953,27 @@
       ],
       "additionalProperties": false
     },
+    "status.SharedStation": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "login": {
+          "type": "string"
+        },
+        "shared": {
+          "$ref": "#/$defs/op.HostSlotCount"
+        },
+        "jobLimit": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
     "status.WorkerDiagnostic": {
       "type": "object",
       "properties": {
@@ -996,6 +1023,12 @@
         },
         "shared": {
           "$ref": "#/$defs/op.HostSlotCount"
+        },
+        "jobLimit": {
+          "type": "integer"
+        },
+        "sharesPlaces": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -1032,6 +1065,9 @@
         },
         "waiting": {
           "type": "string"
+        },
+        "station": {
+          "type": "string"
         }
       },
       "required": [
@@ -1061,6 +1097,12 @@
         },
         "shared": {
           "$ref": "#/$defs/op.HostSlotCount"
+        },
+        "sharedStations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/status.SharedStation"
+          }
         }
       },
       "required": [

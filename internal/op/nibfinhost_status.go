@@ -70,8 +70,12 @@ type NibfinHostReport struct {
 	Verification *HostSlotCount `json:"verification,omitempty"`
 	// Jobs are the running and held jobs of status.json whose fields are
 	// valid.
-	Jobs  []HostJobReport `json:"jobs"`
-	Error *Error          `json:"error,omitempty"`
+	Jobs []HostJobReport `json:"jobs"`
+	// WaitingJobs are the valid jobs of status.json that the station holds
+	// but has not started, for want of a free place; absent when there is
+	// none. StartedAt is when each arrived.
+	WaitingJobs []HostJobReport `json:"waitingJobs,omitempty"`
+	Error       *Error          `json:"error,omitempty"`
 
 	// linkID is the connection whose link is the station's, "" for the
 	// default one.
@@ -99,7 +103,8 @@ type HostSlotCount struct {
 	Busy  int `json:"busy"`
 }
 
-// HostJobReport is one running or held job of nibfin-host.
+// HostJobReport is one job of nibfin-host: running, held or waiting for a
+// free place.
 type HostJobReport struct {
 	// ID is the job id, which names its log.
 	ID string `json:"id"`
@@ -111,7 +116,7 @@ type HostJobReport struct {
 	// Provider is the provider whose slot the job uses; light stages use
 	// none.
 	Provider string `json:"provider,omitempty"`
-	// State is running or held; a held job carries its Code.
+	// State is running, held or waiting; a held job carries its Code.
 	State     string `json:"state"`
 	Code      string `json:"code,omitempty"`
 	StartedAt string `json:"startedAt"`
@@ -156,7 +161,7 @@ func jobReport(j runners.HostJob) (HostJobReport, bool) {
 	switch {
 	case j.Malformed, err != nil, !ValidJobID(j.ID), !ValidRepo(j.Repo),
 		j.Issue < 0, j.SHA != "" && !jobSHAPattern.MatchString(j.SHA), !ValidJobStage(j.Stage),
-		j.State != "running" && j.State != "held", j.Code != "" && !jobCodePattern.MatchString(j.Code),
+		j.State != "running" && j.State != "held" && j.State != "waiting", j.Code != "" && !jobCodePattern.MatchString(j.Code),
 		j.Provider != "" && !providerPattern.MatchString(j.Provider):
 		return HostJobReport{}, false
 	}
@@ -400,7 +405,7 @@ func (n *nfHost) baseReport() NibfinHostReport {
 // is added with its total there.
 func (r NibfinHostReport) withStatus(st runners.HostStatus) NibfinHostReport {
 	r.Slots = append([]HostSlot{}, r.Slots...)
-	r.Jobs = []HostJobReport{}
+	r.Jobs, r.WaitingJobs = []HostJobReport{}, nil
 	state, since := st.Worker.State, st.Worker.Since
 	if r.linkID != "" {
 		// A connection has a state only, without the time it became so.
@@ -441,10 +446,13 @@ func (r NibfinHostReport) withStatus(st runners.HostStatus) NibfinHostReport {
 	}
 	bad := 0
 	for _, j := range st.Jobs {
-		if jr, ok := jobReport(j); ok {
-			r.Jobs = append(r.Jobs, jr)
-		} else {
+		switch jr, ok := jobReport(j); {
+		case !ok:
 			bad++
+		case jr.State == "waiting":
+			r.WaitingJobs = append(r.WaitingJobs, jr)
+		default:
+			r.Jobs = append(r.Jobs, jr)
 		}
 	}
 	if bad > 0 {

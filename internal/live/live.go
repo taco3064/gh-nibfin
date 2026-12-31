@@ -56,7 +56,8 @@ type Deps struct {
 //   - checked: every GitHub check succeeded and found nothing new up to At.
 //   - nibfinHost: whether nibfin-host's feed is followed (Watching), its
 //     new report (NibfinHost) or why it is not followed (Error).
-//   - nibfin: the Workers re-read after a job ended (Nibfin).
+//   - nibfin: the Workers re-read after a local job ended, changed state or
+//     began to wait for a free place (Nibfin).
 //   - error: a failed GitHub check (Source github) or read (Source status).
 //
 // At is the server's RFC 3339 time: when a read began, or the oldest last
@@ -364,8 +365,9 @@ func (w *watcher) work(ctx context.Context) {
 		w.full, w.dirty, w.busy, w.nibfinDirty = false, map[string]bool{}, true, false
 		w.mu.Unlock()
 
-		// A job that ended re-reads the Workers first, so its Issue gets the
-		// new record; a full read reads them anyway.
+		// A local job that ended, changed state or began to wait re-reads the
+		// Workers first, so its Issue gets what they now say; a full read
+		// reads them anyway.
 		if refresh && !full {
 			w.refreshNibfin(ctx)
 		}

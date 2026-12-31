@@ -110,6 +110,20 @@ type WorkerQueue struct {
 	// Shared is the concurrent jobs of the stations online and how many are
 	// busy; absent when the Worker reports none.
 	Shared *op.HostSlotCount `json:"shared,omitempty"`
+	// SharedStations are the online stations whose places another account
+	// shares; absent when there is none or the Worker does not say.
+	SharedStations []SharedStation `json:"sharedStations,omitempty"`
+}
+
+// SharedStation is a station whose places are shared with another account.
+// Shared is this account's concurrent jobs on it and JobLimit the most
+// concurrent jobs of the whole station, over all accounts; each is absent when
+// the Worker does not say.
+type SharedStation struct {
+	Name     string            `json:"name"`
+	Login    string            `json:"login,omitempty"`
+	Shared   *op.HostSlotCount `json:"shared,omitempty"`
+	JobLimit *int              `json:"jobLimit,omitempty"`
 }
 
 // WorkerHost is one host registered with the Worker.
@@ -126,6 +140,12 @@ type WorkerHost struct {
 	// Shared is its concurrent jobs and how many are busy, absent when the
 	// Worker reports none.
 	Shared *op.HostSlotCount `json:"shared,omitempty"`
+	// JobLimit is the most concurrent jobs of the whole station, over all the
+	// accounts it serves, and SharesPlaces whether another account shares its
+	// places; each is absent when the Worker does not say, as for an offline
+	// station.
+	JobLimit     *int  `json:"jobLimit,omitempty"`
+	SharesPlaces *bool `json:"sharesPlaces,omitempty"`
 }
 
 // WorkerRecord is one job the Worker finished in the last 24 hours
@@ -161,6 +181,9 @@ type WorkerJob struct {
 	// Waiting is the Worker's stable code of why the job waits, absent for
 	// a running job that does not. Later Workers may add codes.
 	Waiting string `json:"waiting,omitempty"`
+	// Station names the station that holds a queued job which has no free
+	// place there yet; absent otherwise.
+	Station string `json:"station,omitempty"`
 }
 
 // WorkerDiagnostic is something a Worker found wrong in a registered
@@ -426,6 +449,9 @@ func queueOf(st nibfinapp.WorkerStatus) *WorkerQueue {
 	for _, h := range st.Hosts {
 		if h.Online {
 			q.HostsOnline++
+			if h.SharesPlaces != nil && *h.SharesPlaces {
+				q.SharedStations = append(q.SharedStations, SharedStation{Name: h.Name, Login: h.Login, Shared: h.Shared, JobLimit: h.JobLimit})
+			}
 		}
 	}
 	return q
@@ -440,7 +466,7 @@ func readStatus(ctx context.Context, w nibfinWorker, wr WorkerReport, key string
 		return wr
 	}
 	for _, h := range st.Hosts {
-		wr.Hosts = append(wr.Hosts, WorkerHost{Name: h.Name, Login: h.Login, Online: h.Online, Slots: h.Slots, Busy: h.Busy, Verification: h.Verification, Shared: h.Shared})
+		wr.Hosts = append(wr.Hosts, WorkerHost{Name: h.Name, Login: h.Login, Online: h.Online, Slots: h.Slots, Busy: h.Busy, Verification: h.Verification, Shared: h.Shared, JobLimit: h.JobLimit, SharesPlaces: h.SharesPlaces})
 	}
 	wr.Queue = queueOf(st)
 	for _, r := range st.Records {
