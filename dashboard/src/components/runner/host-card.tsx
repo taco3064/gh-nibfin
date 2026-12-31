@@ -21,9 +21,9 @@ export function ErrorText({ error, className }: { error: ApiError; className?: s
   )
 }
 
-export function Tag({ label, icon: I, slot }: { label: Label; icon?: LucideIcon; slot: string }) {
+export function Tag({ label, icon: I, slot, className }: { label: Label; icon?: LucideIcon; slot: string; className?: string }) {
   return (
-    <Badge variant="outline" data-badge={slot} className={cn('whitespace-normal', tones[label.tone])}>
+    <Badge variant="outline" data-badge={slot} className={cn('whitespace-normal', tones[label.tone], className)}>
       {I && <I aria-hidden="true" />}
       {label.text}
     </Badge>

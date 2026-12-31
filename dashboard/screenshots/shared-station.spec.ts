@@ -37,7 +37,14 @@ for (const theme of ['dark', 'light']) {
       await expect(page.locator('[data-card=station] [data-slot=shared-places]')).toBeVisible()
       await expect(page.locator('[data-card=station] [data-badge=jobs-waiting]')).toContainText('1 job waits')
       await expect(page.locator('[data-card=worker] [data-shared-station]')).toContainText('Job limit of the whole station: 5.')
-      await expect(page.locator('[data-card=worker] [data-badge=job-station]')).toHaveText(longStation)
+      const tag = page.locator('[data-card=worker] [data-badge=job-station]')
+      await expect(tag).toHaveText(longStation)
+      // The long name wraps inside its job's row: nothing of it is cut off.
+      expect(await tag.evaluate((el) => {
+        const row = el.closest('[data-queue-job]')!.getBoundingClientRect()
+        const box = el.getBoundingClientRect()
+        return el.scrollWidth <= el.clientWidth && box.left >= row.left && box.right <= row.right
+      })).toBe(true)
       await expectGutter(page)
       await shot(page, `shared-station-${width}-${theme}`)
     })
