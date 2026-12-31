@@ -145,6 +145,23 @@ test('live page without job details keeps the busy text', async ({ page }) => {
   }
 })
 
+test('live page tells an online station with no free place from none online', async ({ page }) => {
+  const worker = await mockWorker(page)
+  const data = liveData()
+  const result = { ...data, runners: { ...data.runners, online: 1, shared: { total: 0, busy: 0 } } }
+  worker.greeting = [event({ event: 'checked', at: new Date().toISOString() }), event({ event: 'snapshot', at: '2026-11-25T08:00:00Z', result })]
+  for (const theme of themes) {
+    const errors = await open(page, 'live/', theme, 390, worker)
+    const capacity = page.locator('[data-slot=capacity]')
+    await expect(capacity.locator('[data-empty=runners]')).toHaveText('A station is online, but it has no free place for these repositories right now, for example because it is busy with other work.')
+    await expect(capacity).toContainText('The number of jobs can change, because the station also works on other repositories.')
+    await expect(capacity.locator('[data-slot=runner-card]')).toHaveCount(0)
+    await expectNoPageScroll(page)
+    await capacity.screenshot({ path: `${outDir}site-live-no-place-${theme}-390.png` })
+    expect(errors).toEqual([])
+  }
+})
+
 test('live page without a trend shows no chart', async ({ page }) => {
   const worker = await mockWorker(page)
   const data = withoutDays(liveData())
