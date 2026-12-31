@@ -59,6 +59,9 @@ type WorkerJob struct {
 	Online *bool
 	// Waiting is the code of why the job waits, "" when it does not.
 	Waiting string
+	// Station names the station a queued job waits on, "" when the Worker
+	// names none.
+	Station string
 }
 
 // WorkerDiagnostic is something the Worker found wrong in a registered
@@ -83,6 +86,11 @@ type WorkerHost struct {
 	// Verification is how many verification slots it has, nil when the
 	// Worker reports none.
 	Verification *int
+	// JobLimit is the most concurrent jobs of the whole station and
+	// SharesPlaces whether another account shares its places; each is nil
+	// when the Worker does not say.
+	JobLimit     *int
+	SharesPlaces *bool
 }
 
 // JobRecord is one finished job of the last 24 hours (R4.58).
@@ -148,6 +156,8 @@ func readStatus(ctx context.Context, id int64, key string) (WorkerStatus, error)
 			// Decoded apart, so a wrong value does not fail the whole answer.
 			Verification json.RawMessage `json:"verification"`
 			Shared       json.RawMessage `json:"shared"`
+			JobLimit     json.RawMessage `json:"jobLimit"`
+			SharesPlaces json.RawMessage `json:"sharesPlaces"`
 		} `json:"hosts"`
 		Queued       int             `json:"queued"`
 		Running      int             `json:"running"`
@@ -183,7 +193,8 @@ func readStatus(ctx context.Context, id int64, key string) (WorkerStatus, error)
 				slots[p] = n
 			}
 		}
-		out.Hosts = append(out.Hosts, WorkerHost{Name: h.Name, Login: h.Login, Online: h.Online, Slots: slots, Busy: h.Busy, Verification: readCount(h.Verification), Shared: readSlotCount(h.Shared)})
+		out.Hosts = append(out.Hosts, WorkerHost{Name: h.Name, Login: h.Login, Online: h.Online, Slots: slots, Busy: h.Busy, Verification: readCount(h.Verification), Shared: readSlotCount(h.Shared),
+			JobLimit: readJobLimit(h.JobLimit), SharesPlaces: readFlag(h.SharesPlaces)})
 	}
 	for _, rec := range r.Records {
 		start, ok1 := millis(rec.StartedAt)
@@ -212,6 +223,25 @@ func readCount(raw json.RawMessage) *int {
 	}
 	*n = max(*n, 0)
 	return n
+}
+
+// readJobLimit reads a station's job limit; nil when the Worker sends none,
+// something that is not a number or a negative one.
+func readJobLimit(raw json.RawMessage) *int {
+	var n *int
+	if json.Unmarshal(raw, &n) != nil || n == nil || *n < 0 {
+		return nil
+	}
+	return n
+}
+
+// readFlag reads a boolean; nil when the Worker sends none or something else.
+func readFlag(raw json.RawMessage) *bool {
+	var b *bool
+	if json.Unmarshal(raw, &b) != nil {
+		return nil
+	}
+	return b
 }
 
 // readSlotCount reads a total and busy pair, each 0
@@ -252,7 +282,8 @@ func readList[T any](raw json.RawMessage, read func(json.RawMessage) (T, bool)) 
 // readJob checks one job: it is about an Issue or a commit, never both, and
 // only a verify job may be about neither. A queued one waits and names no
 // host; a running one names its host and whether it is online, and waits when
-// it is not.
+// it is not. A queued one may name the station it waits on; a name that is not
+// well formed is left out and the job is kept.
 // Any well-formed waiting code is accepted, as a later Worker may add codes.
 func readJob(raw json.RawMessage) (WorkerJob, bool) {
 	var j struct {
@@ -264,6 +295,8 @@ func readJob(raw json.RawMessage) (WorkerJob, bool) {
 		Host    *string `json:"host"`
 		Online  *bool   `json:"online"`
 		Waiting *string `json:"waiting"`
+		// Decoded apart, so a wrong value does not leave the job out.
+		Station json.RawMessage `json:"station"`
 	}
 	if json.Unmarshal(raw, &j) != nil || !op.ValidRepo(j.Repo) || !op.ValidJobStage(j.Stage) ||
 		j.Issue != nil && j.SHA != nil || j.Issue == nil && j.SHA == nil && j.Stage != "verify" || j.Issue != nil && *j.Issue < 1 || j.SHA != nil && !readSHAPattern.MatchString(*j.SHA) ||
@@ -294,6 +327,10 @@ func readJob(raw json.RawMessage) (WorkerJob, bool) {
 	}
 	if j.Waiting != nil {
 		out.Waiting = *j.Waiting
+	}
+	var station string
+	if j.State == "queued" && json.Unmarshal(j.Station, &station) == nil && readNamePattern.MatchString(station) {
+		out.Station = station
 	}
 	return out, true
 }

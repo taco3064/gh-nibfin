@@ -11,9 +11,11 @@ import (
 // The local changes come from nibfin-host's own push feed (nibfin host
 // status --follow, Proposal R9.23): each new status.json is sent as a
 // nibfinHost event, and a job that starts, ends, changes state or is held
-// for a new reason re-reads its Issue. A job that ends or changes state also re-reads the Worker once,
-// so the Issue gets the Worker's new record. The feed is not restarted on a
-// timer; the next stream starts it again.
+// for a new reason re-reads its Issue. A job that ends or changes state, or
+// begins to wait for a free place, also re-reads the Workers once, first, so
+// the Issue gets what the Worker now says: its record, or the job's place in
+// the queue. The feed is not restarted on a timer; the next stream starts it
+// again.
 
 // startLocal starts following local changes the way the first snapshot's
 // routing calls for: this host's nibfin-host is followed; without one there
@@ -44,10 +46,10 @@ func (w *watcher) startFollow(ctx context.Context, wg *sync.WaitGroup) {
 			w.mu.Unlock()
 			on := true
 			w.send(Event{Event: "nibfinHost", Watching: &on, NibfinHost: &rep})
-			keys, ended := jobChanges(prev, &rep)
-			if len(keys) > 0 || ended {
+			keys, workers := jobChanges(prev, &rep)
+			if len(keys) > 0 || workers {
 				w.mu.Lock()
-				w.nibfinDirty = w.nibfinDirty || ended
+				w.nibfinDirty = w.nibfinDirty || workers
 				w.mu.Unlock()
 				w.mark(false, keys...)
 			}
@@ -69,14 +71,17 @@ func (w *watcher) hostEnded(err error) {
 	w.send(Event{Event: "nibfinHost", Watching: &off, Error: e})
 }
 
-// jobChanges compares two nibfin-host reports: the Issues (owner/repo#n,
-// lower case) whose jobs started, ended, changed state or code, or are held
-// for a new reason, and whether any job ended or changed state or code. A new
-// reason alone gives the Worker no new record to read.
-func jobChanges(prev, cur *op.NibfinHostReport) (keys []string, ended bool) {
+// jobChanges compares the jobs, waiting ones included, of two nibfin-host
+// reports: the Issues (owner/repo#n, lower case) whose jobs started, ended,
+// changed state or code, or are held for a new reason, and whether to read the
+// Workers again. They are read when a job ended or changed state or code, and
+// when a job not listed before is waiting for a free place, since only the
+// Worker's answer can show that in its Issue. A new job that runs at once, or
+// a new reason alone, gives the Worker nothing new to read.
+func jobChanges(prev, cur *op.NibfinHostReport) (keys []string, workers bool) {
 	before := map[string]op.HostJobReport{}
 	if prev != nil {
-		for _, j := range prev.Jobs {
+		for _, j := range listed(prev) {
 			before[j.ID] = j
 		}
 	}
@@ -90,24 +95,30 @@ func jobChanges(prev, cur *op.NibfinHostReport) (keys []string, ended bool) {
 			keys = append(keys, k)
 		}
 	}
-	for _, j := range cur.Jobs {
+	for _, j := range listed(cur) {
 		b, had := before[j.ID]
 		delete(before, j.ID)
 		switch {
 		case !had && prev != nil:
 			add(j)
+			workers = workers || j.State == "waiting"
 		case had && (b.State != j.State || b.Code != j.Code):
 			add(j)
-			ended = true
+			workers = true
 		case had && b.Reason != j.Reason:
 			add(j)
 		}
 	}
 	for _, j := range before {
 		add(j)
-		ended = true
+		workers = true
 	}
-	return keys, ended
+	return keys, workers
+}
+
+// listed are all the jobs of a report, the waiting ones last.
+func listed(r *op.NibfinHostReport) []op.HostJobReport {
+	return append(append([]op.HostJobReport{}, r.Jobs...), r.WaitingJobs...)
 }
 
 // withJobs gives a re-read Issue its jobs, from the Worker report and the

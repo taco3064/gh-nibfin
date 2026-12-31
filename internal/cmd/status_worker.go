@@ -68,6 +68,9 @@ func writeNibfinHost(w io.Writer, n status.NibfinReport, h *op.NibfinHostReport)
 		fmt.Fprintf(w, "  job %s  %s  %s since %s%s\n", jobSubject(j.Repo, j.Issue, j.SHA), clean(j.Stage), clean(j.State), clean(j.StartedAt), heldCode(j.Code))
 		writeHeldReason(w, "    ", j.State, j.Reason)
 	}
+	for _, j := range h.WaitingJobs {
+		fmt.Fprintf(w, "  job %s  %s  waiting since %s: %s\n", jobSubject(j.Repo, j.Issue, j.SHA), clean(j.Stage), clean(j.StartedAt), waitingText["STATION_FULL"])
+	}
 	writeErr(w, "nibfin-host", h.Error)
 }
 
@@ -133,6 +136,7 @@ func writeWorkers(w io.Writer, n status.NibfinReport) {
 				verification = fmt.Sprintf("; concurrent jobs: %d busy of %d", c.Busy, c.Total) + verification
 			}
 			fmt.Fprintf(w, "  queue: %d queued, %d running; stations: %d of %d online%s\n", q.Queued, q.Running, q.HostsOnline, q.HostsTotal, verification)
+			writeSharedStations(w, q.SharedStations)
 		}
 		writeQueue(w, wr)
 		writeErr(w, "  queue", wr.QueueError)
@@ -160,6 +164,24 @@ var waitingText = map[string]string{
 	"NO_FREE_SLOT": "waits for a free job on a connected station",
 	"HOST_OFFLINE": "waits for this station to come back, or to be taken back after the offline limit",
 	"NEXT_EVENT":   "starts with the next event the Worker handles",
+	"STATION_FULL": "waits for a free place on this station",
+}
+
+// writeSharedStations prints one line for each station whose places another
+// account shares, with what is known of this account's jobs there and of the
+// whole station's job limit.
+func writeSharedStations(w io.Writer, stations []status.SharedStation) {
+	for _, s := range stations {
+		var parts []string
+		if c := s.Shared; c != nil {
+			parts = append(parts, fmt.Sprintf("%d busy of %d concurrent jobs for this account", c.Busy, c.Total))
+		}
+		parts = append(parts, "places shared with another account")
+		if s.JobLimit != nil {
+			parts = append(parts, fmt.Sprintf("job limit of the whole station: %d", *s.JobLimit))
+		}
+		fmt.Fprintf(w, "  station %s: %s\n", clean(s.Name), strings.Join(parts, "; "))
+	}
 }
 
 // resultText is a finished job's result in words. A job whose Issue someone
@@ -184,6 +206,9 @@ func writeQueue(w io.Writer, wr status.WorkerReport) {
 				link = "online"
 			}
 			state += fmt.Sprintf(" on %s (%s)", clean(j.Host), link)
+		}
+		if j.Station != "" {
+			state += " on " + clean(j.Station)
 		}
 		if j.Waiting != "" {
 			why, known := waitingText[j.Waiting]
