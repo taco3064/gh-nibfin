@@ -10,7 +10,9 @@ import { ago } from './worker-fixtures'
 // place in the Worker's queue and one waiting on this machine.
 
 function sharedView() {
-  const view = workerView()
+  // A deep copy: workerView holds fixture objects that the other specs of the
+  // same run read, so changing them in place would change their pages too.
+  const view = structuredClone(workerView())
   const nibfinHost = view.host.nibfinHost as unknown as Record<string, unknown>
   nibfinHost.name = longStation
   nibfinHost.waitingJobs = [{ id: '1c9f7d2f-5d2b-4a7f-8b4a-3a2c7a1dae22', repo: 'acme/app', issue: 104, stage: 'deliver', state: 'waiting', startedAt: ago(3) }]
