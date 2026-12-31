@@ -93,8 +93,11 @@ function Card({ card }: { card: RunnerCard }) {
 // Capacity shows one card per concurrent job of the Owner's online
 // stations, busy or idle, with the counts, the stations not connected and the
 // queue. A busy card shows its repository, Issue and stage when the data has
-// them. Station names are never shown: the data has none. While updating, the
-// old content is not shown but keeps its room, so nothing below it moves.
+// them. Station names are never shown: the data has none. With no card, the
+// section says either that no station is online, or that an online station has
+// no free place for the shown repositories: a station also works on other
+// repositories. While updating, the old content is not shown but keeps its
+// room, so nothing below it moves.
 export function Capacity({ runners, updating = false }: { runners?: LiveRunners; updating?: boolean }) {
   if (!runners) return <p className="m-0 text-sm text-muted-foreground">Waiting for live data…</p>
   const cards = runnerCards(runners)
@@ -108,6 +111,7 @@ export function Capacity({ runners, updating = false }: { runners?: LiveRunners;
             {parts.join(' · ')}
           </p>
           <p className="m-0 text-sm text-muted-foreground">More concurrent jobs work more Issues in parallel.</p>
+          <p className="m-0 text-sm text-muted-foreground">The number of jobs can change, because the station also works on other repositories.</p>
           <p className="m-0 text-sm text-muted-foreground" data-slot="queue">
             {runners.queued} queued · {runners.running} running
           </p>
@@ -125,7 +129,9 @@ export function Capacity({ runners, updating = false }: { runners?: LiveRunners;
         )}
         {cards.length === 0 ? (
           <p className="m-0 rounded-md border border-dashed border-border-subtle px-4 py-6 text-center text-sm text-muted-foreground" data-empty="runners">
-            No station is online.
+            {runners.online > 0
+              ? 'A station is online, but it has no free place for these repositories right now, for example because it is busy with other work.'
+              : 'No station is online.'}
           </p>
         ) : (
           <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 xl:grid-cols-3">

@@ -13,12 +13,13 @@ export const livePageText = () =>
     ...summaryBlocks(),
     heading(2, 'Capacity', 'live-capacity'),
     paragraph(
-      'The own station of Nibfin’s operator: one card per concurrent job of the online stations. More concurrent jobs work more Issues in parallel.',
+      'The own station of Nibfin’s operator: one card per concurrent job of the online stations. More concurrent jobs work more Issues in parallel. The number of jobs can change, because the station also works on other repositories.',
     ),
     list([
       'Counts: all jobs, busy jobs and idle jobs, then how many Jobs are queued and running.',
       'A busy card shows the repository, Issue number and title, stage and agent provider of its Job.',
       'An idle card is waiting for a job.',
+      'With no card, the section says either that no station is online, or that a station is online but has no free place for these repositories right now, for example because it is busy with other work.',
       'Offline stations are counted apart; their jobs are not counted. No station or host name is shown.',
     ]),
     heading(2, 'Repositories', 'live-repos'),
